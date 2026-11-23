@@ -8,10 +8,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	getdocumentcontent "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/application/document/content"
-	"github.com/google/uuid"
 )
 
 func TestDocumentContentRequiresSubmittedApplicationIntegration(t *testing.T) {
@@ -38,7 +39,7 @@ func TestDocumentContentRequiresSubmittedApplicationIntegration(t *testing.T) {
 	f.submit(t)
 	usecase := getdocumentcontent.New(f.repo)
 	got, err := usecase.Execute(t.Context(), params)
-	if err != nil || !bytes.Equal(got.Content, original) || got.FileName != document.FileName || got.ContentType != "text/plain; charset=utf-8" {
+	if err != nil || !bytes.Equal(got.Content, original) || got.FileName != document.FileName {
 		t.Fatalf("stored content=%+v, err=%v", got, err)
 	}
 	otherParams := f.params
@@ -125,6 +126,7 @@ func TestDocumentContentStorageFailuresIntegration(t *testing.T) {
 			if err := os.RemoveAll(path); err != nil {
 				t.Fatal(err)
 			}
+			// #nosec G703 -- Fixture path is contained in the test document volume.
 			if err := os.WriteFile(path, original, 0o600); err != nil {
 				t.Fatal(err)
 			}

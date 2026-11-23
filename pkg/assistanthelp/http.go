@@ -6,10 +6,11 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/pkg/httpjson"
-	pb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistant"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/encoding/protojson"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/httpjson"
+	pb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistant"
 )
 
 type SelectionRequest struct {

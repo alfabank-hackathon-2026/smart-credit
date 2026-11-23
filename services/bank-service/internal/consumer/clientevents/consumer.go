@@ -7,14 +7,17 @@ import (
 	"log/slog"
 	"time"
 
-	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/receive"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"google.golang.org/protobuf/proto"
+
+	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/receive"
 )
 
-const retryDelay = 2 * time.Second
-const topic = "client.events"
+const (
+	retryDelay = 2 * time.Second
+	topic      = "client.events"
+)
 
 type Receiver interface {
 	Execute(context.Context, *eventspb.Event) (bool, error)

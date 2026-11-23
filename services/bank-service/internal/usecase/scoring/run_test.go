@@ -6,14 +6,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	bureaupb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/bureau"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	scoringpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/scoring"
 	scoringclient "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/client/scoring"
 	scoringrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/scoring"
-	"github.com/google/uuid"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 )
 
 type attemptStub struct {
@@ -26,10 +27,12 @@ type attemptStub struct {
 func (s *attemptStub) LoadInput(context.Context, uuid.UUID) (scoringrepository.SavedInput, error) {
 	return s.saved, nil
 }
+
 func (s *attemptStub) Start(_ context.Context, attempt scoringrepository.Attempt) error {
 	s.started = &attempt
 	return nil
 }
+
 func (s *attemptStub) Complete(_ context.Context, id uuid.UUID, _ *scoringpb.ScoreResponse, code string) (bool, error) {
 	if s.started == nil || id != s.started.ID {
 		return false, errors.New("scoring was completed before it started")

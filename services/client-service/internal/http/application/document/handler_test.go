@@ -11,11 +11,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/middleware"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
-	"github.com/google/uuid"
 )
 
 func TestHandleUploadsDocument(t *testing.T) {
@@ -29,7 +30,7 @@ func TestHandleUploadsDocument(t *testing.T) {
 	}}
 	body := multipartBody(t, "BANK_STATEMENT", "statement.pdf", []byte("demo"))
 	response, err := New(mock).Handle(withClient(t, userID, orgID), generated.AddApplicationDocumentRequestObject{
-		ApplicationId: common.Id(applicationID),
+		ApplicationId: applicationID,
 		Params:        generated.AddApplicationDocumentParams{IdempotencyKey: uuid.New()},
 		Body:          body,
 	})
@@ -47,7 +48,7 @@ func TestHandleUploadsDocument(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &metadata); err != nil {
 		t.Fatal(err)
 	}
-	if metadata.Id != common.Id(mock.document.ID) || metadata.FileName != mock.document.FileName || metadata.Sha256 != mock.document.Sha256 {
+	if metadata.Id != mock.document.ID || metadata.FileName != mock.document.FileName || metadata.Sha256 != mock.document.Sha256 {
 		t.Fatalf("metadata = %+v", metadata)
 	}
 }

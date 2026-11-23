@@ -5,9 +5,10 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	listapplication "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/application/list"
-	"github.com/google/uuid"
 )
 
 func (r *Repository) List(ctx context.Context, query listapplication.RepositoryQuery) ([]model.ApplicationListItem, error) {

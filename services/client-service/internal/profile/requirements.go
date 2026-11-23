@@ -4,18 +4,20 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+	openapitypes "github.com/oapi-codegen/runtime/types"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
-	"github.com/google/uuid"
-	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
 func CoverageHTTP(from, to *time.Time) *common.DatePeriod {
 	if from == nil || to == nil {
 		return nil
 	}
-	return &common.DatePeriod{From: openapi_types.Date{Time: *from}, To: openapi_types.Date{Time: *to}}
+	return &common.DatePeriod{From: openapitypes.Date{Time: *from}, To: openapitypes.Date{Time: *to}}
 }
+
 func RequirementHTTP(r *commonpb.Requirement) common.Requirement {
 	v := common.Requirement{Id: r.GetId(), Code: r.GetCode(), Label: r.GetLabel(), Reason: r.GetReason(), Kind: common.RequirementKind(strings.TrimPrefix(r.GetKind().String(), "REQUIREMENT_KIND_")), RequiredAt: common.RequirementRequiredAt(strings.TrimPrefix(r.GetRequiredAt().String(), "REQUIREMENT_STAGE_")), Status: common.RequirementStatus(strings.TrimPrefix(r.GetStatus().String(), "REQUIREMENT_STATUS_")), AcceptedDocumentTypes: []common.DocumentType{}, DocumentIds: []common.Id{}}
 	if r.GetFieldPath() != "" {
@@ -35,6 +37,7 @@ func RequirementHTTP(r *commonpb.Requirement) common.Requirement {
 	}
 	return v
 }
+
 func RequirementsHTTP(items []*commonpb.Requirement) *[]common.Requirement {
 	if len(items) == 0 {
 		return nil
@@ -45,6 +48,7 @@ func RequirementsHTTP(items []*commonpb.Requirement) *[]common.Requirement {
 	}
 	return &v
 }
+
 func PlanHTTP(p *commonpb.RequirementsPlan) *common.RequirementsPlan {
 	if p == nil {
 		return nil

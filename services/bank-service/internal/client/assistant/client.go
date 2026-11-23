@@ -4,14 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 
 	assistantpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistant"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/decide"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/summary"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
 )
 
 const defaultRequestTimeout = 5 * time.Second
@@ -93,11 +95,15 @@ func (c *Client) Explain(ctx context.Context, facts decide.Facts) (string, error
 		AnalystPublicReason: facts.PublicReason,
 	}
 	if facts.Offer != nil {
+		term, rate := facts.Offer.TermMonths, facts.Offer.RateBPS
+		if term < 0 || term > math.MaxInt32 || rate < 0 || rate > math.MaxInt32 {
+			return "", errors.New("assistant offer terms are outside the supported range")
+		}
 		request.SelectedOffer = &assistantpb.DecisionOffer{
 			ProductName:   facts.Offer.ProductName,
 			AmountKopecks: facts.Offer.AmountKopecks,
-			TermMonths:    int32(facts.Offer.TermMonths),
-			RateBps:       int32(facts.Offer.RateBPS),
+			TermMonths:    int32(term),
+			RateBps:       int32(rate),
 		}
 	}
 	response, err := c.rpc.ExplainDecision(ctx, request)

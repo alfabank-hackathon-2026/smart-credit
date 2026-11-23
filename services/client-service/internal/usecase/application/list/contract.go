@@ -4,8 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	"github.com/google/uuid"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 )
 
 type Repository interface {

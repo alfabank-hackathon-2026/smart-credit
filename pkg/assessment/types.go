@@ -8,9 +8,11 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/creditcalc"
 )
 
-const PolicyVersion = "sme-cashflow-policy-v2"
-const ModelVersion = "expert-cashflow-scorecard-v2"
-const SchemaVersion = 1
+const (
+	PolicyVersion = "sme-cashflow-policy-v2"
+	ModelVersion  = "expert-cashflow-scorecard-v2"
+	SchemaVersion = 1
+)
 
 type Issue struct {
 	Code    string `json:"code"`

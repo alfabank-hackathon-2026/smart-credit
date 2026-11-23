@@ -7,9 +7,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/model"
-	"github.com/google/uuid"
 )
 
 func currentUserRequest(c *Container, token string) *httptest.ResponseRecorder {
@@ -40,7 +41,7 @@ func TestCurrentUserIntegration(t *testing.T) {
 	c := sessionContainer(t, dsn)
 	for _, role := range []string{model.RoleClient, model.RoleAnalyst, model.RoleAdmin} {
 		t.Run(role, func(t *testing.T) {
-			p := addUser(t, db, c, role, true)
+			p := addUser(t, db, c, role)
 			cookie, login := loginUser(t, c, p)
 			var access generated.AccessTokenResponse
 			if err := json.Unmarshal(login.Body.Bytes(), &access); err != nil {

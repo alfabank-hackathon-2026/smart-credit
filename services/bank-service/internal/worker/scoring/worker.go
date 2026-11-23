@@ -6,14 +6,17 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/google/uuid"
+
 	scoringpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/scoring"
 	scoringrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/scoring"
 	stage "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/scoring"
-	"github.com/google/uuid"
 )
 
-const pollInterval = 2 * time.Second
-const operationTimeout = 15 * time.Second
+const (
+	pollInterval     = 2 * time.Second
+	operationTimeout = 15 * time.Second
+)
 
 type Queue interface {
 	ClaimNext(context.Context) (scoringrepository.Claim, bool, error)

@@ -7,13 +7,16 @@ import (
 	"testing"
 	"time"
 
-	auditcase "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/audit"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	auditcase "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/audit"
 )
 
-const auditTestCaseQuery = `INSERT INTO cases (id,org_id,client_user_id,product_id,product_version,product_name,company_inn,company_name,company_snapshot,application_snapshot,documents_snapshot,requested_amount_kopecks,requested_term_months,purpose_tag,status,client_event_version) VALUES ($1,$2,$3,$4,1,'Audit test','7707083893','Audit test','{}'::jsonb,'{}'::jsonb,'[]'::jsonb,100000000,12,'WORKING_CAPITAL','MANUAL_REVIEW',1)`
-const auditTestEntryQuery = `INSERT INTO audit_log (id,case_id,case_version,action,actor_type,reason,details,occurred_at) VALUES ($1,$2,$3,$4,'SYSTEM',$5,$6::jsonb,$7)`
+const (
+	auditTestCaseQuery  = `INSERT INTO cases (id,org_id,client_user_id,product_id,product_version,product_name,company_inn,company_name,company_snapshot,application_snapshot,documents_snapshot,requested_amount_kopecks,requested_term_months,purpose_tag,status,client_event_version) VALUES ($1,$2,$3,$4,1,'Audit test','7707083893','Audit test','{}'::jsonb,'{}'::jsonb,'[]'::jsonb,100000000,12,'WORKING_CAPITAL','MANUAL_REVIEW',1)`
+	auditTestEntryQuery = `INSERT INTO audit_log (id,case_id,case_version,action,actor_type,reason,details,occurred_at) VALUES ($1,$2,$3,$4,'SYSTEM',$5,$6::jsonb,$7)`
+)
 
 func TestListAuditOrdersTiesAndKeepsInternalDetailsPrivate(t *testing.T) {
 	url := os.Getenv("BANK_DATABASE_URL")

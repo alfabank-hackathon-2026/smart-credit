@@ -7,20 +7,25 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/receive"
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const insertV2TestProductQuery = `
 INSERT INTO products (id,version,code,name,purpose_tags,min_amount_kopecks,max_amount_kopecks,
     min_term_months,max_term_months,indicative_rate_bps,requirements_policy_version)
 VALUES ($1,1,$2,'v2 test',ARRAY['WORKING_CAPITAL'],10000000,500000000,6,36,1800,'sme-profile-v1')`
-const setV2TestNeedsInfoQuery = `UPDATE cases SET status='NEEDS_INFO', next_run_at=NULL WHERE id=$1`
-const readV2TestStateQuery = `SELECT status,client_event_version,requirements_reference_date,documents_snapshot FROM cases WHERE id=$1`
-const readV2OpenRequestQuery = `SELECT id FROM info_requests WHERE case_id=$1 AND status='OPEN'`
-const countV2OutboxQuery = `SELECT count(*) FROM outbox WHERE aggregate_id=$1`
+
+const (
+	setV2TestNeedsInfoQuery = `UPDATE cases SET status='NEEDS_INFO', next_run_at=NULL WHERE id=$1`
+	readV2TestStateQuery    = `SELECT status,client_event_version,requirements_reference_date,documents_snapshot FROM cases WHERE id=$1`
+	readV2OpenRequestQuery  = `SELECT id FROM info_requests WHERE case_id=$1 AND status='OPEN'`
+	countV2OutboxQuery      = `SELECT count(*) FROM outbox WHERE aggregate_id=$1`
+)
 
 func TestV2InfoProvidedReissuesIncompleteRequestAndPreservesDocuments(t *testing.T) {
 	databaseURL := os.Getenv("BANK_DATABASE_URL")
@@ -109,6 +114,15 @@ func TestV2InfoProvidedReissuesIncompleteRequestAndPreservesDocuments(t *testing
 	if applied, err := repository.Apply(ctx, provided); err != nil || applied {
 		t.Fatalf("replay: %v %v", applied, err)
 	}
+	assertCompletedV2Info(t, ctx, tx, caseID, referenceDate, document.DocumentID)
+}
+
+func assertCompletedV2Info(t *testing.T, ctx context.Context, tx pgx.Tx, caseID uuid.UUID, referenceDate time.Time, documentID string) {
+	t.Helper()
+	var status string
+	var eventVersion int64
+	var pinnedDate time.Time
+	var documentsJSON []byte
 	if err := tx.QueryRow(ctx, readV2TestStateQuery, caseID).Scan(&status, &eventVersion, &pinnedDate, &documentsJSON); err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +130,7 @@ func TestV2InfoProvidedReissuesIncompleteRequestAndPreservesDocuments(t *testing
 	if err := json.Unmarshal(documentsJSON, &saved); err != nil {
 		t.Fatal(err)
 	}
-	if status != "VALIDATION" || eventVersion != 3 || !pinnedDate.Equal(referenceDate) || len(saved) != 1 || saved[0].DocumentID != document.DocumentID {
+	if status != "VALIDATION" || eventVersion != 3 || !pinnedDate.Equal(referenceDate) || len(saved) != 1 || saved[0].DocumentID != documentID {
 		t.Fatalf("final state: %s/%d/%s/%v", status, eventVersion, pinnedDate, saved)
 	}
 }

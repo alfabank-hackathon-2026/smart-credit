@@ -3,11 +3,12 @@ package gethandler
 import (
 	"fmt"
 
+	openapitypes "github.com/oapi-codegen/runtime/types"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
 	getcase "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/get"
-	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
 func toResponse(output getcase.Output) generated.GetCase200JSONResponse {
@@ -100,7 +101,7 @@ func toCompany(company model.Company) common.CompanyProfile {
 		Inn:          company.INN,
 		Name:         company.Name,
 		Okved:        company.OKVED,
-		RegisteredAt: openapi_types.Date{Time: company.RegisteredAt},
+		RegisteredAt: openapitypes.Date{Time: company.RegisteredAt},
 		Revenue12m:   moneyPointer(rub(company.Revenue12MKopecks)),
 		Profit12m: &common.SignedMoney{
 			AmountKopecks: company.Profit12MKopecks,
@@ -120,7 +121,7 @@ func toChecks(checks model.Checks) *generated.Checks {
 		BureauError:     checks.BureauError,
 	}
 	if checks.RegisteredAt != nil {
-		result.RegisteredAt = &openapi_types.Date{Time: *checks.RegisteredAt}
+		result.RegisteredAt = &openapitypes.Date{Time: *checks.RegisteredAt}
 	}
 
 	return result
@@ -168,7 +169,7 @@ func toScore(score model.ScoreResult) *generated.ScoreResult {
 	}
 
 	if score.AsOfDate != nil {
-		result.AsOfDate = &openapi_types.Date{Time: *score.AsOfDate}
+		result.AsOfDate = &openapitypes.Date{Time: *score.AsOfDate}
 	}
 	if score.FactorContributions != nil {
 		result.FactorContributions = &factors

@@ -6,11 +6,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/domainerror"
 	authmiddleware "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/middleware/auth"
 	auditcase "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/audit"
-	"github.com/google/uuid"
 )
 
 type useCaseStub struct {
@@ -25,6 +26,7 @@ func (s *useCaseStub) Execute(_ context.Context, in auditcase.Input) (auditcase.
 	s.input = in
 	return s.output, s.err
 }
+
 func TestAuditRequiresEmployee(t *testing.T) {
 	s := &useCaseStub{}
 	_, err := New(s).Handle(t.Context(), generated.GetCaseAuditRequestObject{ApplicationId: uuid.New()})
@@ -33,6 +35,7 @@ func TestAuditRequiresEmployee(t *testing.T) {
 		t.Fatalf("error=%v calls=%d", err, s.calls)
 	}
 }
+
 func TestAuditMapsEntriesAndLeavesUnknownStatusesOut(t *testing.T) {
 	from, to := "MANUAL_REVIEW", "UNKNOWN"
 	actor := uuid.New()

@@ -21,10 +21,10 @@ func TestUnderReviewEvent(t *testing.T) {
 		t.Fatalf("aggregate_version = %d, want 3", value)
 	}
 	timestamp := parseFields(t, fields[5])
-	if seconds, n := protowire.ConsumeVarint(timestamp[1]); n < 0 || seconds != uint64(when.Unix()) {
+	if seconds, n := protowire.ConsumeVarint(timestamp[1]); n < 0 || seconds != 1792672245 {
 		t.Fatalf("occurred_at seconds = %d", seconds)
 	}
-	if nanos, n := protowire.ConsumeVarint(timestamp[2]); n < 0 || nanos != uint64(when.Nanosecond()) {
+	if nanos, n := protowire.ConsumeVarint(timestamp[2]); n < 0 || nanos != 123000000 {
 		t.Fatalf("occurred_at nanos = %d", nanos)
 	}
 	state := parseFields(t, fields[16])

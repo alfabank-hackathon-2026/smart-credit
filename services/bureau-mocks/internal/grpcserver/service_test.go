@@ -7,15 +7,16 @@ import (
 	"testing"
 	"time"
 
-	bureaupb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/bureau"
-	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bureau-mocks/internal/persona"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
+
+	bureaupb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/bureau"
+	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bureau-mocks/internal/persona"
 )
 
 func testService(t *testing.T) *Service {

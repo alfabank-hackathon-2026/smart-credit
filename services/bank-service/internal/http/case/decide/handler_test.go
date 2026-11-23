@@ -5,14 +5,14 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
+	"github.com/google/uuid"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/domainerror"
 	authmiddleware "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/middleware/auth"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/decide"
-	"github.com/google/uuid"
 )
 
 type useCaseStub struct {
@@ -26,10 +26,12 @@ func (s *useCaseStub) Execute(_ context.Context, in decide.Input) (model.Case, e
 	s.input = in
 	return model.Case{ID: in.CaseID, Status: model.CaseStatusRejected, Version: in.ExpectedVersion + 1}, s.err
 }
+
 func request() generated.DecideCaseRequestObject {
 	reason := "Не соответствует условиям"
 	return generated.DecideCaseRequestObject{ApplicationId: uuid.New(), Params: generated.DecideCaseParams{IdempotencyKey: uuid.New(), IfMatch: `"7"`}, Body: &generated.AnalystDecisionRequest{Outcome: "REJECT", Comment: "Internal", PublicReason: &reason}}
 }
+
 func TestDecisionRequiresAnalyst(t *testing.T) {
 	stub := &useCaseStub{}
 	_, err := New(stub).Handle(t.Context(), request())
@@ -38,6 +40,7 @@ func TestDecisionRequiresAnalyst(t *testing.T) {
 		t.Fatalf("error=%v calls=%d", err, stub.calls)
 	}
 }
+
 func TestDecisionPassesVersionAndMapsConflict(t *testing.T) {
 	stub := &useCaseStub{err: decide.ErrConflict}
 	analyst := uuid.New()
@@ -48,6 +51,7 @@ func TestDecisionPassesVersionAndMapsConflict(t *testing.T) {
 		t.Fatalf("error=%v input=%+v", err, stub.input)
 	}
 }
+
 func TestDecisionBadETagNeverCallsUseCase(t *testing.T) {
 	stub := &useCaseStub{}
 	req := request()

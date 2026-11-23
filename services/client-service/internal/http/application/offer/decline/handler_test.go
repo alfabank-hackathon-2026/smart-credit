@@ -7,11 +7,11 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/middleware"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
-	"github.com/google/uuid"
 )
 
 func TestHandleDeclinesOffer(t *testing.T) {
@@ -19,9 +19,9 @@ func TestHandleDeclinesOffer(t *testing.T) {
 	response, err := New(usecaseMock{accepted: model.ActionAccepted{
 		ApplicationID: applicationID, PendingAction: "DECLINE_PENDING",
 	}}).Handle(withClient(t), generated.DeclineOfferRequestObject{
-		ApplicationId: common.Id(applicationID),
-		Params:        generated.DeclineOfferParams{IdempotencyKey: common.IdempotencyKey(uuid.New())},
-		Body:          &generated.OfferActionRequest{OfferId: common.Id(offerID)},
+		ApplicationId: applicationID,
+		Params:        generated.DeclineOfferParams{IdempotencyKey: uuid.New()},
+		Body:          &generated.OfferActionRequest{OfferId: offerID},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -34,15 +34,15 @@ func TestHandleDeclinesOffer(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if recorder.Code != http.StatusAccepted || body.ApplicationId != common.Id(applicationID) || body.PendingAction != "DECLINE_PENDING" {
+	if recorder.Code != http.StatusAccepted || body.ApplicationId != applicationID || body.PendingAction != "DECLINE_PENDING" {
 		t.Fatalf("status = %d, body = %+v", recorder.Code, body)
 	}
 }
 
 func TestHandleRejectsMissingOffer(t *testing.T) {
 	response, err := New(usecaseMock{}).Handle(withClient(t), generated.DeclineOfferRequestObject{
-		ApplicationId: common.Id(uuid.New()),
-		Params:        generated.DeclineOfferParams{IdempotencyKey: common.IdempotencyKey(uuid.New())},
+		ApplicationId: uuid.New(),
+		Params:        generated.DeclineOfferParams{IdempotencyKey: uuid.New()},
 		Body:          &generated.OfferActionRequest{},
 	})
 	if err != nil {

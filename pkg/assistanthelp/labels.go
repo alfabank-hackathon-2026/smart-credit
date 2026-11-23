@@ -15,6 +15,7 @@ var factorLabels = map[string]string{
 	"customer_concentration": "Концентрация выручки по клиентам",
 }
 
+// #nosec G101 -- Source labels are public display strings.
 var sourceLabels = map[string]string{
 	"REGISTRY":       "реестру компаний",
 	"CREDIT_HISTORY": "кредитной истории",
@@ -71,7 +72,7 @@ func sourceText(s assessment.Source) string {
 		result = "источник недоступен; нарушение не подтверждено."
 	case s.Status == "STALE":
 		result = "данные устарели; нужна повторная проверка."
-	case s.Status == "AMBIGUOUS" || s.Match == "AMBIGUOUS":
+	case s.Status == matchAmbiguous || s.Match == matchAmbiguous:
 		result = "совпадение неоднозначно; нужна проверка."
 	case s.Conclusion == "BLOCK":
 		result = "выявлен сигнал, который требует проверки аналитиком."

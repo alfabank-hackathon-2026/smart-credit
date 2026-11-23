@@ -5,8 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	outboxrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/outbox"
 	"github.com/google/uuid"
+
+	outboxrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/outbox"
 )
 
 type recordingStore struct {

@@ -7,12 +7,13 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/middleware"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
-	"github.com/google/uuid"
 )
 
 type verifierMock struct{ principal model.Principal }
@@ -44,6 +45,7 @@ func (m *usecaseMock) Execute(_ context.Context, p model.DeleteApplicationParams
 	m.params = p
 	return m.err
 }
+
 func TestDeleteProtocol(t *testing.T) {
 	principal := model.Principal{UserID: uuid.New(), OrgID: uuid.New(), Role: "CLIENT"}
 	ctx := clientContext(t, principal)

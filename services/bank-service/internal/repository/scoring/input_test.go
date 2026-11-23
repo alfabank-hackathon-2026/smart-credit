@@ -4,11 +4,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"google.golang.org/protobuf/encoding/protojson"
+
 	bureaupb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/bureau"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	scoringclient "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/client/scoring"
-	"github.com/google/uuid"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 func TestSavedCreditHistoryPreservesMissingAndKnownZero(t *testing.T) {

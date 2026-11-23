@@ -6,6 +6,8 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/demodata"
 )
 
+const currencyRUB = "RUB"
+
 func ptr[T any](v T) *T { return &v }
 
 // DemoSources creates synthetic cash data, never evidence of a real business.
@@ -13,21 +15,21 @@ func ptr[T any](v T) *T { return &v }
 func DemoSources(inn, registered, status string, credit CreditHistory, asOf time.Time) Sources {
 	p := Provenance{SourceRef: "demo-bank-ledger:" + inn, ObservedAt: asOf, Quality: "VERIFIED", IsMock: true}
 	s := Sources{SchemaVersion: 1, INN: inn, RegisteredAt: registered, CompanyStatus: status, Credit: credit, Checks: []Source{}, SuppliedRequirements: []SuppliedRequirement{}}
-	for _, kind := range []string{"REGISTRY", "CREDIT_HISTORY", "BANKRUPTCY", "ARBITRATION", "ENFORCEMENT"} {
+	for _, kind := range []string{sourceRegistry, sourceCreditHistory, sourceBankruptcy, sourceArbitration, sourceEnforcement} {
 		source := p
 		source.SourceRef = "demo:" + kind + ":" + inn
-		s.Checks = append(s.Checks, Source{ID: kind, Kind: kind, SubjectID: inn, Role: "BORROWER", Match: "EXACT", Status: "SUCCESS", Conclusion: "CLEAR", ValidUntil: asOf.Add(24 * time.Hour), Provenance: source})
+		s.Checks = append(s.Checks, Source{ID: kind, Kind: kind, SubjectID: inn, Role: roleBorrower, Match: matchExact, Status: "SUCCESS", Conclusion: conclusionClear, ValidUntil: asOf.Add(24 * time.Hour), Provenance: source})
 	}
 	if len(inn) == 10 {
 		for _, role := range []string{"DIRECTOR", "OWNER"} {
-			for _, kind := range []string{"BANKRUPTCY", "ENFORCEMENT"} {
+			for _, kind := range []string{sourceBankruptcy, sourceEnforcement} {
 				provenance := p
 				provenance.SourceRef = "demo-related:" + role + ":" + kind + ":" + inn
-				s.Checks = append(s.Checks, Source{ID: role + ":" + kind, Kind: kind, SubjectID: "demo-person:" + role + ":" + inn, Role: role, Match: "EXACT", Status: "NOT_FOUND", Conclusion: "CLEAR", ValidUntil: asOf.Add(24 * time.Hour), Provenance: provenance})
+				s.Checks = append(s.Checks, Source{ID: role + ":" + kind, Kind: kind, SubjectID: "demo-person:" + role + ":" + inn, Role: role, Match: matchExact, Status: "NOT_FOUND", Conclusion: conclusionClear, ValidUntil: asOf.Add(24 * time.Hour), Provenance: provenance})
 			}
 		}
 	}
-	f := &FinancialInput{Currency: "RUB", InitialCashKopecks: ptr(int64(50_000_000)), LargestCustomerShareBPS: ptr(1500), DebtScheduleKnown: ptr(true), DebtScheduleThrough: asOf.AddDate(0, 120, 0).Format("2006-01"), Months: []Month{}, DebtPayments: []DebtPayment{}, Provenance: p}
+	f := &FinancialInput{Currency: currencyRUB, InitialCashKopecks: ptr(int64(50_000_000)), LargestCustomerShareBPS: ptr(1500), DebtScheduleKnown: ptr(true), DebtScheduleThrough: asOf.AddDate(0, 120, 0).Format("2006-01"), Months: []Month{}, DebtPayments: []DebtPayment{}, Provenance: p}
 	receipts, variable := int64(100_000_000), int64(40_000_000)
 	if company, ok := demodata.Lookup(inn); ok {
 		receipts = company.MonthlyReceiptsKopecks

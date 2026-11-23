@@ -1,10 +1,13 @@
 package domain
 
 import (
+	"encoding/json"
 	"errors"
+	"strconv"
 	"testing"
 	"time"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
 	fixtures "github.com/alfabank-hackathon-2026/smart-credit/seed/profile-requirements"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
@@ -33,5 +36,19 @@ func TestV2FixtureValidation(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestProfileVersionOverflowDoesNotBecomeV2(t *testing.T) {
+	if strconv.IntSize < 64 {
+		t.Skip("the OpenAPI integer rejects this value at decode time")
+	}
+	var request common.CompanyProfile
+	if err := json.Unmarshal([]byte(`{"profile_schema_version":4294967298}`), &request); err != nil {
+		t.Fatal(err)
+	}
+	company := profile.FromHTTP(request)
+	if company.ProfileSchemaVersion == nil || *company.ProfileSchemaVersion != 0 {
+		t.Fatalf("unexpected profile schema version: %v", company.ProfileSchemaVersion)
 	}
 }

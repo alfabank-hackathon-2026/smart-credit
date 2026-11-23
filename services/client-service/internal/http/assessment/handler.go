@@ -9,16 +9,17 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/protobuf/encoding/protojson"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assessment"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assistanthelp"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/httpjson"
 	pb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistant"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/middleware"
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 type Handler struct {

@@ -3,8 +3,9 @@ package login
 import (
 	"context"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/model"
 	"github.com/google/uuid"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/model"
 )
 
 type usersMock struct {
@@ -17,6 +18,7 @@ func (m *usersMock) FindByEmail(_ context.Context, email string) (model.User, er
 	m.email = email
 	return m.user, m.findErr
 }
+
 func (m *usersMock) LockByID(context.Context, uuid.UUID) (model.User, error) {
 	return m.current, m.lockErr
 }

@@ -14,12 +14,13 @@ import (
 	"strings"
 	"time"
 
-	scoringpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/scoring"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
+
+	scoringpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/scoring"
 )
 
 type dataIssue struct {
@@ -192,6 +193,11 @@ func verifyResponse(fixture fixtureCase, request *scoringpb.ScoreRequest, respon
 		return nil
 	}
 
+	return verifyAssessedResponse(fixture, request, response)
+}
+
+func verifyAssessedResponse(fixture fixtureCase, request *scoringpb.ScoreRequest, response *scoringpb.ScoreResponse) error {
+	expected := fixture.Expected
 	gradeValue, exists := scoringpb.Grade_value["GRADE_"+expected.Grade]
 	if !exists || expected.Score == nil || response.Score == nil || response.GetScore() != *expected.Score || response.Grade != scoringpb.Grade(gradeValue) {
 		return errors.New("score presence, score, or grade mismatch")

@@ -6,8 +6,10 @@ import (
 	"time"
 )
 
-const pollInterval = 5 * time.Second
-const operationTimeout = 15 * time.Second
+const (
+	pollInterval     = 5 * time.Second
+	operationTimeout = 15 * time.Second
+)
 
 type Store interface {
 	RunOnce(context.Context) (bool, error)

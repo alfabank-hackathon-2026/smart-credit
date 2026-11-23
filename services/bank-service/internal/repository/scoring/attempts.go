@@ -6,13 +6,16 @@ import (
 	"fmt"
 	"time"
 
-	scoringpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/scoring"
-	scoringclient "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/client/scoring"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/encoding/protojson"
+
+	scoringpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/scoring"
+	scoringclient "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/client/scoring"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 )
+
+const statusTechnicalError = "TECHNICAL_ERROR"
 
 var (
 	ErrCaseNotFound     = errors.New("scoring case not found")
@@ -80,7 +83,7 @@ func validateAttempt(attempt Attempt) error {
 	return nil
 }
 
-func lockCurrentRevision(ctx context.Context, queryer transaction.Queryer, caseID uuid.UUID, expected int64, expectedGeneration int64) error {
+func lockCurrentRevision(ctx context.Context, queryer transaction.Queryer, caseID uuid.UUID, expected, expectedGeneration int64) error {
 	var revision, generation int64
 	var status *string
 	err := queryer.QueryRow(ctx, lockCaseRevisionQuery, caseID).Scan(&revision, &status, &generation)
@@ -93,7 +96,7 @@ func lockCurrentRevision(ctx context.Context, queryer transaction.Queryer, caseI
 	if revision != expected || generation != max(int64(1), expectedGeneration) {
 		return ErrStaleInput
 	}
-	if status != nil && *status != "TECHNICAL_ERROR" {
+	if status != nil && *status != statusTechnicalError {
 		return ErrCurrentAttempt
 	}
 	return nil

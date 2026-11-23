@@ -29,6 +29,7 @@ type Cookies struct{ cfg config.CookieConfig }
 func New(cfg config.CookieConfig) *Cookies { return &Cookies{cfg: cfg} }
 
 func (c *Cookies) Set(token string, expiresAt time.Time) string {
+	// #nosec G124 -- Secure is configurable for the local HTTP demo and required by HTTPS deployment.
 	cookie := c.base()
 	cookie.Value = token
 	cookie.MaxAge = int(model.RefreshLifetime / time.Second)
@@ -37,6 +38,7 @@ func (c *Cookies) Set(token string, expiresAt time.Time) string {
 }
 
 func (c *Cookies) Clear() string {
+	// #nosec G124 -- Secure is configurable for the local HTTP demo and required by HTTPS deployment.
 	cookie := c.base()
 	cookie.MaxAge = -1
 	cookie.Expires = time.Unix(1, 0).UTC()
@@ -44,6 +46,9 @@ func (c *Cookies) Clear() string {
 }
 
 func (c *Cookies) base() http.Cookie {
-	return http.Cookie{Name: c.cfg.Name, Path: c.cfg.Path, HttpOnly: true,
-		Secure: c.cfg.Secure, SameSite: http.SameSiteStrictMode}
+	// #nosec G124 -- Secure is configurable for the local HTTP demo and required by HTTPS deployment.
+	return http.Cookie{
+		Name: c.cfg.Name, Path: c.cfg.Path, HttpOnly: true,
+		Secure: c.cfg.Secure, SameSite: http.SameSiteStrictMode,
+	}
 }

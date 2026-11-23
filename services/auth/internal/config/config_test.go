@@ -8,6 +8,7 @@ import (
 
 func setEnvironment(t *testing.T) {
 	t.Helper()
+	// #nosec G101 -- Synthetic database URL used to validate configuration.
 	for name, value := range map[string]string{
 		"AUTH_DATABASE_URL": "postgres://auth_user:auth_local@127.0.0.1:5432/auth_db?sslmode=disable",
 		"AUTH_HTTP_ADDR":    ":8082", "AUTH_HTTP_READ_HEADER_TIMEOUT": "5s", "AUTH_HTTP_READ_TIMEOUT": "30s",

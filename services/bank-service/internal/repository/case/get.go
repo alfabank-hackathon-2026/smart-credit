@@ -5,10 +5,11 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
 )
 
 const getCaseQuery = `

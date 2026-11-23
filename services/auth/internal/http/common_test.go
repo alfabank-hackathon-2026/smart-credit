@@ -10,19 +10,23 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/model"
 	"github.com/google/uuid"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/model"
 )
 
 func TestRequestLogsExcludeSensitiveData(t *testing.T) {
 	var logs bytes.Buffer
 	traceID := uuid.NewString()
 	userID := uuid.New()
-	handler := New(Params{Logger: slog.New(slog.NewJSONHandler(&logs, nil)),
+	handler := New(Params{
+		Logger:   slog.New(slog.NewJSONHandler(&logs, nil)),
 		Verifier: verifierFunc(func(context.Context, string) (model.Principal, error) { return model.Principal{UserID: userID}, nil }),
 		Me: meFunc(func(context.Context, uuid.UUID) (model.CurrentUser, error) {
-			return model.CurrentUser{ID: userID, Email: "private-email@example.test", FullName: "private-full-name", Role: model.RoleClient,
-				Organization: &model.Organization{ID: uuid.New(), INN: "7707083893", Name: "private-company"}}, nil
+			return model.CurrentUser{
+				ID: userID, Email: "private-email@example.test", FullName: "private-full-name", Role: model.RoleClient,
+				Organization: &model.Organization{ID: uuid.New(), INN: "7707083893", Name: "private-company"},
+			}, nil
 		}),
 	})
 	r := httptest.NewRequest(http.MethodGet, "/auth/me?access_token=private-query-token", strings.NewReader("private-body-password"))
@@ -52,7 +56,8 @@ func TestRequestLogsExcludeSensitiveData(t *testing.T) {
 
 func TestPanicBecomesSanitizedProblemResponse(t *testing.T) {
 	var logs bytes.Buffer
-	handler := New(Params{Logger: slog.New(slog.NewJSONHandler(&logs, nil)),
+	handler := New(Params{
+		Logger: slog.New(slog.NewJSONHandler(&logs, nil)),
 		Verifier: verifierFunc(func(context.Context, string) (model.Principal, error) {
 			return model.Principal{UserID: uuid.New()}, nil
 		}),

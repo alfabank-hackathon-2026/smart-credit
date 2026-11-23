@@ -33,6 +33,7 @@ func TestScheduleConservationAndRounding(t *testing.T) {
 		t.Fatal(a.PaymentKopecks, b.PaymentKopecks)
 	}
 }
+
 func TestScheduleRejectsBounds(t *testing.T) {
 	for _, v := range []Terms{{0, 12, 1800}, {100, 0, 1800}, {100, 121, 1800}, {100, 12, -1}, {MaxMoney + 1, 12, 0}} {
 		if _, err := BuildSchedule(v, time.Now()); err == nil {

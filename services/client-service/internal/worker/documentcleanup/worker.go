@@ -20,6 +20,7 @@ type Worker struct {
 }
 
 func New(db *pgxpool.Pool, storageDir string) *Worker { return &Worker{db: db, storageDir: storageDir} }
+
 func (w *Worker) Run(ctx context.Context, logger *slog.Logger) {
 	ticker := time.NewTicker(10 * time.Second)
 	defer ticker.Stop()

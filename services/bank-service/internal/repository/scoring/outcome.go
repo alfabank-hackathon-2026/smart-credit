@@ -6,10 +6,13 @@ import (
 	"fmt"
 	"strings"
 
+	"google.golang.org/protobuf/encoding/protojson"
+
 	scoringpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/scoring"
 	scoringclient "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/client/scoring"
-	"google.golang.org/protobuf/encoding/protojson"
 )
+
+const statusAssessed = "ASSESSED"
 
 type preparedOutcome struct {
 	status       string
@@ -24,7 +27,7 @@ func prepareOutcome(response *scoringpb.ScoreResponse, errorCode string) (prepar
 		return preparedOutcome{}, errors.New("provide either a scoring response or an error code")
 	}
 	if response == nil {
-		return preparedOutcome{status: "TECHNICAL_ERROR", errorCode: errorCode}, nil
+		return preparedOutcome{status: statusTechnicalError, errorCode: errorCode}, nil
 	}
 	if err := scoringclient.ValidateResponse(response); err != nil {
 		return preparedOutcome{}, err
@@ -41,7 +44,7 @@ func prepareOutcome(response *scoringpb.ScoreResponse, errorCode string) (prepar
 		response:     response,
 	}
 
-	if outcome.status == "ASSESSED" {
+	if outcome.status == statusAssessed {
 		outcome.reasonsJSON, err = encodeReasons(response.Reasons)
 		if err != nil {
 			return preparedOutcome{}, err
@@ -51,8 +54,8 @@ func prepareOutcome(response *scoringpb.ScoreResponse, errorCode string) (prepar
 	return outcome, nil
 }
 
-func (o preparedOutcome) isDomainResult() bool { return o.status != "TECHNICAL_ERROR" }
-func (o preparedOutcome) isAssessed() bool     { return o.status == "ASSESSED" }
+func (o preparedOutcome) isDomainResult() bool { return o.status != statusTechnicalError }
+func (o preparedOutcome) isAssessed() bool     { return o.status == statusAssessed }
 
 func nullableJSON(value []byte) any {
 	if value == nil {

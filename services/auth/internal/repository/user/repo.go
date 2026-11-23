@@ -4,12 +4,13 @@ import (
 	"context"
 	"errors"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/infra/postgres"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/infra/transaction"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/model"
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 )
 
 type Repository struct{ db transaction.Executor }

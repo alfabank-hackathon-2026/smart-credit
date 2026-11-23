@@ -5,10 +5,13 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
-	"github.com/jackc/pgx/v5"
 )
+
+const statusDraft = "DRAFT"
 
 // Delete serializes with submission, autosave and document upload on the application row.
 func (r *Repository) Delete(ctx context.Context, params model.DeleteApplicationParams) error {
@@ -27,7 +30,7 @@ func (r *Repository) Delete(ctx context.Context, params model.DeleteApplicationP
 	if err != nil {
 		return fmt.Errorf("lock draft for deletion: %w", err)
 	}
-	if status != "DRAFT" || eventVersion != 0 {
+	if status != statusDraft || eventVersion != 0 {
 		return domain.ErrApplicationNotDraft
 	}
 	if version != params.ExpectedVersion {

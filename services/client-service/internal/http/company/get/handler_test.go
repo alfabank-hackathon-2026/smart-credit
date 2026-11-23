@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	profileconv "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
+	"github.com/google/uuid"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
@@ -17,14 +17,16 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/domainerror"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/middleware"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
-	"github.com/google/uuid"
+	profileconv "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
 )
 
 func TestCompanyUsesAuthenticatedOrganization(t *testing.T) {
 	orgID, otherID := uuid.New(), uuid.New()
-	company := model.Company{INN: "7707083893", Name: "Демо", OKVED: "62.01",
+	company := model.Company{
+		INN: "7707083893", Name: "Демо", OKVED: "62.01",
 		RegisteredAt:      time.Date(2020, 1, 2, 0, 0, 0, 0, time.UTC),
-		Revenue12mKopecks: profileconv.Ptr(int64(9007199254740991)), Profit12mKopecks: profileconv.Ptr(int64(-12345)), ObligationsKopecks: profileconv.Ptr(int64(500)), Version: 7}
+		Revenue12mKopecks: profileconv.Ptr(int64(9007199254740991)), Profit12mKopecks: profileconv.Ptr(int64(-12345)), ObligationsKopecks: profileconv.Ptr(int64(500)), Version: 7,
+	}
 	calls := 0
 	h := New(usecaseMock{execute: func(_ context.Context, id uuid.UUID) (model.Company, error) {
 		calls++

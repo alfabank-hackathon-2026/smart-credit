@@ -15,12 +15,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/infra/password"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/model"
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+type dockerUserFixture struct {
+	id, org    uuid.UUID
+	role, name string
+}
 
 // This opt-in test only recreates services in an explicitly named smoke project.
 // Fixture identities and companies are removed; no demo seed is installed.
@@ -58,56 +64,10 @@ func TestDockerAuthClientIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	type fixture struct {
-		id, org    uuid.UUID
-		role, name string
-	}
-	var fixtures []fixture
-	t.Cleanup(func() {
-		cleanup, stop := context.WithTimeout(context.Background(), 10*time.Second)
-		defer stop()
-		for _, f := range fixtures {
-			if _, err := authDB.Exec(cleanup, `DELETE FROM refresh_tokens WHERE user_id=$1`, f.id); err != nil {
-				t.Error(err)
-			}
-			if _, err := authDB.Exec(cleanup, `DELETE FROM users WHERE id=$1`, f.id); err != nil {
-				t.Error(err)
-			}
-			if f.org != uuid.Nil {
-				if _, err := clientDB.Exec(cleanup, `DELETE FROM companies WHERE org_id=$1`, f.org); err != nil {
-					t.Error(err)
-				}
-				if _, err := authDB.Exec(cleanup, `DELETE FROM organizations WHERE id=$1`, f.org); err != nil {
-					t.Error(err)
-				}
-			}
-		}
-	})
-	for i, role := range []string{model.RoleClient, model.RoleClient, model.RoleAnalyst, model.RoleAdmin} {
-		f := fixture{id: uuid.New(), role: role, name: "docker-smoke-" + uuid.NewString()}
-		if role == model.RoleClient {
-			f.org = uuid.New()
-		}
-		fixtures = append(fixtures, f)
-		var org any
-		if f.org != uuid.Nil {
-			org = f.org
-			inn := fmt.Sprintf("%010d", 1000000000+time.Now().UnixNano()%8000000000+int64(i))
-			if _, err := authDB.Exec(ctx, `INSERT INTO organizations (id, inn, name) VALUES ($1,$2,$3)`, f.org, inn, f.name); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := clientDB.Exec(ctx, `INSERT INTO companies (org_id, inn, name, okved, registered_at, revenue_12m_kopecks, profit_12m_kopecks, obligations_kopecks)
-			VALUES ($1,$2,$3,'62.01','2020-01-01',0,0,0)`, f.org, inn, f.name); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if _, err := authDB.Exec(ctx, `INSERT INTO users (id,email,full_name,password_hash,role,org_id,can_submit)
-		VALUES ($1,$2,'Docker smoke',$3,$4,$5,$6)`, f.id, f.id.String()+"@example.test", hash, role, org, role == model.RoleClient); err != nil {
-			t.Fatal(err)
-		}
-	}
+	fixtures := seedDockerUsers(t, ctx, authDB, clientDB, hash)
 	request := func(client *http.Client, method, path, token string, data []byte, want int) ([]byte, http.Header) {
 		t.Helper()
+		// #nosec G704 -- The opt-in smoke environment supplies the disposable gateway address.
 		r, err := http.NewRequestWithContext(ctx, method, baseURL+path, bytes.NewReader(data))
 		if err != nil {
 			t.Fatal(err)
@@ -118,6 +78,7 @@ func TestDockerAuthClientIntegration(t *testing.T) {
 		if token != "" {
 			r.Header.Set("Authorization", "Bearer "+token)
 		}
+		// #nosec G704 -- The opt-in smoke environment supplies the disposable gateway address.
 		response, err := client.Do(r)
 		if err != nil {
 			t.Fatal("HTTP smoke request failed:", err)
@@ -154,10 +115,7 @@ func TestDockerAuthClientIntegration(t *testing.T) {
 		if json.Unmarshal(body, &access) != nil || access.AccessToken == "" {
 			t.Fatal("login did not issue an access token")
 		}
-		cookies := (&http.Response{Header: headers}).Cookies()
-		if len(cookies) != 1 || !cookies[0].HttpOnly || cookies[0].Path != "/api/auth" || cookies[0].SameSite != http.SameSiteStrictMode {
-			t.Fatal("incorrect refresh cookie through gateway")
-		}
+		assertDockerRefreshCookie(t, headers)
 		body, _ = request(client, http.MethodGet, "/api/auth/me", access.AccessToken, nil, 200)
 		var user generated.CurrentUser
 		if json.Unmarshal(body, &user) != nil || user.Id != f.id || string(user.Role) != f.role {
@@ -183,11 +141,78 @@ func TestDockerAuthClientIntegration(t *testing.T) {
 		}
 	}
 	before, _ := request(plain, http.MethodGet, "/api/.well-known/jwks.json", "", nil, 200)
+	recreateDockerServices(t, ctx, plain, baseURL, envFile, project, override)
+	after, _ := request(plain, http.MethodGet, "/api/.well-known/jwks.json", "", nil, 200)
+	if !bytes.Equal(before, after) {
+		t.Fatal("auth signing key changed after container recreation")
+	}
+	request(firstClient, http.MethodGet, "/api/auth/me", firstAccess, nil, 200)
+	request(firstClient, http.MethodGet, "/api/client/company", firstAccess, nil, 200)
+	_, headers := request(firstClient, http.MethodPost, "/api/auth/refresh", "", nil, 200)
+	if headers.Get("Set-Cookie") != "" {
+		t.Fatal("refresh rotated its cookie after restart")
+	}
+	request(firstClient, http.MethodPost, "/api/auth/logout", "", nil, 204)
+	request(firstClient, http.MethodPost, "/api/auth/refresh", "", nil, 401)
+}
+
+func seedDockerUsers(t *testing.T, ctx context.Context, authDB, clientDB *pgxpool.Pool, hash string) []dockerUserFixture {
+	t.Helper()
+	fixtures := make([]dockerUserFixture, 0, 4)
+	t.Cleanup(func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 10*time.Second)
+		defer stop()
+		for _, f := range fixtures {
+			if _, err := authDB.Exec(cleanup, `DELETE FROM refresh_tokens WHERE user_id=$1`, f.id); err != nil {
+				t.Error(err)
+			}
+			if _, err := authDB.Exec(cleanup, `DELETE FROM users WHERE id=$1`, f.id); err != nil {
+				t.Error(err)
+			}
+			if f.org != uuid.Nil {
+				if _, err := clientDB.Exec(cleanup, `DELETE FROM companies WHERE org_id=$1`, f.org); err != nil {
+					t.Error(err)
+				}
+				if _, err := authDB.Exec(cleanup, `DELETE FROM organizations WHERE id=$1`, f.org); err != nil {
+					t.Error(err)
+				}
+			}
+		}
+	})
+	for i, role := range []string{model.RoleClient, model.RoleClient, model.RoleAnalyst, model.RoleAdmin} {
+		f := dockerUserFixture{id: uuid.New(), role: role, name: "docker-smoke-" + uuid.NewString()}
+		if role == model.RoleClient {
+			f.org = uuid.New()
+		}
+		fixtures = append(fixtures, f)
+		var org any
+		if f.org != uuid.Nil {
+			org = f.org
+			inn := fmt.Sprintf("%010d", 1000000000+time.Now().UnixNano()%8000000000+int64(i))
+			if _, err := authDB.Exec(ctx, `INSERT INTO organizations (id, inn, name) VALUES ($1,$2,$3)`, f.org, inn, f.name); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := clientDB.Exec(ctx, `INSERT INTO companies (org_id, inn, name, okved, registered_at, revenue_12m_kopecks, profit_12m_kopecks, obligations_kopecks)
+			VALUES ($1,$2,$3,'62.01','2020-01-01',0,0,0)`, f.org, inn, f.name); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := authDB.Exec(ctx, `INSERT INTO users (id,email,full_name,password_hash,role,org_id,can_submit)
+		VALUES ($1,$2,'Docker smoke',$3,$4,$5,$6)`, f.id, f.id.String()+"@example.test", hash, role, org, role == model.RoleClient); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return fixtures
+}
+
+func recreateDockerServices(t *testing.T, ctx context.Context, plain *http.Client, baseURL, envFile, project, override string) {
+	t.Helper()
 	composeFile, err := filepath.Abs("../../../../deploy/docker-compose.yml")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, service := range []string{"auth", "client-service"} {
+		// #nosec G702 -- The opt-in smoke uses fixed Docker arguments and a dedicated Compose project.
 		command := exec.CommandContext(ctx, "docker", "compose", "--env-file", envFile, "--project-name", project,
 			"-f", composeFile, "-f", override, "up", "-d", "--no-deps", "--force-recreate", "--wait", service)
 		if output, err := command.CombinedOutput(); err != nil {
@@ -196,10 +221,12 @@ func TestDockerAuthClientIntegration(t *testing.T) {
 		// nginx refreshes Docker DNS asynchronously after a new container IP.
 		deadline := time.Now().Add(35 * time.Second)
 		for {
+			// #nosec G704 -- The opt-in smoke environment supplies the disposable gateway address.
 			r, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/internal/"+strings.TrimSuffix(service, "-service")+"/readyz", nil)
 			if err != nil {
 				t.Fatal(err)
 			}
+			// #nosec G704 -- The opt-in smoke environment supplies the disposable gateway address.
 			response, err := plain.Do(r)
 			ready := false
 			if err == nil {
@@ -219,16 +246,12 @@ func TestDockerAuthClientIntegration(t *testing.T) {
 			}
 		}
 	}
-	after, _ := request(plain, http.MethodGet, "/api/.well-known/jwks.json", "", nil, 200)
-	if !bytes.Equal(before, after) {
-		t.Fatal("auth signing key changed after container recreation")
+}
+
+func assertDockerRefreshCookie(t *testing.T, headers http.Header) {
+	t.Helper()
+	cookies := (&http.Response{Header: headers}).Cookies()
+	if len(cookies) != 1 || !cookies[0].HttpOnly || cookies[0].Path != "/api/auth" || cookies[0].SameSite != http.SameSiteStrictMode {
+		t.Fatal("incorrect refresh cookie through gateway")
 	}
-	request(firstClient, http.MethodGet, "/api/auth/me", firstAccess, nil, 200)
-	request(firstClient, http.MethodGet, "/api/client/company", firstAccess, nil, 200)
-	_, headers := request(firstClient, http.MethodPost, "/api/auth/refresh", "", nil, 200)
-	if headers.Get("Set-Cookie") != "" {
-		t.Fatal("refresh rotated its cookie after restart")
-	}
-	request(firstClient, http.MethodPost, "/api/auth/logout", "", nil, 204)
-	request(firstClient, http.MethodPost, "/api/auth/refresh", "", nil, 401)
 }

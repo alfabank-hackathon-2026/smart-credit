@@ -6,12 +6,13 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/domainerror"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/middleware"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
-	"github.com/google/uuid"
 )
 
 func (h *Handler) Handle(ctx context.Context, request generated.CancelApplicationRequestObject) (generated.CancelApplicationResponseObject, error) {
@@ -43,7 +44,7 @@ func (h *Handler) Handle(ctx context.Context, request generated.CancelApplicatio
 		return problemResponse{domainerror.Map(ctx, err)}, nil
 	}
 	return generated.CancelApplication202JSONResponse{
-		ApplicationId: common.Id(accepted.ApplicationID), PendingAction: accepted.PendingAction,
+		ApplicationId: accepted.ApplicationID, PendingAction: accepted.PendingAction,
 	}, nil
 }
 

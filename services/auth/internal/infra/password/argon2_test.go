@@ -9,6 +9,7 @@ import (
 
 func TestHashAndVerify(t *testing.T) {
 	h := New()
+	// #nosec G101 -- Synthetic Unicode password for a hash round trip.
 	const password = "  длинный пароль 🔐  "
 	first, err := h.Hash(password)
 	if err != nil {

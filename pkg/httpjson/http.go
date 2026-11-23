@@ -14,11 +14,13 @@ func Write(w http.ResponseWriter, status int, v any) {
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
 }
+
 func Problem(w http.ResponseWriter, status int, code string) {
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]any{"type": "about:blank", "title": code, "status": status, "code": code})
 }
+
 func Read(w http.ResponseWriter, r *http.Request, v any) error {
 	r.Body = http.MaxBytesReader(w, r.Body, 256*1024)
 	d := json.NewDecoder(r.Body)
@@ -32,6 +34,7 @@ func Read(w http.ResponseWriter, r *http.Request, v any) error {
 	}
 	return nil
 }
+
 func Version(r *http.Request) (int64, error) {
 	s := r.Header.Get("If-Match")
 	if len(s) < 3 || !strings.HasPrefix(s, `"`) || !strings.HasSuffix(s, `"`) {

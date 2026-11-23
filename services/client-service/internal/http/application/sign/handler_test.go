@@ -7,11 +7,11 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/middleware"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
-	"github.com/google/uuid"
 )
 
 func TestHandleSignsContract(t *testing.T) {
@@ -19,9 +19,9 @@ func TestHandleSignsContract(t *testing.T) {
 	response, err := New(usecaseMock{accepted: model.ActionAccepted{
 		ApplicationID: applicationID, PendingAction: "SIGN_PENDING",
 	}}).Handle(withClient(t), generated.SignContractRequestObject{
-		ApplicationId: common.Id(applicationID),
-		Params:        generated.SignContractParams{IdempotencyKey: common.IdempotencyKey(uuid.New())},
-		Body:          &generated.OfferActionRequest{OfferId: common.Id(offerID)},
+		ApplicationId: applicationID,
+		Params:        generated.SignContractParams{IdempotencyKey: uuid.New()},
+		Body:          &generated.OfferActionRequest{OfferId: offerID},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -34,15 +34,15 @@ func TestHandleSignsContract(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if recorder.Code != http.StatusAccepted || body.ApplicationId != common.Id(applicationID) || body.PendingAction != "SIGN_PENDING" {
+	if recorder.Code != http.StatusAccepted || body.ApplicationId != applicationID || body.PendingAction != "SIGN_PENDING" {
 		t.Fatalf("status = %d, body = %+v", recorder.Code, body)
 	}
 }
 
 func TestHandleRejectsMissingOffer(t *testing.T) {
 	response, err := New(usecaseMock{}).Handle(withClient(t), generated.SignContractRequestObject{
-		ApplicationId: common.Id(uuid.New()),
-		Params:        generated.SignContractParams{IdempotencyKey: common.IdempotencyKey(uuid.New())},
+		ApplicationId: uuid.New(),
+		Params:        generated.SignContractParams{IdempotencyKey: uuid.New()},
 		Body:          &generated.OfferActionRequest{},
 	})
 	if err != nil {

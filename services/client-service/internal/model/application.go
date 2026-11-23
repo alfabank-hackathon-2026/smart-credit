@@ -3,9 +3,9 @@ package model
 import (
 	"time"
 
-	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
-
 	"github.com/google/uuid"
+
+	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 )
 
 type Application struct {

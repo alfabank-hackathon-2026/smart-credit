@@ -10,9 +10,11 @@ import (
 	outboxrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/outbox"
 )
 
-const pollInterval = 2 * time.Second
-const operationTimeout = 15 * time.Second
-const finishTimeout = 5 * time.Second
+const (
+	pollInterval     = 2 * time.Second
+	operationTimeout = 15 * time.Second
+	finishTimeout    = 5 * time.Second
+)
 
 var ErrLeaseLost = errors.New("outbox event lease lost")
 

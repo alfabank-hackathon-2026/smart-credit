@@ -8,10 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/infra/password"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/infra/password"
 )
 
 const (
@@ -124,24 +125,7 @@ func readUsers(t *testing.T, db *pgxpool.Pool, credentials Credentials) map[uuid
 		if err != nil || !valid {
 			t.Fatalf("account %q has invalid Argon2id hash: %v", email, err)
 		}
-		switch email {
-		case "analyst@smart-credit.test":
-			if id.String() != analystID || role != "ANALYST" || orgID != nil || canSubmit {
-				t.Fatalf("invalid analyst: %s %s %v %v", id, role, orgID, canSubmit)
-			}
-		case "admin@smart-credit.test":
-			if id.String() != adminID || role != "ADMIN" || orgID != nil || canSubmit {
-				t.Fatalf("invalid admin: %s %s %v %v", id, role, orgID, canSubmit)
-			}
-		case "client@smart-credit.test":
-			if id.String() != clientID || role != "CLIENT" || orgID == nil || orgID.String() != organizationID || !canSubmit {
-				t.Fatalf("invalid client: %s %s %v %v", id, role, orgID, canSubmit)
-			}
-		default:
-			if role != "CLIENT" || orgID == nil || orgID.String() != personas[email] || !canSubmit {
-				t.Fatalf("invalid persona client %s: %s %v %v", email, role, orgID, canSubmit)
-			}
-		}
+		checkSeedUser(t, id, email, role, orgID, canSubmit, personas[email])
 		result[id] = hash
 	}
 	if err := rows.Err(); err != nil {
@@ -151,6 +135,28 @@ func readUsers(t *testing.T, db *pgxpool.Pool, credentials Credentials) map[uuid
 		t.Fatalf("seeded %d accounts, want %d", len(result), 3+len(personaClients))
 	}
 	return result
+}
+
+func checkSeedUser(t *testing.T, id uuid.UUID, email, role string, orgID *uuid.UUID, canSubmit bool, personaOrgID string) {
+	t.Helper()
+	switch email {
+	case "analyst@smart-credit.test":
+		if id.String() != analystID || role != "ANALYST" || orgID != nil || canSubmit {
+			t.Fatalf("invalid analyst: %s %s %v %v", id, role, orgID, canSubmit)
+		}
+	case "admin@smart-credit.test":
+		if id.String() != adminID || role != "ADMIN" || orgID != nil || canSubmit {
+			t.Fatalf("invalid admin: %s %s %v %v", id, role, orgID, canSubmit)
+		}
+	case "client@smart-credit.test":
+		if id.String() != clientID || role != "CLIENT" || orgID == nil || orgID.String() != organizationID || !canSubmit {
+			t.Fatalf("invalid client: %s %s %v %v", id, role, orgID, canSubmit)
+		}
+	default:
+		if role != "CLIENT" || orgID == nil || orgID.String() != personaOrgID || !canSubmit {
+			t.Fatalf("invalid persona client %s: %s %v %v", email, role, orgID, canSubmit)
+		}
+	}
 }
 
 func isolatedDatabase(t *testing.T) *pgxpool.Pool {

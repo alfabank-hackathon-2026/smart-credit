@@ -8,12 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/middleware"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
-	"github.com/google/uuid"
 )
 
 func TestHandleSubmitsApplication(t *testing.T) {
@@ -25,8 +26,8 @@ func TestHandleSubmitsApplication(t *testing.T) {
 		Status:  "SUBMITTED", StageLabel: "Отправлена", NextAction: "Ожидайте решения банка", Version: 3,
 	}}
 	response, err := New(usecase).Handle(withClient(t), generated.SubmitApplicationRequestObject{
-		ApplicationId: common.Id(applicationID),
-		Params:        generated.SubmitApplicationParams{IdempotencyKey: common.IdempotencyKey(uuid.New())},
+		ApplicationId: applicationID,
+		Params:        generated.SubmitApplicationParams{IdempotencyKey: uuid.New()},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -42,14 +43,14 @@ func TestHandleSubmitsApplication(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if body.Id != common.Id(applicationID) || body.Status != common.ClientStatus("SUBMITTED") {
+	if body.Id != applicationID || body.Status != common.ClientStatus("SUBMITTED") {
 		t.Fatalf("body = %+v", body)
 	}
 }
 
 func TestHandleRejectsMissingIdempotencyKey(t *testing.T) {
 	usecase := &usecaseMock{}
-	response, err := New(usecase).Handle(withClient(t), generated.SubmitApplicationRequestObject{ApplicationId: common.Id(uuid.New())})
+	response, err := New(usecase).Handle(withClient(t), generated.SubmitApplicationRequestObject{ApplicationId: uuid.New()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,8 +95,8 @@ func TestHandleMapsSubmissionErrors(t *testing.T) {
 
 func validRequest() generated.SubmitApplicationRequestObject {
 	return generated.SubmitApplicationRequestObject{
-		ApplicationId: common.Id(uuid.New()),
-		Params:        generated.SubmitApplicationParams{IdempotencyKey: common.IdempotencyKey(uuid.New())},
+		ApplicationId: uuid.New(),
+		Params:        generated.SubmitApplicationParams{IdempotencyKey: uuid.New()},
 	}
 }
 
@@ -138,8 +139,8 @@ func (m verifierMock) Verify(context.Context, string) (model.Principal, error) {
 func TestHandleRequiresSubmitPermission(t *testing.T) {
 	usecase := &usecaseMock{}
 	response, err := New(usecase).Handle(withPrincipal(t, false), generated.SubmitApplicationRequestObject{
-		ApplicationId: common.Id(uuid.New()),
-		Params:        generated.SubmitApplicationParams{IdempotencyKey: common.IdempotencyKey(uuid.New())},
+		ApplicationId: uuid.New(),
+		Params:        generated.SubmitApplicationParams{IdempotencyKey: uuid.New()},
 	})
 	if err != nil {
 		t.Fatal(err)

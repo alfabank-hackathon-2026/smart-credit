@@ -5,12 +5,13 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/domainerror"
 	authmiddleware "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/middleware/auth"
 	auditcase "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/audit"
-	"github.com/google/uuid"
 )
 
 type UseCase interface {
@@ -43,6 +44,7 @@ func (h *Handler) Handle(ctx context.Context, request generated.GetCaseAuditRequ
 	}
 	return generated.GetCaseAudit200JSONResponse{Items: items, NextCursor: output.NextCursor}, nil
 }
+
 func bankStatus(value *string) *common.BankStatus {
 	if value == nil {
 		return nil

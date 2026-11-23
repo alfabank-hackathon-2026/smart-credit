@@ -9,11 +9,12 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	applicationdocument "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/application/document"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	documentusecase "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/application/document"
-	"github.com/google/uuid"
 )
 
 type uploadRepositoryFunc func(context.Context, model.AddApplicationDocumentParams) (model.ApplicationDocument, error)
@@ -39,7 +40,8 @@ func TestMultipartDocumentHTTP(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			userID, orgID, appID := uuid.New(), uuid.New(), uuid.New()
 			called := false
-			handler := New(Params{Verifier: verifierMock{principal: model.Principal{UserID: userID, OrgID: orgID, Role: "CLIENT"}},
+			handler := New(Params{
+				Verifier: verifierMock{principal: model.Principal{UserID: userID, OrgID: orgID, Role: "CLIENT"}},
 				ApplicationDocument: applicationdocument.New(documentusecase.New(uploadRepositoryFunc(func(_ context.Context, params model.AddApplicationDocumentParams) (model.ApplicationDocument, error) {
 					called = true
 					if params.OrgID != orgID || params.UserID != userID || params.ApplicationID != appID || params.DocumentType != "BANK_STATEMENT" || params.FileName != tc.file || !bytes.Equal(params.Content, tc.content) {

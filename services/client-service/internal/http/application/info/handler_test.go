@@ -7,11 +7,11 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/middleware"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
-	"github.com/google/uuid"
 )
 
 func TestHandleAcceptsInfoResponse(t *testing.T) {
@@ -19,10 +19,10 @@ func TestHandleAcceptsInfoResponse(t *testing.T) {
 	handler := New(usecaseMock{accepted: model.ActionAccepted{ApplicationID: applicationID, PendingAction: "INFO_SENT"}})
 	term := 18
 	response, err := handler.Handle(withClient(t), generated.ProvideInfoRequestObject{
-		ApplicationId: common.Id(applicationID),
-		Params:        generated.ProvideInfoParams{IdempotencyKey: common.IdempotencyKey(uuid.New())},
+		ApplicationId: applicationID,
+		Params:        generated.ProvideInfoParams{IdempotencyKey: uuid.New()},
 		Body: &generated.ProvideInfoJSONRequestBody{
-			RequestId: common.Id(requestID),
+			RequestId: requestID,
 			Fields:    &generated.LoanFieldsPatch{TermMonths: &term},
 		},
 	})
@@ -37,15 +37,15 @@ func TestHandleAcceptsInfoResponse(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if recorder.Code != http.StatusAccepted || body.ApplicationId != common.Id(applicationID) || body.PendingAction != "INFO_SENT" {
+	if recorder.Code != http.StatusAccepted || body.ApplicationId != applicationID || body.PendingAction != "INFO_SENT" {
 		t.Fatalf("status = %d, body = %+v", recorder.Code, body)
 	}
 }
 
 func TestHandleRejectsMissingBody(t *testing.T) {
 	response, err := New(usecaseMock{}).Handle(withClient(t), generated.ProvideInfoRequestObject{
-		ApplicationId: common.Id(uuid.New()),
-		Params:        generated.ProvideInfoParams{IdempotencyKey: common.Id(uuid.New())},
+		ApplicationId: uuid.New(),
+		Params:        generated.ProvideInfoParams{IdempotencyKey: uuid.New()},
 	})
 	if err != nil {
 		t.Fatal(err)

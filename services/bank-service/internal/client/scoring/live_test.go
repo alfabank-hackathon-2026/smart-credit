@@ -4,8 +4,9 @@ import (
 	"os"
 	"testing"
 
-	scoringpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/scoring"
 	"github.com/google/uuid"
+
+	scoringpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/scoring"
 )
 
 // TestLiveScoringAdapter runs only when a scoring endpoint is explicitly provided.
@@ -80,14 +81,15 @@ func TestLiveScoringAdapter(t *testing.T) {
 			if response.AssessmentStatus != tc.status || len(response.DataIssues) != tc.issueCount {
 				t.Fatalf("status=%s issues=%v; want status=%s issue count=%d", response.AssessmentStatus, response.DataIssues, tc.status, tc.issueCount)
 			}
-			if tc.status == scoringpb.AssessmentStatus_ASSESSMENT_STATUS_ASSESSED {
+			switch {
+			case tc.status == scoringpb.AssessmentStatus_ASSESSMENT_STATUS_ASSESSED:
 				if response.Score == nil || *response.Score != tc.score || response.Grade != tc.grade {
 					t.Fatalf("score=%v grade=%s; want score=%d grade=%s", response.Score, response.Grade, tc.score, tc.grade)
 				}
 				t.Logf("status=%s score=%d grade=%s", response.AssessmentStatus, *response.Score, response.Grade)
-			} else if response.Score != nil {
+			case response.Score != nil:
 				t.Fatalf("unassessed response has score %d", *response.Score)
-			} else {
+			default:
 				if len(response.DataIssues) != 1 || response.DataIssues[0].Code != "MISSING_VALUE" || response.DataIssues[0].FieldPath != "features.total_debt" {
 					t.Fatalf("data issues=%v; want missing total debt", response.DataIssues)
 				}

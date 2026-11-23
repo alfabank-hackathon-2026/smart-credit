@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	profileconv "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
+	profileconv "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
 )
 
 func TestCreateCompanyMapsConflict(t *testing.T) {

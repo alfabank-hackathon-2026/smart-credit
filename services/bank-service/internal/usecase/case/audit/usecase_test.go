@@ -22,6 +22,7 @@ func (r *repoStub) ListAudit(_ context.Context, q Query) ([]Entry, error) {
 	r.calls++
 	return r.items, nil
 }
+
 func TestAuditPaginatesSameTimestampAndBindsCursorToCase(t *testing.T) {
 	caseID := uuid.New()
 	at := time.Date(2026, 10, 24, 12, 0, 0, 0, time.UTC)
@@ -44,6 +45,7 @@ func TestAuditPaginatesSameTimestampAndBindsCursorToCase(t *testing.T) {
 		t.Fatalf("foreign case cursor=%v", err)
 	}
 }
+
 func TestAuditDistinguishesMissingCaseAndEmptyHistory(t *testing.T) {
 	repo := &repoStub{}
 	_, err := New(repo).Execute(t.Context(), Input{CaseID: uuid.New()})
@@ -57,6 +59,7 @@ func TestAuditDistinguishesMissingCaseAndEmptyHistory(t *testing.T) {
 		t.Fatalf("empty history=%+v error=%v", out, err)
 	}
 }
+
 func TestAuditRejectsInvalidLimitAndCursor(t *testing.T) {
 	repo := &repoStub{exists: true}
 	zero := 0

@@ -97,59 +97,14 @@ func Parse(content []byte) (Result, error) {
 		return Result{}, &ParseError{Code: UnsupportedFormat, Detail: "unsupported line ending"}
 	}
 	p := parser{lines: nonemptyLines(text)}
-	if !p.hasNext() || p.next().text != heading {
-		return Result{}, &ParseError{Code: UnsupportedFormat, Detail: "missing demo statement heading"}
+	result := Result{
+		Format: FormatDemoTXTV1, DocumentType: DocumentType, Currency: CurrencyRUB,
+		Operations: make([]Operation, 0),
 	}
-	for p.hasNext() && !strings.HasPrefix(p.peek().text, "Тип документа:") {
-		if p.peek().text == "ОСТАТКИ И ОБОРОТЫ" || p.peek().text == "ОПЕРАЦИИ" {
-			return Result{}, invalid(p.peek().number, "missing document type")
-		}
-		p.next()
-	}
-	if !p.hasNext() {
-		return Result{}, invalid(0, "missing document type")
-	}
-	value, err := p.field("Тип документа")
-	if err != nil {
+	if err := p.readHeader(&result); err != nil {
 		return Result{}, err
 	}
-	if value != DocumentType {
-		return Result{}, &ParseError{Code: UnsupportedFormat, Detail: "only BANK_STATEMENT is supported"}
-	}
-	result := Result{Format: FormatDemoTXTV1, DocumentType: DocumentType, Currency: CurrencyRUB,
-		Operations: make([]Operation, 0)}
-	if result.AccountOwner, err = p.field("Владелец счёта"); err != nil {
-		return Result{}, err
-	}
-	if result.AccountID, err = p.field("Идентификатор счёта"); err != nil {
-		return Result{}, err
-	}
-	if value, err = p.field("Начало периода"); err != nil {
-		return Result{}, err
-	}
-	if result.PeriodStart, err = parseDate(value, p.previousLine()); err != nil {
-		return Result{}, err
-	}
-	if value, err = p.field("Конец периода"); err != nil {
-		return Result{}, err
-	}
-	if result.PeriodEnd, err = parseDate(value, p.previousLine()); err != nil {
-		return Result{}, err
-	}
-	if result.PeriodEnd.Before(result.PeriodStart) {
-		return Result{}, invalid(p.previousLine(), "period end precedes start")
-	}
-	if value, err = p.field("Валюта"); err != nil {
-		return Result{}, err
-	}
-	if value != CurrencyRUB {
-		return Result{}, &ParseError{Code: UnsupportedFormat, Line: p.previousLine(), Detail: "only RUB is supported"}
-	}
-	if p.hasNext() && strings.HasPrefix(p.peek().text, "Суммы указаны в ") {
-		if p.next().text != "Суммы указаны в рублях; десятичный разделитель — точка." {
-			return Result{}, invalid(p.previousLine(), "unsupported amount notation")
-		}
-	}
+	var err error
 	if err := p.expect("ОСТАТКИ И ОБОРОТЫ"); err != nil {
 		return Result{}, err
 	}
@@ -168,19 +123,82 @@ func Parse(content []byte) (Result, error) {
 	if err := p.expect("ОПЕРАЦИИ"); err != nil {
 		return Result{}, err
 	}
+	if err := p.readOperations(&result); err != nil {
+		return Result{}, err
+	}
+	return result, nil
+}
+
+func (p *parser) readHeader(result *Result) error {
+	if !p.hasNext() || p.next().text != heading {
+		return &ParseError{Code: UnsupportedFormat, Detail: "missing demo statement heading"}
+	}
+	for p.hasNext() && !strings.HasPrefix(p.peek().text, "Тип документа:") {
+		if p.peek().text == "ОСТАТКИ И ОБОРОТЫ" || p.peek().text == "ОПЕРАЦИИ" {
+			return invalid(p.peek().number, "missing document type")
+		}
+		p.next()
+	}
+	if !p.hasNext() {
+		return invalid(0, "missing document type")
+	}
+	value, err := p.field("Тип документа")
+	if err != nil {
+		return err
+	}
+	if value != DocumentType {
+		return &ParseError{Code: UnsupportedFormat, Detail: "only BANK_STATEMENT is supported"}
+	}
+	if result.AccountOwner, err = p.field("Владелец счёта"); err != nil {
+		return err
+	}
+	if result.AccountID, err = p.field("Идентификатор счёта"); err != nil {
+		return err
+	}
+	if value, err = p.field("Начало периода"); err != nil {
+		return err
+	}
+	if result.PeriodStart, err = parseDate(value, p.previousLine()); err != nil {
+		return err
+	}
+	if value, err = p.field("Конец периода"); err != nil {
+		return err
+	}
+	if result.PeriodEnd, err = parseDate(value, p.previousLine()); err != nil {
+		return err
+	}
+	if result.PeriodEnd.Before(result.PeriodStart) {
+		return invalid(p.previousLine(), "period end precedes start")
+	}
+	if value, err = p.field("Валюта"); err != nil {
+		return err
+	}
+	if value != CurrencyRUB {
+		return &ParseError{Code: UnsupportedFormat, Line: p.previousLine(), Detail: "only RUB is supported"}
+	}
+	if p.hasNext() && strings.HasPrefix(p.peek().text, "Суммы указаны в ") {
+		if p.next().text != "Суммы указаны в рублях; десятичный разделитель — точка." {
+			return invalid(p.previousLine(), "unsupported amount notation")
+		}
+	}
+	return nil
+}
+
+func (p *parser) readOperations(result *Result) error {
 	seen := make(map[string]struct{})
 	var credits, debits int64
+	var err error
 	for p.hasNext() && p.peek().text != "ПРИМЕЧАНИЕ" {
 		if len(result.Operations) >= MaxOperations {
-			return Result{}, &ParseError{Code: LimitExceeded, Line: p.peek().number, Detail: "too many operations"}
+			return &ParseError{Code: LimitExceeded, Line: p.peek().number, Detail: "too many operations"}
 		}
 		operationLine := p.peek().number
 		operation, parseErr := p.operation(result.PeriodStart, result.PeriodEnd)
 		if parseErr != nil {
-			return Result{}, parseErr
+			return parseErr
 		}
 		if _, duplicate := seen[operation.ID]; duplicate {
-			return Result{}, invalid(operationLine, "duplicate operation id")
+			return invalid(operationLine, "duplicate operation id")
 		}
 		seen[operation.ID] = struct{}{}
 		if operation.Direction == Credit {
@@ -189,19 +207,19 @@ func Parse(content []byte) (Result, error) {
 			debits, err = addMoney(debits, operation.AmountKopecks)
 		}
 		if err != nil {
-			return Result{}, invalid(p.previousLine(), "operation total overflows")
+			return invalid(p.previousLine(), "operation total overflows")
 		}
 		result.Operations = append(result.Operations, operation)
 	}
 	if credits != result.TotalCreditsKopecks || debits != result.TotalDebitsKopecks {
-		return Result{}, &ParseError{Code: InconsistentTotals, Detail: "operation sums differ from stated turnovers"}
+		return &ParseError{Code: InconsistentTotals, Detail: "operation sums differ from stated turnovers"}
 	}
 	available, err := addMoney(result.OpeningBalanceKopecks, result.TotalCreditsKopecks)
 	if err != nil || result.TotalDebitsKopecks > available ||
 		available-result.TotalDebitsKopecks != result.ClosingBalanceKopecks {
-		return Result{}, &ParseError{Code: InconsistentTotals, Detail: "closing balance does not match opening balance and turnovers"}
+		return &ParseError{Code: InconsistentTotals, Detail: "closing balance does not match opening balance and turnovers"}
 	}
-	return result, nil
+	return nil
 }
 
 func nonemptyLines(text string) []line {

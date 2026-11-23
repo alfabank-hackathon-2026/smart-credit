@@ -8,19 +8,25 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/config"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/infra/jwt"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/model"
-	"github.com/google/uuid"
 )
 
 func testConfig(path string) config.Config {
 	return config.Config{
-		JWT: config.JWTConfig{Issuer: "smart-credit-auth", Audience: "smart-credit", AccessTTL: 15 * time.Minute,
-			KeyID: "auth-v1", PrivateKeyPath: path},
-		Database: config.DatabaseConfig{URL: "postgres://auth:auth@127.0.0.1:1/auth_db?sslmode=disable",
+		JWT: config.JWTConfig{
+			Issuer: "smart-credit-auth", Audience: "smart-credit", AccessTTL: 15 * time.Minute,
+			KeyID: "auth-v1", PrivateKeyPath: path,
+		},
+		// #nosec G101 -- Synthetic URL used to test unavailable local PostgreSQL.
+		Database: config.DatabaseConfig{
+			URL:            "postgres://auth:auth@127.0.0.1:1/auth_db?sslmode=disable",
 			ConnectTimeout: 10 * time.Millisecond, MaxConnections: 1,
-			MaxConnLifetime: time.Minute, MaxConnIdleTime: time.Minute, HealthCheckPeriod: time.Minute},
+			MaxConnLifetime: time.Minute, MaxConnIdleTime: time.Minute, HealthCheckPeriod: time.Minute,
+		},
 		ReadinessTimeout: 10 * time.Millisecond,
 	}
 }

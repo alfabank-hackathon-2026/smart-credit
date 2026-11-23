@@ -7,14 +7,12 @@ import (
 	"strconv"
 	"strings"
 
-	profileconv "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
-
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
-
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/domainerror"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/middleware"
+	profileconv "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
 )
 
 func (h *Handler) Handle(ctx context.Context, request generated.UpdateCompanyRequestObject) (generated.UpdateCompanyResponseObject, error) {

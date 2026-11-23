@@ -7,16 +7,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/consumer/bankevents"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/testutil"
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 func TestEventEnums(t *testing.T) {
@@ -335,27 +336,7 @@ func TestRepeatedPublicSnapshotsIntegration(t *testing.T) {
 					t.Fatalf("unlinked offer/sign idempotency records = %d, err=%v", unlinked, err)
 				}
 			}
-			otherParams := f.params
-			otherParams.IdempotencyID = uuid.New()
-			other, err := f.repo.Create(t.Context(), otherParams)
-			if err != nil {
-				t.Fatal(err)
-			}
-			// Give the second application a valid submitted state, then ensure an
-			// incoming snapshot cannot steal the first application's child IDs.
-			if _, err := f.db.Exec(t.Context(), `UPDATE applications SET status = 'SUBMITTED', requested_amount_kopecks = 10000,
-			    requested_term_months = 12, purpose_tag = 'WORKING_CAPITAL', submitted_at = now(), client_event_version = 1 WHERE id = $1`, other.ID); err != nil {
-				t.Fatal(err)
-			}
-			conflict := bankStateEvent(other.ID, 1, state)
-			if _, err := bankevents.NewProjection(f.db).Execute(t.Context(), conflict); err == nil {
-				t.Fatal("reused child ID on another application was accepted")
-			}
-			var bankVersion, processed int
-			if err := f.db.QueryRow(t.Context(), `SELECT bank_event_version,
-			    (SELECT count(*) FROM processed_events WHERE event_id = $2) FROM applications WHERE id = $1`, other.ID, conflict.GetEventId()).Scan(&bankVersion, &processed); err != nil || bankVersion != 0 || processed != 0 {
-				t.Fatalf("failed projection was not atomic: bank version=%d, processed=%d, err=%v", bankVersion, processed, err)
-			}
+			assertChildCannotMoveBetweenApplications(t, f, state)
 		})
 	}
 }
@@ -381,5 +362,30 @@ func TestRepeatedBankStageRecordsOneTimelineEntryIntegration(t *testing.T) {
 	}
 	if reviews != 1 || total != 2 {
 		t.Fatalf("bank timeline entries: under review=%d, total=%d", reviews, total)
+	}
+}
+
+func assertChildCannotMoveBetweenApplications(t *testing.T, f applicationFixture, state *eventspb.ApplicationPublicStatePublished) {
+	t.Helper()
+	otherParams := f.params
+	otherParams.IdempotencyID = uuid.New()
+	other, err := f.repo.Create(t.Context(), otherParams)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Give the second application a valid submitted state, then ensure an
+	// incoming snapshot cannot steal the first application's child IDs.
+	if _, err := f.db.Exec(t.Context(), `UPDATE applications SET status = 'SUBMITTED', requested_amount_kopecks = 10000,
+	    requested_term_months = 12, purpose_tag = 'WORKING_CAPITAL', submitted_at = now(), client_event_version = 1 WHERE id = $1`, other.ID); err != nil {
+		t.Fatal(err)
+	}
+	conflict := bankStateEvent(other.ID, 1, state)
+	if _, err := bankevents.NewProjection(f.db).Execute(t.Context(), conflict); err == nil {
+		t.Fatal("reused child ID on another application was accepted")
+	}
+	var bankVersion, processed int
+	if err := f.db.QueryRow(t.Context(), `SELECT bank_event_version,
+	    (SELECT count(*) FROM processed_events WHERE event_id = $2) FROM applications WHERE id = $1`, other.ID, conflict.GetEventId()).Scan(&bankVersion, &processed); err != nil || bankVersion != 0 || processed != 0 {
+		t.Fatalf("failed projection was not atomic: bank version=%d, processed=%d, err=%v", bankVersion, processed, err)
 	}
 }

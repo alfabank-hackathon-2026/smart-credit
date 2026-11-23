@@ -7,13 +7,16 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 )
 
-var ErrLeaseLost = errors.New("scoring case lease lost")
-var ErrPendingAttempt = errors.New("scoring attempt is still pending")
+var (
+	ErrLeaseLost      = errors.New("scoring case lease lost")
+	ErrPendingAttempt = errors.New("scoring attempt is still pending")
+)
 
 type Claim struct {
 	CaseID     uuid.UUID
@@ -58,7 +61,7 @@ func (r *Repository) CurrentAttempt(ctx context.Context, claim Claim) (CurrentAt
 }
 
 // Finish advances only the still leased SCORING case. A completed assessment
-// hands off to DECISION; all other outcomes require analyst review.
+// records the baseline outcome before handing off to DECISION.
 func (r *Repository) Finish(ctx context.Context, claim Claim, inputErrorCode string) (bool, error) {
 	var finished bool
 	err := r.transactions.WithinTransaction(ctx, func(ctx context.Context) error {
@@ -83,14 +86,11 @@ func (r *Repository) Finish(ctx context.Context, claim Claim, inputErrorCode str
 			return ErrPendingAttempt
 		}
 
-		status, reason := scoringDestination(attemptStatus, storedError, inputErrorCode)
-		var recommendation any
-		if status == "MANUAL_REVIEW" {
-			recommendation = "MANUAL_REVIEW"
-		}
+		const status = "DECISION"
+		reason := scoringAuditReason(attemptStatus, storedError, inputErrorCode)
 		var version int64
 		err = queryer.QueryRow(ctx, finishScoringCaseQuery,
-			claim.CaseID, claim.LeaseUntil, status, recommendation).Scan(&version)
+			claim.CaseID, claim.LeaseUntil, status, nil).Scan(&version)
 		if err != nil {
 			return fmt.Errorf("finish scoring case: %w", err)
 		}
@@ -114,20 +114,20 @@ func (r *Repository) Finish(ctx context.Context, claim Claim, inputErrorCode str
 
 // The legacy score is a comparison baseline. Its absence cannot replace or
 // prevent the independent v2 assessment; all errors remain stored in the attempt.
-func scoringDestination(status, storedError *string, inputErrorCode string) (string, string) {
+func scoringAuditReason(status, storedError *string, inputErrorCode string) string {
 	if inputErrorCode != "" {
-		return "DECISION", inputErrorCode
+		return inputErrorCode
 	}
 	if status == nil {
-		return "DECISION", "BASELINE_MISSING_ATTEMPT"
+		return "BASELINE_MISSING_ATTEMPT"
 	}
-	if *status == "ASSESSED" {
-		return "DECISION", ""
+	if *status == statusAssessed {
+		return ""
 	}
 	if storedError != nil && *storedError != "" {
-		return "DECISION", *storedError
+		return *storedError
 	}
-	return "DECISION", "BASELINE_" + *status
+	return "BASELINE_" + *status
 }
 
 func (r *Repository) Release(ctx context.Context, claim Claim) error {

@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/config"
 	bankevents "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/consumer/bankevents"
 	httpapi "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http"
@@ -53,7 +55,6 @@ import (
 	listproducts "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/product/list"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/worker/documentcleanup"
 	clientoutbox "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/worker/outbox"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Container struct {

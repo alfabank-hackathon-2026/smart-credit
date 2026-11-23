@@ -5,8 +5,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/http/domainerror"
 	"github.com/go-chi/chi/v5"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/http/domainerror"
 )
 
 func Requests(logger *slog.Logger) func(http.Handler) http.Handler {
