@@ -6,10 +6,11 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/grpc"
+
 	assistantpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistant"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/decide"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/summary"
-	"google.golang.org/grpc"
 )
 
 type rpcStub struct {
@@ -87,8 +88,10 @@ func TestSummarizePreservesAssistantTemplateSource(t *testing.T) {
 
 func TestExplainMapsPublicFactsOnlyAndSetsDeadline(t *testing.T) {
 	rpc := &rpcStub{response: &assistantpb.TextResponse{Text: "Текст клиенту", ModelVersion: "template"}}
-	facts := decide.Facts{ApplicationID: "case-id", Outcome: "COUNTER", ProductName: "Оборотный кредит", PublicReason: "Иные условия",
-		Offer: &decide.OfferFacts{ProductName: "Гибкий кредит", AmountKopecks: 400000000, TermMonths: 24, RateBPS: 1850}}
+	facts := decide.Facts{
+		ApplicationID: "case-id", Outcome: "COUNTER", ProductName: "Оборотный кредит", PublicReason: "Иные условия",
+		Offer: &decide.OfferFacts{ProductName: "Гибкий кредит", AmountKopecks: 400000000, TermMonths: 24, RateBPS: 1850},
+	}
 	before := time.Now()
 	result, err := New(rpc).Explain(context.Background(), facts)
 	if err != nil || result != "Текст клиенту" {
@@ -99,8 +102,8 @@ func TestExplainMapsPublicFactsOnlyAndSetsDeadline(t *testing.T) {
 		request.GetProductName() != facts.ProductName || request.GetAnalystPublicReason() != facts.PublicReason ||
 		request.GetSelectedOffer().GetProductName() != facts.Offer.ProductName ||
 		request.GetSelectedOffer().GetAmountKopecks() != facts.Offer.AmountKopecks ||
-		request.GetSelectedOffer().GetTermMonths() != int32(facts.Offer.TermMonths) ||
-		request.GetSelectedOffer().GetRateBps() != int32(facts.Offer.RateBPS) {
+		int(request.GetSelectedOffer().GetTermMonths()) != facts.Offer.TermMonths ||
+		int(request.GetSelectedOffer().GetRateBps()) != facts.Offer.RateBPS {
 		t.Fatalf("request = %+v", request)
 	}
 	if rpc.deadline.Before(before) || rpc.deadline.After(before.Add(defaultRequestTimeout+time.Second)) {

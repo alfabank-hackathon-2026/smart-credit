@@ -4,15 +4,16 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+	openapitypes "github.com/oapi-codegen/runtime/types"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
-	"github.com/google/uuid"
-	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
-func apiDate(value string) (openapi_types.Date, bool) {
+func apiDate(value string) (openapitypes.Date, bool) {
 	date, err := time.Parse("2006-01-02", value)
-	return openapi_types.Date{Time: date}, err == nil && date.Format("2006-01-02") == value
+	return openapitypes.Date{Time: date}, err == nil && date.Format("2006-01-02") == value
 }
 
 func toDatePeriod(value *commonpb.DatePeriod) *common.DatePeriod {

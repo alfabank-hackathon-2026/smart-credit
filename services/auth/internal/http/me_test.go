@@ -9,9 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/model"
-	"github.com/google/uuid"
 )
 
 func TestCurrentUserResponse(t *testing.T) {
@@ -88,6 +89,7 @@ func TestCurrentUserRequiresSingleValidBearerToken(t *testing.T) {
 			for _, header := range headers {
 				r.Header.Add("Authorization", header)
 			}
+			// #nosec G124 -- Request cookie carries only the name and value.
 			r.AddCookie(&http.Cookie{Name: "refresh", Value: "valid"})
 			w := httptest.NewRecorder()
 			handler.ServeHTTP(w, r)
@@ -122,14 +124,15 @@ func TestCurrentUserUsecaseErrors(t *testing.T) {
 		r.Header.Set("Authorization", "Bearer valid")
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, r)
-		if errors.Is(err, domain.ErrUnauthorized) {
+		switch {
+		case errors.Is(err, domain.ErrUnauthorized):
 			assertProblem(t, w, 401, "UNAUTHORIZED")
 			if w.Header().Get("WWW-Authenticate") != "Bearer" {
 				t.Fatal("missing challenge")
 			}
-		} else if errors.Is(err, domain.ErrUnavailable) {
+		case errors.Is(err, domain.ErrUnavailable):
 			assertProblem(t, w, 503, "UNAVAILABLE")
-		} else {
+		default:
 			assertProblem(t, w, 500, "INTERNAL_ERROR")
 		}
 		if strings.Contains(w.Body.String(), "private-database-error") {

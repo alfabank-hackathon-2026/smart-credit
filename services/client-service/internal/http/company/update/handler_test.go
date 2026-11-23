@@ -8,13 +8,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	openapitypes "github.com/oapi-codegen/runtime/types"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/domainerror"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/middleware"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
-	"github.com/google/uuid"
-	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
 type usecaseMock struct {
@@ -36,7 +37,7 @@ func (m verifierMock) Verify(context.Context, string) (model.Principal, error) {
 func TestHandleCreatesCompanyAndReturnsETag(t *testing.T) {
 	usecase := &usecaseMock{company: model.Company{INN: "7707083893", Name: "Демо", OKVED: "62.01", RegisteredAt: time.Date(2020, 1, 2, 0, 0, 0, 0, time.UTC), Version: 1}}
 	handler := New(usecase)
-	body := common.CompanyProfile{Inn: "7707083893", Name: "Демо", Okved: "62.01", RegisteredAt: openapi_types.Date{Time: time.Date(2020, 1, 2, 0, 0, 0, 0, time.UTC)}, Revenue12m: &common.Money{Currency: common.MoneyCurrencyRUB}, Profit12m: &common.SignedMoney{Currency: common.SignedMoneyCurrencyRUB}, Obligations: &common.Money{Currency: common.MoneyCurrencyRUB}}
+	body := common.CompanyProfile{Inn: "7707083893", Name: "Демо", Okved: "62.01", RegisteredAt: openapitypes.Date{Time: time.Date(2020, 1, 2, 0, 0, 0, 0, time.UTC)}, Revenue12m: &common.Money{Currency: common.MoneyCurrencyRUB}, Profit12m: &common.SignedMoney{Currency: common.SignedMoneyCurrencyRUB}, Obligations: &common.Money{Currency: common.MoneyCurrencyRUB}}
 	request := generated.UpdateCompanyRequestObject{Body: &body}
 	recorder := serve(t, handler, request)
 	if recorder.Code != http.StatusOK || recorder.Header().Get("ETag") != `"1"` {
@@ -50,7 +51,7 @@ func TestHandleCreatesCompanyAndReturnsETag(t *testing.T) {
 func TestHandleParsesIfMatchAndRejectsMalformedValue(t *testing.T) {
 	usecase := &usecaseMock{company: model.Company{Version: 2}}
 	handler := New(usecase)
-	body := common.CompanyProfile{Inn: "7707083893", Name: "Демо", Okved: "62.01", RegisteredAt: openapi_types.Date{Time: time.Date(2020, 1, 2, 0, 0, 0, 0, time.UTC)}, Revenue12m: &common.Money{Currency: common.MoneyCurrencyRUB}, Profit12m: &common.SignedMoney{Currency: common.SignedMoneyCurrencyRUB}, Obligations: &common.Money{Currency: common.MoneyCurrencyRUB}}
+	body := common.CompanyProfile{Inn: "7707083893", Name: "Демо", Okved: "62.01", RegisteredAt: openapitypes.Date{Time: time.Date(2020, 1, 2, 0, 0, 0, 0, time.UTC)}, Revenue12m: &common.Money{Currency: common.MoneyCurrencyRUB}, Profit12m: &common.SignedMoney{Currency: common.SignedMoneyCurrencyRUB}, Obligations: &common.Money{Currency: common.MoneyCurrencyRUB}}
 	value := `"7"`
 	serve(t, handler, generated.UpdateCompanyRequestObject{Params: generated.UpdateCompanyParams{IfMatch: &value}, Body: &body})
 	if usecase.version == nil || *usecase.version != 7 {
@@ -101,7 +102,7 @@ func TestHandleRejectsMissingFinancialsAndV2WithoutPanic(t *testing.T) {
 
 func TestHandleAcceptsIncompleteV2Profile(t *testing.T) {
 	version := common.N2
-	body := common.CompanyProfile{Inn: "990000000115", Name: "ИП Демо", Okved: "47.11", RegisteredAt: openapi_types.Date{Time: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)}, ProfileSchemaVersion: &version}
+	body := common.CompanyProfile{Inn: "990000000115", Name: "ИП Демо", Okved: "47.11", RegisteredAt: openapitypes.Date{Time: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)}, ProfileSchemaVersion: &version}
 	recorder := serve(t, New(&usecaseMock{}), generated.UpdateCompanyRequestObject{Body: &body})
 	if recorder.Code != 200 {
 		t.Fatalf("v2 response %d %s", recorder.Code, recorder.Body.String())

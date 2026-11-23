@@ -9,13 +9,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/domainerror"
 	authmiddleware "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/middleware/auth"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
 	getcase "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/get"
-	"github.com/google/uuid"
 )
 
 func TestHandlerHandle(t *testing.T) {

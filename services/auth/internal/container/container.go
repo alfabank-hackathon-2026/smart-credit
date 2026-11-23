@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/config"
 	httpapi "github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/http"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/infra/jwt"
@@ -19,8 +22,6 @@ import (
 	logoutuc "github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/usecase/session/logout"
 	refreshuc "github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/usecase/session/refresh"
 	meuc "github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/usecase/user/me"
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Container struct {
@@ -47,10 +48,14 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 	}
 	users, sessions := userrepo.New(db), refreshrepo.New(db)
 	transactions, refreshTokens := transaction.New(db), refreshtoken.New()
-	login := loginuc.New(loginuc.Params{Users: users, Sessions: sessions, Passwords: passwords,
-		AccessTokens: tokens, RefreshTokens: refreshTokens, Transactions: transactions, DummyPasswordHash: dummyHash})
-	refresh := refreshuc.New(refreshuc.Params{Sessions: sessions, AccessTokens: tokens,
-		RefreshTokens: refreshTokens, Transactions: transactions})
+	login := loginuc.New(loginuc.Params{
+		Users: users, Sessions: sessions, Passwords: passwords,
+		AccessTokens: tokens, RefreshTokens: refreshTokens, Transactions: transactions, DummyPasswordHash: dummyHash,
+	})
+	refresh := refreshuc.New(refreshuc.Params{
+		Sessions: sessions, AccessTokens: tokens,
+		RefreshTokens: refreshTokens, Transactions: transactions,
+	})
 	logout := logoutuc.New(logoutuc.Params{Sessions: sessions, RefreshTokens: refreshTokens})
 	return &Container{
 		DB: db, Passwords: passwords, Tokens: tokens,

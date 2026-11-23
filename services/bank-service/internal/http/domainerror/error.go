@@ -6,8 +6,9 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/google/uuid"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 )
 
 type Error struct {

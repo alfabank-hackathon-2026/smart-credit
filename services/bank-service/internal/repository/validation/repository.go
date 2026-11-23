@@ -7,14 +7,15 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/encoding/protojson"
+
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/events/publicstate"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/validation"
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 const infoRequestMessage = "Для продолжения рассмотрения дополните данные заявки."

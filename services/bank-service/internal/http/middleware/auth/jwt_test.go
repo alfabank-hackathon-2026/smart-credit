@@ -7,8 +7,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/jwt"
 	"github.com/google/uuid"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/jwt"
 )
 
 type verifierFunc func(context.Context, string) (jwt.Principal, error)

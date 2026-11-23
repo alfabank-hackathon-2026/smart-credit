@@ -9,8 +9,10 @@ import (
 	"github.com/google/uuid"
 )
 
-const cursorVersion = 1
-const maxCursorLength = 512
+const (
+	cursorVersion   = 1
+	maxCursorLength = 512
+)
 
 type cursorPayload struct {
 	Version    int       `json:"v"`
@@ -26,6 +28,7 @@ func encodeCursor(caseID uuid.UUID, entry Entry) (string, error) {
 	}
 	return base64.RawURLEncoding.EncodeToString(payload), nil
 }
+
 func decodeCursor(caseID uuid.UUID, value *string) (*Cursor, error) {
 	if value == nil {
 		return nil, nil

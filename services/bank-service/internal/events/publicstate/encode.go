@@ -12,9 +12,9 @@ import (
 // field numbers directly until generated protobuf types are added to the repo.
 func UnderReview(eventID, caseID, correlationID uuid.UUID, version int64, occurredAt time.Time) []byte {
 	var timestamp []byte
-	timestamp = appendVarint(timestamp, 1, uint64(occurredAt.Unix()))
+	timestamp = appendSignedVarint(timestamp, 1, occurredAt.Unix())
 	if nanos := occurredAt.Nanosecond(); nanos != 0 {
-		timestamp = appendVarint(timestamp, 2, uint64(nanos))
+		timestamp = appendSignedVarint(timestamp, 2, int64(nanos))
 	}
 
 	var state []byte
@@ -24,9 +24,9 @@ func UnderReview(eventID, caseID, correlationID uuid.UUID, version int64, occurr
 
 	var event []byte
 	event = appendString(event, 1, eventID.String())
-	event = appendString(event, 2, "APPLICATION")
+	event = appendString(event, 2, aggregateApplication)
 	event = appendString(event, 3, caseID.String())
-	event = appendVarint(event, 4, uint64(version))
+	event = appendSignedVarint(event, 4, version)
 	event = appendMessage(event, 5, timestamp)
 	event = appendString(event, 6, correlationID.String())
 	event = appendMessage(event, 16, state)
@@ -39,6 +39,11 @@ func appendString(dst []byte, field protowire.Number, value string) []byte {
 
 func appendVarint(dst []byte, field protowire.Number, value uint64) []byte {
 	return protowire.AppendVarint(protowire.AppendTag(dst, field, protowire.VarintType), value)
+}
+
+// Protobuf int64 varints encode the signed value's two's-complement bits.
+func appendSignedVarint(dst []byte, field protowire.Number, value int64) []byte {
+	return appendVarint(dst, field, uint64(value)) // #nosec G115 -- required by the protobuf int64 wire format.
 }
 
 func appendMessage(dst []byte, field protowire.Number, value []byte) []byte {

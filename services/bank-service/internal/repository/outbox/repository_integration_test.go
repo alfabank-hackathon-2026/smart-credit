@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -89,6 +90,11 @@ func TestRelayClaimsInAggregateOrderAndRecoversLease(t *testing.T) {
 	if marked, err := repository.MarkPublished(ctx, first); err != nil || marked {
 		t.Fatalf("duplicate mark = %v, %v", marked, err)
 	}
+	assertNextOutboxVersion(t, ctx, tx, repository, firstID, secondID)
+}
+
+func assertNextOutboxVersion(t *testing.T, ctx context.Context, tx pgx.Tx, repository *Repository, firstID, secondID uuid.UUID) {
+	t.Helper()
 	second, found, err := repository.ClaimNext(ctx)
 	if err != nil || !found || second.ID != secondID || second.AggregateVersion != 3 ||
 		string(second.Payload) != "second" {

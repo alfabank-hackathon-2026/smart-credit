@@ -6,10 +6,11 @@ import (
 	"testing"
 	"time"
 
-	scoringpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/scoring"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+
+	scoringpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/scoring"
 )
 
 type rpcStub struct {

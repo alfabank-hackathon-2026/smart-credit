@@ -6,20 +6,23 @@ import (
 	"testing"
 	"time"
 
-	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/decision"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/validation"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/proto"
+
+	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/decision"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/validation"
 )
 
-const testProductQuery = `INSERT INTO products (id,version,code,name,purpose_tags,required_document_types,min_amount_kopecks,max_amount_kopecks,min_term_months,max_term_months,indicative_rate_bps,is_active) VALUES ($1,1,$2,'Test loan',ARRAY['WORKING_CAPITAL'],ARRAY['BANK_STATEMENT'],100000000,5000000000,6,36,1600,true)`
-const testRulesQuery = `INSERT INTO product_rules (product_id,product_version,min_company_age_months,max_amount_to_revenue_bps,max_overdue_days,rate_grade_a_bps,rate_grade_b_bps,offer_ttl_hours) VALUES ($1,1,12,5000,30,1500,1600,72)`
-const testCaseQuery = `INSERT INTO cases (id,org_id,client_user_id,product_id,product_version,product_name,company_inn,company_name,company_snapshot,application_snapshot,documents_snapshot,requested_amount_kopecks,requested_term_months,purpose_tag,status,client_event_version) VALUES ($1,$2,$3,$4,1,'Test loan','7707083893','Test company',$5,'{}'::jsonb,$6,300000000,18,'WORKING_CAPITAL','DECISION',1)`
-const testScoreQuery = `INSERT INTO score_results (case_id,score,grade,reasons,features,model_version,feature_schema_version) VALUES ($1,720,'B','[]'::jsonb,'{}'::jsonb,'test','test') RETURNING id`
-const testRowsQuery = `SELECT c.status,c.version,d.outcome,d.rule_version,d.score_result_id,o.rate_bps,o.status,(SELECT count(*) FROM audit_log WHERE case_id=c.id),(SELECT count(*) FROM outbox WHERE aggregate_id=c.id::text) FROM cases c JOIN decisions d ON d.case_id=c.id JOIN offers o ON o.case_id=c.id WHERE c.id=$1`
-const testPayloadQuery = `SELECT payload FROM outbox WHERE aggregate_id=$1`
+const (
+	testProductQuery = `INSERT INTO products (id,version,code,name,purpose_tags,required_document_types,min_amount_kopecks,max_amount_kopecks,min_term_months,max_term_months,indicative_rate_bps,is_active) VALUES ($1,1,$2,'Test loan',ARRAY['WORKING_CAPITAL'],ARRAY['BANK_STATEMENT'],100000000,5000000000,6,36,1600,true)`
+	testRulesQuery   = `INSERT INTO product_rules (product_id,product_version,min_company_age_months,max_amount_to_revenue_bps,max_overdue_days,rate_grade_a_bps,rate_grade_b_bps,offer_ttl_hours) VALUES ($1,1,12,5000,30,1500,1600,72)`
+	testCaseQuery    = `INSERT INTO cases (id,org_id,client_user_id,product_id,product_version,product_name,company_inn,company_name,company_snapshot,application_snapshot,documents_snapshot,requested_amount_kopecks,requested_term_months,purpose_tag,status,client_event_version) VALUES ($1,$2,$3,$4,1,'Test loan','7707083893','Test company',$5,'{}'::jsonb,$6,300000000,18,'WORKING_CAPITAL','DECISION',1)`
+	testScoreQuery   = `INSERT INTO score_results (case_id,score,grade,reasons,features,model_version,feature_schema_version) VALUES ($1,720,'B','[]'::jsonb,'{}'::jsonb,'test','test') RETURNING id`
+	testRowsQuery    = `SELECT c.status,c.version,d.outcome,d.rule_version,d.score_result_id,o.rate_bps,o.status,(SELECT count(*) FROM audit_log WHERE case_id=c.id),(SELECT count(*) FROM outbox WHERE aggregate_id=c.id::text) FROM cases c JOIN decisions d ON d.case_id=c.id JOIN offers o ON o.case_id=c.id WHERE c.id=$1`
+	testPayloadQuery = `SELECT payload FROM outbox WHERE aggregate_id=$1`
+)
 
 func TestAutomaticDecisionPersistsOfferAuditAndEvent(t *testing.T) {
 	url := os.Getenv("BANK_DATABASE_URL")

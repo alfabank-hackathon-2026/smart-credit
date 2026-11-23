@@ -14,9 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/config"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/model"
-	"github.com/google/uuid"
 )
 
 func newManager(t *testing.T) *Manager {
@@ -25,8 +26,10 @@ func newManager(t *testing.T) *Manager {
 	if err := GenerateKey(path); err != nil {
 		t.Fatal(err)
 	}
-	m, err := New(config.JWTConfig{Issuer: "smart-credit-auth", Audience: "smart-credit", AccessTTL: 15 * time.Minute,
-		KeyID: "auth-v1", PrivateKeyPath: path})
+	m, err := New(config.JWTConfig{
+		Issuer: "smart-credit-auth", Audience: "smart-credit", AccessTTL: 15 * time.Minute,
+		KeyID: "auth-v1", PrivateKeyPath: path,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,8 +134,10 @@ func TestVerifyRejectsInvalidTokens(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := header{Algorithm: "RS256", Type: "JWT", KeyID: m.cfg.KeyID}
-			c := claims{Subject: uuid.NewString(), OrgID: uuid.NewString(), Role: model.RoleClient, CanSubmit: true,
-				Issuer: m.cfg.Issuer, Audience: m.cfg.Audience, IssuedAt: 1800000000, Expires: 1800000900}
+			c := claims{
+				Subject: uuid.NewString(), OrgID: uuid.NewString(), Role: model.RoleClient, CanSubmit: true,
+				Issuer: m.cfg.Issuer, Audience: m.cfg.Audience, IssuedAt: 1800000000, Expires: 1800000900,
+			}
 			tc.mutate(&h, &c)
 			assertInvalid(t, m, signedToken(t, m.key, h, c))
 		})
@@ -142,9 +147,11 @@ func TestVerifyRejectsInvalidTokens(t *testing.T) {
 		t.Fatal(err)
 	}
 	parts := strings.Split(valid.Token, ".")
-	for _, raw := range []string{"", "not-a-token", "a.b.c", strings.Repeat("x", 16385),
+	for _, raw := range []string{
+		"", "not-a-token", "a.b.c", strings.Repeat("x", 16385),
 		parts[0] + "." + parts[1] + ".", parts[0] + "." + parts[1] + ".AAAA",
-		parts[0] + "." + parts[1] + "A." + parts[2]} {
+		parts[0] + "." + parts[1] + "A." + parts[2],
+	} {
 		assertInvalid(t, m, raw)
 	}
 	other := newManager(t)

@@ -7,15 +7,14 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assessment"
-
-	"google.golang.org/protobuf/encoding/protojson"
-
-	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
-	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"google.golang.org/protobuf/encoding/protojson"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assessment"
+	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
+	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
 )
 
 var ErrEventConflict = errors.New("bank event ID or aggregate version conflicts with a different event")
@@ -439,6 +438,7 @@ func optionalString(v string) *string {
 	}
 	return &v
 }
+
 func validateRequirements(items []*commonpb.Requirement) error {
 	seen := map[string]bool{}
 	for _, r := range items {

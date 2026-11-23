@@ -14,9 +14,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/config"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/model"
-	"github.com/google/uuid"
 )
 
 var ErrInvalidToken = errors.New("invalid access token")
@@ -63,8 +64,10 @@ func (m *Manager) Issue(principal model.Principal) (model.AccessToken, error) {
 	}
 	now := m.now().Unix()
 	ttl := int64(m.cfg.AccessTTL / time.Second)
-	c := claims{Subject: principal.UserID.String(), Role: principal.Role, CanSubmit: principal.CanSubmit,
-		Issuer: m.cfg.Issuer, Audience: m.cfg.Audience, IssuedAt: now, Expires: now + ttl}
+	c := claims{
+		Subject: principal.UserID.String(), Role: principal.Role, CanSubmit: principal.CanSubmit,
+		Issuer: m.cfg.Issuer, Audience: m.cfg.Audience, IssuedAt: now, Expires: now + ttl,
+	}
 	if principal.Role == model.RoleClient {
 		c.OrgID = principal.OrgID.String()
 	}
@@ -129,8 +132,10 @@ func (m *Manager) Verify(_ context.Context, token string) (model.Principal, erro
 }
 
 func (m *Manager) PublicKey() model.PublicKey {
-	return model.PublicKey{KeyID: m.cfg.KeyID, N: base64.RawURLEncoding.EncodeToString(m.key.N.Bytes()),
-		E: base64.RawURLEncoding.EncodeToString(big.NewInt(int64(m.key.E)).Bytes())}
+	return model.PublicKey{
+		KeyID: m.cfg.KeyID, N: base64.RawURLEncoding.EncodeToString(m.key.N.Bytes()),
+		E: base64.RawURLEncoding.EncodeToString(big.NewInt(int64(m.key.E)).Bytes()),
+	}
 }
 
 func validPrincipal(p model.Principal) bool {

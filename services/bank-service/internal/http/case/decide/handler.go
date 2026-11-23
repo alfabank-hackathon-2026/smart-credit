@@ -8,8 +8,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
+	"github.com/google/uuid"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/generated"
 	gethandler "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/case/get"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/domainerror"
@@ -17,7 +18,6 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/decide"
 	getcase "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/get"
-	"github.com/google/uuid"
 )
 
 // ruleCodePattern finds the domain code inside a wrapped validation error such as

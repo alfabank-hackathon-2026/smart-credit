@@ -6,19 +6,22 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
-	"github.com/google/uuid"
-	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 func TestIncompleteSubmissionStaysDraftIntegration(t *testing.T) {
 	f := newApplicationFixture(t)
 	amount := int64(10000)
-	if _, err := f.repo.Update(t.Context(), model.UpdateApplicationParams{OrgID: f.params.OrgID, ApplicationID: f.draft.ID,
-		ExpectedVersion: f.draft.Version, Patch: model.ApplicationPatch{AmountKopecks: &amount, AmountCurrency: "RUB"}}); err != nil {
+	if _, err := f.repo.Update(t.Context(), model.UpdateApplicationParams{
+		OrgID: f.params.OrgID, ApplicationID: f.draft.ID,
+		ExpectedVersion: f.draft.Version, Patch: model.ApplicationPatch{AmountKopecks: &amount, AmountCurrency: "RUB"},
+	}); err != nil {
 		t.Fatal(err)
 	}
 	params := model.SubmitApplicationParams{OrgID: f.params.OrgID, UserID: f.params.UserID, ApplicationID: f.draft.ID, IdempotencyID: uuid.New()}
@@ -46,13 +49,19 @@ func TestInfoAfterUploadRetainsFullDocumentSnapshotIntegration(t *testing.T) {
 	f := newApplicationFixture(t)
 	f.submit(t)
 	requestID := uuid.New()
-	f.project(t, 1, &eventspb.ApplicationPublicStatePublished{Status: eventspb.ClientStatus_CLIENT_STATUS_NEEDS_INFO, StageLabel: "Нужны данные",
-		ActiveInfoRequest: &commonpb.InfoRequest{RequestId: requestID.String(), CreatedAt: timestamppb.Now(), Message: "Уточните срок и обязательства",
+	f.project(t, 1, &eventspb.ApplicationPublicStatePublished{
+		Status: eventspb.ClientStatus_CLIENT_STATUS_NEEDS_INFO, StageLabel: "Нужны данные",
+		ActiveInfoRequest: &commonpb.InfoRequest{
+			RequestId: requestID.String(), CreatedAt: timestamppb.Now(), Message: "Уточните срок и обязательства",
 			RequiredFields:        []commonpb.InfoField{commonpb.InfoField_INFO_FIELD_COMPANY_OBLIGATIONS, commonpb.InfoField_INFO_FIELD_APPLICATION_TERM_MONTHS},
-			RequiredDocumentTypes: []commonpb.DocumentType{commonpb.DocumentType_DOCUMENT_TYPE_BANK_STATEMENT}}})
+			RequiredDocumentTypes: []commonpb.DocumentType{commonpb.DocumentType_DOCUMENT_TYPE_BANK_STATEMENT},
+		},
+	})
 	hash := sha256.Sum256([]byte("complete response"))
-	params := model.ProvideInfoParams{OrgID: f.params.OrgID, UserID: f.params.UserID, ApplicationID: f.draft.ID,
-		RequestID: requestID, IdempotencyID: uuid.New(), RequestHash: hash[:]}
+	params := model.ProvideInfoParams{
+		OrgID: f.params.OrgID, UserID: f.params.UserID, ApplicationID: f.draft.ID,
+		RequestID: requestID, IdempotencyID: uuid.New(), RequestHash: hash[:],
+	}
 	if _, err := f.repo.ProvideInfo(t.Context(), params); !errors.Is(err, domain.ErrInvalidInfoResponse) {
 		t.Fatal("missing requested fields were accepted")
 	}
@@ -60,8 +69,10 @@ func TestInfoAfterUploadRetainsFullDocumentSnapshotIntegration(t *testing.T) {
 	if err != nil || current.Status != "NEEDS_INFO" || current.PendingAction != nil {
 		t.Fatal("incomplete answer left NEEDS_INFO")
 	}
-	if _, err := f.repo.AddDocument(t.Context(), model.AddApplicationDocumentParams{OrgID: f.params.OrgID, UserID: f.params.UserID,
-		ApplicationID: f.draft.ID, IdempotencyKey: uuid.New(), DocumentType: "BANK_STATEMENT", FileName: "updated.txt", Content: []byte("updated statement")}); err != nil {
+	if _, err := f.repo.AddDocument(t.Context(), model.AddApplicationDocumentParams{
+		OrgID: f.params.OrgID, UserID: f.params.UserID,
+		ApplicationID: f.draft.ID, IdempotencyKey: uuid.New(), DocumentType: "BANK_STATEMENT", FileName: "updated.txt", Content: []byte("updated statement"),
+	}); err != nil {
 		t.Fatal(err)
 	}
 	// Re-read as after a browser reload; document IDs need not be remembered by the UI.

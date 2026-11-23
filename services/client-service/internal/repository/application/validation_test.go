@@ -10,8 +10,10 @@ import (
 )
 
 func TestSubmissionNamesAllMissingInputs(t *testing.T) {
-	snapshot := submitSnapshot{company: companySnapshotJSON{RegisteredAt: "2020-01-01"},
-		product: productSnapshotJSON{RequiredDocumentTypes: []string{"BANK_STATEMENT", "BUSINESS_PLAN"}}}
+	snapshot := submitSnapshot{
+		company: companySnapshotJSON{RegisteredAt: "2020-01-01"},
+		product: productSnapshotJSON{RequiredDocumentTypes: []string{"BANK_STATEMENT", "BUSINESS_PLAN"}},
+	}
 	err := validateSubmitSnapshot(snapshot)
 	var validation *domain.ValidationError
 	if !errors.Is(err, domain.ErrInvalidApplication) || !errors.As(err, &validation) {

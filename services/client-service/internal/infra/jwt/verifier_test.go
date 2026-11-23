@@ -15,8 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/config"
 	"github.com/google/uuid"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/config"
 )
 
 func TestVerifyAndRotateJWKS(t *testing.T) {
@@ -41,8 +42,10 @@ func TestVerifyAndRotateJWKS(t *testing.T) {
 		Timeout: time.Second, CacheTTL: time.Minute,
 	})
 	userID, orgID := uuid.New(), uuid.New()
-	payload := map[string]any{"sub": userID.String(), "org_id": orgID.String(), "role": "CLIENT",
-		"iss": "issuer", "aud": []string{"other", "audience"}, "exp": time.Now().Add(time.Hour).Unix()}
+	payload := map[string]any{
+		"sub": userID.String(), "org_id": orgID.String(), "role": "CLIENT",
+		"iss": "issuer", "aud": []string{"other", "audience"}, "exp": time.Now().Add(time.Hour).Unix(),
+	}
 	token := signToken(t, key, "first", "RS256", payload)
 	for range 2 {
 		principal, err := verifier.Verify(context.Background(), token)
@@ -54,8 +57,10 @@ func TestVerifyAndRotateJWKS(t *testing.T) {
 		t.Fatalf("JWKS requests = %d", calls.Load())
 	}
 	for _, role := range []string{"ANALYST", "ADMIN"} {
-		staffClaims := map[string]any{"sub": userID.String(), "role": role,
-			"iss": "issuer", "aud": "audience", "exp": time.Now().Add(time.Hour).Unix()}
+		staffClaims := map[string]any{
+			"sub": userID.String(), "role": role,
+			"iss": "issuer", "aud": "audience", "exp": time.Now().Add(time.Hour).Unix(),
+		}
 		principal, err := verifier.Verify(t.Context(), signToken(t, key, "first", "RS256", staffClaims))
 		if err != nil || principal.Role != role || principal.UserID != userID || principal.OrgID != uuid.Nil {
 			t.Fatalf("staff JWT without org_id: principal=%+v, err=%v", principal, err)
@@ -89,8 +94,10 @@ func TestVerifyAndRotateJWKS(t *testing.T) {
 		value       any
 	}{
 		{"expired", "exp", time.Now().Add(-time.Minute).Unix()},
-		{"issuer", "iss", "wrong"}, {"audience", "aud", "wrong"},
-		{"organization", "org_id", "invalid"}, {"user", "sub", uuid.Nil.String()},
+		{"issuer", "iss", "wrong"},
+		{"audience", "aud", "wrong"},
+		{"organization", "org_id", "invalid"},
+		{"user", "sub", uuid.Nil.String()},
 		{"not yet valid", "nbf", time.Now().Add(time.Hour).Unix()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

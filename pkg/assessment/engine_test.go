@@ -15,6 +15,7 @@ func demoInput() Input {
 	c := CreditHistory{HistoricalMaxDPD: ptr(0), CurrentDPD: ptr(0), OverdueEpisodes: ptr(0), TotalDebtKopecks: ptr(int64(0)), PeriodFrom: start.Format(time.DateOnly), PeriodTo: start.AddDate(1, 0, -1).Format(time.DateOnly)}
 	return Input{ApplicationID: "00000000-0000-4000-8000-000000000001", InputRevision: 1, Generation: 1, AsOf: now, INN: "7707083893", LegalForm: "LLC", RequestedProductID: "demo-product", RequestedAmount: 100_000_000, RequestedTerm: 12, Purpose: "WORKING_CAPITAL", Submission: Submission{SchemaVersion: 1, Preferences: Preferences{Priority: "KEEP_AMOUNT"}}, Sources: DemoSources("7707083893", "2020-01-01", "ACTIVE", c, now), Products: []Product{{ID: "demo-product", Version: 1, Name: "Демо", Purposes: []string{"WORKING_CAPITAL"}, MinAmount: 10_000_000, MaxAmount: 1_000_000_000, MinTerm: 6, MaxTerm: 36, RateABPS: 1800, RateBBPS: 2200}}}
 }
+
 func TestAssessmentCompleteAndPublicPrivacy(t *testing.T) {
 	in := demoInput()
 	r := Evaluate(in)
@@ -22,8 +23,9 @@ func TestAssessmentCompleteAndPublicPrivacy(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	for _, c := range r.Candidates {
-		if _, e := CheckOffer(in, c.ProductID, c.Schedule.Terms); e != nil {
-			t.Fatal(e)
+		checked, err := CheckOffer(in, c.ProductID, c.Schedule.Terms)
+		if err != nil || checked.ProductID != c.ProductID || checked.Schedule.Terms != c.Schedule.Terms {
+			t.Fatalf("checked offer = %+v, err = %v", checked, err)
 		}
 		if c.Schedule.AmountKopecks > in.RequestedAmount {
 			t.Fatal(c)
@@ -39,6 +41,7 @@ func TestAssessmentCompleteAndPublicPrivacy(t *testing.T) {
 		t.Fatal(r.Financial)
 	}
 }
+
 func TestAdmissionBoundariesAndMissing(t *testing.T) {
 	for _, dpd := range []int{89, 90, 91} {
 		in := demoInput()
@@ -72,6 +75,7 @@ func TestAdmissionBoundariesAndMissing(t *testing.T) {
 		t.Fatal("ambiguous person became borrower block")
 	}
 }
+
 func TestFinancialMissingConflictDuplicateAndDebt(t *testing.T) {
 	in := demoInput()
 	in.Sources.Financials.Months[0].Taxes = nil
@@ -101,6 +105,7 @@ func TestFinancialMissingConflictDuplicateAndDebt(t *testing.T) {
 		t.Fatal(r.Status)
 	}
 }
+
 func TestAlternativesAndManualGate(t *testing.T) {
 	in := demoInput()
 	in.RequestedAmount = 800_000_000
@@ -129,6 +134,7 @@ func TestAlternativesAndManualGate(t *testing.T) {
 		}
 	}
 }
+
 func TestCashGapAndBalloon(t *testing.T) {
 	in := demoInput()
 	in.Sources.Financials.InitialCashKopecks = ptr(int64(0))
@@ -142,6 +148,7 @@ func TestCashGapAndBalloon(t *testing.T) {
 		t.Fatal("balloon ignored")
 	}
 }
+
 func TestVersioningAndRiskIndependence(t *testing.T) {
 	in := demoInput()
 	a := Evaluate(in)

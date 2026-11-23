@@ -6,9 +6,10 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/domainerror"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/jwt"
-	"github.com/google/uuid"
 )
 
 type Verifier interface {

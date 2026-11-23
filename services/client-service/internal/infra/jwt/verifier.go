@@ -16,9 +16,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/config"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
-	"github.com/google/uuid"
 )
 
 var errInvalidToken = errors.New("invalid access token")
@@ -40,8 +41,10 @@ type Verifier struct {
 const unknownKidRefreshInterval = 10 * time.Second
 
 func New(cfg config.JWTConfig) *Verifier {
-	return &Verifier{url: cfg.JWKSURL, issuer: cfg.Issuer, audience: cfg.Audience,
-		client: &http.Client{Timeout: cfg.Timeout}, ttl: cfg.CacheTTL}
+	return &Verifier{
+		url: cfg.JWKSURL, issuer: cfg.Issuer, audience: cfg.Audience,
+		client: &http.Client{Timeout: cfg.Timeout}, ttl: cfg.CacheTTL,
+	}
 }
 
 type claims struct {

@@ -9,12 +9,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/middleware"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
-	"github.com/google/uuid"
 )
 
 type verifierMock struct{ principal model.Principal }
@@ -33,8 +34,8 @@ func TestHandleCreatesDraft(t *testing.T) {
 	ctx := withClient(t)
 	principal, _ := middleware.Client(ctx)
 	response, err := New(usecase).Handle(ctx, generated.CreateApplicationRequestObject{
-		Params: generated.CreateApplicationParams{IdempotencyKey: common.IdempotencyKey(idempotencyID)},
-		Body:   &generated.CreateApplicationJSONRequestBody{ProductId: common.Id(productID)},
+		Params: generated.CreateApplicationParams{IdempotencyKey: idempotencyID},
+		Body:   &generated.CreateApplicationJSONRequestBody{ProductId: productID},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -47,7 +48,7 @@ func TestHandleCreatesDraft(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if recorder.Code != http.StatusCreated || !usecase.called || body.Id != common.Id(applicationID) || body.ProductId != common.Id(productID) ||
+	if recorder.Code != http.StatusCreated || !usecase.called || body.Id != applicationID || body.ProductId != productID ||
 		body.Status != common.ClientStatus("DRAFT") || body.Company.Inn != "7707083893" {
 		t.Fatalf("status = %d, called = %v, body = %+v", recorder.Code, usecase.called, body)
 	}
@@ -61,7 +62,7 @@ func TestHandleCreatesDraft(t *testing.T) {
 func TestHandleRejectsInvalidRequest(t *testing.T) {
 	usecase := &usecaseMock{}
 	response, err := New(usecase).Handle(withClient(t), generated.CreateApplicationRequestObject{
-		Params: generated.CreateApplicationParams{IdempotencyKey: common.IdempotencyKey(uuid.New())},
+		Params: generated.CreateApplicationParams{IdempotencyKey: uuid.New()},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -109,8 +110,8 @@ func TestHandleMapsErrors(t *testing.T) {
 
 func validRequest() generated.CreateApplicationRequestObject {
 	return generated.CreateApplicationRequestObject{
-		Params: generated.CreateApplicationParams{IdempotencyKey: common.IdempotencyKey(uuid.New())},
-		Body:   &generated.CreateApplicationJSONRequestBody{ProductId: common.Id(uuid.New())},
+		Params: generated.CreateApplicationParams{IdempotencyKey: uuid.New()},
+		Body:   &generated.CreateApplicationJSONRequestBody{ProductId: uuid.New()},
 	}
 }
 

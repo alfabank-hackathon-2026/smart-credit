@@ -5,10 +5,11 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/model"
-	"github.com/google/uuid"
 )
 
 type Verifier interface {

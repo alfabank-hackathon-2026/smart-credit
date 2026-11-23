@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/generated"
 	gethandler "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/case/get"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/domainerror"
@@ -14,7 +16,6 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
 	getcase "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/get"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/take"
-	"github.com/google/uuid"
 )
 
 type UseCase interface {
@@ -54,7 +55,6 @@ func (h *Handler) Handle(ctx context.Context, request generated.TakeCaseRequestO
 		CaseID: request.ApplicationId, AnalystID: analystID,
 		ExpectedVersion: version, IdempotencyKey: request.Params.IdempotencyKey,
 	})
-
 	if err != nil {
 		switch {
 		case errors.Is(err, take.ErrNotFound):

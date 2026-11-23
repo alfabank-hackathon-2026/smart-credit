@@ -4,10 +4,11 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/google/uuid"
+
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
-	"github.com/google/uuid"
 )
 
 func TestOtherPurposePersistenceAndSubmissionIntegration(t *testing.T) {
@@ -40,6 +41,7 @@ func TestOtherPurposePersistenceAndSubmissionIntegration(t *testing.T) {
 		t.Fatalf("event form=%v", form)
 	}
 }
+
 func TestUnsupportedPurposeCannotSubmitIntegration(t *testing.T) {
 	f := readyDraft(t)
 	purpose := "EQUIPMENT"
@@ -50,6 +52,7 @@ func TestUnsupportedPurposeCannotSubmitIntegration(t *testing.T) {
 		t.Fatalf("unsupported purpose submitted: %v", err)
 	}
 }
+
 func TestPurposeDescriptionPartialDraftIntegration(t *testing.T) {
 	f := newApplicationFixture(t)
 	description := "Несколько расходов"

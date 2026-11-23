@@ -8,7 +8,7 @@ import (
 func ToAPI(value model.Product) common.Product {
 	return common.Product{
 		RequirementsPolicyVersion: policyVersion(value.RequirementsPolicyVersion),
-		Id:                        common.Id(value.ID),
+		Id:                        value.ID,
 		Version:                   value.Version,
 		Code:                      value.Code,
 		Name:                      value.Name,

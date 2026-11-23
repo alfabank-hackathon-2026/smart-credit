@@ -57,8 +57,10 @@ func (u *Usecase) Execute(ctx context.Context, params model.LoginParams) (model.
 			return err
 		}
 		now := u.now().UTC().Truncate(time.Microsecond)
-		session := model.RefreshSession{Hash: refresh.Hash, UserID: current.UserID,
-			CreatedAt: now, ExpiresAt: now.Add(model.RefreshLifetime)}
+		session := model.RefreshSession{
+			Hash: refresh.Hash, UserID: current.UserID,
+			CreatedAt: now, ExpiresAt: now.Add(model.RefreshLifetime),
+		}
 		if err := u.params.Sessions.Save(ctx, session); err != nil {
 			return err
 		}

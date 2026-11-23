@@ -6,9 +6,10 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/domain"
-	"github.com/google/uuid"
 )
 
 type traceKey struct{}
@@ -36,8 +37,10 @@ func Problem(ctx context.Context, status int, code, detail string) common.Proble
 	if id == "" {
 		id = uuid.NewString()
 	}
-	return common.Problem{Type: "about:blank", Title: http.StatusText(status), Status: status,
-		Code: code, Detail: &detail, TraceId: id}
+	return common.Problem{
+		Type: "about:blank", Title: http.StatusText(status), Status: status,
+		Code: code, Detail: &detail, TraceId: id,
+	}
 }
 
 func Write(w http.ResponseWriter, p common.Problem) {

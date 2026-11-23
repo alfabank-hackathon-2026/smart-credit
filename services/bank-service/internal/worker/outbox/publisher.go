@@ -5,8 +5,9 @@ import (
 	"errors"
 	"fmt"
 
-	outboxrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/outbox"
 	"github.com/twmb/franz-go/pkg/kgo"
+
+	outboxrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/outbox"
 )
 
 type KafkaPublisher struct {

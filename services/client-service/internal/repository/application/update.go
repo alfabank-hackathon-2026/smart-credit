@@ -7,13 +7,13 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
-	"github.com/jackc/pgx/v5"
 )
 
 func (r *Repository) Update(ctx context.Context, params model.UpdateApplicationParams) (model.Application, error) {
-
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return model.Application{}, err
@@ -30,7 +30,7 @@ func (r *Repository) Update(ctx context.Context, params model.UpdateApplicationP
 	if err != nil {
 		return model.Application{}, err
 	}
-	if status != "DRAFT" {
+	if status != statusDraft {
 		return model.Application{}, domain.ErrApplicationNotDraft
 	}
 	if version != params.ExpectedVersion {

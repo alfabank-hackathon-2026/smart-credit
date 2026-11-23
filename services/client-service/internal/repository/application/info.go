@@ -9,17 +9,19 @@ import (
 	"strings"
 	"time"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
-	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
-
-	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
+	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
+	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 )
+
+const purposeOther = "OTHER"
 
 const provideInfoRoutePrefix = "POST /client/applications/"
 
@@ -84,73 +86,15 @@ func (r *Repository) ProvideInfo(ctx context.Context, params model.ProvideInfoPa
 	if err != nil {
 		return model.ActionAccepted{}, err
 	}
-	if snapshot.status != "NEEDS_INFO" || snapshot.pendingAction != nil || snapshot.requestID != params.RequestID {
+	if snapshot.status != statusNeedsInfo || snapshot.pendingAction != nil || snapshot.requestID != params.RequestID {
 		if snapshot.product.RequirementsPolicyVersion != nil {
 			return model.ActionAccepted{}, domain.ErrStaleInfoRequest
 		}
 		return model.ActionAccepted{}, domain.ErrApplicationInfoConflict
 	}
 
-	company := snapshot.company
-	if params.Company != nil {
-		if params.Company.INN != snapshot.company.INN {
-			return model.ActionAccepted{}, domain.ErrProfileIdentityImmutable
-		}
-		company = *params.Company
-	}
-	form := snapshot.form
-	if params.Fields != nil {
-		if params.Fields.AmountKopecks != nil {
-			form.AmountKopecks = *params.Fields.AmountKopecks
-		}
-		if params.Fields.TermMonths != nil {
-			form.TermMonths = *params.Fields.TermMonths
-		}
-		if params.Fields.Purpose != nil {
-			form.Purpose = *params.Fields.Purpose
-		}
-		if params.Fields.PurposeDescription != nil {
-			form.PurposeDescription = *params.Fields.PurposeDescription
-		}
-	}
-	if form.Purpose == "OTHER" && strings.TrimSpace(form.PurposeDescription) == "" {
-		return model.ActionAccepted{}, domain.ErrInvalidInfoResponse
-	}
-	var answered []string
-	if snapshot.product.RequirementsPolicyVersion != nil {
-		if len(snapshot.requirements) == 0 {
-			return model.ActionAccepted{}, domain.ErrStaleInfoRequest
-		}
-		if form.AmountKopecks < snapshot.product.MinAmount.AmountKopecks || form.AmountKopecks > snapshot.product.MaxAmount.AmountKopecks || form.TermMonths < snapshot.product.MinTermMonths || form.TermMonths > snapshot.product.MaxTermMonths || !contains(snapshot.product.PurposeTags, form.Purpose) {
-			return model.ActionAccepted{}, &requirements.RuleError{Code: requirements.RequirementsNotMet, Issues: []requirements.Issue{{Path: "form", Code: requirements.RequirementsNotMet, Message: "Сумма, срок и цель должны соответствовать продукту"}}}
-		}
-		plan, err := buildPlan(company, snapshot.product, &form, snapshot.documents, snapshot.referenceDate)
-		if err != nil {
-			return model.ActionAccepted{}, err
-		}
-		filtered := make([]*commonpb.Requirement, 0, len(snapshot.requirements))
-		for _, item := range snapshot.requirements {
-			if item.Id == "assessment_input" {
-				var raw []byte
-				if err := tx.QueryRow(ctx, `SELECT assessment_input FROM applications WHERE id=$1`, params.ApplicationID).Scan(&raw); err != nil {
-					return model.ActionAccepted{}, err
-				}
-				var value struct {
-					Financials json.RawMessage `json:"financials"`
-				}
-				if err := json.Unmarshal(raw, &value); err != nil || len(value.Financials) == 0 || string(value.Financials) == "null" {
-					return model.ActionAccepted{}, domain.ErrInvalidApplicationPatch
-				}
-				continue
-			}
-			filtered = append(filtered, item)
-		}
-		snapshot.requirements = filtered
-		answered = answeredFields(snapshot.requirements, params)
-		if issues := requirements.ValidateResponse(snapshot.requirements, plan, answered); len(issues) > 0 {
-			return model.ActionAccepted{}, &requirements.RuleError{Code: issues[0].Code, Issues: issues}
-		}
-	} else if err := validateInfoResponse(snapshot, params, company, form); err != nil {
+	company, form, answered, err := prepareInfoResponse(ctx, tx, snapshot, params)
+	if err != nil {
 		return model.ActionAccepted{}, err
 	}
 
@@ -172,7 +116,7 @@ func (r *Repository) ProvideInfo(ctx context.Context, params model.ProvideInfoPa
 	clientEventVersion := snapshot.clientEventVersion + 1
 	event := &eventspb.Event{
 		EventId:          eventID.String(),
-		AggregateType:    "APPLICATION",
+		AggregateType:    aggregateApplication,
 		AggregateId:      params.ApplicationID.String(),
 		AggregateVersion: clientEventVersion,
 		OccurredAt:       timestamppb.New(now),
@@ -249,6 +193,71 @@ func (r *Repository) ProvideInfo(ctx context.Context, params model.ProvideInfoPa
 	return accepted, nil
 }
 
+func prepareInfoResponse(ctx context.Context, tx Tx, snapshot infoSnapshot, params model.ProvideInfoParams) (model.Company, model.ApplicationForm, []string, error) {
+	company := snapshot.company
+	if params.Company != nil {
+		if params.Company.INN != snapshot.company.INN {
+			return model.Company{}, model.ApplicationForm{}, nil, domain.ErrProfileIdentityImmutable
+		}
+		company = *params.Company
+	}
+	form := snapshot.form
+	if params.Fields != nil {
+		if params.Fields.AmountKopecks != nil {
+			form.AmountKopecks = *params.Fields.AmountKopecks
+		}
+		if params.Fields.TermMonths != nil {
+			form.TermMonths = *params.Fields.TermMonths
+		}
+		if params.Fields.Purpose != nil {
+			form.Purpose = *params.Fields.Purpose
+		}
+		if params.Fields.PurposeDescription != nil {
+			form.PurposeDescription = *params.Fields.PurposeDescription
+		}
+	}
+	if form.Purpose == purposeOther && strings.TrimSpace(form.PurposeDescription) == "" {
+		return model.Company{}, model.ApplicationForm{}, nil, domain.ErrInvalidInfoResponse
+	}
+	var answered []string
+	if snapshot.product.RequirementsPolicyVersion != nil {
+		if len(snapshot.requirements) == 0 {
+			return model.Company{}, model.ApplicationForm{}, nil, domain.ErrStaleInfoRequest
+		}
+		if form.AmountKopecks < snapshot.product.MinAmount.AmountKopecks || form.AmountKopecks > snapshot.product.MaxAmount.AmountKopecks || form.TermMonths < snapshot.product.MinTermMonths || form.TermMonths > snapshot.product.MaxTermMonths || !contains(snapshot.product.PurposeTags, form.Purpose) {
+			return model.Company{}, model.ApplicationForm{}, nil, &requirements.RuleError{Code: requirements.RequirementsNotMet, Issues: []requirements.Issue{{Path: "form", Code: requirements.RequirementsNotMet, Message: "Сумма, срок и цель должны соответствовать продукту"}}}
+		}
+		plan, err := buildPlan(company, snapshot.product, &form, snapshot.documents, snapshot.referenceDate)
+		if err != nil {
+			return model.Company{}, model.ApplicationForm{}, nil, err
+		}
+		filtered := make([]*commonpb.Requirement, 0, len(snapshot.requirements))
+		for _, item := range snapshot.requirements {
+			if item.Id == "assessment_input" {
+				var raw []byte
+				if err := tx.QueryRow(ctx, `SELECT assessment_input FROM applications WHERE id=$1`, params.ApplicationID).Scan(&raw); err != nil {
+					return model.Company{}, model.ApplicationForm{}, nil, err
+				}
+				var value struct {
+					Financials json.RawMessage `json:"financials"`
+				}
+				if err := json.Unmarshal(raw, &value); err != nil || len(value.Financials) == 0 || string(value.Financials) == "null" {
+					return model.Company{}, model.ApplicationForm{}, nil, domain.ErrInvalidApplicationPatch
+				}
+				continue
+			}
+			filtered = append(filtered, item)
+		}
+		answered = answeredFields(filtered, params)
+		if issues := requirements.ValidateResponse(filtered, plan, answered); len(issues) > 0 {
+			return model.Company{}, model.ApplicationForm{}, nil, &requirements.RuleError{Code: issues[0].Code, Issues: issues}
+		}
+	} else if err := validateInfoResponse(snapshot, params, company, form); err != nil {
+		return model.Company{}, model.ApplicationForm{}, nil, err
+	}
+	return company, form, answered, nil
+}
+
 func (r *Repository) loadInfoSnapshot(ctx context.Context, tx Tx, applicationID, orgID uuid.UUID) (infoSnapshot, error) {
 	var snapshot infoSnapshot
 	var companyRaw, productRaw []byte
@@ -263,7 +272,8 @@ func (r *Repository) loadInfoSnapshot(ctx context.Context, tx Tx, applicationID,
 		WHERE id = $1 AND org_id = $2
 		FOR UPDATE`, applicationID, orgID).Scan(
 		&snapshot.status, &snapshot.pendingAction, &snapshot.version, &snapshot.clientEventVersion, &companyRaw,
-		&productRaw, &amount, &term, &purpose, &snapshot.referenceDate, &purposeDescription)
+		&productRaw, &amount, &term, &purpose, &snapshot.referenceDate, &purposeDescription,
+	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return infoSnapshot{}, domain.ErrApplicationNotFound
 	}

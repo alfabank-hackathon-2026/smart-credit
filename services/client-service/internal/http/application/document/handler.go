@@ -10,15 +10,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
+	"github.com/google/uuid"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/domainerror"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/middleware"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
 	documentusecase "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/application/document"
-	"github.com/google/uuid"
 )
 
 func (h *Handler) Handle(ctx context.Context, request generated.AddApplicationDocumentRequestObject) (generated.AddApplicationDocumentResponseObject, error) {
@@ -45,7 +45,7 @@ func (h *Handler) Handle(ctx context.Context, request generated.AddApplicationDo
 		return problemResponse{domainerror.Map(ctx, err)}, nil
 	}
 	return generated.AddApplicationDocument201JSONResponse{
-		Id: common.Id(document.ID), DocumentType: common.DocumentType(document.DocumentType),
+		Id: document.ID, DocumentType: common.DocumentType(document.DocumentType),
 		FileName: document.FileName, Sha256: document.Sha256, IsMock: document.IsMock,
 		UploadedAt: document.UploadedAt, RequirementId: document.RequirementID, CoveragePeriod: profile.CoverageHTTP(document.CoverageFrom, document.CoverageTo),
 	}, nil

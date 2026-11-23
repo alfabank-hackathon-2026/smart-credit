@@ -6,15 +6,18 @@ import (
 	"log/slog"
 	"time"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	bureaupb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/bureau"
 	bureauclient "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/client/bureau"
 	enrichmentrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/enrichment"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 )
 
-const pollInterval = 2 * time.Second
-const operationTimeout = 15 * time.Second
+const (
+	pollInterval     = 2 * time.Second
+	operationTimeout = 15 * time.Second
+)
 
 type Queue interface {
 	ClaimNext(context.Context) (enrichmentrepository.Claim, bool, error)

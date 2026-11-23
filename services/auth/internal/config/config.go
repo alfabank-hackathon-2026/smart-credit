@@ -76,8 +76,10 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("AUTH_DATABASE_URL must be a postgres URL with host and database name")
 	}
 	for _, field := range []struct{ name, value string }{
-		{"AUTH_JWT_ISSUER", cfg.JWT.Issuer}, {"AUTH_JWT_AUDIENCE", cfg.JWT.Audience},
-		{"AUTH_JWT_KEY_ID", cfg.JWT.KeyID}, {"AUTH_JWT_PRIVATE_KEY_PATH", cfg.JWT.PrivateKeyPath},
+		{"AUTH_JWT_ISSUER", cfg.JWT.Issuer},
+		{"AUTH_JWT_AUDIENCE", cfg.JWT.Audience},
+		{"AUTH_JWT_KEY_ID", cfg.JWT.KeyID},
+		{"AUTH_JWT_PRIVATE_KEY_PATH", cfg.JWT.PrivateKeyPath},
 	} {
 		if strings.TrimSpace(field.value) == "" {
 			return Config{}, fmt.Errorf("%s must not be blank", field.name)
@@ -89,6 +91,7 @@ func Load() (Config, error) {
 	if !strings.HasPrefix(cfg.Cookie.Path, "/") {
 		return Config{}, fmt.Errorf("AUTH_REFRESH_COOKIE_PATH must start with /")
 	}
+	// #nosec G124 -- Validates the cookie name and path without sending a cookie.
 	cookie := http.Cookie{Name: cfg.Cookie.Name, Path: cfg.Cookie.Path, Secure: cfg.Cookie.Secure}
 	if err := cookie.Valid(); err != nil {
 		return Config{}, fmt.Errorf("invalid refresh cookie configuration: %w", err)

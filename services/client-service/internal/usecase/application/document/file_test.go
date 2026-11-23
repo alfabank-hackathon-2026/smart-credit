@@ -118,11 +118,14 @@ func oleContainer(streamName string) []byte {
 	binary.LittleEndian.PutUint32(data[76:], 1) // FAT lives in sector 1.
 	entry := data[512:640]
 	name := utf16.Encode([]rune(streamName + "\x00"))
+	if len(name) > 32 {
+		panic("test stream name exceeds the OLE directory field")
+	}
 	for i, char := range name {
 		binary.LittleEndian.PutUint16(entry[i*2:], char)
 	}
-	binary.LittleEndian.PutUint16(entry[64:], uint16(len(name)*2))
-	entry[66] = 2 // User stream.
+	binary.LittleEndian.PutUint16(entry[64:], uint16(len(name)*2)) // #nosec G115 -- the OLE name has at most 32 UTF-16 code units.
+	entry[66] = 2                                                  // User stream.
 	binary.LittleEndian.PutUint32(entry[116:], 0xfffffffe)
 	binary.LittleEndian.PutUint32(data[1024:], 0xfffffffe) // End of directory chain.
 	binary.LittleEndian.PutUint32(data[1028:], 0xfffffffd) // FAT sector.

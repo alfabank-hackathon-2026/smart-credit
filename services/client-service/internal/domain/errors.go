@@ -29,5 +29,7 @@ var (
 	ErrInvalidCancelAction        = errors.New("invalid application cancellation")
 )
 
-var ErrProfileIdentityImmutable = errors.New("profile identity is immutable")
-var ErrStaleInfoRequest = errors.New("stale info request")
+var (
+	ErrProfileIdentityImmutable = errors.New("profile identity is immutable")
+	ErrStaleInfoRequest         = errors.New("stale info request")
+)

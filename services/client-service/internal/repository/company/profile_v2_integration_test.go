@@ -7,11 +7,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/testutil"
-	"github.com/google/uuid"
 )
 
 func TestV2NullableFinancialsAndIdentity(t *testing.T) {
@@ -53,6 +54,7 @@ func TestV2NullableFinancialsAndIdentity(t *testing.T) {
 		t.Fatalf("foreign org=%v", err)
 	}
 }
+
 func TestProfileMigrationPreservesLegacyAndRejectsLossyDown(t *testing.T) {
 	db := testutil.Postgres(t)
 	migration, err := os.ReadFile("../../../migrations/00002_profile_requirements.sql")

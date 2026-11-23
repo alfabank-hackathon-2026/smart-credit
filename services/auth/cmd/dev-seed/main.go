@@ -7,8 +7,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/devseed"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/devseed"
 )
 
 func main() {

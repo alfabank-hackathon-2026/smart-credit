@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
-
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 )
 

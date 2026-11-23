@@ -4,13 +4,16 @@ import (
 	"encoding/json"
 	"errors"
 
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/receive"
-	"google.golang.org/protobuf/encoding/protojson"
-	"google.golang.org/protobuf/types/known/timestamppb"
 )
+
+const currencyRUB = "RUB"
 
 func evaluateV2(snapshot Snapshot, product Product) Outcome {
 	manual := func(code, reason string) Outcome {
@@ -45,8 +48,8 @@ func evaluateV2(snapshot Snapshot, product Product) Outcome {
 	if !ok {
 		return manual("INVALID_PROFILE", "Неизвестная цель кредита")
 	}
-	form := &commonpb.ApplicationForm{Amount: &commonpb.Money{AmountKopecks: snapshot.AmountKopecks, Currency: "RUB"}, TermMonths: snapshot.TermMonths, Purpose: commonpb.PurposeTag(purpose), PurposeDescription: snapshot.PurposeDescription}
-	pbProduct := &commonpb.Product{RequirementsPolicyVersion: product.PolicyVersion, MinAmount: &commonpb.Money{AmountKopecks: product.MinAmountKopecks, Currency: "RUB"}, MaxAmount: &commonpb.Money{AmountKopecks: product.MaxAmountKopecks, Currency: "RUB"}, MinTermMonths: product.MinTermMonths, MaxTermMonths: product.MaxTermMonths}
+	form := &commonpb.ApplicationForm{Amount: &commonpb.Money{AmountKopecks: snapshot.AmountKopecks, Currency: currencyRUB}, TermMonths: snapshot.TermMonths, Purpose: commonpb.PurposeTag(purpose), PurposeDescription: snapshot.PurposeDescription}
+	pbProduct := &commonpb.Product{RequirementsPolicyVersion: product.PolicyVersion, MinAmount: &commonpb.Money{AmountKopecks: product.MinAmountKopecks, Currency: currencyRUB}, MaxAmount: &commonpb.Money{AmountKopecks: product.MaxAmountKopecks, Currency: currencyRUB}, MinTermMonths: product.MinTermMonths, MaxTermMonths: product.MaxTermMonths}
 	for _, tag := range product.PurposeTags {
 		value, ok := commonpb.PurposeTag_value["PURPOSE_TAG_"+tag]
 		if !ok {

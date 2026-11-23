@@ -4,16 +4,14 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/etag"
-
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
-
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/generated"
 	applicationget "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/application/get"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/domainerror"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/etag"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/middleware"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
 )
 
 func (h *Handler) Handle(ctx context.Context, request generated.UpdateApplicationRequestObject) (generated.UpdateApplicationResponseObject, error) {

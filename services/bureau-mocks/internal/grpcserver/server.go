@@ -1,12 +1,13 @@
 package grpcserver
 
 import (
-	bureaupb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/bureau"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bureau-mocks/internal/persona"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/reflection"
+
+	bureaupb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/bureau"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bureau-mocks/internal/persona"
 )
 
 func NewServer(catalog *persona.Catalog, enableReflection bool) (*grpc.Server, *health.Server) {

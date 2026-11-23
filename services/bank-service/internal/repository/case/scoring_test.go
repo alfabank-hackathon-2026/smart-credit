@@ -4,9 +4,10 @@ import (
 	"testing"
 	"time"
 
-	scoringpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/scoring"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/encoding/protojson"
+
+	scoringpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/scoring"
 )
 
 func TestDecodeCurrentScorePreservesZeroAndAttemptMetadata(t *testing.T) {

@@ -6,10 +6,11 @@ import (
 	"math"
 	"time"
 
+	"github.com/google/uuid"
+
 	bureaupb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/bureau"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	scoringpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/scoring"
-	"github.com/google/uuid"
 )
 
 const FeatureSchemaVersion = "borrower-features-v1"
@@ -130,8 +131,8 @@ func companyAgeMonths(registeredAt, asOfDate time.Time) (int32, error) {
 	if asOf.Day() < anniversaryDay {
 		months--
 	}
-	if months > math.MaxInt32 {
-		return 0, errors.New("company age exceeds int32 months")
+	if months < 0 || months > math.MaxInt32 {
+		return 0, errors.New("company age is outside supported month range")
 	}
 	return int32(months), nil
 }

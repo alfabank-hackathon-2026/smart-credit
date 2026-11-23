@@ -16,10 +16,12 @@ func TestEvaluateRuleOrderAndOffer(t *testing.T) {
 			DocumentsJSON: []byte(`[{"document_id":"40000000-0000-4000-8000-000000000001","document_type":"BANK_STATEMENT","file_name":"statement.pdf","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]`),
 			AmountKopecks: 300000000, TermMonths: 18, PurposeTag: "WORKING_CAPITAL",
 		},
-		Product: Product{Found: true, Purposes: []string{"WORKING_CAPITAL"}, Documents: []string{"BANK_STATEMENT"},
+		Product: Product{
+			Found: true, Purposes: []string{"WORKING_CAPITAL"}, Documents: []string{"BANK_STATEMENT"},
 			MinAmount: 100000000, MaxAmount: 5000000000, MinTerm: 6, MaxTerm: 36,
 			MinAgeMonths: 12, MaxAmountRevenueBP: 5000, MaxOverdueDays: 30,
-			GradeARateBP: 1500, GradeBRateBP: 1600, OfferTTLHours: 72},
+			GradeARateBP: 1500, GradeBRateBP: 1600, OfferTTLHours: 72,
+		},
 		Grade: "B", ScoreFound: true, CompanyStatus: "COMPANY_STATUS_ACTIVE", CompanyOK: true,
 		CreditOK: true, Now: now,
 	}
@@ -28,7 +30,7 @@ func TestEvaluateRuleOrderAndOffer(t *testing.T) {
 		change func(*Input)
 		status model.CaseStatus
 		rule   string
-		rate   int
+		rate   int32
 	}{
 		{"offer", func(*Input) {}, model.CaseStatusOffer, "AUTO_OFFER", 1600},
 		{"missing document before stop factor", func(in *Input) {

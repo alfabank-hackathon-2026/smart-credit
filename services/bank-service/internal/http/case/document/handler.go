@@ -34,7 +34,8 @@ type Handler struct {
 }
 
 func New(cases CaseReader, baseURL string, timeout time.Duration) *Handler {
-	return &Handler{cases: cases, client: &http.Client{Timeout: timeout,
+	return &Handler{cases: cases, client: &http.Client{
+		Timeout:       timeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}, baseURL: strings.TrimRight(baseURL, "/")}
 }
@@ -92,8 +93,10 @@ func (h *Handler) Handle(ctx context.Context, request generated.GetCaseDocumentC
 }
 
 func unavailable() *domainerror.Error {
-	return &domainerror.Error{Status: http.StatusBadGateway, Code: "DOCUMENT_UNAVAILABLE",
-		Title: "Документ недоступен", Detail: "Не удалось получить исходный файл."}
+	return &domainerror.Error{
+		Status: http.StatusBadGateway, Code: "DOCUMENT_UNAVAILABLE",
+		Title: "Документ недоступен", Detail: "Не удалось получить исходный файл.",
+	}
 }
 
 type documentResponse struct {

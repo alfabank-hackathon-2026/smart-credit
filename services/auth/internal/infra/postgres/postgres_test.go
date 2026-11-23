@@ -24,6 +24,7 @@ func TestMalformedURLDoesNotExposeCredentials(t *testing.T) {
 }
 
 func TestPoolCanStartWithoutAvailableDatabase(t *testing.T) {
+	// #nosec G101 -- Synthetic URL used to test unavailable local PostgreSQL.
 	pool, err := New(t.Context(), config.DatabaseConfig{
 		URL: "postgres://auth:auth@127.0.0.1:1/auth_db?sslmode=disable", ConnectTimeout: 10 * time.Millisecond,
 		MaxConnections: 1, MaxConnLifetime: time.Minute, MaxConnIdleTime: time.Minute, HealthCheckPeriod: time.Minute,

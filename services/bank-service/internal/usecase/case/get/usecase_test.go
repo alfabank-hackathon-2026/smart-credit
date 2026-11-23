@@ -5,8 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
 	"github.com/google/uuid"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
 )
 
 func TestUseCaseExecuteReturnsNotFound(t *testing.T) {

@@ -4,9 +4,10 @@ import (
 	"context"
 	"time"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/infra/postgres"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/infra/postgres"
 )
 
 type Executor interface {
@@ -17,8 +18,10 @@ type Executor interface {
 type Beginner interface {
 	Begin(context.Context) (pgx.Tx, error)
 }
-type Manager struct{ db Beginner }
-type contextKey struct{}
+type (
+	Manager    struct{ db Beginner }
+	contextKey struct{}
+)
 
 func New(db Beginner) *Manager { return &Manager{db: db} }
 

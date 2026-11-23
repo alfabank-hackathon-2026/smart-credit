@@ -1,12 +1,12 @@
 package application
 
 import (
+	"math"
 	"time"
-
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
 )
@@ -17,12 +17,14 @@ func referenceDateString(d *time.Time) string {
 	}
 	return d.UTC().Format(time.DateOnly)
 }
+
 func coverageProto(from, to *time.Time) *commonpb.DatePeriod {
 	if from == nil || to == nil {
 		return nil
 	}
 	return &commonpb.DatePeriod{From: referenceDateString(from), To: referenceDateString(to)}
 }
+
 func buildPlan(c model.Company, p productSnapshotJSON, f *model.ApplicationForm, docs []model.ApplicationDocument, ref *time.Time) (*commonpb.RequirementsPlan, error) {
 	if p.RequirementsPolicyVersion == nil {
 		return nil, nil
@@ -33,7 +35,11 @@ func buildPlan(c model.Company, p productSnapshotJSON, f *model.ApplicationForm,
 	if err := domain.ValidateCompanyAt(c, *ref); err != nil {
 		return nil, err
 	}
-	product := &commonpb.Product{ProductId: p.ID.String(), Version: p.Version, RequirementsPolicyVersion: *p.RequirementsPolicyVersion, MinAmount: moneyProto(p.MinAmount), MaxAmount: moneyProto(p.MaxAmount), MinTermMonths: int32(p.MinTermMonths), MaxTermMonths: int32(p.MaxTermMonths)}
+	minTerm, maxTerm := p.MinTermMonths, p.MaxTermMonths
+	if minTerm < math.MinInt32 || minTerm > math.MaxInt32 || maxTerm < math.MinInt32 || maxTerm > math.MaxInt32 {
+		return nil, &requirements.RuleError{Code: requirements.InvalidProfile, Issues: []requirements.Issue{{Path: "product", Code: requirements.InvalidProfile, Message: "Некорректный срок кредита"}}}
+	}
+	product := &commonpb.Product{ProductId: p.ID.String(), Version: p.Version, RequirementsPolicyVersion: *p.RequirementsPolicyVersion, MinAmount: moneyProto(p.MinAmount), MaxAmount: moneyProto(p.MaxAmount), MinTermMonths: int32(minTerm), MaxTermMonths: int32(maxTerm)}
 	for _, t := range p.PurposeTags {
 		product.PurposeTags = append(product.PurposeTags, commonpb.PurposeTag(commonpb.PurposeTag_value["PURPOSE_TAG_"+t]))
 	}

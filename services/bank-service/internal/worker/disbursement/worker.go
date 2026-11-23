@@ -6,8 +6,10 @@ import (
 	"time"
 )
 
-const pollInterval = time.Second
-const operationTimeout = 5 * time.Second
+const (
+	pollInterval     = time.Second
+	operationTimeout = 5 * time.Second
+)
 
 type Runner interface {
 	RunOnce(context.Context) (bool, error)

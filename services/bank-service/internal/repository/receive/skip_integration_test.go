@@ -6,9 +6,10 @@ import (
 	"os"
 	"testing"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/receive"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/receive"
 )
 
 func TestSkipStaleClientEventKeepsCaseAndAdvancesClientVersion(t *testing.T) {

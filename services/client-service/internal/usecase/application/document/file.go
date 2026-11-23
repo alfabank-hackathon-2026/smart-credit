@@ -12,8 +12,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/gabriel-vasile/mimetype"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 )
 
 // validateFile checks the file format without extracting financial data or

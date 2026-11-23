@@ -9,12 +9,13 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/events/publicstate"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/take"
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 )
 
 const takeRoute = "POST /backoffice/applications/{application_id}/take"
@@ -78,7 +79,6 @@ func (r *Repository) Take(ctx context.Context, input take.Input) (model.Case, er
 		hash[:],
 	).Scan(&reserved)
 	if errors.Is(err, pgx.ErrNoRows) {
-
 		var existingHash []byte
 		var body []byte
 

@@ -4,11 +4,11 @@ import (
 	"context"
 	"strings"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
+	"github.com/google/uuid"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
-	"github.com/google/uuid"
 )
 
 type Repository interface {

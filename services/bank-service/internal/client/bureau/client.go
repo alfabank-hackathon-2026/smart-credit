@@ -9,13 +9,13 @@ import (
 	"io"
 	"time"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assessment"
-
-	bureaupb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/bureau"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assessment"
+	bureaupb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/bureau"
 )
 
 const requestTimeout = 2 * time.Second

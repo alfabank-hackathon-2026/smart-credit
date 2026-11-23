@@ -8,9 +8,10 @@ import (
 	"os"
 	"time"
 
+	"gopkg.in/yaml.v3"
+
 	bureaupb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/bureau"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
-	"gopkg.in/yaml.v3"
 )
 
 type Scenario struct {

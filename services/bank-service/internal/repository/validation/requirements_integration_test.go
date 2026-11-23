@@ -5,19 +5,22 @@ import (
 	"os"
 	"testing"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/protobuf/proto"
+
 	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
 	caserepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/case"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/validation"
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"google.golang.org/protobuf/proto"
 )
 
 const insertValidationV2ProductQuery = `
 INSERT INTO products (id,version,code,name,purpose_tags,min_amount_kopecks,max_amount_kopecks,
     min_term_months,max_term_months,indicative_rate_bps,requirements_policy_version)
 VALUES ($1,1,$2,'v2 validation test',ARRAY['WORKING_CAPITAL'],10000000,500000000,6,36,1800,'sme-profile-v1')`
+
 const insertValidationV2CaseQuery = `
 INSERT INTO cases (id,org_id,client_user_id,product_id,product_version,product_name,
     company_inn,company_name,company_snapshot,application_snapshot,documents_snapshot,
@@ -25,8 +28,11 @@ INSERT INTO cases (id,org_id,client_user_id,product_id,product_version,product_n
     client_event_version,requirements_reference_date,created_at)
 VALUES ($1,$2,$3,$4,1,'v2 validation test','990000000115','ИП Демо',$5::jsonb,$6::jsonb,'[]'::jsonb,
     100000000,24,'WORKING_CAPITAL','VALIDATION',now(),1,'2026-10-26','1900-01-01'::timestamptz)`
-const readValidationV2RequestQuery = `SELECT requirements,required_fields,required_document_types FROM info_requests WHERE case_id=$1 AND status='OPEN'`
-const readValidationV2OutboxQuery = `SELECT payload FROM outbox WHERE aggregate_id=$1 AND aggregate_version=2`
+
+const (
+	readValidationV2RequestQuery = `SELECT requirements,required_fields,required_document_types FROM info_requests WHERE case_id=$1 AND status='OPEN'`
+	readValidationV2OutboxQuery  = `SELECT payload FROM outbox WHERE aggregate_id=$1 AND aggregate_version=2`
+)
 
 func TestV2ValidationPersistsRequirementsAndPublicPlan(t *testing.T) {
 	databaseURL := os.Getenv("BANK_DATABASE_URL")
@@ -69,6 +75,11 @@ func TestV2ValidationPersistsRequirementsAndPublicPlan(t *testing.T) {
 	if err := repository.Complete(ctx, claim, outcome); err != nil {
 		t.Fatal(err)
 	}
+	assertV2ValidationProjection(t, ctx, tx, caseID)
+}
+
+func assertV2ValidationProjection(t *testing.T, ctx context.Context, tx pgx.Tx, caseID uuid.UUID) {
+	t.Helper()
 	var requirementsJSON []byte
 	var fields, types []string
 	if err := tx.QueryRow(ctx, readValidationV2RequestQuery, caseID).Scan(&requirementsJSON, &fields, &types); err != nil {

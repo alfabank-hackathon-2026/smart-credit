@@ -6,13 +6,16 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+	"google.golang.org/protobuf/encoding/protojson"
+
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	scoringpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/scoring"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/validation"
-	"github.com/google/uuid"
-	"google.golang.org/protobuf/encoding/protojson"
 )
+
+const statusAssessed = "ASSESSED"
 
 func scanCaseListItem(row rowScanner) (model.CaseListItem, error) {
 	var item model.CaseListItem
@@ -43,6 +46,7 @@ func scanCase(row rowScanner) (model.Case, error) {
 	var item model.Case
 	var status string
 	var purpose string
+	var requestedTermMonths int32
 	var documentTypes []string
 	var documentsJSON []byte
 	var hasChecks bool
@@ -102,7 +106,7 @@ func scanCase(row rowScanner) (model.Case, error) {
 		&item.Company.Profit12MKopecks,
 		&item.Company.ObligationsKopecks,
 		&item.Application.AmountKopecks,
-		&item.Application.TermMonths,
+		&requestedTermMonths,
 		&purpose,
 		&item.Application.PurposeDescription,
 		&documentTypes,
@@ -191,7 +195,7 @@ func scanCase(row rowScanner) (model.Case, error) {
 			return model.Case{}, fmt.Errorf("decode score reasons: %w", decodeErr)
 		}
 		item.Score = &model.ScoreResult{
-			AssessmentStatus:     "ASSESSED",
+			AssessmentStatus:     statusAssessed,
 			Score:                score,
 			Grade:                model.ScoreGrade(*grade),
 			Reasons:              reasons,
@@ -204,7 +208,7 @@ func scanCase(row rowScanner) (model.Case, error) {
 			return model.Case{}, fmt.Errorf("current scoring attempt has no status")
 		}
 
-		if *currentAttemptStatus == "ASSESSED" || *currentAttemptStatus == "INSUFFICIENT_DATA" ||
+		if *currentAttemptStatus == statusAssessed || *currentAttemptStatus == "INSUFFICIENT_DATA" ||
 			*currentAttemptStatus == "UNSUPPORTED_INPUT" {
 			currentScore, decodeErr := decodeCurrentScore(
 				currentResponseJSON, *currentAttemptID, *currentInputRevision, *currentAsOfDate,
@@ -249,12 +253,13 @@ func scanCase(row rowScanner) (model.Case, error) {
 		}
 	}
 
+	item.Application.TermMonths = int(requestedTermMonths)
 	companyV2 := new(commonpb.CompanySnapshot)
 	if err := protojson.Unmarshal(companyJSON, companyV2); err == nil && companyV2.GetProfileSchemaVersion() == 2 {
 		item.CompanyV2 = companyV2
 	}
 	if policyVersion != "" {
-		outcome := validation.Evaluate(validation.Snapshot{CompanyJSON: companyJSON, DocumentsJSON: documentsJSON, ReferenceDate: referenceDate, AmountKopecks: item.Application.AmountKopecks, TermMonths: int32(item.Application.TermMonths), PurposeTag: purpose, PurposeDescription: item.Application.PurposeDescription}, validation.Product{Found: productFound, PolicyVersion: policyVersion, PurposeTags: productPurposeTags, RequiredDocumentTypes: productDocumentTypes, MinAmountKopecks: productMinAmount, MaxAmountKopecks: productMaxAmount, MinTermMonths: productMinTerm, MaxTermMonths: productMaxTerm})
+		outcome := validation.Evaluate(validation.Snapshot{CompanyJSON: companyJSON, DocumentsJSON: documentsJSON, ReferenceDate: referenceDate, AmountKopecks: item.Application.AmountKopecks, TermMonths: requestedTermMonths, PurposeTag: purpose, PurposeDescription: item.Application.PurposeDescription}, validation.Product{Found: productFound, PolicyVersion: policyVersion, PurposeTags: productPurposeTags, RequiredDocumentTypes: productDocumentTypes, MinAmountKopecks: productMinAmount, MaxAmountKopecks: productMaxAmount, MinTermMonths: productMinTerm, MaxTermMonths: productMaxTerm})
 		item.RequirementsPlan = outcome.Plan
 	}
 	return item, nil
@@ -319,7 +324,7 @@ func decodeCurrentScore(data []byte, attemptID uuid.UUID, revision int64, asOfDa
 	}
 
 	status := strings.TrimPrefix(response.AssessmentStatus.String(), "ASSESSMENT_STATUS_")
-	if status != "ASSESSED" && status != "INSUFFICIENT_DATA" && status != "UNSUPPORTED_INPUT" {
+	if status != statusAssessed && status != "INSUFFICIENT_DATA" && status != "UNSUPPORTED_INPUT" {
 		return nil, fmt.Errorf("invalid scoring status %q", status)
 	}
 	result := &model.ScoreResult{

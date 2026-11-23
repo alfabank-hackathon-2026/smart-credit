@@ -11,6 +11,7 @@ func day(s string) (time.Time, bool) {
 	t, err := time.Parse("2006-01-02", s)
 	return t, err == nil && t.Format("2006-01-02") == s
 }
+
 func dateOnly(t time.Time) time.Time {
 	y, m, d := t.UTC().Date()
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
@@ -101,6 +102,24 @@ func ValidateProfile(company *commonpb.CompanySnapshot, referenceDate time.Time)
 			out = append(out, issue(m.path, InvalidProfile, "Некорректная сумма или валюта"))
 		}
 	}
+	out = appendTaxPeriodIssues(out, company, ref, registered, ok)
+	if fp := company.GetFinancialPeriod(); fp != nil && func() bool {
+		f, a := day(fp.GetFrom())
+		t, b := day(fp.GetTo())
+		return !a || !b || t.Before(f) || t.After(ref)
+	}() {
+		out = append(out, issue("company.financial_period", InvalidProfile, "Некорректный финансовый период"))
+	}
+	if company.GetObligationsAsOf() != "" {
+		d, valid := day(company.GetObligationsAsOf())
+		if !valid || d.After(ref) {
+			out = append(out, issue("company.obligations_as_of", InvalidProfile, "Некорректная дата обязательств"))
+		}
+	}
+	return out
+}
+
+func appendTaxPeriodIssues(out []Issue, company *commonpb.CompanySnapshot, ref, registered time.Time, ok bool) []Issue {
 	var previousEnd time.Time
 	for i, p := range company.GetTaxPeriods() {
 		path := "company.tax_periods[" + strconv.Itoa(i) + "]"
@@ -124,19 +143,6 @@ func ValidateProfile(company *commonpb.CompanySnapshot, referenceDate time.Time)
 			out = append(out, issue(path+".vat_status", InvalidTaxPeriod, "Статус НДС не указан"))
 		}
 		previousEnd = to
-	}
-	if fp := company.GetFinancialPeriod(); fp != nil && (func() bool {
-		f, a := day(fp.GetFrom())
-		t, b := day(fp.GetTo())
-		return !a || !b || t.Before(f) || t.After(ref)
-	})() {
-		out = append(out, issue("company.financial_period", InvalidProfile, "Некорректный финансовый период"))
-	}
-	if company.GetObligationsAsOf() != "" {
-		d, valid := day(company.GetObligationsAsOf())
-		if !valid || d.After(ref) {
-			out = append(out, issue("company.obligations_as_of", InvalidProfile, "Некорректная дата обязательств"))
-		}
 	}
 	return out
 }

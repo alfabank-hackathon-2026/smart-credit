@@ -19,6 +19,7 @@ import (
 func cookieConfig() config.CookieConfig {
 	return config.CookieConfig{Name: "refresh", Path: "/api/auth", Secure: true}
 }
+
 func responseCookies(w *httptest.ResponseRecorder) []*http.Cookie {
 	return (&http.Response{Header: w.Header()}).Cookies()
 }
@@ -54,7 +55,9 @@ func TestLoginResponseAndCookie(t *testing.T) {
 
 func TestInvalidLoginRequests(t *testing.T) {
 	for _, tc := range []struct{ body, contentType string }{
-		{`{`, "application/json"}, {`null`, "application/json"}, {`{}`, "application/json"},
+		{`{`, "application/json"},
+		{`null`, "application/json"},
+		{`{}`, "application/json"},
 		{`{"email":"user@example.test"}`, "application/json"},
 		{`{"email":"bad","password":"pw"}`, "application/json"},
 		{`{"email":null,"password":"pw"}`, "application/json"},
@@ -88,9 +91,11 @@ func TestSessionErrorsAreSanitized(t *testing.T) {
 			if route == "logout" && errors.Is(err, domain.ErrUnauthorized) {
 				continue
 			}
-			handler := New(Params{Cookie: cookieConfig(), Login: loginFunc(func(context.Context, model.LoginParams) (model.LoginResult, error) { return model.LoginResult{}, err }),
+			handler := New(Params{
+				Cookie: cookieConfig(), Login: loginFunc(func(context.Context, model.LoginParams) (model.LoginResult, error) { return model.LoginResult{}, err }),
 				Refresh: refreshFunc(func(context.Context, string) (model.AccessToken, error) { return model.AccessToken{}, err }),
-				Logout:  logoutFunc(func(context.Context, string) error { return err })})
+				Logout:  logoutFunc(func(context.Context, string) error { return err }),
+			})
 			r := httptest.NewRequest(http.MethodPost, "/auth/"+route, strings.NewReader(`{"email":"user@example.test","password":"pw"}`))
 			r.Header.Set("Content-Type", "application/json")
 			w := httptest.NewRecorder()

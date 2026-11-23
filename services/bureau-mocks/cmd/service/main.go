@@ -11,12 +11,13 @@ import (
 	"syscall"
 	"time"
 
-	bureaupb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/bureau"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bureau-mocks/internal/grpcserver"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bureau-mocks/internal/persona"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
+
+	bureaupb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/bureau"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bureau-mocks/internal/grpcserver"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bureau-mocks/internal/persona"
 )
 
 func main() {
@@ -33,8 +34,9 @@ func main() {
 		return
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	if err := run(ctx, logger); err != nil {
+	err := run(ctx, logger)
+	stop()
+	if err != nil {
 		logger.Error("bureau-mocks stopped with error", "error", err)
 		os.Exit(1)
 	}
@@ -52,7 +54,6 @@ func checkHealth() error {
 	response, err := healthpb.NewHealthClient(connection).Check(ctx, &healthpb.HealthCheckRequest{
 		Service: bureaupb.BureauService_ServiceDesc.ServiceName,
 	})
-
 	if err != nil {
 		return err
 	}

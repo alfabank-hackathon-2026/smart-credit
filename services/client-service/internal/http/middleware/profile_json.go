@@ -56,6 +56,7 @@ func ProfileJSON(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 }
+
 func invalidPresence(value any) bool {
 	switch v := value.(type) {
 	case nil:

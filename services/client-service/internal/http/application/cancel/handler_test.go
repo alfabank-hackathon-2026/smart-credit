@@ -9,13 +9,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/middleware"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	cancelapplication "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/application/cancel"
-	"github.com/google/uuid"
 )
 
 type usecaseMock struct {
@@ -83,11 +84,12 @@ func TestHandleCancellation(t *testing.T) {
 				params.OrgID != principal.OrgID || params.UserID != principal.UserID || params.ApplicationID != applicationID || params.IdempotencyID != key || params.Reason != tc.want || len(params.RequestHash) != 32 {
 				t.Fatalf("status=%d, response=%+v, params=%+v", recorder.Code, accepted, params)
 			}
-			if tc.name == "no body" {
+			switch {
+			case tc.name == "no body":
 				emptyHash = params.RequestHash
-			} else if tc.name == "empty object" && !bytes.Equal(emptyHash, params.RequestHash) {
+			case tc.name == "empty object" && !bytes.Equal(emptyHash, params.RequestHash):
 				t.Fatal("no body and empty object must share a request hash")
-			} else if tc.name == "with reason" && bytes.Equal(emptyHash, params.RequestHash) {
+			case tc.name == "with reason" && bytes.Equal(emptyHash, params.RequestHash):
 				t.Fatal("changed reason must change the request hash")
 			}
 		})

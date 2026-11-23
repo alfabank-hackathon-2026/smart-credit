@@ -6,13 +6,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assessment"
-
-	bureaupb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/bureau"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bureau-mocks/internal/persona"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assessment"
+	bureaupb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/bureau"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bureau-mocks/internal/persona"
 )
 
 type Service struct {

@@ -7,13 +7,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/protobuf/proto"
+
 	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 	receiverepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/receive"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/receive"
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"google.golang.org/protobuf/proto"
 )
 
 const insertCaseTestQuery = `
@@ -33,19 +35,21 @@ INSERT INTO offers (id, case_id, decision_id, kind, product_id, product_version,
     product_name, amount_kopecks, term_months, rate_bps, expires_at, created_at, status)
 VALUES ($1, $2, $3, $4, $5, 1, 'Test', 1000, 12, 1000, $6, $7, $8)`
 
-const selectCaseTestQuery = `SELECT status, client_event_version, version, audit_version FROM cases WHERE id = $1`
-const selectOfferTestQuery = `SELECT status FROM offers WHERE id = $1`
-const selectAuditTestQuery = `SELECT action, actor_type, case_version, details->>'offer_id' FROM audit_log WHERE case_id = $1`
-const selectOutboxTestQuery = `SELECT aggregate_version, payload FROM outbox WHERE aggregate_id = $1`
-const countOutboxTestQuery = `SELECT count(*) FROM outbox WHERE aggregate_id = $1`
-const savepointLateResponseTestQuery = `SAVEPOINT late_response`
-const rollbackLateResponseTestQuery = `ROLLBACK TO SAVEPOINT late_response`
-const deleteOutboxTestQuery = `DELETE FROM outbox WHERE aggregate_id = $1`
-const deleteAuditTestQuery = `DELETE FROM audit_log WHERE case_id = $1`
-const deleteProcessedTestQuery = `DELETE FROM processed_events WHERE aggregate_id = $1`
-const deleteOfferTestQuery = `DELETE FROM offers WHERE case_id = $1`
-const deleteDecisionTestQuery = `DELETE FROM decisions WHERE case_id = $1`
-const deleteCaseTestQuery = `DELETE FROM cases WHERE id = $1`
+const (
+	selectCaseTestQuery            = `SELECT status, client_event_version, version, audit_version FROM cases WHERE id = $1`
+	selectOfferTestQuery           = `SELECT status FROM offers WHERE id = $1`
+	selectAuditTestQuery           = `SELECT action, actor_type, case_version, details->>'offer_id' FROM audit_log WHERE case_id = $1`
+	selectOutboxTestQuery          = `SELECT aggregate_version, payload FROM outbox WHERE aggregate_id = $1`
+	countOutboxTestQuery           = `SELECT count(*) FROM outbox WHERE aggregate_id = $1`
+	savepointLateResponseTestQuery = `SAVEPOINT late_response`
+	rollbackLateResponseTestQuery  = `ROLLBACK TO SAVEPOINT late_response`
+	deleteOutboxTestQuery          = `DELETE FROM outbox WHERE aggregate_id = $1`
+	deleteAuditTestQuery           = `DELETE FROM audit_log WHERE case_id = $1`
+	deleteProcessedTestQuery       = `DELETE FROM processed_events WHERE aggregate_id = $1`
+	deleteOfferTestQuery           = `DELETE FROM offers WHERE case_id = $1`
+	deleteDecisionTestQuery        = `DELETE FROM decisions WHERE case_id = $1`
+	deleteCaseTestQuery            = `DELETE FROM cases WHERE id = $1`
+)
 
 func TestExpiresAvailableOffersAtomicallyAndOnlyOnce(t *testing.T) {
 	databaseURL := os.Getenv("BANK_DATABASE_URL")
@@ -118,27 +122,7 @@ func TestExpiresAvailableOffersAtomicallyAndOnlyOnce(t *testing.T) {
 	if err := tx.QueryRow(ctx, countOutboxTestQuery, caseID.String()).Scan(&outboxCount); err != nil || outboxCount != 1 {
 		t.Fatalf("outbox count = %d, %v", outboxCount, err)
 	}
-	for _, late := range []struct {
-		name, action string
-		cancel       bool
-		wantErr      error
-	}{
-		{"accept", "OfferAccepted", false, receiverepository.ErrOfferResponseConflict},
-		{"decline", "OfferDeclined", false, receiverepository.ErrOfferResponseConflict},
-		{"cancel", "", true, receiverepository.ErrCancellationConflict},
-	} {
-		if _, err := tx.Exec(ctx, savepointLateResponseTestQuery); err != nil {
-			t.Fatal(err)
-		}
-		input := receive.Input{EventID: uuid.New(), ApplicationID: caseID, AggregateVersion: 3,
-			OfferAction: late.action, OfferID: offerID, Cancelled: late.cancel}
-		if applied, err := receiverepository.New(tx).Apply(ctx, input); applied || !errors.Is(err, late.wantErr) {
-			t.Fatalf("late %s = %v, %v", late.name, applied, err)
-		}
-		if _, err := tx.Exec(ctx, rollbackLateResponseTestQuery); err != nil {
-			t.Fatal(err)
-		}
-	}
+	assertLateOfferResponsesRejected(t, ctx, tx, caseID, offerID)
 }
 
 func TestClientResponsesWinBeforeExpiryWorker(t *testing.T) {
@@ -178,8 +162,10 @@ func TestClientResponsesWinBeforeExpiryWorker(t *testing.T) {
 				time.Now().Add(time.Hour), time.Now().Add(-time.Hour), "AVAILABLE"); err != nil {
 				t.Fatal(err)
 			}
-			input := receive.Input{EventID: uuid.New(), ApplicationID: caseID, AggregateVersion: 3,
-				OfferAction: test.action, OfferID: offerID, Cancelled: test.cancel}
+			input := receive.Input{
+				EventID: uuid.New(), ApplicationID: caseID, AggregateVersion: 3,
+				OfferAction: test.action, OfferID: offerID, Cancelled: test.cancel,
+			}
 			if applied, err := receiverepository.New(tx).Apply(ctx, input); err != nil || !applied {
 				t.Fatalf("client action = %v, %v", applied, err)
 			}
@@ -236,8 +222,10 @@ func TestExpiryWorkerSkipsCaseLockedByClientResponse(t *testing.T) {
 			t.Cleanup(func() {
 				cleanupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 				defer cancel()
-				for _, query := range []string{deleteOutboxTestQuery, deleteAuditTestQuery,
-					deleteProcessedTestQuery, deleteOfferTestQuery, deleteDecisionTestQuery, deleteCaseTestQuery} {
+				for _, query := range []string{
+					deleteOutboxTestQuery, deleteAuditTestQuery,
+					deleteProcessedTestQuery, deleteOfferTestQuery, deleteDecisionTestQuery, deleteCaseTestQuery,
+				} {
 					if _, err := pool.Exec(cleanupCtx, query, caseID); err != nil {
 						t.Errorf("cleanup case %s: %v", caseID, err)
 					}
@@ -258,8 +246,10 @@ func TestExpiryWorkerSkipsCaseLockedByClientResponse(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = responseTx.Rollback(ctx) }()
-			input := receive.Input{EventID: uuid.New(), ApplicationID: caseID, AggregateVersion: 3,
-				OfferAction: test.action, OfferID: offerID, Cancelled: test.cancel}
+			input := receive.Input{
+				EventID: uuid.New(), ApplicationID: caseID, AggregateVersion: 3,
+				OfferAction: test.action, OfferID: offerID, Cancelled: test.cancel,
+			}
 			if applied, err := receiverepository.New(responseTx).Apply(ctx, input); err != nil || !applied {
 				t.Fatalf("client action = %v, %v", applied, err)
 			}
@@ -283,5 +273,32 @@ func TestExpiryWorkerSkipsCaseLockedByClientResponse(t *testing.T) {
 				t.Fatalf("case = %s, versions %d/%d/%d", status, clientVersion, version, auditVersion)
 			}
 		})
+	}
+}
+
+func assertLateOfferResponsesRejected(t *testing.T, ctx context.Context, tx pgx.Tx, caseID, offerID uuid.UUID) {
+	t.Helper()
+	for _, late := range []struct {
+		name, action string
+		cancel       bool
+		wantErr      error
+	}{
+		{"accept", "OfferAccepted", false, receiverepository.ErrOfferResponseConflict},
+		{"decline", "OfferDeclined", false, receiverepository.ErrOfferResponseConflict},
+		{"cancel", "", true, receiverepository.ErrCancellationConflict},
+	} {
+		if _, err := tx.Exec(ctx, savepointLateResponseTestQuery); err != nil {
+			t.Fatal(err)
+		}
+		input := receive.Input{
+			EventID: uuid.New(), ApplicationID: caseID, AggregateVersion: 3,
+			OfferAction: late.action, OfferID: offerID, Cancelled: late.cancel,
+		}
+		if applied, err := receiverepository.New(tx).Apply(ctx, input); applied || !errors.Is(err, late.wantErr) {
+			t.Fatalf("late %s = %v, %v", late.name, applied, err)
+		}
+		if _, err := tx.Exec(ctx, rollbackLateResponseTestQuery); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

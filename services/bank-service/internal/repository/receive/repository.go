@@ -6,20 +6,29 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/events/publicstate"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/receive"
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 )
 
-var ErrEventConflict = errors.New("client event ID or aggregate version conflicts with a different event")
-var ErrInfoProvidedConflict = fmt.Errorf("%w: InfoProvided does not match an open request on a NEEDS_INFO case", receive.ErrStaleEvent)
-var ErrOfferResponseConflict = fmt.Errorf("%w: offer response does not match a current, unexpired offer", receive.ErrStaleEvent)
-var ErrCancellationConflict = fmt.Errorf("%w: cancellation requires a current case before signing", receive.ErrStaleEvent)
-var ErrSigningConflict = fmt.Errorf("%w: contract signing requires the accepted offer and next client event version", receive.ErrStaleEvent)
+const (
+	statusValidation    = "VALIDATION"
+	statusManualReview  = "MANUAL_REVIEW"
+	statusNeedsInfo     = "NEEDS_INFO"
+	statusOfferAccepted = "OFFER_ACCEPTED"
+)
+
+var (
+	ErrEventConflict         = errors.New("client event ID or aggregate version conflicts with a different event")
+	ErrInfoProvidedConflict  = fmt.Errorf("%w: InfoProvided does not match an open request on a NEEDS_INFO case", receive.ErrStaleEvent)
+	ErrOfferResponseConflict = fmt.Errorf("%w: offer response does not match a current, unexpired offer", receive.ErrStaleEvent)
+	ErrCancellationConflict  = fmt.Errorf("%w: cancellation requires a current case before signing", receive.ErrStaleEvent)
+	ErrSigningConflict       = fmt.Errorf("%w: contract signing requires the accepted offer and next client event version", receive.ErrStaleEvent)
+)
 
 type Repository struct {
 	db transaction.Queryer
@@ -73,29 +82,31 @@ func (r *Repository) Apply(ctx context.Context, input receive.Input) (bool, erro
 		return r.applyOfferResponse(ctx, q, input)
 	}
 
-	status := "VALIDATION"
+	status := statusValidation
 	var recommendation *string
 	var scheduleValidation bool
 	var triggeredRules []string
 	var productName string
 	var policyVersion *string
 	markManual := func(code string) {
-		status, scheduleValidation = "MANUAL_REVIEW", false
-		manualReview := "MANUAL_REVIEW"
+		status, scheduleValidation = statusManualReview, false
+		manualReview := statusManualReview
 		recommendation = &manualReview
 		triggeredRules = []string{code}
 	}
 	err = q.QueryRow(ctx, selectProductQuery,
 		input.ProductID, input.ProductVersion).Scan(&productName, &policyVersion)
-	if errors.Is(err, pgx.ErrNoRows) {
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
 		productName = "Неизвестный продукт"
 		markManual("UNKNOWN_PRODUCT")
-	} else if err != nil {
+	case err != nil:
 		return false, fmt.Errorf("load product: %w", err)
-	} else {
+	default:
 		scheduleValidation = true
 		triggeredRules = []string{}
-		if policyVersion != nil && requirements.SupportedPolicy(*policyVersion) {
+		switch {
+		case policyVersion != nil && requirements.SupportedPolicy(*policyVersion):
 			if input.RequirementsReferenceDate == nil || input.ProfileSchemaVersion != 2 {
 				markManual("PROFILE_V2_INVALID")
 			} else if _, _, conflict, mergeErr := mergeDocumentSnapshots([]byte(`[]`), input.DocumentsJSON); mergeErr != nil {
@@ -103,9 +114,9 @@ func (r *Repository) Apply(ctx context.Context, input receive.Input) (bool, erro
 			} else if conflict {
 				markManual("DOCUMENT_METADATA_CONFLICT")
 			}
-		} else if policyVersion != nil {
+		case policyVersion != nil:
 			markManual("UNKNOWN_REQUIREMENTS_POLICY")
-		} else if input.RequirementsReferenceDate != nil || input.ProfileSchemaVersion == 2 {
+		case input.RequirementsReferenceDate != nil || input.ProfileSchemaVersion == 2:
 			markManual("PROFILE_V2_POLICY_MISMATCH")
 		}
 	}
@@ -223,8 +234,8 @@ func (r *Repository) applyCancellation(ctx context.Context, q transaction.Querye
 
 func cancellableStatus(status string) bool {
 	switch status {
-	case "SUBMITTED", "VALIDATION", "NEEDS_INFO", "ENRICHMENT", "SCORING",
-		"DECISION", "MANUAL_REVIEW", "OFFER", "COUNTER_OFFER", "OFFER_ACCEPTED":
+	case "SUBMITTED", statusValidation, statusNeedsInfo, "ENRICHMENT", "SCORING",
+		"DECISION", statusManualReview, "OFFER", "COUNTER_OFFER", statusOfferAccepted:
 		return true
 	default:
 		return false
@@ -262,7 +273,7 @@ func (r *Repository) applyOfferResponse(ctx context.Context, q transaction.Query
 		return false, ErrOfferResponseConflict
 	}
 
-	newStatus, offerStatus := "OFFER_ACCEPTED", "ACCEPTED"
+	newStatus, offerStatus := statusOfferAccepted, "ACCEPTED"
 	auditAction, publicAction := input.OfferAction, input.OfferAction
 	if input.OfferAction == "OfferDeclined" {
 		newStatus, offerStatus = "CANCELLED", "DECLINED"
@@ -316,14 +327,15 @@ func (r *Repository) applyInfoProvided(ctx context.Context, q transaction.Querye
 	var productVersion int64
 	err := q.QueryRow(ctx, selectCaseForInfoQuery, input.ApplicationID).Scan(
 		&status, &clientEventVersion, &companyINN, &storedDocuments,
-		&referenceDate, &productID, &productVersion)
+		&referenceDate, &productID, &productVersion,
+	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, ErrInfoProvidedConflict
 	}
 	if err != nil {
 		return false, fmt.Errorf("lock case for InfoProvided: %w", err)
 	}
-	if status != "NEEDS_INFO" || input.AggregateVersion <= clientEventVersion {
+	if status != statusNeedsInfo || input.AggregateVersion <= clientEventVersion {
 		return false, ErrInfoProvidedConflict
 	}
 	var requestID uuid.UUID
@@ -369,7 +381,7 @@ func (r *Repository) applyInfoProvided(ctx context.Context, q transaction.Querye
 }
 
 func reason(status string, triggeredRules []string) string {
-	if status == "MANUAL_REVIEW" && len(triggeredRules) > 0 {
+	if status == statusManualReview && len(triggeredRules) > 0 {
 		return triggeredRules[0]
 	}
 	return ""

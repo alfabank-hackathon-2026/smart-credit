@@ -1,13 +1,15 @@
 package content
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
-	"github.com/google/uuid"
 )
 
 type repositoryMock struct {
@@ -19,30 +21,6 @@ type repositoryMock struct {
 func (r *repositoryMock) GetDocumentContent(context.Context, model.GetDocumentContentParams) (model.DocumentContent, error) {
 	r.called = true
 	return r.document, r.err
-}
-
-func TestDocumentContentTypes(t *testing.T) {
-	for _, tc := range []struct{ name, contentType string }{
-		{"file.txt", "text/plain; charset=utf-8"},
-		{"file.csv", "text/csv; charset=utf-8"},
-		{"FILE.PDF", "application/pdf"},
-		{"file.png", "image/png"},
-		{"file.jpg", "image/jpeg"},
-		{"file.jpeg", "image/jpeg"},
-		{"file.doc", "application/msword"},
-		{"file.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"},
-		{"file.xls", "application/vnd.ms-excel"},
-		{"file.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"},
-		{"file.unknown", "application/octet-stream"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			repo := &repositoryMock{document: model.DocumentContent{FileName: tc.name, Content: []byte{0, 0xff, 10}}}
-			document, err := New(repo).Execute(t.Context(), model.GetDocumentContentParams{ApplicationID: uuid.New(), DocumentID: uuid.New()})
-			if err != nil || document.ContentType != tc.contentType || string(document.Content) != string(repo.document.Content) {
-				t.Fatalf("content type=%s, err=%v", document.ContentType, err)
-			}
-		})
-	}
 }
 
 func TestDocumentContentRejectsZeroIdentifiers(t *testing.T) {
@@ -58,5 +36,14 @@ func TestDocumentContentPreservesRepositoryError(t *testing.T) {
 	repo := &repositoryMock{err: domain.ErrDocumentNotFound}
 	if _, err := New(repo).Execute(t.Context(), model.GetDocumentContentParams{ApplicationID: uuid.New(), DocumentID: uuid.New()}); !errors.Is(err, domain.ErrDocumentNotFound) {
 		t.Fatalf("err=%v", err)
+	}
+}
+
+func TestDocumentContentReturnsStoredDocument(t *testing.T) {
+	repo := &repositoryMock{document: model.DocumentContent{FileName: "file.txt", Content: []byte("demo")}}
+	params := model.GetDocumentContentParams{ApplicationID: uuid.New(), DocumentID: uuid.New()}
+	got, err := New(repo).Execute(t.Context(), params)
+	if err != nil || got.FileName != repo.document.FileName || !bytes.Equal(got.Content, repo.document.Content) {
+		t.Fatalf("document = %+v, err = %v", got, err)
 	}
 }

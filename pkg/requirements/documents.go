@@ -4,8 +4,9 @@ import (
 	"sort"
 	"strings"
 
-	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	"google.golang.org/protobuf/proto"
+
+	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 )
 
 func MatchDocuments(req *commonpb.Requirement, documents []*commonpb.DocumentMetadata) []string {

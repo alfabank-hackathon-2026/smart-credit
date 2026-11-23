@@ -7,8 +7,9 @@ import (
 	"net/url"
 	"strconv"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/config"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/config"
 )
 
 func New(ctx context.Context, cfg config.DatabaseConfig) (*pgxpool.Pool, error) {

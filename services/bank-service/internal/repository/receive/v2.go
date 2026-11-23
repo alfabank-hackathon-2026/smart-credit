@@ -8,16 +8,17 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
-	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/events/publicstate"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/receive"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
+	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/events/publicstate"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/receive"
 )
 
 const incompleteInfoMessage = "Для продолжения рассмотрения дополните запрошенные данные."
@@ -191,33 +192,8 @@ func (r *Repository) applyV2InfoProvided(ctx context.Context, q transaction.Quer
 	if err != nil {
 		return false, fmt.Errorf("load pinned product: %w", err)
 	}
-	filtered := make([]*commonpb.Requirement, 0, len(request))
-	for _, item := range request {
-		if item.Id != "assessment_input" {
-			filtered = append(filtered, item)
-		}
-	}
-	request = filtered
 	plan, buildErr := requirements.Build(requirements.Input{Company: company, Product: product, Form: form, Documents: documents, ReferenceDate: referenceDate})
-	status, reason, publicReason := "VALIDATION", "", ""
-	var pending []*commonpb.Requirement
-	if buildErr != nil || plan == nil || plan.GetRoute() == commonpb.RequirementsRoute_REQUIREMENTS_ROUTE_MANUAL_REVIEW {
-		status, reason, publicReason = "MANUAL_REVIEW", "PROFILE_V2_REQUIRES_REVIEW", "Профиль требует проверки сотрудником"
-	} else {
-		issues := requirements.ValidateResponse(request, plan, input.AnsweredRequirementIDs)
-		for _, item := range issues {
-			if item.Code == requirements.UnknownRequirement {
-				status, reason, publicReason = "MANUAL_REVIEW", "INVALID_INFO_ANSWER", "Ответ содержит недопустимый ID требования"
-				break
-			}
-		}
-		if status == "VALIDATION" && len(issues) > 0 {
-			pending = unmetRequest(request, plan, input.AnsweredRequirementIDs)
-			if len(pending) > 0 {
-				status, reason, publicReason = "NEEDS_INFO", "REQUIREMENTS_NOT_MET", incompleteInfoMessage
-			}
-		}
-	}
+	status, reason, publicReason, pending := evaluateInfoAnswer(request, plan, buildErr, input.AnsweredRequirementIDs)
 	result, err := q.Exec(ctx, fulfillInfoRequestQuery, input.RequestID, input.ApplicationID)
 	if err != nil {
 		return false, fmt.Errorf("fulfill v2 info request: %w", err)
@@ -236,13 +212,13 @@ func (r *Repository) applyV2InfoProvided(ctx context.Context, q transaction.Quer
 	if _, err := q.Exec(ctx, insertInfoProvidedAuditQuery, uuid.New(), input.ApplicationID, version, input.EventID.String(), input.RequestID.String()); err != nil {
 		return false, fmt.Errorf("audit v2 info: %w", err)
 	}
-	if status == "VALIDATION" {
+	if status == statusValidation {
 		return true, nil
 	}
 	now := time.Now().UTC()
 	eventID := uuid.New()
 	var payload []byte
-	if status == "NEEDS_INFO" {
+	if status == statusNeedsInfo {
 		newRequestID := uuid.New()
 		data, err := encodeRequirements(pending)
 		if err != nil {
@@ -269,6 +245,35 @@ func (r *Repository) applyV2InfoProvided(ctx context.Context, q transaction.Quer
 		return false, fmt.Errorf("publish v2 info outcome: %w", err)
 	}
 	return true, nil
+}
+
+func evaluateInfoAnswer(request []*commonpb.Requirement, plan *commonpb.RequirementsPlan, buildErr error, answeredIDs []string) (status, reason, publicReason string, pending []*commonpb.Requirement) {
+	filtered := make([]*commonpb.Requirement, 0, len(request))
+	for _, item := range request {
+		if item.Id != "assessment_input" {
+			filtered = append(filtered, item)
+		}
+	}
+	request = filtered
+	status = statusValidation
+	if buildErr != nil || plan == nil || plan.GetRoute() == commonpb.RequirementsRoute_REQUIREMENTS_ROUTE_MANUAL_REVIEW {
+		status, reason, publicReason = statusManualReview, "PROFILE_V2_REQUIRES_REVIEW", "Профиль требует проверки сотрудником"
+	} else {
+		issues := requirements.ValidateResponse(request, plan, answeredIDs)
+		for _, item := range issues {
+			if item.Code == requirements.UnknownRequirement {
+				status, reason, publicReason = statusManualReview, "INVALID_INFO_ANSWER", "Ответ содержит недопустимый ID требования"
+				break
+			}
+		}
+		if status == statusValidation && len(issues) > 0 {
+			pending = unmetRequest(request, plan, answeredIDs)
+			if len(pending) > 0 {
+				status, reason, publicReason = statusNeedsInfo, "REQUIREMENTS_NOT_MET", incompleteInfoMessage
+			}
+		}
+	}
+	return status, reason, publicReason, pending
 }
 
 func nullableReason(reason string) any {

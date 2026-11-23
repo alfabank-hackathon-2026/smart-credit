@@ -12,12 +12,12 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assessment"
-
-	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
-	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/encoding/protojson"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assessment"
+	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
+	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
 )
 
 var ErrInvalidEvent = errors.New("invalid client event")
@@ -107,23 +107,10 @@ func (uc *UseCase) Execute(ctx context.Context, event *eventspb.Event) (bool, er
 }
 
 func parse(event *eventspb.Event) (Input, error) {
-	if event == nil || event.GetAggregateType() != "APPLICATION" || event.GetAggregateVersion() <= 0 ||
-		event.GetOccurredAt() == nil || event.GetOccurredAt().CheckValid() != nil ||
-		strings.TrimSpace(event.GetCorrelationId()) == "" {
-		return Input{}, ErrInvalidEvent
-	}
-
-	eventID, err := nonzeroUUID(event.GetEventId())
+	input, err := parseEventHeader(event)
 	if err != nil {
-		return Input{}, fmt.Errorf("%w: event_id", ErrInvalidEvent)
+		return Input{}, err
 	}
-
-	applicationID, err := nonzeroUUID(event.GetAggregateId())
-	if err != nil {
-		return Input{}, fmt.Errorf("%w: aggregate_id", ErrInvalidEvent)
-	}
-
-	input := Input{EventID: eventID, ApplicationID: applicationID, AggregateVersion: event.GetAggregateVersion()}
 	switch payload := event.GetPayload().(type) {
 	case *eventspb.Event_ApplicationCancelled:
 		if payload.ApplicationCancelled == nil || !utf8.ValidString(payload.ApplicationCancelled.GetReason()) ||
@@ -171,6 +158,10 @@ func parse(event *eventspb.Event) (Input, error) {
 	default:
 		return Input{}, fmt.Errorf("%w: payload", ErrInvalidEvent)
 	}
+	return parseApplicationSnapshots(event, input)
+}
+
+func parseApplicationSnapshots(event *eventspb.Event, input Input) (Input, error) {
 	submitted := event.GetApplicationSubmitted()
 	provided := event.GetInfoProvided()
 	if submitted == nil && provided == nil {
@@ -202,34 +193,17 @@ func parse(event *eventspb.Event) (Input, error) {
 		}
 	} else {
 		input.InfoProvided = true
-		input.RequestID, err = nonzeroUUID(provided.GetRequestId())
+		requestID, err := nonzeroUUID(provided.GetRequestId())
 		if err != nil {
 			return Input{}, fmt.Errorf("%w: request_id", ErrInvalidEvent)
 		}
+		input.RequestID = requestID
 		company, form, documentsInput = provided.GetCompany(), provided.GetForm(), provided.GetDocuments()
 		input.AnsweredRequirementIDs = append([]string(nil), provided.GetAnsweredRequirementIds()...)
 	}
-	if company == nil || form == nil {
-		return Input{}, fmt.Errorf("%w: snapshots", ErrInvalidEvent)
-	}
-	if !innPattern.MatchString(company.GetInn()) || strings.TrimSpace(company.GetName()) == "" ||
-		len(strings.TrimSpace(company.GetOkved())) < 2 || len(strings.TrimSpace(company.GetOkved())) > 16 ||
-		!validDate(company.GetRegisteredAt()) || !validOptionalMoney(company.GetRevenue_12M(), false) ||
-		!validOptionalMoney(company.GetProfit_12M(), true) || !validOptionalMoney(company.GetObligations(), false) ||
-		!validMoney(form.GetAmount(), false) || form.GetAmount().GetAmountKopecks() <= 0 ||
-		form.GetTermMonths() <= 0 {
-		return Input{}, fmt.Errorf("%w: company or form", ErrInvalidEvent)
-	}
-	purpose := strings.TrimPrefix(form.GetPurpose().String(), "PURPOSE_TAG_")
-	switch form.GetPurpose() {
-	case commonpb.PurposeTag_PURPOSE_TAG_WORKING_CAPITAL,
-		commonpb.PurposeTag_PURPOSE_TAG_EQUIPMENT,
-		commonpb.PurposeTag_PURPOSE_TAG_EXPANSION, commonpb.PurposeTag_PURPOSE_TAG_OTHER:
-	default:
-		return Input{}, fmt.Errorf("%w: purpose", ErrInvalidEvent)
-	}
-	if !utf8.ValidString(form.GetPurposeDescription()) || utf8.RuneCountInString(form.GetPurposeDescription()) > 1000 || strings.ContainsRune(form.GetPurposeDescription(), 0) || (form.GetPurpose() == commonpb.PurposeTag_PURPOSE_TAG_OTHER && strings.TrimSpace(form.GetPurposeDescription()) == "") {
-		return Input{}, fmt.Errorf("%w: purpose_description", ErrInvalidEvent)
+	purpose, err := validateCompanyAndForm(company, form)
+	if err != nil {
+		return Input{}, err
 	}
 	companyJSON, err := (protojson.MarshalOptions{UseProtoNames: true}).Marshal(company)
 	if err != nil {
@@ -241,54 +215,11 @@ func parse(event *eventspb.Event) (Input, error) {
 		return Input{}, fmt.Errorf("encode application snapshot: %w", err)
 	}
 
-	documents := make([]DocumentSnapshot, 0, len(documentsInput))
-	for _, document := range documentsInput {
-		if document == nil || document.GetUploadedAt() == nil || document.GetUploadedAt().CheckValid() != nil {
-			if provided != nil && company.GetProfileSchemaVersion() == 2 {
-				input.InvalidDocumentMetadata = true
-				continue
-			}
-			return Input{}, fmt.Errorf("%w: document", ErrInvalidEvent)
-		}
-		if _, err := nonzeroUUID(document.GetDocumentId()); err != nil {
-			if provided != nil && company.GetProfileSchemaVersion() == 2 {
-				input.InvalidDocumentMetadata = true
-				continue
-			}
-			return Input{}, fmt.Errorf("%w: document_id", ErrInvalidEvent)
-		}
-		documentType := strings.TrimPrefix(document.GetDocumentType().String(), "DOCUMENT_TYPE_")
-		_, known := commonpb.DocumentType_name[int32(document.GetDocumentType())]
-		if document.GetDocumentType() == commonpb.DocumentType_DOCUMENT_TYPE_UNSPECIFIED ||
-			!known {
-			if provided != nil && company.GetProfileSchemaVersion() == 2 {
-				input.InvalidDocumentMetadata = true
-				continue
-			}
-			return Input{}, fmt.Errorf("%w: document_type", ErrInvalidEvent)
-		}
-		if document.GetRequirementId() != "" || document.GetCoveragePeriod() != nil {
-			coverage := document.GetCoveragePeriod()
-			if document.GetRequirementId() == "" || coverage == nil || !validDate(coverage.GetFrom()) ||
-				!validDate(coverage.GetTo()) || coverage.GetFrom() > coverage.GetTo() {
-				if provided != nil && company.GetProfileSchemaVersion() == 2 {
-					input.InvalidDocumentMetadata = true
-					continue
-				}
-				return Input{}, fmt.Errorf("%w: document coverage", ErrInvalidEvent)
-			}
-		}
-		documents = append(documents, DocumentSnapshot{
-			DocumentID: document.GetDocumentId(), DocumentType: documentType,
-			FileName: document.GetFileName(), SHA256: document.GetSha256(),
-			UploadedAt: document.GetUploadedAt().AsTime().UTC(), IsMock: document.GetIsMock(),
-			RequirementID: document.GetRequirementId(), CoveragePeriod: document.GetCoveragePeriod(),
-		})
-	}
-	documentsJSON, err := json.Marshal(documents)
+	documentsJSON, invalidDocuments, err := parseDocumentSnapshots(documentsInput, provided != nil && company.GetProfileSchemaVersion() == 2)
 	if err != nil {
-		return Input{}, fmt.Errorf("encode documents snapshot: %w", err)
+		return Input{}, err
 	}
+	input.InvalidDocumentMetadata = invalidDocuments
 	input.CompanyINN, input.CompanyName = company.GetInn(), company.GetName()
 	input.ProfileSchemaVersion = company.GetProfileSchemaVersion()
 	input.CompanyJSON, input.FormJSON, input.DocumentsJSON = companyJSON, formJSON, documentsJSON
@@ -299,24 +230,124 @@ func parse(event *eventspb.Event) (Input, error) {
 	if provided != nil && len(provided.AssessmentInputJson) > 0 {
 		input.AssessmentInputJSON = provided.AssessmentInputJson
 	}
-	if len(input.AssessmentInputJSON) > 256*1024 || !json.Valid(input.AssessmentInputJSON) {
-		return Input{}, errors.New("invalid assessment input")
-	}
-	var submission assessment.Submission
-	decoder := json.NewDecoder(bytes.NewReader(input.AssessmentInputJSON))
-	decoder.DisallowUnknownFields()
-	if err = decoder.Decode(&submission); err != nil {
-		return Input{}, fmt.Errorf("%w: malformed assessment input", ErrInvalidEvent)
-	}
-	var extra any
-	if err = decoder.Decode(&extra); !errors.Is(err, io.EOF) {
-		return Input{}, fmt.Errorf("%w: trailing assessment input", ErrInvalidEvent)
-	}
-	if err = assessment.ValidateSubmission(submission, form.GetAmount().GetAmountKopecks()); err != nil {
-		return Input{}, fmt.Errorf("%w: %w", ErrInvalidEvent, err)
+	if err := validateAssessmentInput(input.AssessmentInputJSON, form.GetAmount().GetAmountKopecks()); err != nil {
+		return Input{}, err
 	}
 	input.AmountKopecks, input.TermMonths, input.PurposeTag = form.GetAmount().GetAmountKopecks(), form.GetTermMonths(), purpose
 	return input, nil
+}
+
+func parseEventHeader(event *eventspb.Event) (Input, error) {
+	if event == nil || event.GetAggregateType() != "APPLICATION" || event.GetAggregateVersion() <= 0 ||
+		event.GetOccurredAt() == nil || event.GetOccurredAt().CheckValid() != nil ||
+		strings.TrimSpace(event.GetCorrelationId()) == "" {
+		return Input{}, ErrInvalidEvent
+	}
+
+	eventID, err := nonzeroUUID(event.GetEventId())
+	if err != nil {
+		return Input{}, fmt.Errorf("%w: event_id", ErrInvalidEvent)
+	}
+
+	applicationID, err := nonzeroUUID(event.GetAggregateId())
+	if err != nil {
+		return Input{}, fmt.Errorf("%w: aggregate_id", ErrInvalidEvent)
+	}
+
+	return Input{EventID: eventID, ApplicationID: applicationID, AggregateVersion: event.GetAggregateVersion()}, nil
+}
+
+func validateCompanyAndForm(company *commonpb.CompanySnapshot, form *commonpb.ApplicationForm) (string, error) {
+	if company == nil || form == nil {
+		return "", fmt.Errorf("%w: snapshots", ErrInvalidEvent)
+	}
+	if !innPattern.MatchString(company.GetInn()) || strings.TrimSpace(company.GetName()) == "" ||
+		len(strings.TrimSpace(company.GetOkved())) < 2 || len(strings.TrimSpace(company.GetOkved())) > 16 ||
+		!validDate(company.GetRegisteredAt()) || !validOptionalMoney(company.GetRevenue_12M(), false) ||
+		!validOptionalMoney(company.GetProfit_12M(), true) || !validOptionalMoney(company.GetObligations(), false) ||
+		!validMoney(form.GetAmount(), false) || form.GetAmount().GetAmountKopecks() <= 0 ||
+		form.GetTermMonths() <= 0 {
+		return "", fmt.Errorf("%w: company or form", ErrInvalidEvent)
+	}
+	purpose := strings.TrimPrefix(form.GetPurpose().String(), "PURPOSE_TAG_")
+	switch form.GetPurpose() {
+	case commonpb.PurposeTag_PURPOSE_TAG_WORKING_CAPITAL,
+		commonpb.PurposeTag_PURPOSE_TAG_EQUIPMENT,
+		commonpb.PurposeTag_PURPOSE_TAG_EXPANSION, commonpb.PurposeTag_PURPOSE_TAG_OTHER:
+	default:
+		return "", fmt.Errorf("%w: purpose", ErrInvalidEvent)
+	}
+	if !utf8.ValidString(form.GetPurposeDescription()) || utf8.RuneCountInString(form.GetPurposeDescription()) > 1000 || strings.ContainsRune(form.GetPurposeDescription(), 0) || (form.GetPurpose() == commonpb.PurposeTag_PURPOSE_TAG_OTHER && strings.TrimSpace(form.GetPurposeDescription()) == "") {
+		return "", fmt.Errorf("%w: purpose_description", ErrInvalidEvent)
+	}
+	return purpose, nil
+}
+
+func parseDocumentSnapshots(documentsInput []*commonpb.DocumentMetadata, tolerateInvalid bool) ([]byte, bool, error) {
+	documents := make([]DocumentSnapshot, 0, len(documentsInput))
+	invalid := false
+	for _, document := range documentsInput {
+		if err := validateDocumentMetadata(document); err != nil {
+			if tolerateInvalid {
+				invalid = true
+				continue
+			}
+			return nil, false, err
+		}
+		documentType := strings.TrimPrefix(document.GetDocumentType().String(), "DOCUMENT_TYPE_")
+		documents = append(documents, DocumentSnapshot{
+			DocumentID: document.GetDocumentId(), DocumentType: documentType,
+			FileName: document.GetFileName(), SHA256: document.GetSha256(),
+			UploadedAt: document.GetUploadedAt().AsTime().UTC(), IsMock: document.GetIsMock(),
+			RequirementID: document.GetRequirementId(), CoveragePeriod: document.GetCoveragePeriod(),
+		})
+	}
+	documentsJSON, err := json.Marshal(documents)
+	if err != nil {
+		return nil, false, fmt.Errorf("encode documents snapshot: %w", err)
+	}
+	return documentsJSON, invalid, nil
+}
+
+func validateDocumentMetadata(document *commonpb.DocumentMetadata) error {
+	if document == nil || document.GetUploadedAt() == nil || document.GetUploadedAt().CheckValid() != nil {
+		return fmt.Errorf("%w: document", ErrInvalidEvent)
+	}
+	if _, err := nonzeroUUID(document.GetDocumentId()); err != nil {
+		return fmt.Errorf("%w: document_id", ErrInvalidEvent)
+	}
+	_, known := commonpb.DocumentType_name[int32(document.GetDocumentType())]
+	if document.GetDocumentType() == commonpb.DocumentType_DOCUMENT_TYPE_UNSPECIFIED || !known {
+		return fmt.Errorf("%w: document_type", ErrInvalidEvent)
+	}
+	if document.GetRequirementId() != "" || document.GetCoveragePeriod() != nil {
+		coverage := document.GetCoveragePeriod()
+		if document.GetRequirementId() == "" || coverage == nil || !validDate(coverage.GetFrom()) ||
+			!validDate(coverage.GetTo()) || coverage.GetFrom() > coverage.GetTo() {
+			return fmt.Errorf("%w: document coverage", ErrInvalidEvent)
+		}
+	}
+	return nil
+}
+
+func validateAssessmentInput(data []byte, amountKopecks int64) error {
+	if len(data) > 256*1024 || !json.Valid(data) {
+		return errors.New("invalid assessment input")
+	}
+	var submission assessment.Submission
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&submission); err != nil {
+		return fmt.Errorf("%w: malformed assessment input", ErrInvalidEvent)
+	}
+	var extra any
+	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
+		return fmt.Errorf("%w: trailing assessment input", ErrInvalidEvent)
+	}
+	if err := assessment.ValidateSubmission(submission, amountKopecks); err != nil {
+		return fmt.Errorf("%w: %w", ErrInvalidEvent, err)
+	}
+	return nil
 }
 
 type DocumentSnapshot struct {
