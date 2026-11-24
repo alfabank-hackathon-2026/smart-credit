@@ -1,0 +1,10 @@
+package: credit
+generate:
+  models: true
+  chi-server: true
+  strict-server: true
+output-options:
+  skip-prune: true
+import-mapping:
+  ./common.yaml: github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common
+output: services/bank-service/internal/generated/credit/openapi.gen.go

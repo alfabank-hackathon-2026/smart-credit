@@ -24,6 +24,9 @@ message Event {
     ApplicationCancelled application_cancelled = 15;
     ApplicationPublicStatePublished application_public_state_published = 16;
     ProductCatalogPublished product_catalog_published = 17;
+    TrancheRequested tranche_requested = 18;
+    RepaymentRequested repayment_requested = 19;
+    LoanPublicStatePublished loan_public_state_published = 20;
   }
 }
 
@@ -65,6 +68,8 @@ message ApplicationPublicStatePublished {
   string public_reason = 6;
   smartcredit.common.RequirementsPlan requirements_plan = 7;
   bytes assessment_json = 9;
+  optional string loan_id = 10;
+  repeated smartcredit.common.SecurityItem securities = 11;
 }
 
 enum ClientStatus {
@@ -81,4 +86,32 @@ enum ClientStatus {
 
 message ProductCatalogPublished {
   repeated smartcredit.common.Product products = 1;
+}
+
+// client.events: aggregate_type=Loan, aggregate_id=loan_id.
+// Client command version is independent of bank Loan version.
+message TrancheRequested {
+  string loan_id = 1;
+  string org_id = 2;
+  string request_id = 3;
+  smartcredit.common.Money amount = 4;
+  int64 expected_loan_version = 5;
+}
+message RepaymentRequested {
+  string loan_id = 1;
+  string org_id = 2;
+  string request_id = 3;
+  smartcredit.common.Money amount = 4;
+  smartcredit.common.RepaymentKind kind = 5;
+  int64 expected_loan_version = 6;
+}
+// bank.events: full public snapshot; aggregate_version = loan.version.
+// No scoring results, internal comments, storage keys or credentials.
+message LoanPublicStatePublished {
+  string org_id = 1;
+  smartcredit.common.Loan loan = 2;
+  repeated smartcredit.common.ScheduleEntry schedule = 3;
+  repeated smartcredit.common.TrancheRequest tranche_requests = 4;
+  repeated smartcredit.common.Repayment repayments = 5;
+  repeated smartcredit.common.LoanTransaction transactions = 6;
 }

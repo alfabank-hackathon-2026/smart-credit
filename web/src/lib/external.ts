@@ -27,6 +27,10 @@ export function documentSource(type: DocumentType, form: LegalForm | undefined):
       return { how: "Подойдёт отчёт о доходах и расходах из учётной системы или таблицы за указанный период." };
     case "RECEIVABLES_PAYABLES":
       return { how: "Расшифровку дебиторской и кредиторской задолженности формирует бухгалтерия на указанную дату." };
+    case "GUARANTEE_AGREEMENT":
+      return { how: "Приложите договор поручительства, оформленный по требованиям банка." };
+    case "COLLATERAL_DOCUMENT":
+      return { how: "Приложите документы на имущество и документы оформления залога по запросу банка." };
     case "BUSINESS_PLAN":
       return { how: "Опишите цель, план расходов и ожидаемый эффект — достаточно 1–2 страниц." };
   }

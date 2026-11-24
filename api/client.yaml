@@ -70,6 +70,8 @@ paths:
             application/problem+json:
               schema:
                 "$ref": "./common.yaml#/components/schemas/Problem"
+        '503':
+          "$ref": "#/components/responses/ServiceUnavailable"
   "/healthz":
     get:
       operationId: clientHealth
@@ -431,6 +433,8 @@ paths:
           "$ref": "#/components/responses/Conflict"
         '422':
           "$ref": "#/components/responses/ValidationError"
+        '503':
+          "$ref": "#/components/responses/ServiceUnavailable"
   "/client/applications/{application_id}/submit":
     post:
       tags:
@@ -607,6 +611,12 @@ paths:
           "$ref": "#/components/responses/NotFound"
 components:
   responses:
+    ServiceUnavailable:
+      description: Временная недоступность хранилища.
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem
     BadRequest:
       description: Некорректный запрос.
       content:
@@ -682,6 +692,8 @@ components:
           "$ref": "./common.yaml#/components/schemas/PurposeTag"
         purpose_description:
           "$ref": "#/components/schemas/PurposeDescription"
+        credit_request:
+          $ref: ./common.yaml#/components/schemas/CreditRequest
     ApplicationFormPatch:
       type: object
       additionalProperties: false
@@ -698,6 +710,8 @@ components:
           "$ref": "#/components/schemas/PurposeDescription"
         company:
           "$ref": "./common.yaml#/components/schemas/CompanyProfile"
+        credit_request:
+          $ref: ./common.yaml#/components/schemas/CreditRequest
       description: Partial loan fields plus optional full company snapshot, DRAFT
         only. Identity must match organization and existing snapshot. Omitted company
         preserves snapshot. Financial omission inside supplied company means unknown.
@@ -782,6 +796,12 @@ components:
           minimum: 1
         requirements_plan:
           "$ref": "./common.yaml#/components/schemas/RequirementsPlan"
+        loan_id:
+          $ref: ./common.yaml#/components/schemas/Id
+        securities:
+          type: array
+          items:
+            $ref: ./common.yaml#/components/schemas/SecurityItem
     ApplicationListItem:
       type: object
       required:
@@ -881,3 +901,10 @@ components:
           "$ref": "./common.yaml#/components/schemas/PurposeTag"
         purpose_description:
           "$ref": "#/components/schemas/PurposeDescription"
+        credit_request:
+          $ref: ./common.yaml#/components/schemas/CreditRequest
+x-gateway:
+  actor: client
+  public-prefix: /api/client/
+  deny-prefixes: [/internal/, /healthz, /readyz]
+  description: Целевая граница ingress; конфигурация развёртывания реализуется отдельно.

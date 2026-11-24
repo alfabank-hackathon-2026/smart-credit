@@ -108,6 +108,9 @@ type Event struct {
 	//	*Event_ApplicationCancelled
 	//	*Event_ApplicationPublicStatePublished
 	//	*Event_ProductCatalogPublished
+	//	*Event_TrancheRequested
+	//	*Event_RepaymentRequested
+	//	*Event_LoanPublicStatePublished
 	Payload       isEvent_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -264,6 +267,33 @@ func (x *Event) GetProductCatalogPublished() *ProductCatalogPublished {
 	return nil
 }
 
+func (x *Event) GetTrancheRequested() *TrancheRequested {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_TrancheRequested); ok {
+			return x.TrancheRequested
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetRepaymentRequested() *RepaymentRequested {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_RepaymentRequested); ok {
+			return x.RepaymentRequested
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetLoanPublicStatePublished() *LoanPublicStatePublished {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_LoanPublicStatePublished); ok {
+			return x.LoanPublicStatePublished
+		}
+	}
+	return nil
+}
+
 type isEvent_Payload interface {
 	isEvent_Payload()
 }
@@ -300,6 +330,18 @@ type Event_ProductCatalogPublished struct {
 	ProductCatalogPublished *ProductCatalogPublished `protobuf:"bytes,17,opt,name=product_catalog_published,json=productCatalogPublished,proto3,oneof"`
 }
 
+type Event_TrancheRequested struct {
+	TrancheRequested *TrancheRequested `protobuf:"bytes,18,opt,name=tranche_requested,json=trancheRequested,proto3,oneof"`
+}
+
+type Event_RepaymentRequested struct {
+	RepaymentRequested *RepaymentRequested `protobuf:"bytes,19,opt,name=repayment_requested,json=repaymentRequested,proto3,oneof"`
+}
+
+type Event_LoanPublicStatePublished struct {
+	LoanPublicStatePublished *LoanPublicStatePublished `protobuf:"bytes,20,opt,name=loan_public_state_published,json=loanPublicStatePublished,proto3,oneof"`
+}
+
 func (*Event_ApplicationSubmitted) isEvent_Payload() {}
 
 func (*Event_InfoProvided) isEvent_Payload() {}
@@ -315,6 +357,12 @@ func (*Event_ApplicationCancelled) isEvent_Payload() {}
 func (*Event_ApplicationPublicStatePublished) isEvent_Payload() {}
 
 func (*Event_ProductCatalogPublished) isEvent_Payload() {}
+
+func (*Event_TrancheRequested) isEvent_Payload() {}
+
+func (*Event_RepaymentRequested) isEvent_Payload() {}
+
+func (*Event_LoanPublicStatePublished) isEvent_Payload() {}
 
 type ApplicationSubmitted struct {
 	state                     protoimpl.MessageState     `protogen:"open.v1"`
@@ -702,6 +750,8 @@ type ApplicationPublicStatePublished struct {
 	PublicReason      string                   `protobuf:"bytes,6,opt,name=public_reason,json=publicReason,proto3" json:"public_reason,omitempty"`
 	RequirementsPlan  *common.RequirementsPlan `protobuf:"bytes,7,opt,name=requirements_plan,json=requirementsPlan,proto3" json:"requirements_plan,omitempty"`
 	AssessmentJson    []byte                   `protobuf:"bytes,9,opt,name=assessment_json,json=assessmentJson,proto3" json:"assessment_json,omitempty"`
+	LoanId            *string                  `protobuf:"bytes,10,opt,name=loan_id,json=loanId,proto3,oneof" json:"loan_id,omitempty"`
+	Securities        []*common.SecurityItem   `protobuf:"bytes,11,rep,name=securities,proto3" json:"securities,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -792,6 +842,20 @@ func (x *ApplicationPublicStatePublished) GetAssessmentJson() []byte {
 	return nil
 }
 
+func (x *ApplicationPublicStatePublished) GetLoanId() string {
+	if x != nil && x.LoanId != nil {
+		return *x.LoanId
+	}
+	return ""
+}
+
+func (x *ApplicationPublicStatePublished) GetSecurities() []*common.SecurityItem {
+	if x != nil {
+		return x.Securities
+	}
+	return nil
+}
+
 type ProductCatalogPublished struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Products      []*common.Product      `protobuf:"bytes,1,rep,name=products,proto3" json:"products,omitempty"`
@@ -836,11 +900,260 @@ func (x *ProductCatalogPublished) GetProducts() []*common.Product {
 	return nil
 }
 
+// client.events: aggregate_type=Loan, aggregate_id=loan_id.
+// Client command version is independent of bank Loan version.
+type TrancheRequested struct {
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	LoanId              string                 `protobuf:"bytes,1,opt,name=loan_id,json=loanId,proto3" json:"loan_id,omitempty"`
+	OrgId               string                 `protobuf:"bytes,2,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	RequestId           string                 `protobuf:"bytes,3,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Amount              *common.Money          `protobuf:"bytes,4,opt,name=amount,proto3" json:"amount,omitempty"`
+	ExpectedLoanVersion int64                  `protobuf:"varint,5,opt,name=expected_loan_version,json=expectedLoanVersion,proto3" json:"expected_loan_version,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *TrancheRequested) Reset() {
+	*x = TrancheRequested{}
+	mi := &file_proto_events_events_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TrancheRequested) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TrancheRequested) ProtoMessage() {}
+
+func (x *TrancheRequested) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_events_events_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TrancheRequested.ProtoReflect.Descriptor instead.
+func (*TrancheRequested) Descriptor() ([]byte, []int) {
+	return file_proto_events_events_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *TrancheRequested) GetLoanId() string {
+	if x != nil {
+		return x.LoanId
+	}
+	return ""
+}
+
+func (x *TrancheRequested) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *TrancheRequested) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *TrancheRequested) GetAmount() *common.Money {
+	if x != nil {
+		return x.Amount
+	}
+	return nil
+}
+
+func (x *TrancheRequested) GetExpectedLoanVersion() int64 {
+	if x != nil {
+		return x.ExpectedLoanVersion
+	}
+	return 0
+}
+
+type RepaymentRequested struct {
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	LoanId              string                 `protobuf:"bytes,1,opt,name=loan_id,json=loanId,proto3" json:"loan_id,omitempty"`
+	OrgId               string                 `protobuf:"bytes,2,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	RequestId           string                 `protobuf:"bytes,3,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Amount              *common.Money          `protobuf:"bytes,4,opt,name=amount,proto3" json:"amount,omitempty"`
+	Kind                common.RepaymentKind   `protobuf:"varint,5,opt,name=kind,proto3,enum=smartcredit.common.RepaymentKind" json:"kind,omitempty"`
+	ExpectedLoanVersion int64                  `protobuf:"varint,6,opt,name=expected_loan_version,json=expectedLoanVersion,proto3" json:"expected_loan_version,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *RepaymentRequested) Reset() {
+	*x = RepaymentRequested{}
+	mi := &file_proto_events_events_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RepaymentRequested) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RepaymentRequested) ProtoMessage() {}
+
+func (x *RepaymentRequested) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_events_events_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RepaymentRequested.ProtoReflect.Descriptor instead.
+func (*RepaymentRequested) Descriptor() ([]byte, []int) {
+	return file_proto_events_events_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *RepaymentRequested) GetLoanId() string {
+	if x != nil {
+		return x.LoanId
+	}
+	return ""
+}
+
+func (x *RepaymentRequested) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *RepaymentRequested) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *RepaymentRequested) GetAmount() *common.Money {
+	if x != nil {
+		return x.Amount
+	}
+	return nil
+}
+
+func (x *RepaymentRequested) GetKind() common.RepaymentKind {
+	if x != nil {
+		return x.Kind
+	}
+	return common.RepaymentKind(0)
+}
+
+func (x *RepaymentRequested) GetExpectedLoanVersion() int64 {
+	if x != nil {
+		return x.ExpectedLoanVersion
+	}
+	return 0
+}
+
+// bank.events: full public snapshot; aggregate_version = loan.version.
+// No scoring results, internal comments, storage keys or credentials.
+type LoanPublicStatePublished struct {
+	state           protoimpl.MessageState    `protogen:"open.v1"`
+	OrgId           string                    `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	Loan            *common.Loan              `protobuf:"bytes,2,opt,name=loan,proto3" json:"loan,omitempty"`
+	Schedule        []*common.ScheduleEntry   `protobuf:"bytes,3,rep,name=schedule,proto3" json:"schedule,omitempty"`
+	TrancheRequests []*common.TrancheRequest  `protobuf:"bytes,4,rep,name=tranche_requests,json=trancheRequests,proto3" json:"tranche_requests,omitempty"`
+	Repayments      []*common.Repayment       `protobuf:"bytes,5,rep,name=repayments,proto3" json:"repayments,omitempty"`
+	Transactions    []*common.LoanTransaction `protobuf:"bytes,6,rep,name=transactions,proto3" json:"transactions,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *LoanPublicStatePublished) Reset() {
+	*x = LoanPublicStatePublished{}
+	mi := &file_proto_events_events_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LoanPublicStatePublished) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LoanPublicStatePublished) ProtoMessage() {}
+
+func (x *LoanPublicStatePublished) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_events_events_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LoanPublicStatePublished.ProtoReflect.Descriptor instead.
+func (*LoanPublicStatePublished) Descriptor() ([]byte, []int) {
+	return file_proto_events_events_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *LoanPublicStatePublished) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *LoanPublicStatePublished) GetLoan() *common.Loan {
+	if x != nil {
+		return x.Loan
+	}
+	return nil
+}
+
+func (x *LoanPublicStatePublished) GetSchedule() []*common.ScheduleEntry {
+	if x != nil {
+		return x.Schedule
+	}
+	return nil
+}
+
+func (x *LoanPublicStatePublished) GetTrancheRequests() []*common.TrancheRequest {
+	if x != nil {
+		return x.TrancheRequests
+	}
+	return nil
+}
+
+func (x *LoanPublicStatePublished) GetRepayments() []*common.Repayment {
+	if x != nil {
+		return x.Repayments
+	}
+	return nil
+}
+
+func (x *LoanPublicStatePublished) GetTransactions() []*common.LoanTransaction {
+	if x != nil {
+		return x.Transactions
+	}
+	return nil
+}
+
 var File_proto_events_events_proto protoreflect.FileDescriptor
 
 const file_proto_events_events_proto_rawDesc = "" +
 	"\n" +
-	"\x19proto/events/events.proto\x12\x12smartcredit.events\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19proto/common/common.proto\"\xea\a\n" +
+	"\x19proto/events/events.proto\x12\x12smartcredit.events\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19proto/common/common.proto\"\x89\n" +
+	"\n" +
 	"\x05Event\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12%\n" +
 	"\x0eaggregate_type\x18\x02 \x01(\tR\raggregateType\x12!\n" +
@@ -857,7 +1170,10 @@ const file_proto_events_events_proto_rawDesc = "" +
 	"\x0fcontract_signed\x18\x0e \x01(\v2\".smartcredit.events.ContractSignedH\x00R\x0econtractSigned\x12_\n" +
 	"\x15application_cancelled\x18\x0f \x01(\v2(.smartcredit.events.ApplicationCancelledH\x00R\x14applicationCancelled\x12\x82\x01\n" +
 	"\"application_public_state_published\x18\x10 \x01(\v23.smartcredit.events.ApplicationPublicStatePublishedH\x00R\x1fapplicationPublicStatePublished\x12i\n" +
-	"\x19product_catalog_published\x18\x11 \x01(\v2+.smartcredit.events.ProductCatalogPublishedH\x00R\x17productCatalogPublishedB\t\n" +
+	"\x19product_catalog_published\x18\x11 \x01(\v2+.smartcredit.events.ProductCatalogPublishedH\x00R\x17productCatalogPublished\x12S\n" +
+	"\x11tranche_requested\x18\x12 \x01(\v2$.smartcredit.events.TrancheRequestedH\x00R\x10trancheRequested\x12Y\n" +
+	"\x13repayment_requested\x18\x13 \x01(\v2&.smartcredit.events.RepaymentRequestedH\x00R\x12repaymentRequested\x12m\n" +
+	"\x1bloan_public_state_published\x18\x14 \x01(\v2,.smartcredit.events.LoanPublicStatePublishedH\x00R\x18loanPublicStatePublishedB\t\n" +
 	"\apayload\"\xcb\x03\n" +
 	"\x14ApplicationSubmitted\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12$\n" +
@@ -886,7 +1202,7 @@ const file_proto_events_events_proto_rawDesc = "" +
 	"\boffer_id\x18\x01 \x01(\tR\aofferId\x127\n" +
 	"\tsigned_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\bsignedAt\".\n" +
 	"\x14ApplicationCancelled\x12\x16\n" +
-	"\x06reason\x18\x01 \x01(\tR\x06reason\"\xcd\x03\n" +
+	"\x06reason\x18\x01 \x01(\tR\x06reason\"\xb9\x04\n" +
 	"\x1fApplicationPublicStatePublished\x128\n" +
 	"\x06status\x18\x01 \x01(\x0e2 .smartcredit.events.ClientStatusR\x06status\x12\x1f\n" +
 	"\vstage_label\x18\x02 \x01(\tR\n" +
@@ -897,9 +1213,40 @@ const file_proto_events_events_proto_rawDesc = "" +
 	"\factive_offer\x18\x05 \x01(\v2\x19.smartcredit.common.OfferR\vactiveOffer\x12#\n" +
 	"\rpublic_reason\x18\x06 \x01(\tR\fpublicReason\x12Q\n" +
 	"\x11requirements_plan\x18\a \x01(\v2$.smartcredit.common.RequirementsPlanR\x10requirementsPlan\x12'\n" +
-	"\x0fassessment_json\x18\t \x01(\fR\x0eassessmentJson\"R\n" +
+	"\x0fassessment_json\x18\t \x01(\fR\x0eassessmentJson\x12\x1c\n" +
+	"\aloan_id\x18\n" +
+	" \x01(\tH\x00R\x06loanId\x88\x01\x01\x12@\n" +
+	"\n" +
+	"securities\x18\v \x03(\v2 .smartcredit.common.SecurityItemR\n" +
+	"securitiesB\n" +
+	"\n" +
+	"\b_loan_id\"R\n" +
 	"\x17ProductCatalogPublished\x127\n" +
-	"\bproducts\x18\x01 \x03(\v2\x1b.smartcredit.common.ProductR\bproducts*\x9d\x02\n" +
+	"\bproducts\x18\x01 \x03(\v2\x1b.smartcredit.common.ProductR\bproducts\"\xc8\x01\n" +
+	"\x10TrancheRequested\x12\x17\n" +
+	"\aloan_id\x18\x01 \x01(\tR\x06loanId\x12\x15\n" +
+	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x03 \x01(\tR\trequestId\x121\n" +
+	"\x06amount\x18\x04 \x01(\v2\x19.smartcredit.common.MoneyR\x06amount\x122\n" +
+	"\x15expected_loan_version\x18\x05 \x01(\x03R\x13expectedLoanVersion\"\x81\x02\n" +
+	"\x12RepaymentRequested\x12\x17\n" +
+	"\aloan_id\x18\x01 \x01(\tR\x06loanId\x12\x15\n" +
+	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x03 \x01(\tR\trequestId\x121\n" +
+	"\x06amount\x18\x04 \x01(\v2\x19.smartcredit.common.MoneyR\x06amount\x125\n" +
+	"\x04kind\x18\x05 \x01(\x0e2!.smartcredit.common.RepaymentKindR\x04kind\x122\n" +
+	"\x15expected_loan_version\x18\x06 \x01(\x03R\x13expectedLoanVersion\"\xf5\x02\n" +
+	"\x18LoanPublicStatePublished\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12,\n" +
+	"\x04loan\x18\x02 \x01(\v2\x18.smartcredit.common.LoanR\x04loan\x12=\n" +
+	"\bschedule\x18\x03 \x03(\v2!.smartcredit.common.ScheduleEntryR\bschedule\x12M\n" +
+	"\x10tranche_requests\x18\x04 \x03(\v2\".smartcredit.common.TrancheRequestR\x0ftrancheRequests\x12=\n" +
+	"\n" +
+	"repayments\x18\x05 \x03(\v2\x1d.smartcredit.common.RepaymentR\n" +
+	"repayments\x12G\n" +
+	"\ftransactions\x18\x06 \x03(\v2#.smartcredit.common.LoanTransactionR\ftransactions*\x9d\x02\n" +
 	"\fClientStatus\x12\x1d\n" +
 	"\x19CLIENT_STATUS_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17CLIENT_STATUS_SUBMITTED\x10\x01\x12\x1e\n" +
@@ -924,7 +1271,7 @@ func file_proto_events_events_proto_rawDescGZIP() []byte {
 }
 
 var file_proto_events_events_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_proto_events_events_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_proto_events_events_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_proto_events_events_proto_goTypes = []any{
 	(ClientStatus)(0),                       // 0: smartcredit.events.ClientStatus
 	(*Event)(nil),                           // 1: smartcredit.events.Event
@@ -936,17 +1283,28 @@ var file_proto_events_events_proto_goTypes = []any{
 	(*ApplicationCancelled)(nil),            // 7: smartcredit.events.ApplicationCancelled
 	(*ApplicationPublicStatePublished)(nil), // 8: smartcredit.events.ApplicationPublicStatePublished
 	(*ProductCatalogPublished)(nil),         // 9: smartcredit.events.ProductCatalogPublished
-	(*timestamppb.Timestamp)(nil),           // 10: google.protobuf.Timestamp
-	(*common.CompanySnapshot)(nil),          // 11: smartcredit.common.CompanySnapshot
-	(*common.ApplicationForm)(nil),          // 12: smartcredit.common.ApplicationForm
-	(*common.DocumentMetadata)(nil),         // 13: smartcredit.common.DocumentMetadata
-	(*common.InfoRequest)(nil),              // 14: smartcredit.common.InfoRequest
-	(*common.Offer)(nil),                    // 15: smartcredit.common.Offer
-	(*common.RequirementsPlan)(nil),         // 16: smartcredit.common.RequirementsPlan
-	(*common.Product)(nil),                  // 17: smartcredit.common.Product
+	(*TrancheRequested)(nil),                // 10: smartcredit.events.TrancheRequested
+	(*RepaymentRequested)(nil),              // 11: smartcredit.events.RepaymentRequested
+	(*LoanPublicStatePublished)(nil),        // 12: smartcredit.events.LoanPublicStatePublished
+	(*timestamppb.Timestamp)(nil),           // 13: google.protobuf.Timestamp
+	(*common.CompanySnapshot)(nil),          // 14: smartcredit.common.CompanySnapshot
+	(*common.ApplicationForm)(nil),          // 15: smartcredit.common.ApplicationForm
+	(*common.DocumentMetadata)(nil),         // 16: smartcredit.common.DocumentMetadata
+	(*common.InfoRequest)(nil),              // 17: smartcredit.common.InfoRequest
+	(*common.Offer)(nil),                    // 18: smartcredit.common.Offer
+	(*common.RequirementsPlan)(nil),         // 19: smartcredit.common.RequirementsPlan
+	(*common.SecurityItem)(nil),             // 20: smartcredit.common.SecurityItem
+	(*common.Product)(nil),                  // 21: smartcredit.common.Product
+	(*common.Money)(nil),                    // 22: smartcredit.common.Money
+	(common.RepaymentKind)(0),               // 23: smartcredit.common.RepaymentKind
+	(*common.Loan)(nil),                     // 24: smartcredit.common.Loan
+	(*common.ScheduleEntry)(nil),            // 25: smartcredit.common.ScheduleEntry
+	(*common.TrancheRequest)(nil),           // 26: smartcredit.common.TrancheRequest
+	(*common.Repayment)(nil),                // 27: smartcredit.common.Repayment
+	(*common.LoanTransaction)(nil),          // 28: smartcredit.common.LoanTransaction
 }
 var file_proto_events_events_proto_depIdxs = []int32{
-	10, // 0: smartcredit.events.Event.occurred_at:type_name -> google.protobuf.Timestamp
+	13, // 0: smartcredit.events.Event.occurred_at:type_name -> google.protobuf.Timestamp
 	2,  // 1: smartcredit.events.Event.application_submitted:type_name -> smartcredit.events.ApplicationSubmitted
 	3,  // 2: smartcredit.events.Event.info_provided:type_name -> smartcredit.events.InfoProvided
 	4,  // 3: smartcredit.events.Event.offer_accepted:type_name -> smartcredit.events.OfferAccepted
@@ -955,23 +1313,35 @@ var file_proto_events_events_proto_depIdxs = []int32{
 	7,  // 6: smartcredit.events.Event.application_cancelled:type_name -> smartcredit.events.ApplicationCancelled
 	8,  // 7: smartcredit.events.Event.application_public_state_published:type_name -> smartcredit.events.ApplicationPublicStatePublished
 	9,  // 8: smartcredit.events.Event.product_catalog_published:type_name -> smartcredit.events.ProductCatalogPublished
-	11, // 9: smartcredit.events.ApplicationSubmitted.company:type_name -> smartcredit.common.CompanySnapshot
-	12, // 10: smartcredit.events.ApplicationSubmitted.form:type_name -> smartcredit.common.ApplicationForm
-	13, // 11: smartcredit.events.ApplicationSubmitted.documents:type_name -> smartcredit.common.DocumentMetadata
-	12, // 12: smartcredit.events.InfoProvided.form:type_name -> smartcredit.common.ApplicationForm
-	13, // 13: smartcredit.events.InfoProvided.documents:type_name -> smartcredit.common.DocumentMetadata
-	11, // 14: smartcredit.events.InfoProvided.company:type_name -> smartcredit.common.CompanySnapshot
-	10, // 15: smartcredit.events.ContractSigned.signed_at:type_name -> google.protobuf.Timestamp
-	0,  // 16: smartcredit.events.ApplicationPublicStatePublished.status:type_name -> smartcredit.events.ClientStatus
-	14, // 17: smartcredit.events.ApplicationPublicStatePublished.active_info_request:type_name -> smartcredit.common.InfoRequest
-	15, // 18: smartcredit.events.ApplicationPublicStatePublished.active_offer:type_name -> smartcredit.common.Offer
-	16, // 19: smartcredit.events.ApplicationPublicStatePublished.requirements_plan:type_name -> smartcredit.common.RequirementsPlan
-	17, // 20: smartcredit.events.ProductCatalogPublished.products:type_name -> smartcredit.common.Product
-	21, // [21:21] is the sub-list for method output_type
-	21, // [21:21] is the sub-list for method input_type
-	21, // [21:21] is the sub-list for extension type_name
-	21, // [21:21] is the sub-list for extension extendee
-	0,  // [0:21] is the sub-list for field type_name
+	10, // 9: smartcredit.events.Event.tranche_requested:type_name -> smartcredit.events.TrancheRequested
+	11, // 10: smartcredit.events.Event.repayment_requested:type_name -> smartcredit.events.RepaymentRequested
+	12, // 11: smartcredit.events.Event.loan_public_state_published:type_name -> smartcredit.events.LoanPublicStatePublished
+	14, // 12: smartcredit.events.ApplicationSubmitted.company:type_name -> smartcredit.common.CompanySnapshot
+	15, // 13: smartcredit.events.ApplicationSubmitted.form:type_name -> smartcredit.common.ApplicationForm
+	16, // 14: smartcredit.events.ApplicationSubmitted.documents:type_name -> smartcredit.common.DocumentMetadata
+	15, // 15: smartcredit.events.InfoProvided.form:type_name -> smartcredit.common.ApplicationForm
+	16, // 16: smartcredit.events.InfoProvided.documents:type_name -> smartcredit.common.DocumentMetadata
+	14, // 17: smartcredit.events.InfoProvided.company:type_name -> smartcredit.common.CompanySnapshot
+	13, // 18: smartcredit.events.ContractSigned.signed_at:type_name -> google.protobuf.Timestamp
+	0,  // 19: smartcredit.events.ApplicationPublicStatePublished.status:type_name -> smartcredit.events.ClientStatus
+	17, // 20: smartcredit.events.ApplicationPublicStatePublished.active_info_request:type_name -> smartcredit.common.InfoRequest
+	18, // 21: smartcredit.events.ApplicationPublicStatePublished.active_offer:type_name -> smartcredit.common.Offer
+	19, // 22: smartcredit.events.ApplicationPublicStatePublished.requirements_plan:type_name -> smartcredit.common.RequirementsPlan
+	20, // 23: smartcredit.events.ApplicationPublicStatePublished.securities:type_name -> smartcredit.common.SecurityItem
+	21, // 24: smartcredit.events.ProductCatalogPublished.products:type_name -> smartcredit.common.Product
+	22, // 25: smartcredit.events.TrancheRequested.amount:type_name -> smartcredit.common.Money
+	22, // 26: smartcredit.events.RepaymentRequested.amount:type_name -> smartcredit.common.Money
+	23, // 27: smartcredit.events.RepaymentRequested.kind:type_name -> smartcredit.common.RepaymentKind
+	24, // 28: smartcredit.events.LoanPublicStatePublished.loan:type_name -> smartcredit.common.Loan
+	25, // 29: smartcredit.events.LoanPublicStatePublished.schedule:type_name -> smartcredit.common.ScheduleEntry
+	26, // 30: smartcredit.events.LoanPublicStatePublished.tranche_requests:type_name -> smartcredit.common.TrancheRequest
+	27, // 31: smartcredit.events.LoanPublicStatePublished.repayments:type_name -> smartcredit.common.Repayment
+	28, // 32: smartcredit.events.LoanPublicStatePublished.transactions:type_name -> smartcredit.common.LoanTransaction
+	33, // [33:33] is the sub-list for method output_type
+	33, // [33:33] is the sub-list for method input_type
+	33, // [33:33] is the sub-list for extension type_name
+	33, // [33:33] is the sub-list for extension extendee
+	0,  // [0:33] is the sub-list for field type_name
 }
 
 func init() { file_proto_events_events_proto_init() }
@@ -988,14 +1358,18 @@ func file_proto_events_events_proto_init() {
 		(*Event_ApplicationCancelled)(nil),
 		(*Event_ApplicationPublicStatePublished)(nil),
 		(*Event_ProductCatalogPublished)(nil),
+		(*Event_TrancheRequested)(nil),
+		(*Event_RepaymentRequested)(nil),
+		(*Event_LoanPublicStatePublished)(nil),
 	}
+	file_proto_events_events_proto_msgTypes[7].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_events_events_proto_rawDesc), len(file_proto_events_events_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   9,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

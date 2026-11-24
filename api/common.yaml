@@ -92,6 +92,12 @@ components:
         application/problem+json:
           schema:
             "$ref": "#/components/schemas/Problem"
+    ServiceUnavailable:
+      description: Временная недоступность зависимого сервиса или хранилища.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
   schemas:
     Id:
       type: string
@@ -173,6 +179,8 @@ components:
       - INCOME_LEDGER
       - PATENT
       - RECEIVABLES_PAYABLES
+      - GUARANTEE_AGREEMENT
+      - COLLATERAL_DOCUMENT
     ClientStatus:
       type: string
       enum:
@@ -328,6 +336,14 @@ components:
           - sme-profile-v1
           description: Absent means legacy required_document_types. Versioned with
             product. v2 requires required_document_types=[]; never combine both policies.
+        financing_modes:
+          type: array
+          items:
+            $ref: '#/components/schemas/FinancingMode'
+        security_kinds:
+          type: array
+          items:
+            $ref: '#/components/schemas/SecurityKind'
     DocumentMetadata:
       type: object
       additionalProperties: false
@@ -357,6 +373,14 @@ components:
           maxLength: 160
         coverage_period:
           "$ref": "#/components/schemas/DatePeriod"
+        content_type:
+          type: string
+          description: Проверенный MIME-тип; storage key и bucket не публикуются.
+        size_bytes:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
     InfoRequest:
       type: object
       additionalProperties: false
@@ -440,6 +464,8 @@ components:
           "$ref": "#/components/schemas/Timestamp"
         explanation:
           type: string
+        credit_terms:
+          $ref: '#/components/schemas/CreditTerms'
     LegalForm:
       type: string
       enum:
@@ -584,3 +610,514 @@ components:
           type: array
           items:
             "$ref": "#/components/schemas/Requirement"
+    FinancingMode:
+      type: string
+      enum:
+        - SINGLE
+        - NON_REVOLVING_LINE
+    SecurityKind:
+      type: string
+      enum:
+        - GUARANTEE
+        - COLLATERAL
+    SecurityRequirement:
+      type: object
+      additionalProperties: false
+      required:
+        - kind
+        - description
+      properties:
+        kind:
+          $ref: '#/components/schemas/SecurityKind'
+        description:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        coverage_amount:
+          $ref: '#/components/schemas/Money'
+    SecurityItem:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - kind
+        - provider_name
+        - description
+        - document_ids
+        - status
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        kind:
+          $ref: '#/components/schemas/SecurityKind'
+        provider_name:
+          type: string
+          minLength: 1
+          maxLength: 300
+        provider_inn:
+          type: string
+          pattern: ^(?:[0-9]{10}|[0-9]{12})$
+        description:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        coverage_amount:
+          $ref: '#/components/schemas/Money'
+        document_ids:
+          type: array
+          items:
+            $ref: '#/components/schemas/Id'
+        status:
+          type: string
+          enum:
+            - PENDING
+            - VERIFIED
+            - REJECTED
+        public_reason:
+          type: string
+          maxLength: 500
+      description: >-
+        VERIFIED выставляет банк после проверки документов и оформления обеспечения. Клиент не может
+        менять статус.
+    SecuritySubmission:
+      type: object
+      additionalProperties: false
+      required:
+        - kind
+        - provider_name
+        - description
+        - document_ids
+      properties:
+        kind:
+          $ref: '#/components/schemas/SecurityKind'
+        provider_name:
+          type: string
+          minLength: 1
+          maxLength: 300
+        provider_inn:
+          type: string
+          pattern: ^(?:[0-9]{10}|[0-9]{12})$
+        description:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        coverage_amount:
+          $ref: '#/components/schemas/Money'
+        document_ids:
+          type: array
+          items:
+            $ref: '#/components/schemas/Id'
+    CreditRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - financing_mode
+        - securities
+      properties:
+        financing_mode:
+          $ref: '#/components/schemas/FinancingMode'
+        securities:
+          type: array
+          items:
+            $ref: '#/components/schemas/SecuritySubmission'
+      description: Пожелания клиента; окончательные условия фиксирует банк в оферте.
+    CreditTerms:
+      type: object
+      additionalProperties: false
+      required:
+        - financing_mode
+        - repayment_method
+        - interest_day_count
+        - security_requirements
+      properties:
+        financing_mode:
+          $ref: '#/components/schemas/FinancingMode'
+        drawdown_deadline:
+          type: string
+          format: date
+        repayment_method:
+          type: string
+          enum:
+            - DIFFERENTIATED
+        interest_day_count:
+          type: string
+          enum:
+            - ACT_365_FIXED
+        security_requirements:
+          type: array
+          items:
+            $ref: '#/components/schemas/SecurityRequirement'
+      description: >-
+        Для NON_REVOLVING_LINE обязателен drawdown_deadline не позже срока договора. Amount оферты —
+        совокупный лимит выдач. Погашение лимит не восстанавливает. SINGLE выдаётся целиком один раз.
+        Проценты ежемесячно на фактический остаток; без комиссий и капитализации.
+    Loan:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - application_id
+        - status
+        - terms
+        - limit_amount
+        - rate_bps
+        - total_disbursed
+        - available_limit
+        - principal_outstanding
+        - accrued_interest
+        - overdue_principal
+        - overdue_interest
+        - securities
+        - opened_at
+        - maturity_date
+        - as_of_date
+        - version
+        - org_id
+        - borrower_name
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        application_id:
+          $ref: '#/components/schemas/Id'
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - OVERDUE
+            - REPAID
+            - CLOSED
+        terms:
+          $ref: '#/components/schemas/CreditTerms'
+        limit_amount:
+          $ref: '#/components/schemas/Money'
+        rate_bps:
+          type: integer
+          minimum: 0
+        total_disbursed:
+          $ref: '#/components/schemas/Money'
+        available_limit:
+          $ref: '#/components/schemas/Money'
+        principal_outstanding:
+          $ref: '#/components/schemas/Money'
+        accrued_interest:
+          $ref: '#/components/schemas/Money'
+        overdue_principal:
+          $ref: '#/components/schemas/Money'
+        overdue_interest:
+          $ref: '#/components/schemas/Money'
+        securities:
+          type: array
+          items:
+            $ref: '#/components/schemas/SecurityItem'
+        opened_at:
+          $ref: '#/components/schemas/Timestamp'
+        maturity_date:
+          type: string
+          format: date
+        as_of_date:
+          type: string
+          format: date
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        org_id:
+          $ref: '#/components/schemas/Id'
+        borrower_name:
+          type: string
+          minLength: 1
+          maxLength: 300
+        next_payment:
+          $ref: '#/components/schemas/ScheduleEntry'
+      description: >-
+        Публичный снимок кредита. Версия относится к агрегату Loan; ETag равен version. Закрытие заявки
+        не заменяет закрытие кредита.
+    ScheduleEntry:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - due_date
+        - principal_due
+        - interest_due
+        - principal_paid
+        - interest_paid
+        - status
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        due_date:
+          type: string
+          format: date
+        principal_due:
+          $ref: '#/components/schemas/Money'
+        interest_due:
+          $ref: '#/components/schemas/Money'
+        principal_paid:
+          $ref: '#/components/schemas/Money'
+        interest_paid:
+          $ref: '#/components/schemas/Money'
+        status:
+          type: string
+          enum:
+            - PLANNED
+            - PARTIALLY_PAID
+            - PAID
+            - OVERDUE
+      description: >-
+        График будущих процентов прогнозный, пересчитывается после выдачи/погашения; оплаченные строки и
+        операции неизменяемы.
+    TrancheRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - loan_id
+        - amount
+        - status
+        - requested_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        loan_id:
+          $ref: '#/components/schemas/Id'
+        amount:
+          $ref: '#/components/schemas/Money'
+        status:
+          type: string
+          enum:
+            - PENDING
+            - DISBURSED
+            - REJECTED
+        requested_at:
+          $ref: '#/components/schemas/Timestamp'
+        processed_at:
+          $ref: '#/components/schemas/Timestamp'
+        public_reason:
+          type: string
+          maxLength: 500
+      description: Повтор команды возвращает прежний результат. Отказ освобождает резерв лимита.
+    Repayment:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - loan_id
+        - amount
+        - kind
+        - status
+        - requested_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        loan_id:
+          $ref: '#/components/schemas/Id'
+        amount:
+          $ref: '#/components/schemas/Money'
+        kind:
+          type: string
+          enum:
+            - SCHEDULED
+            - EARLY_PARTIAL
+            - EARLY_FULL
+        status:
+          type: string
+          enum:
+            - PENDING
+            - POSTED
+            - REJECTED
+        requested_at:
+          $ref: '#/components/schemas/Timestamp'
+        processed_at:
+          $ref: '#/components/schemas/Timestamp'
+        principal_applied:
+          $ref: '#/components/schemas/Money'
+        interest_applied:
+          $ref: '#/components/schemas/Money'
+        public_reason:
+          type: string
+          maxLength: 500
+      description: >-
+        Демо-погашение, без внешнего платёжного провайдера. POSTED содержит principal_applied и
+        interest_applied; сумма распределений равна amount.
+    TrancheCreateRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - amount
+      properties:
+        amount:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          description: RUB; amount_kopecks > 0, проверяет usecase.
+    RepaymentCreateRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - amount
+        - kind
+      properties:
+        amount:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          description: RUB; amount_kopecks > 0, проверяет usecase.
+        kind:
+          type: string
+          enum:
+            - SCHEDULED
+            - EARLY_PARTIAL
+            - EARLY_FULL
+    TrancheDecisionRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - outcome
+      properties:
+        outcome:
+          type: string
+          enum:
+            - APPROVE
+            - REJECT
+        public_reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+      description: >-
+        Для REJECT обязателен public_reason. APPROVE атомарно проводит демо-выдачу и обновляет долг;
+        второй раз исполнить заявку нельзя.
+    SecurityReviewRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - VERIFIED
+            - REJECTED
+        public_reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+      description: >-
+        Только ANALYST/ADMIN; REJECTED требует public_reason. VERIFIED означает проверку подписанных
+        документов обеспечения.
+    LoanPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Loan'
+        next_cursor:
+          type: string
+    SchedulePage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScheduleEntry'
+        next_cursor:
+          type: string
+    TrancheRequestPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TrancheRequest'
+        next_cursor:
+          type: string
+    RepaymentPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Repayment'
+        next_cursor:
+          type: string
+    RepaymentDecisionRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - outcome
+      properties:
+        outcome:
+          type: string
+          enum:
+            - CONFIRM
+            - REJECT
+        public_reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+      description: >-
+        Подтверждение демо-поступления банком; REJECT требует public_reason. Деньги распределяются на
+        дату подтверждения.
+    LoanTransaction:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - loan_id
+        - kind
+        - amount
+        - principal_component
+        - interest_component
+        - business_date
+        - posted_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        loan_id:
+          $ref: '#/components/schemas/Id'
+        kind:
+          type: string
+          enum:
+            - DISBURSEMENT
+            - INTEREST_ACCRUAL
+            - REPAYMENT
+        amount:
+          $ref: '#/components/schemas/Money'
+        principal_component:
+          $ref: '#/components/schemas/Money'
+        interest_component:
+          $ref: '#/components/schemas/Money'
+        business_date:
+          type: string
+          format: date
+        posted_at:
+          $ref: '#/components/schemas/Timestamp'
+        request_id:
+          $ref: '#/components/schemas/Id'
+      description: >-
+        Неизменяемая проводка. Для REPAYMENT/DISBURSEMENT request_id ссылается на платёж/транш.
+        INTEREST_ACCRUAL содержит проценты за business_date. amount равен сумме компонентов.
+    LoanTransactionPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LoanTransaction'
+        next_cursor:
+          type: string

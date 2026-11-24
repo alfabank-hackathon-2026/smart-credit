@@ -235,6 +235,8 @@ export interface components {
             /** Format: int64 */
             version: number;
             requirements_plan?: components["schemas"]["RequirementsPlan"];
+            loan_id?: components["schemas"]["Id"];
+            securities?: components["schemas"]["SecurityItem"][];
         };
         SubmittedApplication: {
             amount: components["schemas"]["Money"];
@@ -243,6 +245,7 @@ export interface components {
             /** @description Client explanation of intended spending, required for OTHER. */
             purpose_description?: string;
             document_types: components["schemas"]["DocumentType"][];
+            credit_request?: components["schemas"]["CreditRequest"];
         };
         Checks: {
             /** @enum {string} */
@@ -323,6 +326,7 @@ export interface components {
             amount: components["schemas"]["Money"];
             term_months: number;
             rate_bps: number;
+            credit_terms?: components["schemas"]["CreditTerms"];
         };
         /** @description For v2 send selected requirement_ids from current server plan and empty legacy arrays. Server resolves complete definitions; no client-supplied requirement definitions. Both formats together rejected. */
         InfoRequestDraft: {
@@ -360,7 +364,11 @@ export interface components {
             currency: "RUB";
         };
         /** @enum {string} */
-        DocumentType: "BANK_STATEMENT" | "BUSINESS_PLAN" | "ACCOUNTING_REPORT" | "MANAGEMENT_REPORT" | "TAX_DECLARATION_USN" | "TAX_DECLARATION_3NDFL" | "INCOME_LEDGER" | "PATENT" | "RECEIVABLES_PAYABLES";
+        DocumentType: "BANK_STATEMENT" | "BUSINESS_PLAN" | "ACCOUNTING_REPORT" | "MANAGEMENT_REPORT" | "TAX_DECLARATION_USN" | "TAX_DECLARATION_3NDFL" | "INCOME_LEDGER" | "PATENT" | "RECEIVABLES_PAYABLES" | "GUARANTEE_AGREEMENT" | "COLLATERAL_DOCUMENT";
+        /** @enum {string} */
+        FinancingMode: "SINGLE" | "NON_REVOLVING_LINE";
+        /** @enum {string} */
+        SecurityKind: "GUARANTEE" | "COLLATERAL";
         Product: {
             id: components["schemas"]["Id"];
             code: string;
@@ -381,6 +389,8 @@ export interface components {
              * @enum {string}
              */
             requirements_policy_version?: "sme-profile-v1";
+            financing_modes?: components["schemas"]["FinancingMode"][];
+            security_kinds?: components["schemas"]["SecurityKind"][];
         };
         Problem: {
             /**
@@ -447,6 +457,19 @@ export interface components {
             /** Format: date */
             obligations_as_of?: string;
         };
+        SecuritySubmission: {
+            kind: components["schemas"]["SecurityKind"];
+            provider_name: string;
+            provider_inn?: string;
+            description: string;
+            coverage_amount?: components["schemas"]["Money"];
+            document_ids: components["schemas"]["Id"][];
+        };
+        /** @description Пожелания клиента; окончательные условия фиксирует банк в оферте. */
+        CreditRequest: {
+            financing_mode: components["schemas"]["FinancingMode"];
+            securities: components["schemas"]["SecuritySubmission"][];
+        };
         DocumentMetadata: {
             id: components["schemas"]["Id"];
             document_type: components["schemas"]["DocumentType"];
@@ -456,6 +479,10 @@ export interface components {
             is_mock: boolean;
             requirement_id?: string;
             coverage_period?: components["schemas"]["DatePeriod"];
+            /** @description Проверенный MIME-тип; storage key и bucket не публикуются. */
+            content_type?: string;
+            /** Format: int64 */
+            size_bytes?: number;
         };
         /**
          * @description Поле снимка конкретной заявки, которое банк просит уточнить.
@@ -488,6 +515,22 @@ export interface components {
             created_at: components["schemas"]["Timestamp"];
             requirements?: components["schemas"]["Requirement"][];
         };
+        SecurityRequirement: {
+            kind: components["schemas"]["SecurityKind"];
+            description: string;
+            coverage_amount?: components["schemas"]["Money"];
+        };
+        /** @description Для NON_REVOLVING_LINE обязателен drawdown_deadline не позже срока договора. Amount оферты — совокупный лимит выдач. Погашение лимит не восстанавливает. SINGLE выдаётся целиком один раз. Проценты ежемесячно на фактический остаток; без комиссий и капитализации. */
+        CreditTerms: {
+            financing_mode: components["schemas"]["FinancingMode"];
+            /** Format: date */
+            drawdown_deadline?: string;
+            /** @enum {string} */
+            repayment_method: "DIFFERENTIATED";
+            /** @enum {string} */
+            interest_day_count: "ACT_365_FIXED";
+            security_requirements: components["schemas"]["SecurityRequirement"][];
+        };
         Offer: {
             id: components["schemas"]["Id"];
             /** @enum {string} */
@@ -502,6 +545,7 @@ export interface components {
             rate_bps: number;
             expires_at: components["schemas"]["Timestamp"];
             explanation: string;
+            credit_terms?: components["schemas"]["CreditTerms"];
         };
         RequirementsPlan: {
             /** @enum {string} */
@@ -514,8 +558,30 @@ export interface components {
             reason_codes: string[];
             items: components["schemas"]["Requirement"][];
         };
+        /** @description VERIFIED выставляет банк после проверки документов и оформления обеспечения. Клиент не может менять статус. */
+        SecurityItem: {
+            id: components["schemas"]["Id"];
+            kind: components["schemas"]["SecurityKind"];
+            provider_name: string;
+            provider_inn?: string;
+            description: string;
+            coverage_amount?: components["schemas"]["Money"];
+            document_ids: components["schemas"]["Id"][];
+            /** @enum {string} */
+            status: "PENDING" | "VERIFIED" | "REJECTED";
+            public_reason?: string;
+        };
     };
     responses: {
+        /** @description Временная недоступность хранилища. */
+        ServiceUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description Некорректный запрос. */
         BadRequest: {
             headers: {
@@ -744,6 +810,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     takeCase: {

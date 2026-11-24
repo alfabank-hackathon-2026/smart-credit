@@ -26,6 +26,8 @@ export const documentLabel: Record<DocumentType, string> = {
   INCOME_LEDGER: "Книга учёта доходов и расходов",
   PATENT: "Патент",
   RECEIVABLES_PAYABLES: "Дебиторская и кредиторская задолженность",
+  GUARANTEE_AGREEMENT: "Договор поручительства",
+  COLLATERAL_DOCUMENT: "Документы по залогу",
 };
 
 export const documentHint: Record<DocumentType, string> = {
@@ -38,6 +40,8 @@ export const documentHint: Record<DocumentType, string> = {
   INCOME_LEDGER: "Книга учёта, соответствующая налоговому режиму",
   PATENT: "Выданный патент или комплект действующих патентов",
   RECEIVABLES_PAYABLES: "Расшифровка на указанную дату",
+  GUARANTEE_AGREEMENT: "Оформленный договор с поручителем",
+  COLLATERAL_DOCUMENT: "Документы на имущество и оформление залога",
 };
 
 export const infoFieldLabel: Record<InfoField, string> = {
