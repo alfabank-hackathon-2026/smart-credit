@@ -1,6 +1,7 @@
 import { lazy, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
-import type { CurrentUser } from "./api/types";
+import { isMock } from "./api/http";
+import type { SessionUser } from "./api/types";
 import { homeFor, useSession } from "./auth/session";
 import { Layout } from "./components/Layout";
 import { ErrorBoundary, Loading } from "./components/ui";
@@ -13,16 +14,17 @@ const ApplicationsPage = lazy(() => import("./pages/client/Applications").then((
 const ApplicationPage = lazy(() => import("./pages/client/Application").then((m) => ({ default: m.ApplicationPage })));
 const CatalogPage = lazy(() => import("./pages/client/Catalog").then((m) => ({ default: m.CatalogPage })));
 const CompanyPage = lazy(() => import("./pages/client/Company").then((m) => ({ default: m.CompanyPage })));
+const AgentPage = isMock ? lazy(() => import("./pages/agent/Agent").then((m) => ({ default: m.AgentPage }))) : null;
 
 // The role only chooses the visible section; the backend enforces access on every request.
-function RequireRole({ roles, children }: { roles: CurrentUser["role"][]; children: ReactNode }) {
+function RequireRole({ roles, children }: { roles: SessionUser["role"][]; children: ReactNode }) {
   const { user, loading } = useSession();
   const location = useLocation();
   if (loading) return <Loading label="Проверяем сессию…" />;
-  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname + location.search + location.hash }} />;
   if (!roles.includes(user.role)) return <Navigate to={homeFor(user)} replace />;
   return (
-<ErrorBoundary>{children}</ErrorBoundary>
+    <ErrorBoundary key={location.pathname}>{children}</ErrorBoundary>
   );
 }
 
@@ -59,6 +61,11 @@ export function App() {
         <Route path="/bank" element={<QueuePage />} />
         <Route path="/bank/cases/:id" element={<CasePage />} />
       </Route>
+      {AgentPage && (
+        <Route element={<RequireRole roles={["AGENT"]}><Layout /></RequireRole>}>
+          <Route path="/agent" element={<AgentPage />} />
+        </Route>
+      )}
       <Route path="*" element={<Home />} />
     </Routes>
   );

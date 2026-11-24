@@ -166,7 +166,7 @@ func applyApplicationState(ctx context.Context, tx Tx, event *eventspb.Event) er
 		UPDATE applications
 		SET status = $2, stage_label = $3, next_action = $4, public_reason = $5,
 		    pending_action = NULL, pending_since = NULL,
-		    bank_event_version = $6, bank_requirements_plan=$7, public_assessment=$8, version = version + 1, updated_at = now()
+		    bank_event_version = $6, bank_requirements_plan=$7, public_assessment=$8, version = version + 1, updated_at = greatest(now(), updated_at)
 		WHERE id = $1 AND bank_event_version < $6`,
 		applicationID, status, state.GetStageLabel(), state.GetNextAction(), publicReason, event.GetAggregateVersion(), planJSON, assessmentJSON)
 	if err != nil {

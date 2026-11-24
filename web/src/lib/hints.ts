@@ -9,8 +9,6 @@ export type Hint = {
   level: Level;
   title: string;
   text: string;
-  // Position on a 0..1 scale for the indicator bar, when the hint has a measurable value.
-  meter?: { value: number; good: number; label: string };
   fix?: { label: string; amountKopecks?: number; termMonths?: number };
 };
 
@@ -66,10 +64,10 @@ export function loanHints(i: HintInput): Hint[] {
         id: "age",
         level: "bad",
         title: "Бизнесу меньше года",
-        text: `С регистрации прошло ${Math.max(age, 0)} мес. По политике банка нужно не меньше 12 месяцев деятельности — заявку, скорее всего, отклонят.`,
+        text: `С регистрации прошло ${Math.max(age, 0)} мес. Банк учитывает, как давно работает бизнес.`,
       });
     } else {
-      hints.push({ id: "age", level: "good", title: "Бизнес работает больше года", text: "Срок деятельности подходит под требования банка." });
+      hints.push({ id: "age", level: "good", title: "Бизнес работает больше года", text: "Банк учитывает срок работы бизнеса." });
     }
   }
 
@@ -78,7 +76,7 @@ export function loanHints(i: HintInput): Hint[] {
       id: "financials",
       level: "info",
       title: "Нет данных о выручке и прибыли",
-      text: "Укажите их в сведениях о бизнесе — кабинет подскажет комфортную сумму. Без них банк возьмёт данные из выписки или попросит документы.",
+      text: "Добавьте их в профиль компании для подсказки по сумме кредита.",
     });
   }
 
@@ -87,7 +85,7 @@ export function loanHints(i: HintInput): Hint[] {
       id: "loss",
       level: "bad",
       title: "Бизнес не показывает прибыль",
-      text: "Заявленная прибыль не положительная. Для решения банк отдельно проверит денежный поток и действующие долги.",
+      text: "Банк проверит поступления, расходы и платежи по другим кредитам.",
     });
   }
 
@@ -97,14 +95,12 @@ export function loanHints(i: HintInput): Hint[] {
     const monthlyFlow = i.profitKopecks / Math.max(i.periodMonths, 1);
     const coverage = monthlyFlow / payment;
     const level: Level = coverage >= COVERAGE_MIN ? "good" : coverage >= 1 ? "warn" : "bad";
-    const meter = { value: Math.min(coverage / 3, 1), good: COVERAGE_MIN / 3, label: `×${coverage.toLocaleString("ru-RU", { maximumFractionDigits: 2 })}` };
     if (level === "good") {
       hints.push({
         id: "coverage",
         level,
         title: "Платёж ниже заявленной прибыли",
-        text: `Ежемесячная прибыль ≈ ${rubles(monthlyFlow)} покрывает платёж ≈ ${rubles(payment)} с запасом ×${coverage.toLocaleString("ru-RU", { maximumFractionDigits: 1 })}. Это предварительное сравнение: банк проверит денежный поток, действующие долги и стрессовый сценарий.`,
-        meter,
+        text: `Ежемесячная прибыль ≈ ${rubles(monthlyFlow)} покрывает платёж ≈ ${rubles(payment)} по вашим данным. Банк отдельно проверит доходы, расходы и долги.`,
       });
     } else {
       const comfortable = roundDown(principalFor(monthlyFlow / COVERAGE_MIN, i.termMonths!, i.rateBps!));
@@ -124,12 +120,11 @@ export function loanHints(i: HintInput): Hint[] {
         level,
         title: level === "bad" ? "Платёж больше прибыли" : "Платёж почти без запаса",
         text:
-          `Платёж ≈ ${rubles(payment)} в месяц, а прибыль ≈ ${rubles(monthlyFlow)}. Для ориентира используем запас ×1,3 по прибыли; банковский расчёт выполняется по денежному потоку с учётом других долгов и стресса. Меньшую сумму банк предложит, только если указать минимальную сумму в разделе «Если всю сумму дать не получится»; иначе уменьшите сумму или увеличьте срок сами.` +
-          (options.length ? ` Для предварительного сравнения: ${options.join(" или ")}.` : ""),
-        meter,
+          `Платёж ≈ ${rubles(payment)} в месяц, а прибыль ≈ ${rubles(monthlyFlow)}. Чтобы снизить платёж, можно уменьшить сумму или увеличить срок.` +
+          (options.length ? ` Можно попробовать: ${options.join(" или ")}.` : ""),
         fix:
           comfortable > 0 && comfortable >= (i.minAmountKopecks ?? 0)
-            ? { label: `Взять ${rubles(comfortable)}`, amountKopecks: comfortable }
+            ? { label: `Указать ${rubles(comfortable)}`, amountKopecks: comfortable }
             : longer
               ? { label: `Срок ${longer} мес.`, termMonths: longer }
               : undefined,
@@ -152,8 +147,7 @@ export function loanHints(i: HintInput): Hint[] {
         id: "revenue",
         level: "warn",
         title: "Сумма — больше половины годовой выручки",
-        text: `Кредит составляет ${Math.round(share * 100)}% годовой выручки. Такой запрос банк обычно рассматривает вручную.`,
-        meter: { value: Math.min(share, 1), good: 0.5, label: `${Math.round(share * 100)}%` },
+        text: `Кредит составляет ${Math.round(share * 100)}% годовой выручки. Банк может проверить такой запрос дополнительно.`,
       });
     }
   }
@@ -162,7 +156,7 @@ export function loanHints(i: HintInput): Hint[] {
     hints.push({
       id: "debt",
       level: "warn",
-      title: "Высокая текущая долговая нагрузка",
+      title: "Крупные действующие кредиты",
       text: "Текущие кредиты больше половины выручки за период. Банк учтёт их платежи при расчёте доступной суммы.",
     });
   }

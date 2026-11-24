@@ -158,7 +158,7 @@ func (h *Handler) input(w http.ResponseWriter, r *http.Request, id, org uuid.UUI
 			httpjson.Problem(w, 500, "INTERNAL_ERROR")
 			return
 		}
-		err = h.db.QueryRow(r.Context(), `UPDATE applications SET assessment_input=$4,public_assessment=NULL,version=version+1,updated_at=now() WHERE id=$1 AND org_id=$2 AND version=$3 AND status IN ('DRAFT','NEEDS_INFO') AND pending_action IS NULL RETURNING version`, id, org, expected, raw).Scan(&version)
+		err = h.db.QueryRow(r.Context(), `UPDATE applications SET assessment_input=$4,public_assessment=NULL,version=version+1,updated_at=greatest(now(), updated_at) WHERE id=$1 AND org_id=$2 AND version=$3 AND status IN ('DRAFT','NEEDS_INFO') AND pending_action IS NULL RETURNING version`, id, org, expected, raw).Scan(&version)
 		if errors.Is(err, pgx.ErrNoRows) {
 			httpjson.Problem(w, 409, "APPLICATION_VERSION_OR_STATE_CONFLICT")
 			return

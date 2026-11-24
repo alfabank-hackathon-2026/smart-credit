@@ -1,12 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { authApi, onSessionExpired, refreshAccessToken, setAccessToken } from "../api/http";
+import { authApi, isMock, onSessionExpired, refreshAccessToken, setAccessToken } from "../api/http";
 import { call } from "../api/problem";
-import type { CurrentUser } from "../api/types";
+import type { SessionUser } from "../api/types";
 
 type Session = {
-  user: CurrentUser | null;
+  user: SessionUser | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<CurrentUser>;
+  login: (email: string, password: string) => Promise<SessionUser>;
   logout: () => Promise<boolean>;
 };
 
@@ -22,7 +22,7 @@ function forgetLocalData() {
 }
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<CurrentUser | null>(null);
+  const [user, setUser] = useState<SessionUser | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -66,6 +66,8 @@ export function useSession(): Session {
   return session;
 }
 
-export function homeFor(user: CurrentUser): string {
-  return user.role === "CLIENT" ? "/cabinet" : "/bank";
+export function homeFor(user: SessionUser): string {
+  if (isMock && user.role === "AGENT") return "/agent";
+  if (user.role === "CLIENT") return "/cabinet";
+  return "/bank";
 }

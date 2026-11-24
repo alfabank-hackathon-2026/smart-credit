@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { clientApi } from "../../api/http";
 import { call } from "../../api/problem";
 import type { ApplicationFormPatch, ClientApplication, Offer, Product, PurposeTag } from "../../api/types";
-import { months, moneyShort, rub } from "../../lib/format";
-import { purposeLabel } from "../../lib/labels";
+import { months, moneyShort, parseRubles, rub } from "../../lib/format";
+import { purposeLabel, purposeOrder } from "../../lib/labels";
 
 let cache: Promise<Product[]> | null = null;
 
@@ -29,26 +29,33 @@ export function useProductNames(): Record<string, Product> {
 // What the client already told the catalog: carried into the new draft so it is not typed twice.
 export type Prefill = { amount?: number; term?: number; purpose?: PurposeTag };
 
+export function parseCatalogTerm(text: string): number | undefined {
+  const term = /^\d+$/.test(text) ? Number(text) : 0;
+  return term > 0 && term <= 2147483647 ? term : undefined;
+}
+
 export function prefillFromParams(params: URLSearchParams): Prefill {
-  const amount = Number(params.get("amount"));
-  const term = Number(params.get("term"));
-  const purpose = params.get("purpose") as PurposeTag | null;
+  const amount = parseRubles(params.get("amount") ?? "");
   return {
-    amount: Number.isSafeInteger(amount) && amount > 0 ? amount * 100 : undefined,
-    term: Number.isInteger(term) && term > 0 ? term : undefined,
-    purpose: purpose ?? undefined,
+    amount: amount !== null && amount > 0 ? amount : undefined,
+    term: parseCatalogTerm(params.get("term") ?? ""),
+    purpose: purposeOrder.find((purpose) => purpose === params.get("purpose")),
   };
 }
 
 export function prefillToParams(p: Prefill): Record<string, string> {
   const out: Record<string, string> = {};
-  if (p.amount) out.amount = String(Math.floor(p.amount / 100));
+  if (p.amount && p.amount > 0) {
+    const kopecks = p.amount % 100;
+    const rubles = (p.amount - kopecks) / 100;
+    out.amount = kopecks ? `${rubles}.${String(kopecks).padStart(2, "0")}` : String(rubles);
+  }
   if (p.term) out.term = String(p.term);
   if (p.purpose) out.purpose = p.purpose;
   return out;
 }
 
-export type DraftValues = { amount?: number | null; term?: number; purpose?: PurposeTag; description?: string };
+export type DraftValues = { amount?: number | null; term?: number; purpose?: PurposeTag; description?: string; pendingPrefill?: ApplicationFormPatch };
 
 const draftKey = (id: string) => `smart-credit:draft:${id}`;
 
@@ -113,15 +120,18 @@ export async function createDraft(product: Product, prefill: Prefill, key: strin
   const purpose = prefill.purpose && product.purpose_tags.includes(prefill.purpose) ? prefill.purpose : undefined;
   if (purpose) patch.purpose = purpose;
   if (!Object.keys(patch).length) return draft;
-  rememberDraft(draft.id, { amount: prefill.amount, term: prefill.term, purpose });
+  const values = { amount: prefill.amount, term: prefill.term, purpose };
+  rememberDraft(draft.id, { ...values, pendingPrefill: patch });
   try {
-    return await call(
+    const saved = await call(
       clientApi.PATCH("/client/applications/{application_id}", {
         params: { path: { application_id: draft.id }, header: { "If-Match": `"${draft.version}"` } },
         body: patch,
         headers: { "Content-Type": "application/merge-patch+json" },
       }),
     );
+    rememberDraft(draft.id, values);
+    return saved;
   } catch {
     return draft;
   }

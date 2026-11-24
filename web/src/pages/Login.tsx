@@ -1,11 +1,14 @@
 import { useState, type CSSProperties, type FormEvent } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { isMock } from "../api/http";
 import { ApiError, errorMessage } from "../api/problem";
 import { homeFor, useSession } from "../auth/session";
-import { Field, useTitle } from "../components/ui";
+import { Field, Loading, useTitle } from "../components/ui";
 
 import { demoCompanies } from "../lib/demoCompanies";
+
+const EMAIL_MAX_LENGTH = 254;
+const LOGIN_REQUEST_MAX_BYTES = 64 * 1024;
 
 const heroStations = ["Заявка", "Проверка", "Решение", "Деньги"];
 
@@ -32,10 +35,10 @@ const seedAccounts = [
 ];
 
 const demoStaff = [{ email: "analyst@demo.local", who: "Анна Аналитик", outcome: "очередь дел и ручные решения" }];
+const demoAgents = [{ email: "agent@demo.local", who: "Елена Агент", outcome: "сопровождение кредитных заявок" }];
 
 export function LoginPage() {
-  const { user, login } = useSession();
-  const navigate = useNavigate();
+  const { user, loading, login } = useSession();
   const from = (useLocation().state as { from?: string } | null)?.from;
   useTitle("Вход");
   const [email, setEmail] = useState("");
@@ -43,16 +46,23 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  if (user) return <Navigate to={homeFor(user)} replace />;
+  if (loading) return <Loading label="Проверяем сессию…" />;
+  if (user) {
+    const home = homeFor(user);
+    const path = from?.split(/[?#]/, 1)[0];
+    return <Navigate to={path === home || path?.startsWith(`${home}/`) ? from! : home} replace />;
+  }
 
   async function signIn(address: string, secret: string) {
+    const normalizedEmail = address.trim();
+    if (new TextEncoder().encode(JSON.stringify({ email: normalizedEmail, password: secret })).length > LOGIN_REQUEST_MAX_BYTES) {
+      setError("Пароль слишком длинный для входа.");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      const me = await login(address.trim(), secret);
-      // Return to the page that asked for a session, if it belongs to this role.
-      const home = homeFor(me);
-      navigate(from && from.startsWith(home) ? from : home, { replace: true });
+      await login(normalizedEmail, secret);
     } catch (err) {
       // Auth answers every rejected login with the same 401, so the form names the likely cause.
       setError(err instanceof ApiError && err.status === 401 ? "Неверная почта или пароль." : errorMessage(err));
@@ -105,8 +115,8 @@ export function LoginPage() {
             <small>для малого бизнеса</small>
           </span>
         </div>
-        <h1>Кредит для бизнеса — от задачи до денег на счёте</h1>
-        <p className="login-lead">Заполните заявку один раз и следите за ней, как за посылкой: каждый этап виден, следующий шаг подсказан.</p>
+        <h1>Кредит для бизнеса</h1>
+        <p className="login-lead">Подберите кредит, отправьте заявку и следите за решением банка.</p>
 
         <div className="hero-card" aria-hidden="true">
           <div className="hero-card-top">
@@ -138,12 +148,11 @@ export function LoginPage() {
       <section className="login-side">
         <form className="login-form" onSubmit={submit} noValidate>
           <h2>Вход в кабинет</h2>
-          <p className="muted">Для представителей компаний и сотрудников банка</p>
           <Field label="Электронная почта" htmlFor="email">
-            <input id="email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            <input id="email" type="email" autoComplete="username" maxLength={EMAIL_MAX_LENGTH} value={email} onChange={(e) => setEmail(e.target.value)} required />
           </Field>
           <Field label="Пароль" htmlFor="password">
-            <input id="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+            <input id="password" type="password" autoComplete="current-password" maxLength={LOGIN_REQUEST_MAX_BYTES} value={password} onChange={(e) => setPassword(e.target.value)} required />
           </Field>
           {error && (
             <p className="note note-danger" role="alert">
@@ -187,10 +196,11 @@ export function LoginPage() {
         {isMock && (
           <div className="demo-accounts">
             <p>
-              Выберите учётную запись для входа.
+              Демо-аккаунты
             </p>
             {demo(demoClients, "Компании")}
             {demo(demoStaff, "Банк")}
+            {demo(demoAgents, "Агент")}
           </div>
         )}
       </section>

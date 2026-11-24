@@ -108,7 +108,7 @@ func (r *Repository) Submit(ctx context.Context, params model.SubmitApplicationP
 		UPDATE applications
 		SET status = 'SUBMITTED', stage_label = 'Отправлена',
 		    next_action = 'Ожидайте решения банка', version = $3,
-		    client_event_version = $4, submitted_at = now(), updated_at = now()
+		    client_event_version = $4, submitted_at = now(), updated_at = greatest(now(), updated_at)
 		WHERE id = $1 AND org_id = $2 AND status = 'DRAFT'
 		RETURNING version, client_event_version, updated_at`,
 		params.ApplicationID, params.OrgID, newVersion, newClientEventVersion).Scan(

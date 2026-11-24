@@ -72,6 +72,21 @@ func newApplicationFixture(t *testing.T) applicationFixture {
 	return applicationFixture{db: db, repo: repo, params: params, draft: draft}
 }
 
+func TestDraftWritesWithDatabaseClockBehindIntegration(t *testing.T) {
+	f := newApplicationFixture(t)
+	var createdAt time.Time
+	if err := f.db.QueryRow(t.Context(), `
+		UPDATE applications SET created_at = now() + interval '10 minutes', updated_at = now() + interval '10 minutes'
+		WHERE id = $1 RETURNING created_at`, f.draft.ID).Scan(&createdAt); err != nil {
+		t.Fatal(err)
+	}
+
+	submitted := f.submit(t)
+	if submitted.Status != "SUBMITTED" || submitted.UpdatedAt.Before(createdAt) {
+		t.Fatalf("status = %s, updated_at = %v, created_at = %v", submitted.Status, submitted.UpdatedAt, createdAt)
+	}
+}
+
 func (f applicationFixture) submit(t *testing.T) model.Application {
 	t.Helper()
 	for _, documentType := range []string{"BANK_STATEMENT", "BUSINESS_PLAN"} {

@@ -7,7 +7,7 @@ import { useSession } from "../../auth/session";
 import { DocumentSlot, MoneyInput } from "../../components/inputs";
 import { CompareBars, offerRows } from "../../components/Compare";
 import { ClientPipeline } from "../../components/Pipeline";
-import { Badge, Choices, Dl, ErrorNote, Field, Loading, useAction, useNow, useTitle } from "../../components/ui";
+import { Select, Badge, Dl, ErrorNote, Field, Loading, useAction, useNow, useTitle } from "../../components/ui";
 import { date, dateTime, money, moneyShort, monthlyPayment, months, rate, rub, timeLeft } from "../../lib/format";
 import { clientStatusLabel, clientStatusTone, documentLabel, infoFieldLabel, legalFormLabel, purposeLabel, purposeOrder, taxRegimeLabel } from "../../lib/labels";
 import { PURPOSE_DESCRIPTION_MAX, latestDocuments, validateInfoValue, validatePurposeDescription } from "../../lib/applicationValidation";
@@ -73,47 +73,55 @@ export function ApplicationPage() {
   if (error && !app) return <ErrorNote error={error} onRetry={load} />;
   if (!app) return <Loading />;
 
-  // Until all three fields are set the server has no form; the header shows what was typed.
-  const local = app.status === "DRAFT" && !app.form ? recallDraft(app.id) : null;
-  const amount = app.form?.amount ?? (local?.amount ? rub(local.amount) : undefined);
+  const isDraft = app.status === "DRAFT";
+  const amount = app.form?.amount;
   // After acceptance the header shows the terms being issued; the request stays as context.
   const issued = app.status === "FORMALIZING" || app.status === "DISBURSED" ? (app.offer ?? recallOffer(app.id)) : null;
   return (
-    <>
+    <div className="application-page">
       <Link to="/cabinet" className="back">
         Все заявки
       </Link>
-      <section className="app-head">
+      <header className="app-head">
         <div>
           <p className="app-head-product">{productName(issued?.product_name ?? product?.name ?? "Кредит для бизнеса")}</p>
-          <h1 className="amount">{issued ? money(issued.amount) : amount?.amount_kopecks ? money(amount) : "Новая заявка"}</h1>
-          <p className="app-head-meta">
-            {issued
-              ? `${months(issued.term_months)} под ${rate(issued.rate_bps)}${amount?.amount_kopecks ? `, запрошено ${money(amount)}` : ""}`
-              : app.form?.term_months && app.form.purpose
-                ? `${months(app.form.term_months)}, ${purposeLabel[app.form.purpose].toLowerCase()}`
-                : "Заполните условия кредита"}
-          </p>
+          <h1 className={isDraft ? undefined : "amount"}>{isDraft ? "Заявка на кредит" : issued ? money(issued.amount) : amount ? money(amount) : "Заявка на кредит"}</h1>
+          {!isDraft && (
+            <p className="app-head-meta">
+              {issued
+                ? `${months(issued.term_months)} под ${rate(issued.rate_bps)}`
+                : app.form && `${months(app.form.term_months)} · ${purposeLabel[app.form.purpose]}`}
+            </p>
+          )}
         </div>
         <Badge tone={clientStatusTone[app.status]}>{clientStatusLabel[app.status]}</Badge>
-      </section>
-      <ClientPipeline status={app.status} waiting={waiting && app.status !== "DRAFT"} />
+      </header>
 
-      <section className="next panel">
-        {/* Polling changes the status without a click; the live region announces it. */}
-        <div aria-live="polite">
-          <h2>{systemMessage(app.stage_label)}</h2>
-          {app.next_action && <p className="next-action">{systemMessage(app.next_action)}</p>}
-        </div>
-        <ErrorNote error={error} />
-        {app.status === "DRAFT" && <ErrorNote error={productError} onRetry={loadProduct} />}
-        <NextStep app={app} product={product} onChange={apply} reload={load} fetchApp={fetchApp} />
-      </section>
-
-      {app.status !== "DRAFT" && <AssessmentView app={app} />}
-      {app.status !== "DRAFT" && <Summary app={app} />}
-      {app.status !== "DRAFT" && <Timeline id={app.id} version={app.version} />}
-    </>
+      <ErrorNote error={error} onRetry={load} />
+      {isDraft ? (
+        <>
+          <ErrorNote error={productError} onRetry={loadProduct} />
+          <DraftEditor app={app} product={product} onChange={apply} fetchApp={fetchApp} />
+        </>
+      ) : (
+        <>
+          <section className="next panel">
+            <div aria-live="polite">
+              <h2>{systemMessage(app.stage_label)}</h2>
+              {!app.pending_action && app.next_action && <p className="next-action">{systemMessage(app.next_action)}</p>}
+            </div>
+            <NextStep app={app} reload={load} onChange={apply} />
+          </section>
+          <details className="panel summary application-progress">
+            <summary>Этапы заявки</summary>
+            <ClientPipeline status={app.status} waiting={waiting} />
+          </details>
+          <AssessmentView app={app} />
+          <Summary app={app} />
+          <Timeline id={app.id} version={app.version} />
+        </>
+      )}
+    </div>
   );
 }
 
@@ -125,8 +133,7 @@ type StepProps = {
   fetchApp: () => Promise<ClientApplication>;
 };
 
-function NextStep({ app, product, onChange, reload, fetchApp }: StepProps) {
-  if (app.status === "DRAFT") return <DraftEditor app={app} product={product} onChange={onChange} fetchApp={fetchApp} />;
+function NextStep({ app, onChange, reload }: Pick<StepProps, "app" | "onChange" | "reload">) {
   if (app.pending_action) return <Pending action={app.pending_action} />;
   return (
     <>
@@ -188,7 +195,8 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
   const submitIntent = useIntent();
   const latest = useRef(app);
   if (app.version >= latest.current.version) latest.current = app;
-  const queue = useRef<ApplicationFormPatch | null>(null);
+  const [pendingPrefill] = useState(() => app.form ? undefined : recallDraft(app.id).pendingPrefill);
+  const queue = useRef<ApplicationFormPatch | null>(pendingPrefill ?? null);
   // Assessment preferences (priority, comfortable payment…) share the queue: both bump the card version.
   const [prefs, setPrefs] = useState<AssessmentPreferences | null>(null);
   const prefsQueue = useRef<AssessmentPreferences | null>(null);
@@ -231,6 +239,8 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
         }
         latest.current = next;
         onChange(next);
+        const { pendingPrefill: savedPrefill, ...values } = recallDraft(app.id);
+        if (savedPrefill) rememberDraft(app.id, values);
         setSaveState("saved");
         setSavedAt(new Date());
         setSaveError(null);
@@ -243,7 +253,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
         return false;
       }
     },
-    [onChange, patchOnce, refresh],
+    [app.id, onChange, patchOnce, refresh],
   );
 
   const putPrefs = useCallback(
@@ -332,6 +342,9 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
 
   // Leaving the page within the autosave delay must not drop the last edit.
   useEffect(() => () => void flush(), [flush]);
+  useEffect(() => {
+    if (pendingPrefill) void flush();
+  }, [flush, pendingPrefill]);
 
   // A product with a single purpose needs no choice; the product may load after the editor mounts.
   useEffect(() => {
@@ -341,7 +354,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
   function update(next: Partial<FormState>, patch: ApplicationFormPatch | null) {
     setForm((f) => {
       const merged = { ...f, ...next };
-      rememberDraft(app.id, merged);
+      rememberDraft(app.id, { ...merged, pendingPrefill: recallDraft(app.id).pendingPrefill });
       return merged;
     });
     if (!patch) return;
@@ -381,7 +394,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
   ].filter(Boolean);
   const formReady = form.amount != null && form.term !== undefined && form.purpose !== undefined && !amountError && !termError && !purposeError && !descriptionError;
   const canSubmit =
-    !!product && app.allowed_actions.includes("SUBMIT") && formReady && missingDocs.length === 0 && user?.can_submit !== false && saveState !== "error";
+    !!product && app.allowed_actions.includes("SUBMIT") && formReady && user?.can_submit !== false && saveState !== "error";
 
   // Deleting waits for autosave so If-Match carries the version the server has. Conflicts reload
   // the card and are reported; the delete is never retried automatically.
@@ -446,18 +459,34 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
   const missingSubmitDocs = plan ? plan.items.filter((r) => r.kind === "DOCUMENT" && r.required_at === "SUBMIT" && r.status === "MISSING") : [];
   const docsReady = plan ? missingSubmitDocs.length === 0 : missingDocs.length === 0;
   const ready = canSubmit && planReady && docsReady;
-  let step = 0;
-  const no = () => ++step;
   const onUploaded = (doc: DocumentMetadata) => {
     onChange({ ...latest.current, documents: [...latest.current.documents.filter((d) => d.id !== doc.id && (plan || d.document_type !== doc.document_type)), doc] });
     // The upload raised the draft version on the server; the next PATCH needs it in If-Match.
     void refresh().catch(() => undefined);
   };
 
+  const purposeDescription = (
+    <Field
+      label="На что пойдут деньги"
+      htmlFor="purpose-description"
+      error={form.purpose === "OTHER" || (form.description?.length ?? 0) > 0 ? descriptionError : null}
+      hint={form.purpose === "OTHER" ? "Укажите, что планируете оплатить" : "Необязательно"}
+    >
+      <textarea
+        id="purpose-description"
+        rows={2}
+        maxLength={PURPOSE_DESCRIPTION_MAX}
+        value={form.description ?? ""}
+        aria-invalid={form.purpose === "OTHER" && !!descriptionError}
+        placeholder="Например, покупка оборудования"
+        onChange={(e) => update({ description: e.target.value }, { purpose_description: e.target.value })}
+      />
+    </Field>
+  );
+
   return (
-    <div className="draft">
+    <div className="draft panel">
       <DraftToolbar
-        canEdit={app.allowed_actions.includes("EDIT_DRAFT")}
         canDelete={app.allowed_actions.includes("DELETE_DRAFT")}
         saveState={saveState}
         savedAt={savedAt}
@@ -465,10 +494,8 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
         onRetry={retry}
         onDelete={remove}
       />
-      <fieldset className="draft-step" id="draft-terms">
-        <legend>
-          <span className="step-no">{no()}</span> Условия кредита
-        </legend>
+      <fieldset className="draft-step">
+        <legend>Условия кредита</legend>
         <div className="form-grid">
           <Field
             label="Сумма"
@@ -493,37 +520,31 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
               }}
             />
           </Field>
-          <Field label="Цель" group error={purposeError}>
-            <Choices
-              name="purpose"
-              className="segmented"
-              options={purposes.map((p) => ({ value: p, label: <span>{purposeLabel[p]}</span> }))}
-              value={form.purpose}
-              optionClassName={(_, on) => (on ? "on" : "")}
-              onChange={(p) => update({ purpose: p }, { purpose: p })}
-            />
-          </Field>
         </div>
-        <Field
-          label="На что планируете потратить деньги"
-          htmlFor="purpose-description"
-          error={form.purpose === "OTHER" || (form.description?.length ?? 0) > 0 ? descriptionError : null}
-          hint={`${form.purpose === "OTHER" ? "Обязательно для цели «Несколько целей или другая цель»" : "Необязательно"}. ${[...(form.description ?? "")].length} из ${PURPOSE_DESCRIPTION_MAX} символов.`}
-        >
-          <textarea
-            id="purpose-description"
-            rows={3}
-            maxLength={PURPOSE_DESCRIPTION_MAX}
-            value={form.description ?? ""}
-            aria-invalid={form.purpose === "OTHER" && !!descriptionError}
-            placeholder="Например: ремонт помещения, покупка оборудования и закупка сырья"
-            onChange={(e) => update({ description: e.target.value }, { purpose_description: e.target.value })}
-          />
+        <Field label="Цель кредита" htmlFor="draft-purpose" error={purposeError}>
+          <Select
+            id="draft-purpose"
+            aria-invalid={!!purposeError}
+            value={form.purpose && purposes.includes(form.purpose) ? form.purpose : ""}
+            onChange={(event) => {
+              const purpose = purposes.find((value) => value === event.target.value);
+              if (purpose) update({ purpose }, { purpose });
+            }}
+          >
+            <option value="" disabled>Выберите цель кредита</option>
+            {purposes.map((purpose) => <option key={purpose} value={purpose}>{purposeLabel[purpose]}</option>)}
+          </Select>
         </Field>
+        {form.purpose === "OTHER" ? purposeDescription : (
+          <details className="draft-notes" open={!!form.description}>
+            <summary>Пояснить цель кредита</summary>
+            {purposeDescription}
+          </details>
+        )}
         {formReady && product?.indicative_rate_bps !== undefined && (
           <p className="estimate">
-            Ориентировочный платёж — {money(monthlyPayment(rub(form.amount!), form.term!, product.indicative_rate_bps))} в месяц при ставке{" "}
-            {rate(product.indicative_rate_bps)}. Это предварительный расчёт, не оферта.
+            Примерный платёж — <strong>{money(monthlyPayment(rub(form.amount!), form.term!, product.indicative_rate_bps))}</strong> в месяц при ставке{" "}
+            {rate(product.indicative_rate_bps)} годовых.
           </p>
         )}
         <HintsPanel
@@ -536,28 +557,22 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
       </fieldset>
 
       {prefs && (
-        <fieldset className="draft-step">
-          <legend>
-            <span className="step-no">{no()}</span> Если всю сумму дать не получится
-          </legend>
+        <details className="draft-disclosure">
+          <summary>Если всю сумму дать не получится</summary>
           <PreferencesSection prefs={prefs} onChange={updatePrefs} amountKopecks={form.amount ?? undefined} />
-        </fieldset>
+        </details>
       )}
 
-      <fieldset className="draft-step">
-        <legend>
-          <span className="step-no">{no()}</span> Бизнес
-        </legend>
+      <details className="draft-disclosure">
+        <summary>Данные компании</summary>
         <CompanySnapshot company={app.company} />
         <p className="field-hint">
-          Сведения взяты из <Link to="/cabinet/company">профиля бизнеса</Link> в момент создания черновика.
+          Данные взяты из <Link to="/cabinet/company">профиля компании</Link> при создании заявки.
         </p>
-      </fieldset>
+      </details>
 
       <fieldset className="draft-step">
-        <legend>
-          <span className="step-no">{no()}</span> Документы
-        </legend>
+        <legend>Документы</legend>
         {plan ? (
           <RequirementsSection
             applicationId={app.id}
@@ -583,35 +598,25 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
             ))}
           </>
         )}
-        <p className="field-hint">Приложите документ и укажите суммы и реквизиты в форме — они не заполняются из файла автоматически.</p>
       </fieldset>
 
-      <fieldset className="draft-step">
-        <legend>
-          <span className="step-no">{no()}</span> Отправка в банк
-        </legend>
-        <ul className="checklist">
-          <li className={formReady ? "ok" : ""}>{form.purpose === "OTHER" ? "Сумма, срок, цель и её пояснение заполнены" : "Сумма, срок и цель заполнены"}</li>
-          <li className={docsReady ? "ok" : ""}>{plan ? "Документы для отправки приложены" : "Документы приложены"}</li>
-          {plan && <li className={plan.can_submit ? "ok" : ""}>{plan.can_submit ? "Банк готов принять заявку" : "Заполните недостающие сведения"}</li>}
-          <li className={user?.can_submit !== false ? "ok" : ""}>
-            {user?.can_submit !== false ? "У вас есть право отправлять заявки" : "Отправить заявку может только уполномоченный сотрудник"}
-          </li>
-        </ul>
-        {missingFields.length > 0 && <p className="field-hint" role="status">До отправки заполните: {missingFields.join(", ")}. Заявка останется черновиком, пока вы её не отправите.</p>}
-        {!plan && missingDocs.length > 0 && <p className="field-hint" role="status">Приложите: {missingDocs.map((type) => documentLabel[type]).join(", ")}.</p>}
-        {hints.some((h) => h.level === "bad") && <p className="field-hint">Заявку можно отправить и так — подсказки выше показывают, на что банк обратит внимание.</p>}
+      <div className="draft-submit">
+        {missingFields.length > 0 ? (
+          <p className="field-hint" role="status">Заполните перед отправкой: {missingFields.join(", ")}.</p>
+        ) : !formReady && <p className="field-hint" role="status">Проверьте отмеченные поля.</p>}
+        {!docsReady && <p className="field-hint" role="status">Приложите: {(plan ? missingSubmitDocs.map((r) => r.label) : missingDocs.map((type) => documentLabel[type])).join(", ")}.</p>}
+        {!planReady && docsReady && <p className="field-hint" role="status">Дополните сведения, которые просит банк.</p>}
+        {user?.can_submit === false && <p className="field-hint">Заявку может отправить только уполномоченный сотрудник.</p>}
         <ErrorNote error={submit.error} />
         <button type="button" className="btn btn-primary" disabled={!ready || submit.busy} onClick={() => void send()}>
           {submit.busy ? "Отправляем…" : "Отправить заявку"}
         </button>
-      </fieldset>
+      </div>
     </div>
   );
 }
 
 type ToolbarProps = {
-  canEdit: boolean;
   canDelete: boolean;
   saveState: "idle" | "saving" | "saved" | "error";
   savedAt: Date | null;
@@ -621,9 +626,7 @@ type ToolbarProps = {
   onDelete: () => Promise<string | null>;
 };
 
-// DraftToolbar keeps draft-level actions in one place: where to edit, whether edits are saved,
-// and deletion behind an explicit confirmation.
-function DraftToolbar({ canEdit, canDelete, saveState, savedAt, saveError, onRetry, onDelete }: ToolbarProps) {
+function DraftToolbar({ canDelete, saveState, savedAt, saveError, onRetry, onDelete }: ToolbarProps) {
   const [confirming, setConfirming] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const del = useAction();
@@ -645,24 +648,12 @@ function DraftToolbar({ canEdit, canDelete, saveState, savedAt, saveError, onRet
   }
 
   return (
-    <div className="draft-toolbar panel">
+    <div className="draft-toolbar">
       <div className="draft-toolbar-row">
         <p className={`autosave autosave-${saveState}`} role="status" aria-live="polite">
           {status}
         </p>
         <div className="draft-toolbar-actions">
-          {canEdit && (
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => {
-                document.getElementById("draft-terms")?.scrollIntoView({ behavior: "smooth", block: "start" });
-                document.getElementById("amount")?.focus({ preventScroll: true });
-              }}
-            >
-              Редактировать черновик
-            </button>
-          )}
           {canDelete && !confirming && (
             <button type="button" className="btn btn-quiet btn-sm" onClick={() => setConfirming(true)}>
               Удалить черновик
@@ -674,7 +665,7 @@ function DraftToolbar({ canEdit, canDelete, saveState, savedAt, saveError, onRet
       {confirming && (
         <div className="note note-danger" role="alertdialog" aria-labelledby="delete-draft-title">
           <p id="delete-draft-title">
-            <strong>Удалить черновик?</strong> Заявка и все приложенные к ней файлы будут удалены. Восстановить их не получится.
+            <strong>Удалить черновик?</strong> Черновик и приложенные файлы удалятся без возможности восстановления.
           </p>
           <div className="draft-toolbar-actions">
             <button type="button" className="btn btn-danger btn-sm" disabled={del.busy} onClick={() => void confirmDelete()}>
@@ -706,7 +697,7 @@ function CompanySnapshot({ company }: { company: CompanyProfile }) {
         ...(company.tax_periods?.length
           ? ([["Налоговый режим", company.tax_periods[company.tax_periods.length - 1].regimes.map((r) => taxRegimeLabel[r] ?? r).join(", ")]] as [string, string][])
           : []),
-        ["ОКВЭД", company.okved],
+        ["Код деятельности (ОКВЭД)", company.okved],
         ["Зарегистрирована", date(company.registered_at)],
         ["Выручка за 12 мес.", money(company.revenue_12m)],
         ["Прибыль за 12 мес.", money(company.profit_12m)],
@@ -803,19 +794,19 @@ function InfoResponse({ app, onChange, reload }: { app: ClientApplication; onCha
   return (
     <div className="info-request">
       <blockquote>{request.message}</blockquote>
-      <p className="field-hint">Запрос от {dateTime(request.created_at)}. Изменения касаются только этой заявки.</p>
+      <p className="field-hint">Запрос от {dateTime(request.created_at)}</p>
       <div className="form-grid">
         {requestedFields.map((f) => (
           <Field key={f} label={infoFieldLabel[f]} htmlFor={`info-${f}`} error={fieldErrors[f]}>
             {f === "APPLICATION_PURPOSE" ? (
-              <select id={`info-${f}`} aria-invalid={!!fieldErrors[f]} value={(values[f] as string) ?? ""} onChange={(e) => setValues({ ...values, [f]: e.target.value })}>
+              <Select id={`info-${f}`} aria-invalid={!!fieldErrors[f]} value={(values[f] as string) ?? ""} onChange={(e) => setValues({ ...values, [f]: e.target.value })}>
                 <option value="">Выберите цель кредита</option>
                 {purposeOrder.map((p) => (
                   <option key={p} value={p}>
                     {purposeLabel[p]}
                   </option>
                 ))}
-              </select>
+              </Select>
             ) : f === "APPLICATION_TERM_MONTHS" ? (
               <input id={`info-${f}`} type="number" min={1} step={1} max={2147483647} aria-invalid={!!fieldErrors[f]} value={(values[f] as number) ?? ""} onChange={(e) => setValues({ ...values, [f]: e.target.value === "" ? null : Number(e.target.value) })} />
             ) : (
@@ -826,10 +817,10 @@ function InfoResponse({ app, onChange, reload }: { app: ClientApplication; onCha
       </div>
       {asksPurpose && (
         <Field
-          label="На что планируете потратить деньги"
+          label="На что пойдут деньги"
           htmlFor="info-purpose-description"
           error={values.APPLICATION_PURPOSE === "OTHER" || description.length > 0 ? descriptionError : null}
-          hint={`${values.APPLICATION_PURPOSE === "OTHER" ? "Обязательно для цели «Несколько целей или другая цель»" : "Необязательно"}. ${[...description].length} из ${PURPOSE_DESCRIPTION_MAX} символов.`}
+          hint={values.APPLICATION_PURPOSE === "OTHER" ? "Укажите, что планируете оплатить" : "Необязательно"}
         >
           <textarea id="info-purpose-description" rows={3} maxLength={PURPOSE_DESCRIPTION_MAX} value={description} onChange={(e) => setDescription(e.target.value)} />
         </Field>
@@ -868,7 +859,6 @@ function InfoResponse({ app, onChange, reload }: { app: ClientApplication; onCha
               }}
             />
           ))}
-      <p className="field-hint">Ответ отправляется только после заполнения всех запрошенных полей и загрузки документов. До этого заявка остаётся в статусе «Нужны данные»; файл сам не заполняет финансовые показатели.</p>
       {invalidFields.length > 0 && <p className="field-hint" role="status">Проверьте поля: {invalidFields.map((field) => infoFieldLabel[field]).join(", ")}.</p>}
       {missingDocuments.length > 0 && <p className="field-hint" role="status">Не хватает документов: {missingDocuments.join(", ")}.</p>}
       <ErrorNote error={send.error} />
@@ -922,7 +912,7 @@ function OfferView({ app, offer, reload }: { app: ClientApplication; offer: Offe
       {accepted && <p className="offer-accepted">Вы приняли эти условия. Осталось подписать договор.</p>}
       {counter && !accepted && (
         <p className="offer-note">
-          Банк не может выдать кредит на запрошенных условиях и предлагает {differentProduct ? "другой продукт" : "другие условия"}.
+          Банк предлагает {differentProduct ? "другой кредит" : "другие условия"}.
         </p>
       )}
       <div className="offer-grid">

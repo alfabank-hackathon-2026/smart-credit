@@ -31,9 +31,12 @@ function OptionCard({ c, selected, onSelect, requested }: { c: Candidate; select
           <dd>{money(rub(s.total_interest_kopecks))}</dd>
         </div>
       </dl>
-      <CoverageBar label="Базовое покрытие" bps={c.base_coverage_bps} threshold={1.3} />
-      <CoverageBar label="Покрытие в стрессе" bps={c.stress_coverage_bps} threshold={1.1} />
-      {requested && c.uncovered_need_kopecks > 0 && <p className="option-gap">Не хватит до запроса: {money(rub(c.uncovered_need_kopecks))}</p>}
+      {requested && c.uncovered_need_kopecks > 0 && <p className="option-gap">Меньше запрошенной суммы на {money(rub(c.uncovered_need_kopecks))}</p>}
+      <details className="option-details">
+        <summary>Хватит ли денег на платежи</summary>
+        <CoverageBar label="При обычных условиях" bps={c.base_coverage_bps} threshold={1.3} />
+        <CoverageBar label="Если условия ухудшатся" bps={c.stress_coverage_bps} threshold={1.1} />
+      </details>
       {requested && selected && (
         <CompareBars
           rows={[
@@ -82,7 +85,7 @@ export function AssessmentView({ app }: { app: ClientApplication }) {
         <h2>Оценка банка</h2>
         <p className="pending">
           <span className="spinner" aria-hidden />
-          Банк собирает данные из источников и считает денежный поток. Результат появится здесь.
+          Банк проверяет данные компании. Результат появится здесь.
         </p>
       </section>
     );
@@ -107,7 +110,7 @@ export function AssessmentView({ app }: { app: ClientApplication }) {
       <>
         {f && (
           <details className="panel summary">
-            <summary>Расчёт денежного потока</summary>
+            <summary>Расчёт доходов и расходов</summary>
             <p className="muted">Расчёт от {dateTime(result.as_of)}, показан для справки.</p>
             <AssessmentCashFlow financial={f} />
           </details>
@@ -127,7 +130,7 @@ export function AssessmentView({ app }: { app: ClientApplication }) {
       <section className="panel assess" id="assessment" aria-labelledby="assess-title">
         <div className="assess-head">
           <div>
-            <h2 id="assess-title">Денежный поток и кредитная нагрузка</h2>
+            <h2 id="assess-title">Оценка банка</h2>
             <p className="muted">
               Расчёт от {dateTime(result.as_of)}
               {data.freshness === "PENDING" && !stale && " — данные обновляются"}
@@ -146,14 +149,19 @@ export function AssessmentView({ app }: { app: ClientApplication }) {
           </ul>
         )}
 
-        {f && <AssessmentCashFlow financial={f} option={option} requestedAmount={requested?.amount} />}
+        {f && (
+          <details className="assessment-details">
+            <summary>Доходы, расходы и платежи</summary>
+            <AssessmentCashFlow financial={f} option={option} requestedAmount={requested?.amount} />
+          </details>
+        )}
       </section>
 
       {candidates.length > 0 && (
         <section className="panel" id="options" aria-labelledby="options-title">
           <h2 id="options-title">Варианты, которые рассчитал банк</h2>
           <p className="muted">
-            Это расчёт, а не оферта: менеджер банка подтвердит один из вариантов, и он придёт вам предложением. Действует до {dateTime(result.valid_until)}.
+            Предварительные условия до {dateTime(result.valid_until)}. Банк пришлёт предложение после проверки.
           </p>
           <div className="options">
             {candidates.map((c, i) => (

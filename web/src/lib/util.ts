@@ -1,5 +1,9 @@
 import { useEffect, useRef } from "react";
 
+export function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
+}
+
 // crypto.randomUUID exists only in secure contexts; a demo may be opened over plain HTTP.
 export function uuid(): string {
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID();

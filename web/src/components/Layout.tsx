@@ -10,14 +10,23 @@ const clientNav = [
 ];
 
 const bankNav = [{ to: "/bank", label: "Очередь дел", end: true }];
+const agentNav = [{ to: "/agent", label: "Сопровождения", end: true }];
+
+const workspaces = {
+  CLIENT: { className: "app-client", nav: clientNav, subtitle: "для бизнеса" },
+  ANALYST: { className: "app-bank", nav: bankNav, subtitle: "рабочее место аналитика", roleLabel: "Кредитный аналитик" },
+  ADMIN: { className: "app-bank", nav: bankNav, subtitle: "рабочее место аналитика", roleLabel: "Администратор" },
+  AGENT: { className: "app-bank", nav: agentNav, subtitle: "кабинет агента", roleLabel: "Агент" },
+};
 
 export function Layout() {
   const { user, logout } = useSession();
   const [logoutFailed, setLogoutFailed] = useState(false);
-  const isClient = user?.role === "CLIENT";
-  const nav = isClient ? clientNav : bankNav;
+  if (!user) return null;
+  const workspace = workspaces[user.role];
+  const roleLabel = "roleLabel" in workspace ? workspace.roleLabel : user.organization?.name;
   return (
-    <div className={isClient ? "app app-client" : "app app-bank"}>
+    <div className={`app ${workspace.className}`}>
       <a className="skip" href="#main">
         К содержимому
       </a>
@@ -27,11 +36,11 @@ export function Layout() {
             <img src="/favicon.svg" alt="" width={28} height={28} />
             <span>
               Кредитный кабинет
-              <small>{isClient ? "для бизнеса" : "рабочее место аналитика"}</small>
+              <small>{workspace.subtitle}</small>
             </span>
           </NavLink>
           <nav className="nav" aria-label="Разделы">
-            {nav.map((item) => (
+            {workspace.nav.map((item) => (
               <NavLink key={item.to} to={item.to} end={item.end}>
                 {item.label}
               </NavLink>
@@ -39,8 +48,8 @@ export function Layout() {
           </nav>
           <div className="whoami">
             <span>
-              {user?.full_name}
-              <small>{isClient ? user?.organization?.name : user?.role === "ADMIN" ? "Администратор" : "Кредитный аналитик"}</small>
+              {user.full_name}
+              <small>{roleLabel}</small>
             </span>
             <button type="button" className="btn btn-quiet btn-sm" onClick={() => void logout().then((ok) => setLogoutFailed(!ok))}>
               Выйти

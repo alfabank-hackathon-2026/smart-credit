@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { latestDocuments, validateInfoValue } from "../src/lib/applicationValidation.ts";
+import { latestDocuments, limitCodePoints, validateInfoValue } from "../src/lib/applicationValidation.ts";
+
+test("a text limit counts a supplementary Unicode character once", () => {
+  assert.equal(limitCodePoints("А🧾", 2), "А🧾");
+  assert.equal(limitCodePoints("А🧾Б", 2), "А🧾");
+});
 
 test("missing and invalid bank-request values are blocked; valid zeros are preserved", () => {
   for (const value of [undefined, null, ""]) assert.ok(validateInfoValue("COMPANY_REVENUE_12M", value));

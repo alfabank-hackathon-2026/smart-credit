@@ -1,0 +1,110 @@
+.agent-page {
+  display: grid;
+  gap: 24px;
+}
+
+.agent-head {
+  margin-bottom: 0;
+}
+
+.agent-head p {
+  margin: 8px 0 0;
+}
+
+.agent-capacity {
+  display: grid;
+  gap: 4px;
+  text-align: right;
+}
+
+.agent-capacity strong {
+  font-size: 24px;
+}
+
+.agent-capacity span {
+  font-size: 14px;
+}
+
+.agent-incoming-body,
+.agent-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.agent-incoming p,
+.agent-incoming h3 {
+  margin: 0;
+}
+
+.agent-incoming h2,
+#agent-cases {
+  margin-bottom: 12px;
+}
+
+.agent-cases {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+}
+
+.agent-company h3 {
+  margin: 0 0 12px;
+}
+
+.agent-case {
+  border-top: 1px solid var(--line);
+}
+
+.agent-case summary {
+  cursor: pointer;
+  padding: 12px 0;
+}
+
+.agent-case-heading {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  width: calc(100% - 24px);
+  vertical-align: middle;
+  margin-inline-start: 4px;
+}
+
+.agent-case-title {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.agent-case small {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.agent-case-body {
+  padding-bottom: 12px;
+}
+
+.agent-case-body h4 {
+  margin-bottom: 0;
+}
+
+.agent-case-body ol {
+  margin-bottom: 0;
+  padding-left: 1.5em;
+}
+
+@media (max-width: 720px) {
+  .agent-cases {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .agent-capacity {
+    text-align: left;
+  }
+}
