@@ -8,10 +8,12 @@ import (
 	"io"
 	"net/http"
 	"net/http/cookiejar"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -94,8 +96,11 @@ func TestDockerAuthClientIntegration(t *testing.T) {
 		return body, response.Header
 	}
 	plain := &http.Client{Timeout: 5 * time.Second}
-	request(plain, http.MethodGet, "/internal/auth/readyz", "", nil, 204)
-	request(plain, http.MethodGet, "/internal/client/readyz", "", nil, 204)
+	for _, service := range []string{"auth", "client-service"} {
+		if err := waitForDockerGateway(ctx, plain, baseURL, service); err != nil {
+			t.Fatal(err)
+		}
+	}
 	request(plain, http.MethodGet, "/api/client/company", "", nil, 401)
 	request(plain, http.MethodGet, "/api/client/company", "malformed", nil, 401)
 	var firstClient *http.Client
@@ -218,33 +223,78 @@ func recreateDockerServices(t *testing.T, ctx context.Context, plain *http.Clien
 		if output, err := command.CombinedOutput(); err != nil {
 			t.Fatalf("recreate %s: %v\n%s", service, err, output)
 		}
-		// nginx refreshes Docker DNS asynchronously after a new container IP.
-		deadline := time.Now().Add(35 * time.Second)
-		for {
-			// #nosec G704 -- The opt-in smoke environment supplies the disposable gateway address.
-			r, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/internal/"+strings.TrimSuffix(service, "-service")+"/readyz", nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			// #nosec G704 -- The opt-in smoke environment supplies the disposable gateway address.
-			response, err := plain.Do(r)
-			ready := false
-			if err == nil {
-				ready = response.StatusCode == 204
-				_ = response.Body.Close()
-			}
-			if ready {
-				break
-			}
-			if time.Now().After(deadline) {
-				t.Fatal("gateway did not recover after container recreation")
-			}
-			select {
-			case <-time.After(250 * time.Millisecond):
-			case <-ctx.Done():
-				t.Fatal(ctx.Err())
-			}
+		if err := waitForDockerGateway(ctx, plain, baseURL, service); err != nil {
+			t.Fatal(err)
 		}
+	}
+}
+
+// Container health does not imply nginx has resolved its upstream yet.
+// Poll at startup and after recreation; business requests are never retried here.
+func waitForDockerGateway(ctx context.Context, client *http.Client, baseURL, service string) error {
+	ctx, cancel := context.WithTimeout(ctx, 35*time.Second)
+	defer cancel()
+	url := baseURL + "/internal/" + strings.TrimSuffix(service, "-service") + "/readyz"
+	var lastErr error
+	for {
+		// #nosec G704 -- The opt-in smoke environment supplies the disposable gateway address.
+		r, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+		if err != nil {
+			return err
+		}
+		// #nosec G704 -- The opt-in smoke environment supplies the disposable gateway address.
+		response, err := client.Do(r)
+		if err == nil {
+			_ = response.Body.Close()
+			if response.StatusCode == http.StatusNoContent {
+				return nil
+			}
+			lastErr = fmt.Errorf("HTTP status %d", response.StatusCode)
+		} else {
+			lastErr = err
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("gateway readiness for %s: %w (last response: %v)", service, ctx.Err(), lastErr)
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+}
+
+func TestWaitForDockerGatewayRetriesUntilReady(t *testing.T) {
+	var attempts atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/internal/client/readyz" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if attempts.Add(1) < 3 {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	if err := waitForDockerGateway(ctx, server.Client(), server.URL, "client-service"); err != nil {
+		t.Fatal(err)
+	}
+	if attempts.Load() != 3 {
+		t.Fatalf("readiness attempts=%d, want=3", attempts.Load())
+	}
+}
+
+func TestWaitForDockerGatewayStopsAtDeadline(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	err := waitForDockerGateway(ctx, server.Client(), server.URL, "auth")
+	if err == nil || !strings.Contains(err.Error(), "gateway readiness for auth") {
+		t.Fatalf("expected readiness deadline error, got %v", err)
 	}
 }
 
