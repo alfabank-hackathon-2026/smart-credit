@@ -1,4 +1,3 @@
-/* Tokens */
 :root {
   --red: #ef3124;
   --red-strong: #d11f14;
@@ -106,7 +105,6 @@ code {
   font-weight: 600;
 }
 
-/* Shell */
 .topbar {
   background: var(--paper);
   border-bottom: 1px solid var(--line);
@@ -245,7 +243,6 @@ code {
   padding: 24px;
 }
 
-/* Controls */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -469,7 +466,6 @@ legend {
   color: #fff;
 }
 
-/* Feedback */
 .note {
   padding: 12px 14px;
   border-radius: var(--r-md);
@@ -604,7 +600,6 @@ legend {
   font-variant-numeric: tabular-nums;
 }
 
-/* Catalog */
 .purpose-pick h1 {
   font-family: var(--display);
   font-weight: 500;
@@ -615,7 +610,6 @@ legend {
 
 .purpose-options {
   display: grid;
-  /* Four purposes: one row on wide screens, two by two on narrower ones. */
   grid-template-columns: repeat(4, 1fr);
   gap: 12px;
   margin-bottom: 20px;
@@ -720,7 +714,6 @@ legend {
   color: var(--muted);
 }
 
-/* Applications list */
 .app-list {
   list-style: none;
   margin: 0;
@@ -839,7 +832,6 @@ legend {
   border: 1px dashed var(--line-strong);
 }
 
-/* Application card */
 .app-head,
 .case-head {
   display: flex;
@@ -864,7 +856,6 @@ legend {
   color: var(--ink-2);
 }
 
-/* The conveyor line: the signature element of both roles */
 .track {
   --tone: var(--red);
   --tone-text: var(--red-strong);
@@ -1081,7 +1072,6 @@ legend {
   gap: 8px;
 }
 
-/* The delete confirmation reads top to bottom: the warning, then the buttons. */
 .draft-toolbar .note {
   display: grid;
   gap: 10px;
@@ -1343,7 +1333,6 @@ legend {
   color: var(--muted);
 }
 
-/* Bank */
 .app-bank {
   --page: 1280px;
 }
@@ -1527,7 +1516,6 @@ legend {
   color: var(--muted);
 }
 
-/* Score */
 .score-head {
   display: flex;
   align-items: center;
@@ -1728,7 +1716,6 @@ legend {
   color: var(--muted);
 }
 
-/* Decision */
 .outcomes {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1812,7 +1799,6 @@ legend {
   gap: 8px;
 }
 
-/* Responsive */
 @media (max-width: 960px) {
   .case-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -1851,7 +1837,6 @@ legend {
     display: none;
   }
 
-  /* Three tabs fit a 375 px phone without sideways scrolling. */
   .nav {
     gap: 0;
   }
@@ -1866,7 +1851,6 @@ legend {
     margin-bottom: 14px;
   }
 
-  /* Compact rows keep the four purposes and the calculator on the first screen. */
   .purpose-options {
     grid-template-columns: 1fr;
     gap: 8px;
@@ -1979,7 +1963,6 @@ legend {
   }
 }
 
-/* Accessibility helpers */
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -2009,7 +1992,6 @@ legend {
   top: 12px;
 }
 
-/* Native radio cards: the input stays focusable, the card shows the state. */
 .choice {
   position: relative;
   cursor: pointer;
@@ -2053,7 +2035,6 @@ fieldset.group > legend {
   justify-items: start;
 }
 
-/* Catalog calculator */
 .calc {
   margin-bottom: 24px;
   padding: 20px 24px;
@@ -2118,7 +2099,6 @@ fieldset.group > legend {
   }
 }
 
-/* Login: brand panel with a sample application travelling the conveyor */
 .login {
   min-height: 100vh;
   display: grid;
@@ -2140,7 +2120,6 @@ fieldset.group > legend {
   isolation: isolate;
 }
 
-/* A faint oversized conveyor line in the background echoes the card in front. */
 .login-hero::before {
   content: "";
   position: absolute;
@@ -2489,7 +2468,6 @@ fieldset.group > legend {
   }
 }
 
-/* Offer comparison: requested vs offered */
 .compare {
   margin: 4px 0 0;
   display: grid;
@@ -2593,7 +2571,6 @@ fieldset.group > legend {
   margin: 12px 0;
 }
 
-/* Analyst queue summary */
 .summary-board {
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
@@ -2786,7 +2763,6 @@ fieldset.group > legend {
   font-weight: 600;
 }
 
-/* Profile v2: legal form and tax regimes */
 .form-choice {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -2847,7 +2823,6 @@ fieldset.group > legend {
   grid-column: 1 / -1;
 }
 
-/* Early hints in the draft */
 .hints {
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
@@ -2975,7 +2950,6 @@ fieldset.group > legend {
   white-space: nowrap;
 }
 
-/* Preferences */
 .prefs {
   display: grid;
   gap: 14px;
@@ -2985,7 +2959,6 @@ fieldset.group > legend {
   grid-template-columns: repeat(3, 1fr);
 }
 
-/* Requirements plan */
 .requirements {
   display: grid;
   gap: 14px;
@@ -3029,7 +3002,6 @@ fieldset.group > legend {
   padding: 4px 8px;
 }
 
-/* Assessment view: cash flow and calculated options */
 .assessment-cashflow {
   display: grid;
   gap: 20px;
@@ -3405,7 +3377,6 @@ fieldset.group > legend {
   font-weight: 500;
 }
 
-/* Assistant panel */
 .helper {
   display: grid;
   gap: 12px;
@@ -3523,7 +3494,6 @@ fieldset.group > legend {
   gap: 8px;
 }
 
-/* Analyst: assessment v2 */
 .v2 {
   display: grid;
   gap: 16px;
@@ -3654,7 +3624,6 @@ fieldset.group > legend {
   }
 }
 
-/* Content after a floated fieldset legend must start on its own line. */
 fieldset.panel > legend + *,
 .draft-step > legend + * {
   clear: both;

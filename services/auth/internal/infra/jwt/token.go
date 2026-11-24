@@ -1,4 +1,3 @@
-// Package jwt issues and verifies RS256 access tokens using a persistent RSA key.
 package jwt
 
 import (
@@ -119,7 +118,6 @@ func (m *Manager) Verify(_ context.Context, token string) (model.Principal, erro
 		return model.Principal{}, ErrInvalidToken
 	}
 	if c.Role == model.RoleAgent {
-		// The decoded zero values cannot distinguish omitted claims from explicit ones.
 		var agentFields struct {
 			OrgID     json.RawMessage `json:"org_id"`
 			CanSubmit *bool           `json:"can_submit"`

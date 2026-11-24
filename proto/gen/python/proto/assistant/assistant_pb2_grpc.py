@@ -26,9 +26,7 @@ if _version_not_supported:
 
 
 class AssistantServiceStub(object):
-    """Часть MVP: объясняет решение клиенту и резюмирует дело аналитику.
-    Только bank-service вызывает его; ответ не меняет кредитное решение.
-    """
+    """Missing associated documentation comment in .proto file."""
 
     def __init__(self, channel):
         """Constructor.
@@ -49,9 +47,7 @@ class AssistantServiceStub(object):
 
 
 class AssistantServiceServicer(object):
-    """Часть MVP: объясняет решение клиенту и резюмирует дело аналитику.
-    Только bank-service вызывает его; ответ не меняет кредитное решение.
-    """
+    """Missing associated documentation comment in .proto file."""
 
     def SummarizeCase(self, request, context):
         """Missing associated documentation comment in .proto file."""
@@ -87,9 +83,7 @@ def add_AssistantServiceServicer_to_server(servicer, server):
 
  # This class is part of an EXPERIMENTAL API.
 class AssistantService(object):
-    """Часть MVP: объясняет решение клиенту и резюмирует дело аналитику.
-    Только bank-service вызывает его; ответ не меняет кредитное решение.
-    """
+    """Missing associated documentation comment in .proto file."""
 
     @staticmethod
     def SummarizeCase(request,

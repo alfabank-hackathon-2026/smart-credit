@@ -191,10 +191,9 @@ type Freshness int32
 
 const (
 	Freshness_FRESHNESS_UNSPECIFIED Freshness = 0
-	// Consistent available snapshot, not a guarantee of zero Kafka lag.
-	Freshness_FRESHNESS_CURRENT Freshness = 1
-	Freshness_FRESHNESS_PENDING Freshness = 2
-	Freshness_FRESHNESS_STALE   Freshness = 3
+	Freshness_FRESHNESS_CURRENT     Freshness = 1
+	Freshness_FRESHNESS_PENDING     Freshness = 2
+	Freshness_FRESHNESS_STALE       Freshness = 3
 )
 
 // Enum value maps for Freshness.
@@ -511,7 +510,6 @@ func (StatementTopic) EnumDescriptor() ([]byte, []int) {
 	return file_proto_assistant_help_proto_rawDescGZIP(), []int{7}
 }
 
-// Navigation only. These values never authorize or execute business commands.
 type ActionKind int32
 
 const (
@@ -744,8 +742,7 @@ func (ResponseSource) EnumDescriptor() ([]byte, []int) {
 type FallbackReason int32
 
 const (
-	FallbackReason_FALLBACK_REASON_UNSPECIFIED FallbackReason = 0
-	// Explicit NONE is distinct from an omitted/unspecified reason.
+	FallbackReason_FALLBACK_REASON_UNSPECIFIED          FallbackReason = 0
 	FallbackReason_FALLBACK_REASON_NONE                 FallbackReason = 1
 	FallbackReason_FALLBACK_REASON_MODEL_UNAVAILABLE    FallbackReason = 2
 	FallbackReason_FALLBACK_REASON_MODEL_TIMEOUT        FallbackReason = 3
@@ -867,18 +864,16 @@ func (x *Target) GetLabel() string {
 }
 
 type Evidence struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Kind  EvidenceKind           `protobuf:"varint,2,opt,name=kind,proto3,enum=smartcredit.assistant.v2.EvidenceKind" json:"kind,omitempty"`
-	// Internal source identifier, never a model-supplied URL.
-	SourceRef  string                 `protobuf:"bytes,3,opt,name=source_ref,json=sourceRef,proto3" json:"source_ref,omitempty"`
-	Label      string                 `protobuf:"bytes,4,opt,name=label,proto3" json:"label,omitempty"`
-	ObservedAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=observed_at,json=observedAt,proto3" json:"observed_at,omitempty"`
-	// Calendar dates, YYYY-MM-DD. Absence is not an empty/unknown date.
-	PeriodFrom    *string       `protobuf:"bytes,6,opt,name=period_from,json=periodFrom,proto3,oneof" json:"period_from,omitempty"`
-	PeriodTo      *string       `protobuf:"bytes,7,opt,name=period_to,json=periodTo,proto3,oneof" json:"period_to,omitempty"`
-	State         EvidenceState `protobuf:"varint,8,opt,name=state,proto3,enum=smartcredit.assistant.v2.EvidenceState" json:"state,omitempty"`
-	IsMock        bool          `protobuf:"varint,9,opt,name=is_mock,json=isMock,proto3" json:"is_mock,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Kind          EvidenceKind           `protobuf:"varint,2,opt,name=kind,proto3,enum=smartcredit.assistant.v2.EvidenceKind" json:"kind,omitempty"`
+	SourceRef     string                 `protobuf:"bytes,3,opt,name=source_ref,json=sourceRef,proto3" json:"source_ref,omitempty"`
+	Label         string                 `protobuf:"bytes,4,opt,name=label,proto3" json:"label,omitempty"`
+	ObservedAt    *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=observed_at,json=observedAt,proto3" json:"observed_at,omitempty"`
+	PeriodFrom    *string                `protobuf:"bytes,6,opt,name=period_from,json=periodFrom,proto3,oneof" json:"period_from,omitempty"`
+	PeriodTo      *string                `protobuf:"bytes,7,opt,name=period_to,json=periodTo,proto3,oneof" json:"period_to,omitempty"`
+	State         EvidenceState          `protobuf:"varint,8,opt,name=state,proto3,enum=smartcredit.assistant.v2.EvidenceState" json:"state,omitempty"`
+	IsMock        bool                   `protobuf:"varint,9,opt,name=is_mock,json=isMock,proto3" json:"is_mock,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -977,11 +972,9 @@ func (x *Evidence) GetIsMock() bool {
 }
 
 type StatementVariant struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Exactly "concise" or "detailed"; unique within the parent statement.
-	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// Upstream-approved plain text with preformatted values, not model output.
-	Text          string `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Text          string                 `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1031,19 +1024,15 @@ func (x *StatementVariant) GetText() string {
 }
 
 type Statement struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Topic StatementTopic         `protobuf:"varint,2,opt,name=topic,proto3,enum=smartcredit.assistant.v2.StatementTopic" json:"topic,omitempty"`
-	// May be empty only for a general caveat.
-	TargetId string              `protobuf:"bytes,3,opt,name=target_id,json=targetId,proto3" json:"target_id,omitempty"`
-	Priority uint32              `protobuf:"varint,4,opt,name=priority,proto3" json:"priority,omitempty"` // 0..100, inclusive.
-	Required bool                `protobuf:"varint,5,opt,name=required,proto3" json:"required,omitempty"`
-	Variants []*StatementVariant `protobuf:"bytes,6,rep,name=variants,proto3" json:"variants,omitempty"`
-	// Application-specific statements require at least one evidence reference.
-	EvidenceIds []string `protobuf:"bytes,7,rep,name=evidence_ids,json=evidenceIds,proto3" json:"evidence_ids,omitempty"`
-	// Must resolve to statements in the same context and form an acyclic graph.
-	// The renderer adds companions transitively even if the model omitted them.
-	CompanionIds  []string `protobuf:"bytes,8,rep,name=companion_ids,json=companionIds,proto3" json:"companion_ids,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Topic         StatementTopic         `protobuf:"varint,2,opt,name=topic,proto3,enum=smartcredit.assistant.v2.StatementTopic" json:"topic,omitempty"`
+	TargetId      string                 `protobuf:"bytes,3,opt,name=target_id,json=targetId,proto3" json:"target_id,omitempty"`
+	Priority      uint32                 `protobuf:"varint,4,opt,name=priority,proto3" json:"priority,omitempty"`
+	Required      bool                   `protobuf:"varint,5,opt,name=required,proto3" json:"required,omitempty"`
+	Variants      []*StatementVariant    `protobuf:"bytes,6,rep,name=variants,proto3" json:"variants,omitempty"`
+	EvidenceIds   []string               `protobuf:"bytes,7,rep,name=evidence_ids,json=evidenceIds,proto3" json:"evidence_ids,omitempty"`
+	CompanionIds  []string               `protobuf:"bytes,8,rep,name=companion_ids,json=companionIds,proto3" json:"companion_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1202,34 +1191,27 @@ func (x *Action) GetLabel() string {
 	return ""
 }
 
-// Backend-owned, audience-filtered context. No arbitrary map/Struct/raw documents.
-// ID collections have unique IDs and all references resolve within this context.
-// Limits: 80 statements, 120 evidence, 120 targets; serialized JSON input <=48 KiB.
-// Selection must preserve required statements and the full companion closure.
 type HelpContext struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SchemaVersion uint32                 `protobuf:"varint,1,opt,name=schema_version,json=schemaVersion,proto3" json:"schema_version,omitempty"` // Exactly 1, independently of the v2 namespace.
-	ApplicationId string                 `protobuf:"bytes,2,opt,name=application_id,json=applicationId,proto3" json:"application_id,omitempty"`  // UUID, including a persisted draft.
-	Audience      Audience               `protobuf:"varint,3,opt,name=audience,proto3,enum=smartcredit.assistant.v2.Audience" json:"audience,omitempty"`
-	// 64 lowercase hexadecimal SHA-256 characters from the backend canonicalizer.
-	// Covers semantic data and access scope, excluding request/read timestamps.
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	SchemaVersion  uint32                 `protobuf:"varint,1,opt,name=schema_version,json=schemaVersion,proto3" json:"schema_version,omitempty"`
+	ApplicationId  string                 `protobuf:"bytes,2,opt,name=application_id,json=applicationId,proto3" json:"application_id,omitempty"`
+	Audience       Audience               `protobuf:"varint,3,opt,name=audience,proto3,enum=smartcredit.assistant.v2.Audience" json:"audience,omitempty"`
 	ContextId      string                 `protobuf:"bytes,4,opt,name=context_id,json=contextId,proto3" json:"context_id,omitempty"`
-	SourceRevision string                 `protobuf:"bytes,5,opt,name=source_revision,json=sourceRevision,proto3" json:"source_revision,omitempty"`     // Nonempty opaque upstream revision.
-	InputRevision  *int64                 `protobuf:"varint,6,opt,name=input_revision,json=inputRevision,proto3,oneof" json:"input_revision,omitempty"` // Missing is not zero.
-	AssessmentId   *string                `protobuf:"bytes,7,opt,name=assessment_id,json=assessmentId,proto3,oneof" json:"assessment_id,omitempty"`     // Full assessment cycle, not scoring attempt.
+	SourceRevision string                 `protobuf:"bytes,5,opt,name=source_revision,json=sourceRevision,proto3" json:"source_revision,omitempty"`
+	InputRevision  *int64                 `protobuf:"varint,6,opt,name=input_revision,json=inputRevision,proto3,oneof" json:"input_revision,omitempty"`
+	AssessmentId   *string                `protobuf:"bytes,7,opt,name=assessment_id,json=assessmentId,proto3,oneof" json:"assessment_id,omitempty"`
 	CalculationId  *string                `protobuf:"bytes,8,opt,name=calculation_id,json=calculationId,proto3,oneof" json:"calculation_id,omitempty"`
 	PolicyVersion  string                 `protobuf:"bytes,9,opt,name=policy_version,json=policyVersion,proto3" json:"policy_version,omitempty"`
 	CatalogVersion string                 `protobuf:"bytes,10,opt,name=catalog_version,json=catalogVersion,proto3" json:"catalog_version,omitempty"`
 	GeneratedAt    *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=generated_at,json=generatedAt,proto3" json:"generated_at,omitempty"`
-	// min(source validity, generated_at + 60s). Required and later than generated_at.
-	ValidUntil    *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=valid_until,json=validUntil,proto3" json:"valid_until,omitempty"`
-	Freshness     Freshness              `protobuf:"varint,13,opt,name=freshness,proto3,enum=smartcredit.assistant.v2.Freshness" json:"freshness,omitempty"`
-	Targets       []*Target              `protobuf:"bytes,14,rep,name=targets,proto3" json:"targets,omitempty"`
-	Evidence      []*Evidence            `protobuf:"bytes,15,rep,name=evidence,proto3" json:"evidence,omitempty"`
-	Statements    []*Statement           `protobuf:"bytes,16,rep,name=statements,proto3" json:"statements,omitempty"`
-	Actions       []*Action              `protobuf:"bytes,17,rep,name=actions,proto3" json:"actions,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ValidUntil     *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=valid_until,json=validUntil,proto3" json:"valid_until,omitempty"`
+	Freshness      Freshness              `protobuf:"varint,13,opt,name=freshness,proto3,enum=smartcredit.assistant.v2.Freshness" json:"freshness,omitempty"`
+	Targets        []*Target              `protobuf:"bytes,14,rep,name=targets,proto3" json:"targets,omitempty"`
+	Evidence       []*Evidence            `protobuf:"bytes,15,rep,name=evidence,proto3" json:"evidence,omitempty"`
+	Statements     []*Statement           `protobuf:"bytes,16,rep,name=statements,proto3" json:"statements,omitempty"`
+	Actions        []*Action              `protobuf:"bytes,17,rep,name=actions,proto3" json:"actions,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *HelpContext) Reset() {
@@ -1382,19 +1364,14 @@ func (x *HelpContext) GetActions() []*Action {
 }
 
 type HelpRequest struct {
-	state     protoimpl.MessageState `protogen:"open.v1"`
-	RequestId string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"` // UUID for tracing, not a workflow idempotency key.
-	Context   *HelpContext           `protobuf:"bytes,2,opt,name=context,proto3" json:"context,omitempty"`
-	Mode      HelpMode               `protobuf:"varint,3,opt,name=mode,proto3,enum=smartcredit.assistant.v2.HelpMode" json:"mode,omitempty"`
-	// 0..3 selected objects, not the size of the context's target catalogue.
-	// REQUIREMENT: one REQUIREMENT. COMPARE_OPTIONS: 2..3 OPTION targets from
-	// one calculation_id. CHANGES: one CHANGE containing an upstream snapshot diff.
-	// ASSESSMENT: zero or one FACTOR. CASE_SUMMARY: ANALYST only.
-	TargetIds []string `protobuf:"bytes,4,rep,name=target_ids,json=targetIds,proto3" json:"target_ids,omitempty"`
-	// QUESTION only: 1..1000 Unicode code points. Empty for all other modes.
-	Question      string `protobuf:"bytes,5,opt,name=question,proto3" json:"question,omitempty"`
-	Detail        Detail `protobuf:"varint,6,opt,name=detail,proto3,enum=smartcredit.assistant.v2.Detail" json:"detail,omitempty"`
-	Locale        string `protobuf:"bytes,7,opt,name=locale,proto3" json:"locale,omitempty"` // Exactly "ru-RU".
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Context       *HelpContext           `protobuf:"bytes,2,opt,name=context,proto3" json:"context,omitempty"`
+	Mode          HelpMode               `protobuf:"varint,3,opt,name=mode,proto3,enum=smartcredit.assistant.v2.HelpMode" json:"mode,omitempty"`
+	TargetIds     []string               `protobuf:"bytes,4,rep,name=target_ids,json=targetIds,proto3" json:"target_ids,omitempty"`
+	Question      string                 `protobuf:"bytes,5,opt,name=question,proto3" json:"question,omitempty"`
+	Detail        Detail                 `protobuf:"varint,6,opt,name=detail,proto3,enum=smartcredit.assistant.v2.Detail" json:"detail,omitempty"`
+	Locale        string                 `protobuf:"bytes,7,opt,name=locale,proto3" json:"locale,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1481,7 +1458,7 @@ func (x *HelpRequest) GetLocale() string {
 type Selection struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	StatementId   string                 `protobuf:"bytes,1,opt,name=statement_id,json=statementId,proto3" json:"statement_id,omitempty"`
-	VariantId     string                 `protobuf:"bytes,2,opt,name=variant_id,json=variantId,proto3" json:"variant_id,omitempty"` // An existing "concise" or "detailed" variant.
+	VariantId     string                 `protobuf:"bytes,2,opt,name=variant_id,json=variantId,proto3" json:"variant_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1582,17 +1559,12 @@ func (x *PlanBlock) GetSelections() []*Selection {
 	return nil
 }
 
-// The only permitted model output shape. No free text, numbers, URLs or commands.
-// Parse model JSON strictly: unknown keys, enum values and unresolved IDs fail.
-// Maximum 6 blocks, 18 selections total and 3 actions BEFORE companion expansion.
-// Empty ANSWERED is invalid; PARTIAL must retain applicable limitations.
-// Required statements and companions are enforced independently of model choice.
 type AnswerPlan struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	Status           AnswerStatus           `protobuf:"varint,1,opt,name=status,proto3,enum=smartcredit.assistant.v2.AnswerStatus" json:"status,omitempty"`
 	Blocks           []*PlanBlock           `protobuf:"bytes,2,rep,name=blocks,proto3" json:"blocks,omitempty"`
 	ActionIds        []string               `protobuf:"bytes,3,rep,name=action_ids,json=actionIds,proto3" json:"action_ids,omitempty"`
-	ClarifyTargetIds []string               `protobuf:"bytes,4,rep,name=clarify_target_ids,json=clarifyTargetIds,proto3" json:"clarify_target_ids,omitempty"` // Nonempty only for CLARIFY.
+	ClarifyTargetIds []string               `protobuf:"bytes,4,rep,name=clarify_target_ids,json=clarifyTargetIds,proto3" json:"clarify_target_ids,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -1767,22 +1739,15 @@ func (x *Block) GetItems() []*BlockItem {
 	return nil
 }
 
-// Rendered statement text is an output convenience, not a new trusted fact.
-// Backend validates plan and rebuilds blocks/actions/evidence from its context.
-// Fixed service phrases for CLARIFY/INSUFFICIENT_DATA/OUT_OF_SCOPE come from
-// the renderer's versioned dictionary; they are never supplied by the model.
-// Limits after rendering: CLIENT 1800 text characters, ANALYST 5000.
-// Required caveats cannot be truncated to meet the limit: use a limited fallback.
 type HelpResponse struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	RequestId      string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	ContextId      string                 `protobuf:"bytes,2,opt,name=context_id,json=contextId,proto3" json:"context_id,omitempty"`
 	SourceRevision string                 `protobuf:"bytes,3,opt,name=source_revision,json=sourceRevision,proto3" json:"source_revision,omitempty"`
 	GeneratedAt    *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=generated_at,json=generatedAt,proto3" json:"generated_at,omitempty"`
-	// Must not exceed request.context.valid_until; rendering cannot renew a lease.
 	ValidUntil     *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=valid_until,json=validUntil,proto3" json:"valid_until,omitempty"`
-	Status         AnswerStatus           `protobuf:"varint,6,opt,name=status,proto3,enum=smartcredit.assistant.v2.AnswerStatus" json:"status,omitempty"`   // Must equal plan.status.
-	Source         ResponseSource         `protobuf:"varint,7,opt,name=source,proto3,enum=smartcredit.assistant.v2.ResponseSource" json:"source,omitempty"` // Independent of answer completeness/status.
+	Status         AnswerStatus           `protobuf:"varint,6,opt,name=status,proto3,enum=smartcredit.assistant.v2.AnswerStatus" json:"status,omitempty"`
+	Source         ResponseSource         `protobuf:"varint,7,opt,name=source,proto3,enum=smartcredit.assistant.v2.ResponseSource" json:"source,omitempty"`
 	ModelVersion   string                 `protobuf:"bytes,8,opt,name=model_version,json=modelVersion,proto3" json:"model_version,omitempty"`
 	PromptVersion  string                 `protobuf:"bytes,9,opt,name=prompt_version,json=promptVersion,proto3" json:"prompt_version,omitempty"`
 	CatalogVersion string                 `protobuf:"bytes,10,opt,name=catalog_version,json=catalogVersion,proto3" json:"catalog_version,omitempty"`
@@ -1791,7 +1756,7 @@ type HelpResponse struct {
 	Actions        []*Action              `protobuf:"bytes,13,rep,name=actions,proto3" json:"actions,omitempty"`
 	ClarifyTargets []*Target              `protobuf:"bytes,14,rep,name=clarify_targets,json=clarifyTargets,proto3" json:"clarify_targets,omitempty"`
 	Evidence       []*Evidence            `protobuf:"bytes,15,rep,name=evidence,proto3" json:"evidence,omitempty"`
-	Plan           *AnswerPlan            `protobuf:"bytes,16,opt,name=plan,proto3" json:"plan,omitempty"` // Required for MODEL and TEMPLATE responses alike.
+	Plan           *AnswerPlan            `protobuf:"bytes,16,opt,name=plan,proto3" json:"plan,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -1938,9 +1903,6 @@ func (x *HelpResponse) GetPlan() *AnswerPlan {
 	return nil
 }
 
-// Safe GET descriptor; never contains statements, private raw facts or a prompt.
-// GET has no mode/question and describes the available snapshot, not one answer.
-// This is a DTO, not an additional assistant RPC or an authorization mechanism.
 type Descriptor struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	ApplicationId  string                 `protobuf:"bytes,1,opt,name=application_id,json=applicationId,proto3" json:"application_id,omitempty"`
@@ -2057,29 +2019,17 @@ func (x *Descriptor) GetEvidence() []*Evidence {
 	return nil
 }
 
-// Durable, complete CLIENT-only source snapshot published by bank-service.
-// No request context_id, generated_at or 60-second view TTL is stored here.
-// Limits: 500 statements, 500 evidence, 500 targets, serialized JSON <=256 KiB.
-// Overflow requires an explicit workflow-only snapshot with a data-quality
-// statement; silent truncation is forbidden. No request-specific selection here.
-//
-// Integration by the backend owner (not defined by this standalone file):
-// import "proto/assistant/help.proto" in proto/events/events.proto, then add
-// smartcredit.assistant.v2.PublicAssistantSnapshot assistant_context = 8;
-// to ApplicationPublicStatePublished. Omission in an accepted newer full event
-// clears the previous snapshot; old/duplicate events must not roll it back.
 type PublicAssistantSnapshot struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	ApplicationId  string                 `protobuf:"bytes,1,opt,name=application_id,json=applicationId,proto3" json:"application_id,omitempty"`
-	Audience       Audience               `protobuf:"varint,2,opt,name=audience,proto3,enum=smartcredit.assistant.v2.Audience" json:"audience,omitempty"` // Must be AUDIENCE_CLIENT, including on event ingestion.
-	SourceRevision string                 `protobuf:"bytes,3,opt,name=source_revision,json=sourceRevision,proto3" json:"source_revision,omitempty"`
-	InputRevision  *int64                 `protobuf:"varint,4,opt,name=input_revision,json=inputRevision,proto3,oneof" json:"input_revision,omitempty"`
-	AssessmentId   *string                `protobuf:"bytes,5,opt,name=assessment_id,json=assessmentId,proto3,oneof" json:"assessment_id,omitempty"`
-	CalculationId  *string                `protobuf:"bytes,6,opt,name=calculation_id,json=calculationId,proto3,oneof" json:"calculation_id,omitempty"`
-	PolicyVersion  string                 `protobuf:"bytes,7,opt,name=policy_version,json=policyVersion,proto3" json:"policy_version,omitempty"`
-	CatalogVersion string                 `protobuf:"bytes,8,opt,name=catalog_version,json=catalogVersion,proto3" json:"catalog_version,omitempty"`
-	ObservedAt     *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=observed_at,json=observedAt,proto3" json:"observed_at,omitempty"`
-	// Message presence distinguishes no source deadline from an expired deadline.
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	ApplicationId    string                 `protobuf:"bytes,1,opt,name=application_id,json=applicationId,proto3" json:"application_id,omitempty"`
+	Audience         Audience               `protobuf:"varint,2,opt,name=audience,proto3,enum=smartcredit.assistant.v2.Audience" json:"audience,omitempty"`
+	SourceRevision   string                 `protobuf:"bytes,3,opt,name=source_revision,json=sourceRevision,proto3" json:"source_revision,omitempty"`
+	InputRevision    *int64                 `protobuf:"varint,4,opt,name=input_revision,json=inputRevision,proto3,oneof" json:"input_revision,omitempty"`
+	AssessmentId     *string                `protobuf:"bytes,5,opt,name=assessment_id,json=assessmentId,proto3,oneof" json:"assessment_id,omitempty"`
+	CalculationId    *string                `protobuf:"bytes,6,opt,name=calculation_id,json=calculationId,proto3,oneof" json:"calculation_id,omitempty"`
+	PolicyVersion    string                 `protobuf:"bytes,7,opt,name=policy_version,json=policyVersion,proto3" json:"policy_version,omitempty"`
+	CatalogVersion   string                 `protobuf:"bytes,8,opt,name=catalog_version,json=catalogVersion,proto3" json:"catalog_version,omitempty"`
+	ObservedAt       *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=observed_at,json=observedAt,proto3" json:"observed_at,omitempty"`
 	SourceValidUntil *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=source_valid_until,json=sourceValidUntil,proto3" json:"source_valid_until,omitempty"`
 	Targets          []*Target              `protobuf:"bytes,11,rep,name=targets,proto3" json:"targets,omitempty"`
 	Evidence         []*Evidence            `protobuf:"bytes,12,rep,name=evidence,proto3" json:"evidence,omitempty"`

@@ -7,37 +7,32 @@ option go_package = "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/g
 import "proto/common/common.proto";
 
 service ScoringService {
-  // Borrower risk index, not a credit decision. Called by bank-service.
   rpc Score(ScoreRequest) returns (ScoreResponse);
 }
 
 message ScoreRequest {
-  string application_id = 1; // UUID
-  string product_id = 2; // UUID
-  string feature_schema_version = 3; // Exactly borrower-features-v1.
+  string application_id = 1;
+  string product_id = 2;
+  string feature_schema_version = 3;
   Features features = 4;
 }
 
 message Features {
-  // Money: integer kopecks, RUB, absolute amount <= 9007199254740991.
-  // Financials and overdue metrics cover the same trailing 12-calendar-month window.
-  // Missing messages/scalars mean unknown; explicit zero means known zero.
-  smartcredit.common.Money revenue_12m = 1; // Nonnegative; zero is unsupported.
-  smartcredit.common.Money profit_12m = 2; // May be negative.
-  smartcredit.common.Money obligations = 3; // Legacy, unused by borrower-features-v1.
-  smartcredit.common.Money total_debt = 4; // Nonnegative outstanding balance as of assessment.
-  optional int32 company_age_months = 5; // Full calendar months, nonnegative.
-  string okved_group = 6; // Legacy, unused by borrower-features-v1.
-  optional int32 overdue_count_12m = 7; // Distinct overdue episodes within the window.
-  optional int32 max_overdue_days = 8; // Maximum DPD reached in that window; may exceed 365.
-  // Application terms below are retained for compatibility, unused by v1.
+  smartcredit.common.Money revenue_12m = 1;
+  smartcredit.common.Money profit_12m = 2;
+  smartcredit.common.Money obligations = 3;
+  smartcredit.common.Money total_debt = 4;
+  optional int32 company_age_months = 5;
+  string okved_group = 6;
+  optional int32 overdue_count_12m = 7;
+  optional int32 max_overdue_days = 8;
   smartcredit.common.Money requested_amount = 9;
   int32 requested_term_months = 10;
   smartcredit.common.PurposeTag purpose_tag = 11;
 }
 
 message ScoreResponse {
-  optional int32 score = 1; // 0..1000, higher means lower risk. Present iff ASSESSED.
+  optional int32 score = 1;
   Grade grade = 2;
   repeated Reason reasons = 3;
   string model_version = 4;
@@ -45,26 +40,26 @@ message ScoreResponse {
   AssessmentStatus assessment_status = 6;
   repeated DataIssue data_issues = 7;
   repeated FactorContribution factor_contributions = 8;
-  int32 baseline_score = 9; // score = baseline + sum(all signed factor points).
-  string config_checksum = 10; // Lowercase SHA-256 of the exact model config bytes.
+  int32 baseline_score = 9;
+  string config_checksum = 10;
 }
 
 enum AssessmentStatus {
-  ASSESSMENT_STATUS_UNSPECIFIED = 0; // Never a valid v1 service result.
+  ASSESSMENT_STATUS_UNSPECIFIED = 0;
   ASSESSMENT_STATUS_ASSESSED = 1;
   ASSESSMENT_STATUS_INSUFFICIENT_DATA = 2;
   ASSESSMENT_STATUS_UNSUPPORTED_INPUT = 3;
 }
 
 message DataIssue {
-  string code = 1; // MISSING_VALUE, ZERO_REVENUE, INCONSISTENT_OVERDUE.
-  string field_path = 2; // Proto field path, e.g. features.total_debt.
+  string code = 1;
+  string field_path = 2;
 }
 
 message FactorContribution {
   string factor_name = 1;
-  int32 points = 2; // Signed score points; all four factors, including zero.
-  string description = 3; // Internal bank explanation.
+  int32 points = 2;
+  string description = 3;
 }
 
 enum Grade {
@@ -78,9 +73,9 @@ enum Grade {
 
 message Reason {
   ReasonCode code = 1;
-  string description = 2; // Internal bank explanation only.
+  string description = 2;
   Direction direction = 3;
-  int32 contribution = 4; // Absolute nonzero score points; direction carries the sign.
+  int32 contribution = 4;
 }
 
 enum ReasonCode {

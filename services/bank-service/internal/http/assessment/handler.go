@@ -16,6 +16,7 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assessment"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assistanthelp"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/httpjson"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	pb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistant"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	auth "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/middleware/auth"
@@ -40,6 +41,7 @@ func (h *Handler) Wrap(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		telemetry.SetRoute(r.Context(), "/backoffice/applications/{id}/"+parts[3])
 		if _, ok := auth.UserID(r.Context()); !ok {
 			httpjson.Problem(w, 401, "UNAUTHORIZED")
 			return

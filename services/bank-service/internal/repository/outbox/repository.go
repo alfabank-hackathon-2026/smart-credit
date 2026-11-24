@@ -20,6 +20,8 @@ type Event struct {
 	Payload          []byte
 	LeaseUntil       time.Time
 	Attempts         int
+	Traceparent      string
+	Tracestate       string
 }
 
 type Repository struct {
@@ -34,7 +36,7 @@ func (r *Repository) ClaimNext(ctx context.Context) (Event, bool, error) {
 	var event Event
 	err := r.db.QueryRow(ctx, claimNextQuery).Scan(
 		&event.ID, &event.Topic, &event.AggregateID, &event.AggregateVersion,
-		&event.Payload, &event.LeaseUntil, &event.Attempts,
+		&event.Payload, &event.LeaseUntil, &event.Attempts, &event.Traceparent, &event.Tracestate,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Event{}, false, nil

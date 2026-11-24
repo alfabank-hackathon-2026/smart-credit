@@ -51,7 +51,6 @@ func TestSkipStaleClientEventKeepsCaseAndAdvancesClientVersion(t *testing.T) {
 	if applied, err := repo.Apply(ctx, cancel); applied || err != nil {
 		t.Fatalf("redelivery after skip = %v, %v", applied, err)
 	}
-	// The next client event still lines up with the +1 version check.
 	next := cancel
 	next.EventID, next.AggregateVersion = uuid.New(), 4
 	if _, err := tx.Exec(ctx, savepointCancellationTestQuery); err != nil {

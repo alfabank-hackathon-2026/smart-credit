@@ -72,7 +72,6 @@ func TestIssueAndVerify(t *testing.T) {
 			if _, hasOrg := c["org_id"]; hasOrg != (p.Role == model.RoleClient) {
 				t.Fatal("org_id must occur only in CLIENT tokens")
 			}
-			// Verify independently using the public JWKS parameters.
 			jwk := m.PublicKey()
 			n, nErr := base64.RawURLEncoding.DecodeString(jwk.N)
 			e, eErr := base64.RawURLEncoding.DecodeString(jwk.E)

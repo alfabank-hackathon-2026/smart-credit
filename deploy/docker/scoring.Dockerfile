@@ -12,6 +12,7 @@ WORKDIR /app/ml/scoring
 COPY ml/scoring/pyproject.toml ml/scoring/uv.lock ml/scoring/.python-version ./
 COPY ml/scoring/src ./src
 COPY ml/scoring/models ./models
+COPY ml/telemetry /app/ml/telemetry
 RUN uv sync --locked --no-dev --no-editable --no-cache
 COPY proto/gen/python /app/proto/gen/python
 USER 10001:10001

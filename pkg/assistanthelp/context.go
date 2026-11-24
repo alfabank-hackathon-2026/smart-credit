@@ -20,19 +20,17 @@ const (
 	matchAmbiguous  = "AMBIGUOUS"
 )
 
-// View must be authorized and audience-filtered by the calling service.
 type View struct {
 	ApplicationID string
 	Revision      string
 	Status        string
 	NextStep      string
-	// Reason is the decision text already published to the client; never internal notes.
-	Reason       string
-	Pending      bool
-	Public       *assessment.PublicResult
-	Risk         *assessment.RiskResult
-	Checks       *assessment.CheckResult
-	Requirements []Requirement
+	Reason        string
+	Pending       bool
+	Public        *assessment.PublicResult
+	Risk          *assessment.RiskResult
+	Checks        *assessment.CheckResult
+	Requirements  []Requirement
 }
 
 type Requirement struct{ ID, Label, Reason string }
@@ -46,7 +44,6 @@ var statusLabels = map[string]string{
 	"CANCELLED": "отменена", "EXPIRED": "срок предложения истёк",
 }
 
-// statusLabel keeps raw status codes out of text shown to people.
 func statusLabel(status string) string {
 	if label, ok := statusLabels[status]; ok {
 		return "«" + label + "»"
@@ -54,8 +51,6 @@ func statusLabel(status string) string {
 	return "статус уточняется"
 }
 
-// Context contains only approved statements. Forecasts are described as
-// projections; the legacy Help evidence enum has no PROJECTED member.
 func Context(v View, audience pb.Audience, now time.Time) *pb.HelpContext {
 	c := &pb.HelpContext{SchemaVersion: 1, ApplicationId: v.ApplicationID, SourceRevision: v.Revision, Audience: audience, CatalogVersion: CatalogVersion, PolicyVersion: assessment.PolicyVersion, GeneratedAt: timestamppb.New(now), ValidUntil: timestamppb.New(now.Add(60 * time.Second)), Freshness: pb.Freshness_FRESHNESS_CURRENT}
 	if v.Pending {
@@ -141,7 +136,6 @@ func Context(v View, audience pb.Audience, now time.Time) *pb.HelpContext {
 		limitation += " Данные обновляются; дождитесь актуального статуса."
 	}
 	c.Statements = append(c.Statements, &pb.Statement{Id: "limitations", Topic: pb.StatementTopic_STATEMENT_TOPIC_DATA_QUALITY, Required: true, Priority: 100, Variants: []*pb.StatementVariant{{Id: variantConcise, Text: limitation}, {Id: variantDetailed, Text: limitation}}})
-	// Hash the complete source view, never timestamps generated for this request.
 	raw, _ := json.Marshal(struct {
 		View     View
 		Audience pb.Audience
@@ -153,7 +147,6 @@ func Context(v View, audience pb.Audience, now time.Time) *pb.HelpContext {
 }
 
 func addNavigationActions(c *pb.HelpContext, status string) {
-	// Navigation only: no action here accepts, signs, submits or disburses.
 	for _, target := range c.Targets {
 		kind := pb.ActionKind_ACTION_KIND_UNSPECIFIED
 		switch target.Kind {

@@ -5,11 +5,6 @@ option go_package = "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/g
 
 import "google/protobuf/timestamp.proto";
 
-// C0 0.1.0-draft: proposal for A1/B1/W1 review, not a deployed API.
-// Separate envelope: never publish this type to client.events/bank.events.
-// Kafka key = aggregate_id; client aggregate ASSISTANCE, agent ASSIGNMENT.
-// Versions are monotonic within producer + aggregate_type + aggregate_id.
-// traceparent/tracestate are Kafka headers, never payload fields.
 message AssistanceEvent {
   string event_id = 1;
   string aggregate_type = 2;
@@ -17,8 +12,8 @@ message AssistanceEvent {
   int64 aggregate_version = 4;
   google.protobuf.Timestamp occurred_at = 5;
   string correlation_id = 6;
-  string producer = 7; // client-service or agent-service, checked against topic
-  uint32 schema_version = 8; // 1
+  string producer = 7;
+  uint32 schema_version = 8;
   oneof payload {
     AssistanceRequested assistance_requested = 10;
     AssistanceRequestCancelled assistance_request_cancelled = 11;
@@ -29,12 +24,10 @@ message AssistanceEvent {
 }
 
 message Scope {
-  string need_id = 1; // required, nonzero UUID; also populated for draft entry
-  optional string application_id = 2; // absent before draft creation, never empty
+  string need_id = 1;
+  optional string application_id = 2;
 }
 
-// Complete routing snapshot, deliberately excludes need financial input,
-// company profile/name, document metadata/paths/tokens and bank assessment.
 message AssistanceSnapshot {
   string assistance_id = 1;
   string assistance_request_id = 2;
@@ -81,12 +74,10 @@ enum GrantStatus {
   GRANT_STATUS_REVOKED = 2;
 }
 
-// client.assistance.events; ASSISTANCE aggregate_id = assistance_id.
 message AssistanceRequested { AssistanceSnapshot assistance = 1; }
-// Full CLOSED snapshot; suffices to close/release every local live attempt.
 message AssistanceRequestCancelled {
   AssistanceSnapshot assistance = 1;
-  GrantSnapshot revoked_grant = 2; // absent if never activated
+  GrantSnapshot revoked_grant = 2;
 }
 message AssistanceGrantActivated {
   AssistanceSnapshot assistance = 1;
@@ -98,8 +89,6 @@ message AssistanceGrantRevoked {
   CloseReason reason = 3;
 }
 
-// agent.events; ASSIGNMENT aggregate_id = assignment_id.
-// State is observational; does not itself authorize data access.
 message AssignmentPublicStatePublished {
   string assignment_id = 1;
   int64 assignment_version = 2;
@@ -112,7 +101,7 @@ message AssignmentPublicStatePublished {
   AssignmentStatus status = 9;
   google.protobuf.Timestamp offered_at = 10;
   google.protobuf.Timestamp expires_at = 11;
-  optional string grant_id = 12; // required for ACTIVE
+  optional string grant_id = 12;
   optional int64 grant_version = 13;
   optional AssignmentReason reason = 14;
 }

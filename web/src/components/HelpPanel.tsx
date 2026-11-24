@@ -24,7 +24,6 @@ export const analystModes: { mode: Mode; label: string }[] = [
 ];
 
 
-// Navigation targets for assistant actions. Actions only move the view, never run a bank command.
 const actionAnchor: Record<string, string> = {
   ACTION_KIND_OPEN_REQUIREMENT: "requirements",
   ACTION_KIND_OPEN_FACTOR: "assessment",
@@ -33,9 +32,6 @@ const actionAnchor: Record<string, string> = {
   ACTION_KIND_OPEN_TIMELINE: "timeline",
 };
 
-// Some modes need the objects they talk about: options to compare, requirements to explain.
-// Target counts follow the server's Validate: a mode without enough targets is answered with
-// a plain note instead of a request the server rejects with 400.
 const modeTargets: Partial<Record<Mode, { kind: string; min: number; max: number; missing: string }>> = {
   COMPARE_OPTIONS: { kind: "TARGET_KIND_OPTION", min: 2, max: 3, missing: "Для сравнения нужно хотя бы два рассчитанных варианта." },
   REQUIREMENT: { kind: "TARGET_KIND_REQUIREMENT", min: 1, max: 1, missing: "Сейчас банк не запрашивает документов." },
@@ -49,9 +45,6 @@ type Props = {
   onOpenProfile?: () => void;
 };
 
-// HelpPanel asks the backend assistant to explain facts the bank has already established.
-// The backend builds the authorized context; the model only picks phrases from a fixed catalog,
-// and a deterministic template answers when the model is unavailable.
 export function HelpPanel({ applicationId, audience, modes, onOpenProfile }: Props) {
   const [answer, setAnswer] = useState<{ mode: Mode; response: HelpResponse } | null>(null);
   const [question, setQuestion] = useState("");
@@ -87,7 +80,6 @@ export function HelpPanel({ applicationId, audience, modes, onOpenProfile }: Pro
       try {
         return await send();
       } catch (e) {
-        // The context lives about a minute and changes with every status update: refetch once.
         if (e instanceof ApiError && e.code === "CONTEXT_STALE") return send();
         throw e;
       }
@@ -102,7 +94,6 @@ export function HelpPanel({ applicationId, audience, modes, onOpenProfile }: Pro
   }
 
   const response = answer?.response;
-  // Several targets of one kind produce identical buttons that lead to the same place: keep one.
   const actions = (response?.actions ?? []).filter((a, i, all) => all.findIndex((b) => b.kind === a.kind && b.label === a.label) === i);
   return (
     <section className="panel helper" aria-labelledby={`helper-${audience}`}>

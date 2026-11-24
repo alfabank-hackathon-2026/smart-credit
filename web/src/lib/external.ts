@@ -1,7 +1,5 @@
 import type { DocumentType, LegalForm } from "../api/types";
 
-// Where an entrepreneur gets each document. Integrations with these services are not part of
-// the prototype: the link opens the official service in a new tab with a short instruction.
 export type SourceHint = { how: string; service?: { label: string; url: string } };
 
 const fnsIp = { label: "Личный кабинет ИП на nalog.ru", url: "https://lkip2.nalog.ru/" };
@@ -34,7 +32,6 @@ export function documentSource(type: DocumentType, form: LegalForm | undefined):
   }
 }
 
-// Public registries for checking the company card before filling in the profile.
 export const registryLinks = [
   { label: "Выписка ЕГРЮЛ/ЕГРИП", url: "https://egrul.nalog.ru/" },
   { label: "Прозрачный бизнес", url: "https://pb.nalog.ru/" },

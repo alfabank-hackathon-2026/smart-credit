@@ -40,7 +40,6 @@ func TestLateAttemptCannotUpdateNewAssessmentGeneration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Deliberately retain the old pointer: generation guard alone must reject it.
 	_, err = tx.Exec(ctx, `UPDATE cases SET current_scoring_attempt_id=$2 WHERE id=$1`, id, attempt)
 	if err != nil {
 		t.Fatal(err)

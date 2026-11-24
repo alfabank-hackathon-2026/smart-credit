@@ -23,7 +23,7 @@ FROM candidate
 WHERE current.event_id = candidate.event_id
 RETURNING current.event_id, current.topic, current.aggregate_id,
           current.aggregate_version, current.payload, current.lease_until,
-          current.attempts`
+          current.attempts, current.traceparent, current.tracestate`
 
 const markPublishedQuery = `
 UPDATE outbox

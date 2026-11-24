@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	scoringpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/scoring"
 	scoringrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/scoring"
 	stage "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/scoring"
@@ -47,9 +48,7 @@ func (w *Worker) Run(ctx context.Context, logger *slog.Logger) {
 	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
 	for {
-		if _, err := w.RunOnce(ctx); err != nil && ctx.Err() == nil {
-			logger.Error("scoring worker failed", "error", err)
-		}
+		_, _ = telemetry.Work(ctx, logger, "scoring", w.RunOnce)
 		select {
 		case <-ctx.Done():
 			return

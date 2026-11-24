@@ -29,7 +29,6 @@ func TestDocumentContentRequiresSubmittedApplicationIntegration(t *testing.T) {
 	if _, err := f.repo.GetDocumentContent(t.Context(), params); !errors.Is(err, domain.ErrDocumentNotFound) {
 		t.Fatalf("draft document is accessible: err=%v", err)
 	}
-	// A timestamp alone must not open access to a draft.
 	if _, err := f.db.Exec(t.Context(), "UPDATE applications SET submitted_at = $2 WHERE id = $1", f.draft.ID, time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +69,6 @@ func TestDocumentContentRequiresSubmittedApplicationIntegration(t *testing.T) {
 func TestDocumentContentStorageFailuresIntegration(t *testing.T) {
 	f := newApplicationFixture(t)
 	f.submit(t)
-	// Existing fixture uploads live in the same local volume as real files.
 	card, err := f.repo.Get(t.Context(), f.params.OrgID, f.draft.ID)
 	if err != nil || len(card.Documents) == 0 {
 		t.Fatalf("submitted documents=%v, err=%v", card.Documents, err)

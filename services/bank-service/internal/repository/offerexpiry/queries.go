@@ -1,7 +1,7 @@
 package offerexpiryrepository
 
 const claimExpiredOfferQuery = `
-SELECT c.id, c.version, o.id, clock_timestamp()
+SELECT c.id, c.version, o.id, clock_timestamp(), c.pipeline_traceparent, c.pipeline_tracestate
 FROM offers o
 JOIN cases c ON c.id = o.case_id
 WHERE o.status = 'AVAILABLE' AND o.expires_at <= clock_timestamp()

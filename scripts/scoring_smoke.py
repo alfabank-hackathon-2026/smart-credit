@@ -102,7 +102,6 @@ def verify_response(
         500 + sum(actual_points.values()) == response.score, "Contributions do not sum to score"
     )
 
-    # Determine explanations from the independently fixed fixture points, not the model formula.
     code_by_factor = {
         "business_age": ("SHORT_HISTORY", "STABLE_BUSINESS"),
         "profit_margin": ("LOW_PROFIT_MARGIN", "HEALTHY_PROFIT_MARGIN"),

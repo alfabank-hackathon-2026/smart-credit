@@ -67,7 +67,6 @@ linters:
         - pattern: ^[A-Za-z0-9]{1,}_.*\.
 
     goconst:
-      # Keep test fixtures and expected wire values independent of production constants.
       ignore-tests: true
 
     revive:
@@ -89,7 +88,6 @@ linters:
       - legacy
       - std-error-handling
     rules:
-      # Strict OpenAPI handlers must match the generated router signatures.
       - path: /internal/http/.+/handler\.go$
         source: '^func \(h \*Handler\) Handle\(.*generated\..*RequestObject\) \(generated\..*ResponseObject, error\)'
         linters:

@@ -1,6 +1,4 @@
 -- +goose Up
--- The v2 validation and decision paths are now enabled. Catalog publication is
--- still driven by the existing active-product publisher.
 ALTER TABLE products DROP CONSTRAINT products_requirements_policy_not_enabled;
 
 -- +goose Down

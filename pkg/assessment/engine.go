@@ -30,7 +30,6 @@ func ValidateSubmission(s Submission, amount int64) error {
 		if len(s.Financials.Months) > 12 || len(s.Financials.DebtPayments) > 1200 {
 			return errors.New("INPUT_TOO_LARGE")
 		}
-		// Client transport cannot assert independently verified facts.
 		if s.Financials.Provenance.Quality != qualityDeclared && s.Financials.Provenance.Quality != qualityProvided {
 			return errors.New("CLIENT_CANNOT_VERIFY_DATA")
 		}

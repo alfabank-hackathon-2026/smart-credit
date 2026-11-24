@@ -1,5 +1,3 @@
-// Package assessment is the deterministic, versioned bank assessment kernel.
-// It has no database, network, or workflow side effects.
 package assessment
 
 import (
@@ -64,7 +62,7 @@ type Preferences struct {
 	MinimumUsefulAmountKopecks *int64 `json:"minimum_useful_amount_kopecks,omitempty"`
 	MaxTermMonths              *int   `json:"max_term_months,omitempty"`
 	MaxPaymentKopecks          *int64 `json:"max_payment_kopecks,omitempty"`
-	Priority                   string `json:"priority"` // KEEP_AMOUNT, LOW_PAYMENT, LOW_TOTAL_COST.
+	Priority                   string `json:"priority"`
 }
 type Submission struct {
 	SchemaVersion int             `json:"schema_version"`
@@ -75,10 +73,10 @@ type Source struct {
 	ID         string     `json:"id"`
 	Kind       string     `json:"kind"`
 	SubjectID  string     `json:"subject_id"`
-	Role       string     `json:"role"`       // BORROWER, DIRECTOR, OWNER.
-	Match      string     `json:"match"`      // EXACT, AMBIGUOUS, NONE.
-	Status     string     `json:"status"`     // SUCCESS, NOT_FOUND, UNAVAILABLE, STALE, AMBIGUOUS.
-	Conclusion string     `json:"conclusion"` // CLEAR, REVIEW, BLOCK.
+	Role       string     `json:"role"`
+	Match      string     `json:"match"`
+	Status     string     `json:"status"`
+	Conclusion string     `json:"conclusion"`
 	ValidUntil time.Time  `json:"valid_until"`
 	Provenance Provenance `json:"provenance"`
 }
@@ -244,7 +242,6 @@ type Result struct {
 	Changes              []Change           `json:"changes"`
 }
 
-// PublicResult is an explicit allowlist: it contains no score, internal rules or related-person records.
 type PublicResult struct {
 	SchemaVersion int                `json:"schema_version"`
 	ID            string             `json:"assessment_id"`

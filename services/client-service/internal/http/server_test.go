@@ -3,6 +3,7 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -166,7 +167,7 @@ func TestRoutes(t *testing.T) {
 		ApplicationOfferAccept:  applicationofferaccept.New(applicationOfferAcceptMock{}),
 		ApplicationOfferDecline: applicationofferdecline.New(applicationOfferDeclineMock{}),
 		ApplicationSign:         applicationsign.New(applicationSignMock{}),
-		ApplicationSubmit:       applicationsubmit.New(applicationSubmitMock{}),
+		ApplicationSubmit:       applicationsubmit.New(applicationSubmitMock{}, slog.New(slog.DiscardHandler)),
 		ApplicationInfo:         applicationinfo.New(applicationInfoMock{}),
 		ApplicationUpdate:       applicationupdate.New(applicationUpdateMock{}),
 		ProductGet:              productget.New(productMock{}),

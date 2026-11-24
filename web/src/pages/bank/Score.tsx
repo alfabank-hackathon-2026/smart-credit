@@ -9,7 +9,6 @@ const bands = [
   { grade: "A", from: 800, to: 1000, note: "оферта после проверки" },
 ];
 
-// ScorePanel shows the risk score on the full 0..1000 scale with grade bands and its decomposition.
 export function ScorePanel({ score }: { score: ScoreResult | undefined }) {
   if (!score) {
     return <p className="muted">Оценки нет: скоринг ещё не выполнен или источник был недоступен (причина — в истории дела).</p>;

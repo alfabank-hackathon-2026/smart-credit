@@ -9,7 +9,6 @@ export function money(value: Money | SignedMoney | undefined, exact = false): st
   return `${(exact ? rubExact : rubFmt).format(rubles)} ₽`;
 }
 
-// Short form for headings: «3 млн ₽», «850 тыс. ₽».
 export function moneyShort(value: Money | undefined): string {
   if (!value) return "—";
   const rubles = value.amount_kopecks / 100;
@@ -26,9 +25,7 @@ export function rub(amountKopecks: number): Money {
   return { amount_kopecks: amountKopecks, currency: "RUB" };
 }
 
-// Parses «1 250 000,50» into kopecks without floating point. Returns null if invalid.
 export function parseRubles(input: string, allowNegative = false): number | null {
-  // \s also covers the no-break spaces Intl uses as thousands separators.
   const cleaned = input.replace(/[\s₽]/g, "").replace(",", ".");
   const match = (allowNegative ? /^(-?)(\d+)(?:\.(\d{1,2}))?$/ : /^()(\d+)(?:\.(\d{1,2}))?$/).exec(cleaned);
   if (!match) return null;
@@ -87,7 +84,6 @@ export function timeLeft(value: string): string {
   return `ещё ${hours} ч ${Math.floor((ms % 3_600_000) / 60000)} мин`;
 }
 
-// Indicative annuity payment for display only; the bank's contract is the source of truth.
 export function monthlyPayment(amount: Money, termMonths: number, rateBps: number): Money {
   const principal = amount.amount_kopecks;
   const r = rateBps / 10000 / 12;
@@ -99,8 +95,6 @@ export function shortId(id: string): string {
   return id.slice(0, 8);
 }
 
-// caseNumber is the human case number: the UUID tail, which also tells apart the seeded demo
-// cases 10000000-…-000000000001, …0002 that share one prefix.
 export function caseNumber(id: string): string {
   return id.replace(/-/g, "").slice(-8);
 }

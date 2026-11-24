@@ -15,6 +15,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assessment"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	bureaupb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/bureau"
 )
 
@@ -35,7 +36,7 @@ func Dial(target string) (*Client, error) {
 	if target == "" {
 		return nil, errors.New("bureau target is required")
 	}
-	connection, err := grpc.NewClient(target, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	connection, err := grpc.NewClient(target, grpc.WithTransportCredentials(insecure.NewCredentials()), grpc.WithUnaryInterceptor(telemetry.GRPCClient))
 	if err != nil {
 		return nil, fmt.Errorf("create bureau connection: %w", err)
 	}

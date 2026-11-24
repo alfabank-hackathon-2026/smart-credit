@@ -169,7 +169,6 @@ func TestDeleteDraftRollbackAndCleanupRetryIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// An unexpected reference must roll the entire deletion back, including tombstones.
 	if _, err = f.db.Exec(t.Context(), `CREATE TABLE deletion_guard (id uuid REFERENCES applications(id)); INSERT INTO deletion_guard SELECT id FROM applications`); err != nil {
 		t.Fatal(err)
 	}

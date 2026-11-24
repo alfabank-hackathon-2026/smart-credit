@@ -3,6 +3,7 @@ package submit
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -25,7 +26,7 @@ func TestHandleSubmitsApplication(t *testing.T) {
 		Form:    &model.ApplicationForm{AmountKopecks: 100_000, TermMonths: 12, Purpose: "EQUIPMENT"},
 		Status:  "SUBMITTED", StageLabel: "Отправлена", NextAction: "Ожидайте решения банка", Version: 3,
 	}}
-	response, err := New(usecase).Handle(withClient(t), generated.SubmitApplicationRequestObject{
+	response, err := New(usecase, slog.New(slog.DiscardHandler)).Handle(withClient(t), generated.SubmitApplicationRequestObject{
 		ApplicationId: applicationID,
 		Params:        generated.SubmitApplicationParams{IdempotencyKey: uuid.New()},
 	})
@@ -50,7 +51,7 @@ func TestHandleSubmitsApplication(t *testing.T) {
 
 func TestHandleRejectsMissingIdempotencyKey(t *testing.T) {
 	usecase := &usecaseMock{}
-	response, err := New(usecase).Handle(withClient(t), generated.SubmitApplicationRequestObject{ApplicationId: uuid.New()})
+	response, err := New(usecase, slog.New(slog.DiscardHandler)).Handle(withClient(t), generated.SubmitApplicationRequestObject{ApplicationId: uuid.New()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +75,7 @@ func TestHandleMapsSubmissionErrors(t *testing.T) {
 		{name: "invalid", err: domain.ErrInvalidApplication, code: "INVALID_APPLICATION"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			response, err := New(&usecaseMock{err: tc.err}).Handle(withClient(t), validRequest())
+			response, err := New(&usecaseMock{err: tc.err}, slog.New(slog.DiscardHandler)).Handle(withClient(t), validRequest())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -138,7 +139,7 @@ func (m verifierMock) Verify(context.Context, string) (model.Principal, error) {
 
 func TestHandleRequiresSubmitPermission(t *testing.T) {
 	usecase := &usecaseMock{}
-	response, err := New(usecase).Handle(withPrincipal(t, false), generated.SubmitApplicationRequestObject{
+	response, err := New(usecase, slog.New(slog.DiscardHandler)).Handle(withPrincipal(t, false), generated.SubmitApplicationRequestObject{
 		ApplicationId: uuid.New(),
 		Params:        generated.SubmitApplicationParams{IdempotencyKey: uuid.New()},
 	})

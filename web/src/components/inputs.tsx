@@ -18,8 +18,6 @@ type MoneyInputProps = {
   "aria-describedby"?: string;
 };
 
-// MoneyInput edits rubles as text and reports kopecks: undefined when the field is empty,
-// null when the text is not a valid amount.
 export function MoneyInput({ id, value, onChange, allowNegative, disabled, invalid, "aria-describedby": describedBy }: MoneyInputProps) {
   const [text, setText] = useState(rublesInput(value));
   const focused = useRef(false);
@@ -56,9 +54,7 @@ const MAX_FILE = 5 * 1024 * 1024;
 
 type UploadProps = {
   applicationId: string;
-  // Legacy slot: one document type required by the product.
   type?: DocumentType;
-  // Profile v2 slot: one requirement from the bank's plan, with its accepted types and period.
   requirement?: Requirement;
   legalForm?: LegalForm;
   documents: DocumentMetadata[];
@@ -71,14 +67,12 @@ function periodText(period: { from: string; to: string } | undefined): string | 
   return period.from === period.to ? `на ${date(period.from)}` : `за ${date(period.from)} — ${date(period.to)}`;
 }
 
-// The backend reason says «за указанный период»; put the actual dates in its place.
 function requirementText(r: Requirement): string {
   const period = periodText(r.period);
   if (!period) return r.reason;
   return r.reason.includes("за указанный период") ? r.reason.replace("за указанный период", period) : `${r.reason}, ${period}`;
 }
 
-// DocumentSlot shows one required document: what is attached, where to get it and a button to attach a file.
 export function DocumentSlot({ applicationId, type, requirement, legalForm, documents, enabled, onUploaded }: UploadProps) {
   const input = useRef<HTMLInputElement>(null);
   const upload = useAction();

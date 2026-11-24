@@ -105,7 +105,6 @@ class Pack:
         surplus = receipts * c["margin_bps"] // 10000
         variable = receipts - surplus - 25_000_000
         opening = c["initial_cash_kopecks"]
-        # The loss case needs explicit financing to avoid an impossible negative cash balance.
         funding = max(0, -(opening + 12 * surplus))
         operations = []
         for i in range(12):
@@ -175,7 +174,6 @@ class Pack:
                  f"Дополнительное финансирование от учредителя в выписке: {money(funding)}. Не включено в выручку.",
                  "*Денежные расходы включают выплаты собственнику. Налоговый платёж перенесён из DemoSources; это не налоговый расчёт."]
         self.document(folder, c, "MANAGEMENT_REPORT", self.period, lines, rows, code="BUSINESS_RESULT" if ip else "MANAGEMENT_REPORT")
-        # Future debt schedule is a separate attachment to the management report, not a new upload type.
         balance = c["debt_kopecks"]
         schedule = []
         for i in range(1, 25):
@@ -204,7 +202,6 @@ class Pack:
             "obligations": {"amount_kopecks": c["debt_kopecks"], "currency": "RUB"},
         })
         if not ip:
-            # Separate previous calendar year, deliberately not labelled as the rolling period.
             annual_cash = c["initial_cash_kopecks"] + surplus*12 + funding
             assets = annual_cash + 50_000_000 + 20_000_000 + 10_000_000
             creditors = 5_000_000
@@ -234,7 +231,6 @@ class Pack:
             self.entries[-1]["requirement_id_example"] = f"patent_right:{self.as_of}:{self.as_of}:psn"
         tax_regimes = [r for r in regimes if r != "PSN"]
         for regime in tax_regimes:
-            # Split mixed activities explicitly: a full turnover must not be counted twice.
             factor = 2 if "PSN" in regimes and not changed else 1
             revenue = receipts*12 // factor
             expenses = (receipts*12-profit) // factor
@@ -304,7 +300,6 @@ def main():
     negative.mkdir(parents=True, exist_ok=True)
     original = (args.output / "01_llc_approval/bank_statement.txt").read_text()
     (negative / "statement_bad_totals.txt").write_text(original.replace("Всего поступлений: 12000000.00", "Всего поступлений: 12000000.01"))
-    # A valid short statement isolates coverage matching from parser arithmetic.
     (negative / "statement_wrong_period.txt").write_text("\n".join([
         "ДЕМОНСТРАЦИОННАЯ ВЫПИСКА ПО СЧЁТУ", WARNING, "Тип документа: BANK_STATEMENT", "Владелец счёта: ООО «Северная пекарня»",
         "Идентификатор счёта: DEMO-SHORT", f"Начало периода: {pack.period[1][:7]}-01", f"Конец периода: {pack.period[1]}",

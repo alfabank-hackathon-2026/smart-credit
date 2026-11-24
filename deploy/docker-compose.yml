@@ -54,6 +54,7 @@ services:
       args:
         SERVICE_PATH: services/bank-service
     environment:
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
       BANK_HTTP_ADDR: ":8080"
       BANK_DATABASE_URL: postgres://bank_user:${BANK_DB_PASSWORD:?Copy .env.example to .env}@postgres:5432/bank_db?sslmode=disable
       BANK_SCORING_GRPC_ADDR: scoring:50051
@@ -103,6 +104,7 @@ services:
       args:
         SERVICE_PATH: services/auth
     environment:
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
       AUTH_HTTP_ADDR: ":8080"
       AUTH_DATABASE_URL: postgres://auth_user:${AUTH_DB_PASSWORD:?Copy .env.example to .env}@postgres:5432/auth_db?sslmode=disable
       AUTH_HTTP_READ_HEADER_TIMEOUT: ${AUTH_HTTP_READ_HEADER_TIMEOUT:-5s}
@@ -160,6 +162,7 @@ services:
       args:
         SERVICE_PATH: services/client-service
     environment:
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
       CLIENT_HTTP_ADDR: ":8080"
       CLIENT_DATABASE_URL: postgres://client_user:${CLIENT_DB_PASSWORD}@postgres:5432/client_db?sslmode=disable
       CLIENT_DOCUMENT_STORAGE_PATH: /var/lib/smart-credit/documents
@@ -254,6 +257,7 @@ services:
     ports:
       - "127.0.0.1:${SCORING_PORT:-50051}:50051"
     environment:
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
       SCORING_ADDR: "0.0.0.0:50051"
     read_only: true
     tmpfs:
@@ -275,6 +279,7 @@ services:
       args:
         SERVICE_PATH: services/bureau-mocks
     environment:
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
       BUREAU_GRPC_ADDR: ":50053"
       BUREAU_PERSONAS_PATH: /etc/smart-credit-personas.yaml
       BUREAU_ENABLE_REFLECTION: ${BUREAU_ENABLE_REFLECTION:-false}
@@ -307,6 +312,7 @@ services:
     ports:
       - "127.0.0.1:${ASSISTANT_PORT:-50052}:50052"
     environment:
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
       ASSISTANT_ADDR: "0.0.0.0:50052"
       OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:7b}

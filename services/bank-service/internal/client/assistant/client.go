@@ -11,6 +11,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	assistantpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistant"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/decide"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/summary"
@@ -40,7 +41,7 @@ func Dial(target string, timeout time.Duration) (*Client, error) {
 	if timeout <= 0 {
 		return nil, errors.New("assistant timeout must be positive")
 	}
-	connection, err := grpc.NewClient(target, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	connection, err := grpc.NewClient(target, grpc.WithTransportCredentials(insecure.NewCredentials()), grpc.WithUnaryInterceptor(telemetry.GRPCClient))
 	if err != nil {
 		return nil, fmt.Errorf("create assistant connection: %w", err)
 	}

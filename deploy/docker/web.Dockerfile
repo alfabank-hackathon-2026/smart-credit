@@ -1,4 +1,3 @@
-# Builds the React app and serves the static files with nginx; /api is proxied to the services.
 FROM node:22.12.0-alpine AS build
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./

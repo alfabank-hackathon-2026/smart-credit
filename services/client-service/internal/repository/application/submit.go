@@ -17,6 +17,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
@@ -157,10 +158,11 @@ func (r *Repository) Submit(ctx context.Context, params model.SubmitApplicationP
 		uuid.New(), params.ApplicationID, params.UserID, eventID, application.UpdatedAt); err != nil {
 		return model.Application{}, fmt.Errorf("create submission timeline: %w", err)
 	}
+	traceparent, tracestate := telemetry.TraceHeaders(ctx)
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO outbox (event_id, aggregate_id, aggregate_version, event_type, payload)
-		VALUES ($1, $2, $3, 'ApplicationSubmitted', $4)`,
-		eventID, params.ApplicationID, newClientEventVersion, payload); err != nil {
+		INSERT INTO outbox (event_id, aggregate_id, aggregate_version, event_type, payload, traceparent, tracestate)
+		VALUES ($1, $2, $3, 'ApplicationSubmitted', $4, $5, $6)`,
+		eventID, params.ApplicationID, newClientEventVersion, payload, traceparent, tracestate); err != nil {
 		return model.Application{}, fmt.Errorf("save application submitted outbox event: %w", err)
 	}
 
@@ -215,7 +217,6 @@ func (r *Repository) loadSubmitSnapshot(ctx context.Context, tx Tx, params model
 	if err := json.Unmarshal(productRaw, &result.product); err != nil {
 		return submitSnapshot{}, fmt.Errorf("decode product snapshot for submission: %w", err)
 	}
-	// Preserve the fields that are present so validation can name only what is missing.
 	result.application.Form = &model.ApplicationForm{AmountKopecks: valueOrZero(amount), TermMonths: valueOrZero(term), Purpose: valueOrEmpty(purpose), PurposeDescription: result.application.PurposeDescription}
 	rows, err := tx.Query(ctx, `
 		SELECT id, document_type, file_name, sha256, is_mock, uploaded_at, requirement_id, coverage_from, coverage_to

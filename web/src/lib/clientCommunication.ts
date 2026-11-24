@@ -1,6 +1,5 @@
 import type { BankCase, BankStatus, ClientStatus } from "../api/types.ts";
 
-// Match the public status events, not the bank's internal processing stages.
 const clientStatuses: Record<BankStatus, ClientStatus> = {
   SUBMITTED: "UNDER_REVIEW",
   VALIDATION: "UNDER_REVIEW",
@@ -26,8 +25,6 @@ type Communication = { status: ClientStatus } & (
   | { kind: "message"; message: string }
 );
 
-// The client renders request.message, offer.explanation, or a rejection reason.
-// Other public_reason values are stored but are not separate client messages.
 export function clientCommunication(kase: Pick<BankCase, "status" | "info_request" | "offer" | "public_reason">): Communication {
   const status = clientStatuses[kase.status];
   if (kase.status === "NEEDS_INFO" && kase.info_request) {

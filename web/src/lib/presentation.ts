@@ -1,7 +1,5 @@
 import { auditActionLabel, bankStatusLabel, checkCodeLabel, companyStatusLabel, purposeLabel, reasonLabel, ruleLabel } from "./labels";
 
-// Display names for existing catalogue entries, including saved application snapshots.
-// API identifiers and persisted data stay unchanged.
 const productNames: Record<string, string> = {
   "Демо: денежный поток": "Кредит по денежному потоку",
   "Демо: профиль ИП/ООО": "Кредит для ИП и ООО",
@@ -18,8 +16,6 @@ export function productDescription(code: string, description: string): string {
   return description;
 }
 
-// Translate system-generated prose at the display boundary, including historical records.
-// Do not apply this to user comments, document names or API error details.
 const systemLabels: Record<string, string> = {
   ...bankStatusLabel, ...auditActionLabel, ...reasonLabel, ...ruleLabel, ...checkCodeLabel, ...purposeLabel, ...companyStatusLabel,
   SME_CASHFLOW_V2: "Кредит по денежному потоку",

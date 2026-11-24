@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 )
 
-// GenerateKey creates a persistent PKCS#8 RSA key. Existing keys are never replaced.
 func GenerateKey(path string) error {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {

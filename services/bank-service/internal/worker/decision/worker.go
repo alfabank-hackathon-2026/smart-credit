@@ -4,6 +4,8 @@ import (
 	"context"
 	"log/slog"
 	"time"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 )
 
 const (
@@ -28,11 +30,8 @@ func (w *Worker) Run(ctx context.Context, logger *slog.Logger) {
 	defer ticker.Stop()
 	for {
 		operationCtx, cancel := context.WithTimeout(ctx, operationTimeout)
-		_, err := w.runner.RunOnce(operationCtx)
+		_, _ = telemetry.Work(operationCtx, logger, "decision", w.runner.RunOnce)
 		cancel()
-		if err != nil && ctx.Err() == nil {
-			logger.Error("decision worker failed", "error", err)
-		}
 		select {
 		case <-ctx.Done():
 			return

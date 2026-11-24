@@ -21,8 +21,6 @@ type PersonaCatalog struct {
 	Personas       []Persona `json:"personas"`
 }
 
-// LoadPersonas validates aliases used by client, bureau and future web fixtures.
-// Tax periods and finances stay in the client profile, never in registry responses.
 func LoadPersonas() (PersonaCatalog, error) {
 	raw, err := Files.ReadFile("personas.json")
 	if err != nil {

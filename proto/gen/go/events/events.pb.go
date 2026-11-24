@@ -90,16 +90,12 @@ func (ClientStatus) EnumDescriptor() ([]byte, []int) {
 	return file_proto_events_events_proto_rawDescGZIP(), []int{0}
 }
 
-// Одно Kafka-сообщение = один Event. Ключ партиции равен aggregate_id.
-// application_id является aggregate_id для заявок; каталог имеет aggregate_id="catalog".
-// Доставка at-least-once. Relay публикует события одного aggregate_id в порядке
-// aggregate_version. event_id и aggregate_version используются consumer для идемпотентности.
 type Event struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
-	EventId          string                 `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`                             // UUID
-	AggregateType    string                 `protobuf:"bytes,2,opt,name=aggregate_type,json=aggregateType,proto3" json:"aggregate_type,omitempty"`           // APPLICATION или CATALOG
-	AggregateId      string                 `protobuf:"bytes,3,opt,name=aggregate_id,json=aggregateId,proto3" json:"aggregate_id,omitempty"`                 // UUID заявки или "catalog"
-	AggregateVersion int64                  `protobuf:"varint,4,opt,name=aggregate_version,json=aggregateVersion,proto3" json:"aggregate_version,omitempty"` // Монотонно внутри aggregate_id и producer.
+	EventId          string                 `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
+	AggregateType    string                 `protobuf:"bytes,2,opt,name=aggregate_type,json=aggregateType,proto3" json:"aggregate_type,omitempty"`
+	AggregateId      string                 `protobuf:"bytes,3,opt,name=aggregate_id,json=aggregateId,proto3" json:"aggregate_id,omitempty"`
+	AggregateVersion int64                  `protobuf:"varint,4,opt,name=aggregate_version,json=aggregateVersion,proto3" json:"aggregate_version,omitempty"`
 	OccurredAt       *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=occurred_at,json=occurredAt,proto3" json:"occurred_at,omitempty"`
 	CorrelationId    string                 `protobuf:"bytes,6,opt,name=correlation_id,json=correlationId,proto3" json:"correlation_id,omitempty"`
 	// Types that are valid to be assigned to Payload:
@@ -320,18 +316,17 @@ func (*Event_ApplicationPublicStatePublished) isEvent_Payload() {}
 
 func (*Event_ProductCatalogPublished) isEvent_Payload() {}
 
-// client.events. Банк не обращается к client_db за недостающими полями.
 type ApplicationSubmitted struct {
 	state                     protoimpl.MessageState     `protogen:"open.v1"`
-	OrgId                     string                     `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`                        // UUID из проверенного JWT.
-	ClientUserId              string                     `protobuf:"bytes,2,opt,name=client_user_id,json=clientUserId,proto3" json:"client_user_id,omitempty"` // UUID автора действия.
-	ProductId                 string                     `protobuf:"bytes,3,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`            // UUID
+	OrgId                     string                     `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	ClientUserId              string                     `protobuf:"bytes,2,opt,name=client_user_id,json=clientUserId,proto3" json:"client_user_id,omitempty"`
+	ProductId                 string                     `protobuf:"bytes,3,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
 	ProductVersion            int64                      `protobuf:"varint,4,opt,name=product_version,json=productVersion,proto3" json:"product_version,omitempty"`
 	Company                   *common.CompanySnapshot    `protobuf:"bytes,5,opt,name=company,proto3" json:"company,omitempty"`
 	Form                      *common.ApplicationForm    `protobuf:"bytes,6,opt,name=form,proto3" json:"form,omitempty"`
 	Documents                 []*common.DocumentMetadata `protobuf:"bytes,7,rep,name=documents,proto3" json:"documents,omitempty"`
-	AssessmentInputJson       []byte                     `protobuf:"bytes,9,opt,name=assessment_input_json,json=assessmentInputJson,proto3" json:"assessment_input_json,omitempty"`                   // UTF-8 Submission schema v1; strict DTO validation, max 256 KiB.
-	RequirementsReferenceDate string                     `protobuf:"bytes,8,opt,name=requirements_reference_date,json=requirementsReferenceDate,proto3" json:"requirements_reference_date,omitempty"` // pinned at draft creation, YYYY-MM-DD
+	AssessmentInputJson       []byte                     `protobuf:"bytes,9,opt,name=assessment_input_json,json=assessmentInputJson,proto3" json:"assessment_input_json,omitempty"`
+	RequirementsReferenceDate string                     `protobuf:"bytes,8,opt,name=requirements_reference_date,json=requirementsReferenceDate,proto3" json:"requirements_reference_date,omitempty"`
 	unknownFields             protoimpl.UnknownFields
 	sizeCache                 protoimpl.SizeCache
 }
@@ -430,14 +425,13 @@ func (x *ApplicationSubmitted) GetRequirementsReferenceDate() string {
 }
 
 type InfoProvided struct {
-	state     protoimpl.MessageState `protogen:"open.v1"`
-	RequestId string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
-	// Полный текущий снимок формы: consumer может повторно пройти validation.
+	state                  protoimpl.MessageState     `protogen:"open.v1"`
+	RequestId              string                     `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	Form                   *common.ApplicationForm    `protobuf:"bytes,2,opt,name=form,proto3" json:"form,omitempty"`
 	Documents              []*common.DocumentMetadata `protobuf:"bytes,3,rep,name=documents,proto3" json:"documents,omitempty"`
 	Company                *common.CompanySnapshot    `protobuf:"bytes,4,opt,name=company,proto3" json:"company,omitempty"`
-	AssessmentInputJson    []byte                     `protobuf:"bytes,6,opt,name=assessment_input_json,json=assessmentInputJson,proto3" json:"assessment_input_json,omitempty"`          // Complete Submission v1, never a partial merge.
-	AnsweredRequirementIds []string                   `protobuf:"bytes,5,rep,name=answered_requirement_ids,json=answeredRequirementIds,proto3" json:"answered_requirement_ids,omitempty"` // explicitly supplied FIELD answers for v2
+	AssessmentInputJson    []byte                     `protobuf:"bytes,6,opt,name=assessment_input_json,json=assessmentInputJson,proto3" json:"assessment_input_json,omitempty"`
+	AnsweredRequirementIds []string                   `protobuf:"bytes,5,rep,name=answered_requirement_ids,json=answeredRequirementIds,proto3" json:"answered_requirement_ids,omitempty"`
 	unknownFields          protoimpl.UnknownFields
 	sizeCache              protoimpl.SizeCache
 }
@@ -698,8 +692,6 @@ func (x *ApplicationCancelled) GetReason() string {
 	return ""
 }
 
-// bank.events. Только безопасные для клиента данные. В каждом событии полный
-// публичный снимок; при пропуске старого сообщения новый снимок восстанавливает проекцию.
 type ApplicationPublicStatePublished struct {
 	state             protoimpl.MessageState   `protogen:"open.v1"`
 	Status            ClientStatus             `protobuf:"varint,1,opt,name=status,proto3,enum=smartcredit.events.ClientStatus" json:"status,omitempty"`
@@ -709,7 +701,7 @@ type ApplicationPublicStatePublished struct {
 	ActiveOffer       *common.Offer            `protobuf:"bytes,5,opt,name=active_offer,json=activeOffer,proto3" json:"active_offer,omitempty"`
 	PublicReason      string                   `protobuf:"bytes,6,opt,name=public_reason,json=publicReason,proto3" json:"public_reason,omitempty"`
 	RequirementsPlan  *common.RequirementsPlan `protobuf:"bytes,7,opt,name=requirements_plan,json=requirementsPlan,proto3" json:"requirements_plan,omitempty"`
-	AssessmentJson    []byte                   `protobuf:"bytes,9,opt,name=assessment_json,json=assessmentJson,proto3" json:"assessment_json,omitempty"` // PublicResult v1 allowlist. Omission clears previous assessment.
+	AssessmentJson    []byte                   `protobuf:"bytes,9,opt,name=assessment_json,json=assessmentJson,proto3" json:"assessment_json,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }

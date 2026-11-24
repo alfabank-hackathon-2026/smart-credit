@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -85,7 +86,7 @@ func sessionContainer(t *testing.T, dsn string) *Container {
 	cfg.Database.ConnectTimeout = 5 * time.Second
 	cfg.ReadinessTimeout = time.Second
 	cfg.Cookie = config.CookieConfig{Name: "refresh", Path: "/api/auth", Secure: true}
-	c, err := New(t.Context(), cfg)
+	c, err := New(t.Context(), cfg, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}

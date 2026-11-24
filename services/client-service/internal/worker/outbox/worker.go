@@ -11,6 +11,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/twmb/franz-go/pkg/kgo"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 )
 
 const (
@@ -25,10 +27,12 @@ type DB interface {
 }
 
 type record struct {
-	eventID          uuid.UUID
-	aggregateID      uuid.UUID
-	aggregateVersion int64
-	payload          []byte
+	eventID                 uuid.UUID
+	aggregateID             uuid.UUID
+	aggregateVersion        int64
+	payload                 []byte
+	traceparent, tracestate string
+	attempts                int
 }
 
 type Worker struct {
@@ -54,11 +58,8 @@ func (w *Worker) Close() {
 }
 
 func (w *Worker) Run(ctx context.Context, logger *slog.Logger) {
-	if logger == nil {
-		logger = slog.Default()
-	}
 	for ctx.Err() == nil {
-		published, err := w.publishOne(ctx)
+		published, err := w.publishOne(ctx, logger)
 		if err != nil {
 			logger.Error("client outbox relay failed", "topic", topic, "error", err)
 			if !wait(ctx, pollInterval) {
@@ -75,7 +76,7 @@ func (w *Worker) Run(ctx context.Context, logger *slog.Logger) {
 	}
 }
 
-func (w *Worker) publishOne(ctx context.Context) (bool, error) {
+func (w *Worker) publishOne(ctx context.Context, logger *slog.Logger) (bool, error) {
 	var item record
 	err := w.db.QueryRow(ctx, `
 		WITH candidate AS (
@@ -98,8 +99,8 @@ func (w *Worker) publishOne(ctx context.Context) (bool, error) {
 		SET lease_until = now() + $1::interval, attempts = o.attempts + 1
 		FROM candidate
 		WHERE o.event_id = candidate.event_id
-		RETURNING o.event_id, o.aggregate_id, o.aggregate_version, o.payload`,
-		leasePeriod.String()).Scan(&item.eventID, &item.aggregateID, &item.aggregateVersion, &item.payload)
+		RETURNING o.event_id, o.aggregate_id, o.aggregate_version, o.payload, o.traceparent, o.tracestate, o.attempts`,
+		leasePeriod.String()).Scan(&item.eventID, &item.aggregateID, &item.aggregateVersion, &item.payload, &item.traceparent, &item.tracestate, &item.attempts)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -107,10 +108,12 @@ func (w *Worker) publishOne(ctx context.Context) (bool, error) {
 		return false, fmt.Errorf("claim outbox event: %w", err)
 	}
 
-	result := w.client.ProduceSync(ctx, &kgo.Record{
-		Topic: topic, Key: []byte(item.aggregateID.String()), Value: item.payload,
+	ctx = telemetry.WithTraceHeaders(ctx, item.traceparent, item.tracestate)
+	record := &kgo.Record{Topic: topic, Key: []byte(item.aggregateID.String()), Value: item.payload}
+	err = telemetry.KafkaProducer(ctx, logger, record, item.eventID.String(), item.attempts, func(ctx context.Context, record *kgo.Record) error {
+		return w.client.ProduceSync(ctx, record).FirstErr()
 	})
-	if err := result.FirstErr(); err != nil {
+	if err != nil {
 		return false, fmt.Errorf("publish event %s: %w", item.eventID, err)
 	}
 	if _, err := w.db.Exec(ctx, `

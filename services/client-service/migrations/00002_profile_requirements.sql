@@ -36,7 +36,6 @@ ALTER TABLE info_requests DROP CONSTRAINT info_requests_required_document_types_
 ALTER TABLE info_requests ADD CONSTRAINT info_requests_required_document_types_check CHECK (required_document_types <@ ARRAY['BANK_STATEMENT','BUSINESS_PLAN','ACCOUNTING_REPORT','MANAGEMENT_REPORT','TAX_DECLARATION_USN','TAX_DECLARATION_3NDFL','INCOME_LEDGER','PATENT','RECEIVABLES_PAYABLES']::text[] AND array_position(required_document_types,NULL) IS NULL);
 
 -- +goose Down
--- A rollback must not silently discard v2 data or restore NOT NULL over missing values.
 -- +goose StatementBegin
 DO $$ BEGIN
  IF EXISTS (SELECT 1 FROM companies WHERE profile_schema_version IS NOT NULL OR legal_form IS NOT NULL OR tax_periods IS NOT NULL OR financial_period IS NOT NULL OR financial_basis IS NOT NULL OR obligations_as_of IS NOT NULL OR revenue_12m_kopecks IS NULL OR profit_12m_kopecks IS NULL OR obligations_kopecks IS NULL)

@@ -116,8 +116,6 @@ func checkRegistryAndCredit(in Input, trusted map[string]bool, mark func(string,
 			mark("REVIEW", "CREDIT_HISTORY_CONFLICT")
 			return
 		}
-		// Historical and current DPD are distinct. The current month is not silently
-		// folded into the last 12 completed months.
 		if *c.HistoricalMaxDPD >= 90 {
 			mark(conclusionBlock, "HISTORICAL_DPD_90_12M")
 		}

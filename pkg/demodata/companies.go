@@ -1,4 +1,3 @@
-// Package demodata contains fictional companies shared by the demo seed and UI.
 package demodata
 
 import (
@@ -28,7 +27,6 @@ type Company struct {
 	Description             string `json:"description"`
 }
 
-// Companies returns a fresh copy so callers cannot mutate the embedded catalogue.
 func Companies() []Company {
 	var companies []Company
 	if err := json.Unmarshal(companiesJSON, &companies); err != nil {

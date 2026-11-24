@@ -28,8 +28,6 @@ func rate(p Product, grade string) int {
 	return p.RateBBPS
 }
 
-// CheckOffer is also the final manual-confirmation gate. Call with the original
-// request, current product versions and the pinned assessment input.
 func CheckOffer(in Input, productID string, t creditcalc.Terms) (Candidate, error) {
 	if Checks(in).Conclusion != conclusionClear {
 		return Candidate{}, errors.New("ADMISSION_NOT_CLEAR")
@@ -62,7 +60,7 @@ func checkTerms(in Input, f FinancialSnapshot, risk RiskResult, productID string
 		return Candidate{}, errors.New("PRODUCT_RANGE")
 	}
 	pref := in.Submission.Preferences
-	minimum := in.RequestedAmount // Absence never implies consent to a smaller useful amount.
+	minimum := in.RequestedAmount
 	if pref.MinimumUsefulAmountKopecks != nil {
 		minimum = *pref.MinimumUsefulAmountKopecks
 	}
@@ -118,7 +116,6 @@ func checkCash(rows []CashMonth, s creditcalc.Schedule, reserve int64, required 
 			return nil, 0, errors.New("CASH_GAP")
 		}
 	}
-	// Every rolling 12-month window (or the complete shorter term) must pass.
 	window := min(12, len(out))
 	for start := 0; start+window <= len(out); start++ {
 		var cf, debt int64
@@ -184,8 +181,6 @@ func Generate(in Input, f FinancialSnapshot, risk RiskResult) []Candidate {
 	if len(options) > 3 {
 		options = options[:3]
 	}
-	// Retain the requested terms when affordable, so the UI can compare them
-	// with optimized alternatives without reconstructing a calculation.
 	for _, p := range in.Products {
 		if p.ID == in.RequestedProductID {
 			original, err := checkTerms(in, f, risk, p.ID, creditcalc.Terms{AmountKopecks: in.RequestedAmount, TermMonths: in.RequestedTerm, RateBPS: rate(p, risk.Grade)})
@@ -213,7 +208,7 @@ func affordableCandidate(in Input, f FinancialSnapshot, risk RiskResult, p Produ
 	t := creditcalc.Terms{AmountKopecks: upper, TermMonths: term, RateBPS: rate(p, risk.Grade)}
 	c, err := checkTerms(in, f, risk, p.ID, t)
 	if err != nil && minimum < upper {
-		const step int64 = 100000 // 1,000 RUB; always round principal down.
+		const step int64 = 100000
 		lo := (max(minimum, p.MinAmount) + step - 1) / step
 		hi := upper / step
 		best := int64(0)

@@ -24,7 +24,6 @@ func TestTimelineIntegration(t *testing.T) {
 	lastID := uuid.New()
 	tiedTime := initial[0].OccurredAt.Add(time.Minute)
 	lastTime := tiedTime.Add(time.Minute)
-	// Insert out of chronological order and reverse UUID order for equal times.
 	for _, entry := range []model.TimelineEntry{
 		{ID: lastID, Status: "UNDER_REVIEW", Message: "На рассмотрении", OccurredAt: lastTime},
 		{ID: secondID, Status: "SUBMITTED", Message: "Второе действие", OccurredAt: tiedTime},

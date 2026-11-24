@@ -29,7 +29,7 @@ const (
 	PurposeTag_PURPOSE_TAG_WORKING_CAPITAL PurposeTag = 1
 	PurposeTag_PURPOSE_TAG_EQUIPMENT       PurposeTag = 2
 	PurposeTag_PURPOSE_TAG_EXPANSION       PurposeTag = 3
-	PurposeTag_PURPOSE_TAG_OTHER           PurposeTag = 4 // Multiple spending categories or another purpose; describe in the form.
+	PurposeTag_PURPOSE_TAG_OTHER           PurposeTag = 4
 )
 
 // Enum value maps for PurposeTag.
@@ -685,7 +685,6 @@ func (RequirementsRoute) EnumDescriptor() ([]byte, []int) {
 	return file_proto_common_common_proto_rawDescGZIP(), []int{11}
 }
 
-// Денежные значения передаются целыми копейками. currency всегда RUB.
 type Money struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	AmountKopecks int64                  `protobuf:"varint,1,opt,name=amount_kopecks,json=amountKopecks,proto3" json:"amount_kopecks,omitempty"`
@@ -743,9 +742,9 @@ type CompanySnapshot struct {
 	Inn                  string                 `protobuf:"bytes,1,opt,name=inn,proto3" json:"inn,omitempty"`
 	Name                 string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	Okved                string                 `protobuf:"bytes,3,opt,name=okved,proto3" json:"okved,omitempty"`
-	RegisteredAt         string                 `protobuf:"bytes,4,opt,name=registered_at,json=registeredAt,proto3" json:"registered_at,omitempty"` // YYYY-MM-DD
+	RegisteredAt         string                 `protobuf:"bytes,4,opt,name=registered_at,json=registeredAt,proto3" json:"registered_at,omitempty"`
 	Revenue_12M          *Money                 `protobuf:"bytes,5,opt,name=revenue_12m,json=revenue12m,proto3" json:"revenue_12m,omitempty"`
-	Profit_12M           *Money                 `protobuf:"bytes,6,opt,name=profit_12m,json=profit12m,proto3" json:"profit_12m,omitempty"` // Может быть отрицательной.
+	Profit_12M           *Money                 `protobuf:"bytes,6,opt,name=profit_12m,json=profit12m,proto3" json:"profit_12m,omitempty"`
 	Obligations          *Money                 `protobuf:"bytes,7,opt,name=obligations,proto3" json:"obligations,omitempty"`
 	ProfileSchemaVersion *int32                 `protobuf:"varint,8,opt,name=profile_schema_version,json=profileSchemaVersion,proto3,oneof" json:"profile_schema_version,omitempty"`
 	LegalForm            LegalForm              `protobuf:"varint,9,opt,name=legal_form,json=legalForm,proto3,enum=smartcredit.common.LegalForm" json:"legal_form,omitempty"`
@@ -880,7 +879,7 @@ func (x *CompanySnapshot) GetObligationsAsOf() string {
 
 type DocumentMetadata struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
-	DocumentId     string                 `protobuf:"bytes,1,opt,name=document_id,json=documentId,proto3" json:"document_id,omitempty"` // UUID
+	DocumentId     string                 `protobuf:"bytes,1,opt,name=document_id,json=documentId,proto3" json:"document_id,omitempty"`
 	DocumentType   DocumentType           `protobuf:"varint,2,opt,name=document_type,json=documentType,proto3,enum=smartcredit.common.DocumentType" json:"document_type,omitempty"`
 	FileName       string                 `protobuf:"bytes,3,opt,name=file_name,json=fileName,proto3" json:"file_name,omitempty"`
 	Sha256         string                 `protobuf:"bytes,4,opt,name=sha256,proto3" json:"sha256,omitempty"`
@@ -983,7 +982,7 @@ type ApplicationForm struct {
 	Amount             *Money                 `protobuf:"bytes,1,opt,name=amount,proto3" json:"amount,omitempty"`
 	TermMonths         int32                  `protobuf:"varint,2,opt,name=term_months,json=termMonths,proto3" json:"term_months,omitempty"`
 	Purpose            PurposeTag             `protobuf:"varint,3,opt,name=purpose,proto3,enum=smartcredit.common.PurposeTag" json:"purpose,omitempty"`
-	PurposeDescription string                 `protobuf:"bytes,4,opt,name=purpose_description,json=purposeDescription,proto3" json:"purpose_description,omitempty"` // Required for OTHER, at most 1000 Unicode characters.
+	PurposeDescription string                 `protobuf:"bytes,4,opt,name=purpose_description,json=purposeDescription,proto3" json:"purpose_description,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
@@ -1048,16 +1047,16 @@ func (x *ApplicationForm) GetPurposeDescription() string {
 
 type Offer struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
-	OfferId        string                 `protobuf:"bytes,1,opt,name=offer_id,json=offerId,proto3" json:"offer_id,omitempty"` // UUID
+	OfferId        string                 `protobuf:"bytes,1,opt,name=offer_id,json=offerId,proto3" json:"offer_id,omitempty"`
 	Kind           OfferKind              `protobuf:"varint,2,opt,name=kind,proto3,enum=smartcredit.common.OfferKind" json:"kind,omitempty"`
 	Amount         *Money                 `protobuf:"bytes,3,opt,name=amount,proto3" json:"amount,omitempty"`
 	TermMonths     int32                  `protobuf:"varint,4,opt,name=term_months,json=termMonths,proto3" json:"term_months,omitempty"`
 	RateBps        int32                  `protobuf:"varint,5,opt,name=rate_bps,json=rateBps,proto3" json:"rate_bps,omitempty"`
 	ExpiresAt      *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
 	Explanation    string                 `protobuf:"bytes,7,opt,name=explanation,proto3" json:"explanation,omitempty"`
-	ProductId      string                 `protobuf:"bytes,8,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"` // Может отличаться от продукта исходной заявки.
+	ProductId      string                 `protobuf:"bytes,8,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
 	ProductVersion int64                  `protobuf:"varint,9,opt,name=product_version,json=productVersion,proto3" json:"product_version,omitempty"`
-	ProductName    string                 `protobuf:"bytes,10,opt,name=product_name,json=productName,proto3" json:"product_name,omitempty"` // Снимок названия на момент предложения.
+	ProductName    string                 `protobuf:"bytes,10,opt,name=product_name,json=productName,proto3" json:"product_name,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -1164,7 +1163,7 @@ func (x *Offer) GetProductName() string {
 
 type InfoRequest struct {
 	state                 protoimpl.MessageState `protogen:"open.v1"`
-	RequestId             string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"` // UUID
+	RequestId             string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	Message               string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
 	RequiredFields        []InfoField            `protobuf:"varint,3,rep,packed,name=required_fields,json=requiredFields,proto3,enum=smartcredit.common.InfoField" json:"required_fields,omitempty"`
 	RequiredDocumentTypes []DocumentType         `protobuf:"varint,4,rep,packed,name=required_document_types,json=requiredDocumentTypes,proto3,enum=smartcredit.common.DocumentType" json:"required_document_types,omitempty"`
@@ -1248,7 +1247,7 @@ func (x *InfoRequest) GetRequirements() []*Requirement {
 
 type Product struct {
 	state                     protoimpl.MessageState `protogen:"open.v1"`
-	ProductId                 string                 `protobuf:"bytes,1,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"` // UUID
+	ProductId                 string                 `protobuf:"bytes,1,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
 	Code                      string                 `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
 	Name                      string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
 	Description               string                 `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
@@ -1441,7 +1440,7 @@ func (x *DatePeriod) GetTo() string {
 type TaxPeriod struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	From          string                 `protobuf:"bytes,1,opt,name=from,proto3" json:"from,omitempty"`
-	To            *string                `protobuf:"bytes,2,opt,name=to,proto3,oneof" json:"to,omitempty"` // inclusive; absent means still active
+	To            *string                `protobuf:"bytes,2,opt,name=to,proto3,oneof" json:"to,omitempty"`
 	Regimes       []TaxRegime            `protobuf:"varint,3,rep,packed,name=regimes,proto3,enum=smartcredit.common.TaxRegime" json:"regimes,omitempty"`
 	VatStatus     VatStatus              `protobuf:"varint,4,opt,name=vat_status,json=vatStatus,proto3,enum=smartcredit.common.VatStatus" json:"vat_status,omitempty"`
 	unknownFields protoimpl.UnknownFields

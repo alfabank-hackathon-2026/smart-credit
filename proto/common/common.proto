@@ -11,7 +11,7 @@ enum PurposeTag {
   PURPOSE_TAG_WORKING_CAPITAL = 1;
   PURPOSE_TAG_EQUIPMENT = 2;
   PURPOSE_TAG_EXPANSION = 3;
-  PURPOSE_TAG_OTHER = 4; // Multiple spending categories or another purpose; describe in the form.
+  PURPOSE_TAG_OTHER = 4;
 }
 
 enum DocumentType {
@@ -27,7 +27,6 @@ enum DocumentType {
   DOCUMENT_TYPE_RECEIVABLES_PAYABLES = 9;
 }
 
-// Денежные значения передаются целыми копейками. currency всегда RUB.
 message Money {
   int64 amount_kopecks = 1;
   string currency = 2;
@@ -37,9 +36,9 @@ message CompanySnapshot {
   string inn = 1;
   string name = 2;
   string okved = 3;
-  string registered_at = 4; // YYYY-MM-DD
+  string registered_at = 4;
   Money revenue_12m = 5;
-  Money profit_12m = 6; // Может быть отрицательной.
+  Money profit_12m = 6;
   Money obligations = 7;
   optional int32 profile_schema_version = 8;
   LegalForm legal_form = 9;
@@ -50,7 +49,7 @@ message CompanySnapshot {
 }
 
 message DocumentMetadata {
-  string document_id = 1; // UUID
+  string document_id = 1;
   DocumentType document_type = 2;
   string file_name = 3;
   string sha256 = 4;
@@ -64,20 +63,20 @@ message ApplicationForm {
   Money amount = 1;
   int32 term_months = 2;
   PurposeTag purpose = 3;
-  string purpose_description = 4; // Required for OTHER, at most 1000 Unicode characters.
+  string purpose_description = 4;
 }
 
 message Offer {
-  string offer_id = 1; // UUID
+  string offer_id = 1;
   OfferKind kind = 2;
   Money amount = 3;
   int32 term_months = 4;
   int32 rate_bps = 5;
   google.protobuf.Timestamp expires_at = 6;
   string explanation = 7;
-  string product_id = 8; // Может отличаться от продукта исходной заявки.
+  string product_id = 8;
   int64 product_version = 9;
-  string product_name = 10; // Снимок названия на момент предложения.
+  string product_name = 10;
 }
 
 enum OfferKind {
@@ -87,7 +86,7 @@ enum OfferKind {
 }
 
 message InfoRequest {
-  string request_id = 1; // UUID
+  string request_id = 1;
   string message = 2;
   repeated InfoField required_fields = 3;
   repeated DocumentType required_document_types = 4;
@@ -106,7 +105,7 @@ enum InfoField {
 }
 
 message Product {
-  string product_id = 1; // UUID
+  string product_id = 1;
   string code = 2;
   string name = 3;
   string description = 4;
@@ -184,7 +183,7 @@ enum RequirementsRoute {
 message DatePeriod { string from = 1; string to = 2; }
 message TaxPeriod {
   string from = 1;
-  optional string to = 2; // inclusive; absent means still active
+  optional string to = 2;
   repeated TaxRegime regimes = 3;
   VatStatus vat_status = 4;
 }

@@ -1,0 +1,128 @@
+x-telemetry: &telemetry
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+  APP_VERSION: ${APP_VERSION:-dev}
+  APP_ENVIRONMENT: ${APP_ENVIRONMENT:-local}
+  OTEL_TRACES_SAMPLER: ${OTEL_TRACES_SAMPLER:-parentbased_traceidratio}
+  OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-1}
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  auth:
+    environment: *telemetry
+    logging: *logging
+  client-service:
+    environment: *telemetry
+    logging: *logging
+  bank-service:
+    environment: *telemetry
+    logging: *logging
+  bureau-mocks:
+    environment: *telemetry
+    logging: *logging
+  scoring:
+    environment: *telemetry
+    logging: *logging
+  assistant:
+    environment: *telemetry
+    logging: *logging
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.165.0
+    command: ["--config=/etc/smart-credit/collector.yml"]
+    volumes:
+      - ./observability/collector.yml:/etc/smart-credit/collector.yml:ro
+    mem_limit: 384m
+    cpus: 0.5
+    restart: unless-stopped
+    logging: *logging
+
+  prometheus:
+    image: prom/prometheus:v3.9.1
+    command:
+      - --config.file=/etc/prometheus/smart-credit/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --storage.tsdb.retention.size=512MB
+      - --enable-feature=exemplar-storage
+    volumes:
+      - ./observability:/etc/prometheus/smart-credit:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "127.0.0.1:${OBS_PROMETHEUS_PORT:-9090}:9090"
+    mem_limit: 384m
+    cpus: 0.5
+    restart: unless-stopped
+    logging: *logging
+
+  alertmanager:
+    image: prom/alertmanager:v0.31.1
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --data.retention=72h
+      - --cluster.listen-address=
+    volumes:
+      - ./observability/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager_data:/alertmanager
+    ports:
+      - "127.0.0.1:${OBS_ALERTMANAGER_PORT:-9093}:9093"
+    mem_limit: 128m
+    cpus: 0.25
+    restart: unless-stopped
+    logging: *logging
+
+  loki:
+    image: grafana/loki:3.6.7
+    command: ["-config.file=/etc/loki/smart-credit.yml"]
+    volumes:
+      - ./observability/loki.yml:/etc/loki/smart-credit.yml:ro
+      - loki_data:/loki
+    mem_limit: 512m
+    cpus: 0.5
+    restart: unless-stopped
+    logging: *logging
+
+  jaeger:
+    image: jaegertracing/jaeger:2.6.0
+    command: ["--config=/etc/jaeger/smart-credit.yml"]
+    volumes:
+      - ./observability/jaeger.yml:/etc/jaeger/smart-credit.yml:ro
+      - jaeger_data:/tmp
+    ports:
+      - "127.0.0.1:${OBS_JAEGER_PORT:-16686}:16686"
+    mem_limit: 256m
+    cpus: 0.5
+    restart: unless-stopped
+    logging: *logging
+
+  grafana:
+    image: grafana/grafana:12.4.5
+    environment:
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/smart-credit/dashboards/smart-credit.json
+      GF_SECURITY_ADMIN_USER: ${OBS_GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${OBS_GRAFANA_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_LOG_LEVEL: warn
+    volumes:
+      - ./observability/grafana/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./observability/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./observability/dashboards:/var/lib/smart-credit/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:${OBS_GRAFANA_PORT:-3001}:3000"
+    mem_limit: 384m
+    cpus: 0.5
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  prometheus_data:
+  alertmanager_data:
+  loki_data:
+  jaeger_data:
+  grafana_data:

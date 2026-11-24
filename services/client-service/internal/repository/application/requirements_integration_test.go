@@ -287,7 +287,6 @@ func TestV2InfoAccumulationExplicitFieldsAndProjectionOrder(t *testing.T) {
 	if len(event.GetInfoProvided().Documents) != len(assessment)+1 {
 		t.Fatal("follow-up lost previous documents")
 	}
-	// Explicitly requested existing value must be sent again, not inferred from old data.
 	var field *commonpb.Requirement
 	for _, r := range plan.Items {
 		if r.FieldPath == "company.profit_12m" {
@@ -507,7 +506,6 @@ func assertV2ProjectionOrder(t *testing.T, f applicationFixture, appID uuid.UUID
 	if _, err := projection.Execute(t.Context(), stale); err == nil {
 		t.Fatal("conflicting version accepted")
 	}
-	// A newer full snapshot without a plan must clear the projection.
 	clear := proto.Clone(oldEvent).(*eventspb.Event)
 	clear.EventId = uuid.NewString()
 	clear.AggregateVersion = 4
