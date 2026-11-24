@@ -14,13 +14,14 @@ on:
       - "api/common.yaml"
       - "deploy/docker-compose.yml"
       - "deploy/docker/go-service.Dockerfile"
-      - "deploy/nginx/nginx.conf"
+      - "deploy/nginx/**"
       - "deploy/postgres/**"
       - "go.mod"
       - "go.sum"
       - "pkg/api/**"
       - "proto/**"
       - "scripts/auth_docker_smoke.py"
+      - "scripts/gateway_docker_smoke.py"
       - "services/auth/**"
       - "services/client-service/**"
   pull_request:
@@ -35,13 +36,14 @@ on:
       - "api/common.yaml"
       - "deploy/docker-compose.yml"
       - "deploy/docker/go-service.Dockerfile"
-      - "deploy/nginx/nginx.conf"
+      - "deploy/nginx/**"
       - "deploy/postgres/**"
       - "go.mod"
       - "go.sum"
       - "pkg/api/**"
       - "proto/**"
       - "scripts/auth_docker_smoke.py"
+      - "scripts/gateway_docker_smoke.py"
       - "services/auth/**"
       - "services/client-service/**"
 
@@ -94,5 +96,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      - name: Actor gateway routing and isolation
+        run: make gateway-smoke-test
       - name: Auth, client and gateway Docker smoke test
         run: make auth-smoke-test

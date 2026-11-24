@@ -473,7 +473,7 @@
       "request": {
         "method": "GET",
         "header": [],
-        "url": "{{base_url}}/api/backoffice/applications/{{application_id}}",
+        "url": "{{backoffice_base_url}}/api/backoffice/applications/{{application_id}}",
         "auth": {
           "type": "bearer",
           "bearer": [
@@ -533,7 +533,7 @@
             "value": "{{bank_etag}}"
           }
         ],
-        "url": "{{base_url}}/api/backoffice/applications/{{application_id}}/take",
+        "url": "{{backoffice_base_url}}/api/backoffice/applications/{{application_id}}/take",
         "auth": {
           "type": "bearer",
           "bearer": [
@@ -580,7 +580,7 @@
             "value": "{{bank_etag}}"
           }
         ],
-        "url": "{{base_url}}/api/backoffice/applications/{{application_id}}/decision",
+        "url": "{{backoffice_base_url}}/api/backoffice/applications/{{application_id}}/decision",
         "body": {
           "mode": "raw",
           "raw": "{\n  \"outcome\": \"REJECT\",\n  \"comment\": \"Postman E2E: manual review\",\n  \"public_reason\": \"Заявка отклонена после проверки аналитиком.\"\n}",
@@ -670,7 +670,7 @@
       "request": {
         "method": "GET",
         "header": [],
-        "url": "{{base_url}}/api/backoffice/applications/{{application_id}}/audit",
+        "url": "{{backoffice_base_url}}/api/backoffice/applications/{{application_id}}/audit",
         "auth": {
           "type": "bearer",
           "bearer": [

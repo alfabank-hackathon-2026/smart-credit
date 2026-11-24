@@ -20,8 +20,9 @@
 ещё предстоит реализовать. Оригиналы документов должны перейти в приватный S3
 без записи на диск; multipart и внутреннее потоковое скачивание сохраняются.
 content_type/size_bytes — публичные метаданные, ключи S3 не публикуются.
-x-gateway описывает целевые раздельные ingress для CLIENT и ANALYST/ADMIN;
-реальная конфигурация nginx меняется на этапе инфраструктуры.
+x-gateway описывает границы раздельных ingress для CLIENT и ANALYST/ADMIN.
+Gateway реализованы в deploy/nginx/client.conf и backoffice.conf; запуск и
+проверки описаны в [deploy/README.md](../deploy/README.md).
 
 Генерация всех HTTP/protobuf: make gen; TypeScript: make web-gen.
 

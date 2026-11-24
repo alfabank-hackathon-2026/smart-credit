@@ -21,6 +21,14 @@ Adding a repository secret alone does not enable the workflow.
 
 ## Release sequence
 
+Gateway split: install the updated deploy.py and compose.server.yml in the
+host's deployer directory before rolling out this change. The overlay now uses
+client-gateway and backoffice-gateway, without published host ports; web reaches
+them through the Compose network. Release preparation renders both gateway
+configs and preserves the HTTPS headers supplied by web. Stop/remove the old
+gateway container during this one-time transition, without removing volumes.
+These repository changes do not modify the installed deployer automatically.
+
 1. Receive an archive capped at 100 MiB and check its embedded Git revision.
 2. Take an exclusive deployment lock and extract to a new release directory.
 3. Apply the host's Qwen CPU compatibility patches, unless already in the source.

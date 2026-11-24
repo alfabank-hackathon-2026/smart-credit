@@ -247,7 +247,11 @@ func recreateDockerServices(t *testing.T, ctx context.Context, plain *http.Clien
 func waitForDockerGateway(ctx context.Context, client *http.Client, baseURL, service string) error {
 	ctx, cancel := context.WithTimeout(ctx, 35*time.Second)
 	defer cancel()
-	url := baseURL + "/internal/" + strings.TrimSuffix(service, "-service") + "/readyz"
+	path, status := "/api/.well-known/jwks.json", http.StatusOK
+	if service == "client-service" {
+		path, status = "/api/client/products", http.StatusUnauthorized
+	}
+	url := baseURL + path
 	var lastErr error
 	for {
 		// #nosec G704 -- The opt-in smoke environment supplies the disposable gateway address.
@@ -259,7 +263,7 @@ func waitForDockerGateway(ctx context.Context, client *http.Client, baseURL, ser
 		response, err := client.Do(r)
 		if err == nil {
 			_ = response.Body.Close()
-			if response.StatusCode == http.StatusNoContent {
+			if response.StatusCode == status {
 				return nil
 			}
 			lastErr = fmt.Errorf("HTTP status %d", response.StatusCode)
@@ -277,7 +281,7 @@ func waitForDockerGateway(ctx context.Context, client *http.Client, baseURL, ser
 func TestWaitForDockerGatewayRetriesUntilReady(t *testing.T) {
 	var attempts atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/internal/client/readyz" {
+		if r.URL.Path != "/api/client/products" {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
@@ -285,7 +289,7 @@ func TestWaitForDockerGatewayRetriesUntilReady(t *testing.T) {
 			w.WriteHeader(http.StatusBadGateway)
 			return
 		}
-		w.WriteHeader(http.StatusNoContent)
+		w.WriteHeader(http.StatusUnauthorized)
 	}))
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)

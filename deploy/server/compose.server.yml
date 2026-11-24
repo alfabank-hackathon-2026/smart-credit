@@ -53,16 +53,24 @@ services:
         max-size: "10m"
         max-file: "3"
     ports: !reset []
-  gateway:
+  client-gateway:
     logging:
       driver: json-file
       options:
         max-size: "10m"
         max-file: "3"
-    ports: !override ["127.0.0.1:8000:8080"]
+    ports: !reset []
     volumes: !override
-      - ${RELEASE_DIR}/.server/gateway.conf:/etc/nginx/nginx.conf:ro
-      - ${RELEASE_DIR}/api:/usr/share/nginx/html/api:ro
+      - ${RELEASE_DIR}/.server/client-gateway.conf:/etc/nginx/nginx.conf:ro
+  backoffice-gateway:
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    ports: !reset []
+    volumes: !override
+      - ${RELEASE_DIR}/.server/backoffice-gateway.conf:/etc/nginx/nginx.conf:ro
   scoring:
     logging:
       driver: json-file

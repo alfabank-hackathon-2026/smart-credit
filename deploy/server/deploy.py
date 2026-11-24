@@ -120,8 +120,8 @@ def prepare(release, tag):
     overlay = (INSTALL / "compose.server.yml").read_text()
     overlay = overlay.replace("${RELEASE_DIR}", str(release)).replace("${RELEASE_TAG}", tag)
     atomic(server / "compose.yml", overlay)
-    for name in ("web", "gateway"):
-        source = "web.conf" if name == "web" else "nginx.conf"
+    for name, source in (("web", "web.conf"), ("client-gateway", "client.conf"),
+                         ("backoffice-gateway", "backoffice.conf")):
         content = (release / "deploy/nginx" / source).read_text()
         content = content.replace("proxy_read_timeout 30s;", "proxy_read_timeout 65s;")
         content = content.replace("proxy_send_timeout 30s;", "proxy_send_timeout 65s;")
