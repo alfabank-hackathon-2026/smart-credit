@@ -1,0 +1,141 @@
+.client-assistance {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+
+.client-assistance > .back {
+  justify-self: start;
+  margin: 0;
+}
+
+.client-assistance > .page-head {
+  margin: 0;
+}
+
+.assistance-panel,
+.assistance-form,
+.assistance-fields,
+.assistance-consent,
+.assistance-option {
+  display: grid;
+  gap: 12px;
+}
+
+.assistance-panel h2 {
+  font-size: 1.2rem;
+}
+
+.assistance-panel > .form-actions,
+.assistance-fields > .form-actions {
+  margin-top: 0;
+}
+
+.assistance-panel > .btn,
+.assistance-form > .btn {
+  justify-self: start;
+}
+
+.assistance-panel p,
+.assistance-option dd {
+  margin: 0;
+}
+
+.assistance-panel [aria-live] p {
+  margin-top: 4px;
+}
+
+.assistance-fields {
+  border: 0;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+
+.assistance-consent,
+.assistance-confirm {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+
+.assistance-detail > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.assistance-detail > summary + * {
+  margin-top: 12px;
+}
+
+.assistance-history,
+.assistance-files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.assistance-history li,
+.assistance-files li {
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  justify-content: space-between;
+  padding-block: 8px;
+}
+
+.assistance-history time,
+.assistance-files span {
+  color: var(--ink-2);
+}
+
+.assistance-products {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+}
+
+.assistance-option {
+  align-content: start;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  min-width: 0;
+  padding: 14px;
+  overflow-wrap: anywhere;
+}
+
+.assistance-option dl {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+.assistance-option dt {
+  color: var(--ink-2);
+  font-size: .85rem;
+}
+
+.assistance-option dd + dt {
+  margin-top: 4px;
+}
+
+.assistance-comparison {
+  border-collapse: collapse;
+  font-size: .9rem;
+  table-layout: fixed;
+  width: 100%;
+}
+
+.assistance-comparison :is(th, td) {
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  padding: 8px 4px;
+  text-align: start;
+  vertical-align: top;
+}
+
+.assistance-text,
+.assistance-files li {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}

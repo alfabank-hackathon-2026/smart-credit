@@ -17,6 +17,8 @@ import { HintsPanel, PreferencesSection, RequirementsSection } from "./DraftExtr
 import { AssessmentView } from "./AssessmentView";
 import { loanHints, monthsBetween } from "../../lib/hints";
 import { productName, systemMessage } from "../../lib/presentation";
+import { ApplicationAssistanceLink } from "./ApplicationAssistanceLink";
+import { assistanceHref } from "./clientAssistanceState";
 
 const settled = new Set(["DRAFT", "DISBURSED", "REJECTED", "CLOSED"]);
 
@@ -109,6 +111,7 @@ export function ApplicationPage() {
             </div>
             <NextStep app={app} reload={load} onChange={apply} />
           </section>
+          <ApplicationAssistanceLink applicationId={app.id} />
           <details className="panel summary application-progress">
             <summary>Этапы заявки</summary>
             <ClientPipeline status={app.status} waiting={waiting} />
@@ -188,6 +191,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
   const navigate = useNavigate();
   const [saveError, setSaveError] = useState<unknown>(null);
   const submit = useAction();
+  const help = useAction();
   const submitIntent = useIntent();
   const latest = useRef(app);
   if (app.version >= latest.current.version) latest.current = app;
@@ -422,6 +426,14 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
     if (result) onChange(result);
   }
 
+  function openAssistance() {
+    if (help.busy) return;
+    void help.run(async () => {
+      if (!(await flush())) throw new ApiError(0, "Черновик не сохранился. Повторите сохранение, чтобы агент увидел актуальные данные.");
+      navigate(assistanceHref({ draft: app.id }));
+    });
+  }
+
   const plan = app.requirements_plan;
   const company = app.company;
   const periodMonths = company.financial_period ? Math.max(1, monthsBetween(company.financial_period.from, new Date(company.financial_period.to)) + 1) : 12;
@@ -475,6 +487,9 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
         saveError={saveError}
         onRetry={retry}
         onDelete={remove}
+        onAssistance={openAssistance}
+        assistanceBusy={help.busy}
+        assistanceError={help.error}
       />
       <fieldset className="draft-step">
         <legend>Условия кредита</legend>
@@ -605,9 +620,12 @@ type ToolbarProps = {
   saveError: unknown;
   onRetry: () => void;
   onDelete: () => Promise<string | null>;
+  onAssistance: () => void;
+  assistanceBusy: boolean;
+  assistanceError: unknown;
 };
 
-function DraftToolbar({ canDelete, saveState, savedAt, saveError, onRetry, onDelete }: ToolbarProps) {
+function DraftToolbar({ canDelete, saveState, savedAt, saveError, onRetry, onDelete, onAssistance, assistanceBusy, assistanceError }: ToolbarProps) {
   const [confirming, setConfirming] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const del = useAction();
@@ -635,6 +653,11 @@ function DraftToolbar({ canDelete, saveState, savedAt, saveError, onRetry, onDel
           {status}
         </p>
         <div className="draft-toolbar-actions">
+          {!confirming && (
+            <button type="button" className="btn btn-quiet btn-sm" disabled={assistanceBusy} onClick={onAssistance}>
+              {assistanceBusy ? "Открываем…" : "Помогите подобрать кредит"}
+            </button>
+          )}
           {canDelete && !confirming && (
             <button type="button" className="btn btn-quiet btn-sm" onClick={() => setConfirming(true)}>
               Удалить черновик
@@ -643,6 +666,7 @@ function DraftToolbar({ canDelete, saveState, savedAt, saveError, onRetry, onDel
         </div>
       </div>
       {saveState === "error" && <ErrorNote error={saveError} onRetry={onRetry} />}
+      <ErrorNote error={assistanceError} onRetry={onAssistance} />
       {confirming && (
         <div className="note note-danger" role="alertdialog" aria-labelledby="delete-draft-title">
           <p id="delete-draft-title">

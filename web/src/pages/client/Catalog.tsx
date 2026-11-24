@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useSession } from "../../auth/session";
 import { demoCompany } from "../../lib/demoCompanies";
 import { productDescription, productName } from "../../lib/presentation";
@@ -135,6 +135,20 @@ export function CatalogPage() {
                   : "Под эти условия продуктов нет — измените сумму или срок"
               : "Укажите сумму и срок, чтобы сравнить платежи"}
           </p>}
+        </div>
+      </section>
+
+      <section className="panel next">
+        <h2>Нужна помощь с выбором?</h2>
+        <p className="next-action">Агент сравнит условия и поможет подготовить заявку.</p>
+        <div className="form-actions">
+          <Link to="/cabinet/assistance" className="btn btn-secondary" state={{ assistanceNeed: {
+            purpose: prefill.purpose,
+            requested_amount_kopecks: prefill.amount,
+            requested_term_months: prefill.term,
+          } }}>
+            Помогите подобрать кредит
+          </Link>
         </div>
       </section>
 

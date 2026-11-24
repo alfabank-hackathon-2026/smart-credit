@@ -1,0 +1,182 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { components, operations } from "../../api/generated/agent";
+import { agentAssignmentApi } from "../../api/http";
+import { ApiError, call } from "../../api/problem";
+import { Badge, ErrorNote, Loading, useAction, useNow, useTitle } from "../../components/ui";
+import { dateTime } from "../../lib/format";
+import type { Tone } from "../../lib/labels";
+import { etag, useIntents, usePolling } from "../../lib/util";
+import { offerExpired, remainingAssignmentTime } from "./agentWorkflow";
+import "./agent.css";
+
+type Assignment = components["schemas"]["Assignment"];
+type AssignmentPage = operations["listAgentAssignments"]["responses"][200]["content"]["application/json"];
+type Decision = "accept" | "decline";
+
+const statusCopy: Record<Assignment["status"], { label: string; tone: Tone; note?: string }> = {
+  OFFERED: { label: "Ждёт ответа", tone: "attention" },
+  PENDING_ACTIVATION: { label: "Ждёт доступа", tone: "progress", note: "Назначение принято. Ждём, когда откроется доступ к данным клиента." },
+  ACTIVE: { label: "В работе", tone: "progress", note: "Доступ подтверждён. Работа с заявкой пока недоступна в кабинете." },
+  DECLINED: { label: "Отклонено", tone: "muted" },
+  EXPIRED: { label: "Срок истёк", tone: "muted", note: "Время на ответ закончилось. Следующее назначение появится в списке." },
+  ACTIVATION_REJECTED: { label: "Доступ не открыт", tone: "muted", note: "Доступ к данным клиента подтвердить не удалось." },
+  CLOSED: { label: "Завершено", tone: "muted" },
+};
+
+function LiveAssignment({ assignment, now, onUpdate }: {
+  assignment: Assignment;
+  now: number;
+  onUpdate: (assignment: Assignment) => void;
+}) {
+  const action = useAction();
+  const intentFor = useIntents();
+  const [readError, setReadError] = useState<unknown>(null);
+  const [unavailable, setUnavailable] = useState(false);
+  const assignmentId = assignment.assignment_id;
+  const status = assignment.status === "OFFERED" && offerExpired(assignment.expires_at, now) ? "EXPIRED" : assignment.status;
+
+  async function refresh() {
+    try {
+      const next = await call(agentAssignmentApi.GET("/agent/assignments/{assignment_id}", {
+        params: { path: { assignment_id: assignmentId } },
+      }));
+      onUpdate(next);
+      setReadError(null);
+      setUnavailable(false);
+    } catch (error) {
+      setUnavailable(error instanceof ApiError && (error.status === 403 || error.status === 404));
+      setReadError(error);
+    }
+  }
+
+  usePolling(refresh, 4000, status === "PENDING_ACTIVATION" && !unavailable);
+
+  async function decide(decision: Decision) {
+    if (action.busy || assignment.status !== "OFFERED" || offerExpired(assignment.expires_at, Date.now())) return;
+    const next = await action.run(async () => {
+      try {
+        return await intentFor(`${decision}:${assignment.assignment_version}`).send((key) =>
+          call(agentAssignmentApi.POST(decision === "accept" ? "/agent/assignments/{assignment_id}/accept" : "/agent/assignments/{assignment_id}/decline", {
+            params: {
+              path: { assignment_id: assignmentId },
+              header: { "Idempotency-Key": key, "If-Match": etag(assignment.assignment_version) },
+            },
+          })),
+        );
+      } catch (error) {
+        if (error instanceof ApiError && (error.status === 404 || error.status === 409)) await refresh();
+        throw error;
+      }
+    });
+    if (next) onUpdate(next);
+  }
+
+  if (unavailable) return <div className="panel"><p>Назначение больше недоступно.</p></div>;
+
+  const copy = statusCopy[status];
+  const note = assignment.reason === "DRAFT_DELETED"
+    ? "Клиент удалил черновик."
+    : assignment.reason === "CLIENT_CANCELLED" ? "Клиент прекратил помощь." : copy.note;
+
+  return (
+    <article className="panel agent-incoming">
+      <div className="agent-case-heading">
+        <h2>{assignment.scope.application_id ? "Помощь с заявкой" : "Подбор кредита"}</h2>
+        <Badge tone={copy.tone}>{copy.label}</Badge>
+      </div>
+      <p className="muted">Получено {dateTime(assignment.offered_at)}</p>
+      {note && <p>{note}</p>}
+      {status === "OFFERED" && (
+        <>
+          <p>Ответить за <strong>{remainingAssignmentTime(assignment.expires_at, now)}</strong></p>
+          <div className="agent-buttons">
+            <button type="button" className="btn btn-primary" disabled={action.busy} onClick={() => void decide("accept")}>Принять назначение</button>
+            <button type="button" className="btn btn-secondary" disabled={action.busy} onClick={() => void decide("decline")}>Отклонить</button>
+          </div>
+          <ErrorNote error={action.error} />
+        </>
+      )}
+      <ErrorNote error={readError} onRetry={() => void refresh()} />
+    </article>
+  );
+}
+
+export function LiveAssignments() {
+  useTitle("Кабинет агента");
+  const now = useNow(1000);
+  const [page, setPage] = useState<AssignmentPage | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [failure, setFailure] = useState<{ error: unknown; cursor?: string } | null>(null);
+  const pending = useRef<AbortController | null>(null);
+
+  const load = useCallback(async (cursor?: string) => {
+    pending.current?.abort();
+    const request = new AbortController();
+    pending.current = request;
+    setLoading(true);
+    setFailure(null);
+    try {
+      const next = await call(agentAssignmentApi.GET("/agent/assignments", {
+        params: { query: { limit: 20, cursor } },
+        signal: request.signal,
+      }));
+      if (request.signal.aborted) return;
+      setPage((previous) => {
+        if (!previous) return next;
+        const existing = new Map(previous.items.map((item) => [item.assignment_id, item]));
+        for (const item of next.items) {
+          const old = existing.get(item.assignment_id);
+          if (!old || item.assignment_version >= old.assignment_version) existing.set(item.assignment_id, item);
+        }
+        const items = cursor
+          ? [...existing.values()]
+          : next.items.map((item) => existing.get(item.assignment_id) ?? item);
+        return { ...next, items };
+      });
+    } catch (reason) {
+      if (request.signal.aborted) return;
+      if (reason instanceof ApiError && [401, 403, 404].includes(reason.status)) setPage(null);
+      const error = reason instanceof ApiError && [404, 501, 503].includes(reason.status)
+        ? new ApiError(reason.status, "Назначения пока недоступны. Попробуйте загрузить список снова.")
+        : reason;
+      setFailure({ error, cursor });
+    } finally {
+      if (!request.signal.aborted) setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+    return () => pending.current?.abort();
+  }, [load]);
+
+  function update(item: Assignment) {
+    setPage((previous) => previous && {
+      ...previous,
+      items: previous.items.map((entry) =>
+        entry.assignment_id === item.assignment_id && item.assignment_version >= entry.assignment_version ? item : entry),
+    });
+  }
+
+  return (
+    <div className="agent-page">
+      <header className="page-head agent-head">
+        <h1>Кабинет агента</h1>
+        {page && !failure && <button type="button" className="btn btn-secondary" disabled={loading} onClick={() => void load()}>Обновить</button>}
+      </header>
+      {failure && <ErrorNote error={failure.error} onRetry={() => void load(failure.cursor)} />}
+      {!page && loading && <Loading label="Загружаем назначения…" />}
+      {page && (
+        <section className="agent-section" aria-label="Мои назначения">
+          {page.items.length === 0 && <p className="panel muted">Назначений пока нет.</p>}
+          {page.items.map((assignment) => <LiveAssignment key={assignment.assignment_id} assignment={assignment} now={now} onUpdate={update} />)}
+          {page.next_cursor && !failure && (
+            <div><button type="button" className="btn btn-secondary" disabled={loading} onClick={() => void load(page.next_cursor)}>
+              {loading ? "Загружаем…" : "Показать ещё"}
+            </button></div>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}

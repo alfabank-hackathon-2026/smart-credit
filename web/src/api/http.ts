@@ -1,8 +1,10 @@
 import createClient from "openapi-fetch";
 import type { paths as AuthPaths } from "./generated/auth";
 import type { paths as ClientPaths } from "./generated/client";
+import type { paths as ClientAssistancePaths } from "./generated/client-assistance";
 import type { paths as BankPaths } from "./generated/bank";
 import type { paths as AssessmentPaths } from "./generated/assessment";
+import type { paths as AgentAssignmentPaths } from "./generated/agent";
 import type { AccessToken } from "./types";
 
 const MOCK = import.meta.env.VITE_API_MOCK === "true";
@@ -68,7 +70,9 @@ const options = { baseUrl: "/api", fetch: authFetch };
 
 export const authApi = createClient<AuthPaths>(options);
 export const clientApi = createClient<ClientPaths>(options);
+export const clientAssistanceApi = createClient<ClientAssistancePaths>(options);
 export const bankApi = createClient<BankPaths>(options);
 export const assessmentApi = createClient<AssessmentPaths>(options);
+export const agentAssignmentApi = createClient<AgentAssignmentPaths>(options);
 
 export const isMock = MOCK;
