@@ -24,6 +24,7 @@ const demoClients = [
   { email: "service@demo.local", who: "Сибирский сервис", outcome: "Кабинет компании" },
   { email: "workshop@demo.local", who: "Уральская мастерская", outcome: "Кабинет компании" },
   { email: "closing@demo.local", who: "Закрытие", outcome: "Кабинет компании" },
+  { email: "viewer@demo.local", who: "Мария Бухгалтер", outcome: "Сибирский сервис, без права отправки заявки" },
 ];
 
 const seedAccounts = [
@@ -33,7 +34,10 @@ const seedAccounts = [
 ];
 
 const demoStaff = [{ email: "analyst@demo.local", who: "Анна Аналитик", outcome: "очередь дел и ручные решения" }];
-const demoAgents = [{ email: "agent@demo.local", who: "Елена Агент", outcome: "сопровождение кредитных заявок" }];
+const demoAgents = [
+  { email: "agent@demo.local", who: "Елена Агент", outcome: "сопровождение кредитных заявок" },
+  { email: "agent2@demo.local", who: "Иван Агент", outcome: "второй агент для проверки назначений" },
+];
 
 export function LoginPage() {
   const { user, loading, login } = useSession();

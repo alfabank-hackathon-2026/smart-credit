@@ -4,7 +4,7 @@ import { isMock } from "./api/http";
 import type { CurrentUser } from "./api/types";
 import { homeFor, useSession } from "./auth/session";
 import { Layout } from "./components/Layout";
-import { ErrorBoundary, Loading, useTitle } from "./components/ui";
+import { ErrorBoundary, Loading } from "./components/ui";
 import { LoginPage } from "./pages/Login";
 
 const QueuePage = lazy(() => import("./pages/bank/Queue").then((m) => ({ default: m.QueuePage })));
@@ -13,7 +13,10 @@ const ApplicationsPage = lazy(() => import("./pages/client/Applications").then((
 const ApplicationPage = lazy(() => import("./pages/client/Application").then((m) => ({ default: m.ApplicationPage })));
 const CatalogPage = lazy(() => import("./pages/client/Catalog").then((m) => ({ default: m.CatalogPage })));
 const CompanyPage = lazy(() => import("./pages/client/Company").then((m) => ({ default: m.CompanyPage })));
+const ClientAssistancePage = lazy(() => import("./pages/client/ClientAssistance").then((m) => ({ default: m.ClientAssistancePage })));
 const AgentPage = isMock ? lazy(() => import("./pages/agent/Agent").then((m) => ({ default: m.AgentPage }))) : null;
+const AgentCasePage = isMock ? lazy(() => import("./pages/agent/Agent").then((m) => ({ default: m.AgentCasePage }))) : null;
+const LiveAssignments = lazy(() => import("./pages/agent/LiveAssignments").then((m) => ({ default: m.LiveAssignments })));
 
 function RequireRole({ roles, children }: { roles: CurrentUser["role"][]; children: ReactNode }) {
   const { user, loading } = useSession();
@@ -32,16 +35,6 @@ function Home() {
   return <Navigate to={user ? homeFor(user) : "/login"} replace />;
 }
 
-function AgentUnavailable() {
-  useTitle("Кабинет агента");
-  return (
-    <section className="panel empty">
-      <h1>Кабинет агента</h1>
-      <p>Сопровождения пока недоступны.</p>
-    </section>
-  );
-}
-
 export function App() {
   return (
     <Routes>
@@ -57,6 +50,7 @@ export function App() {
         <Route path="/cabinet" element={<ApplicationsPage />} />
         <Route path="/cabinet/products" element={<CatalogPage />} />
         <Route path="/cabinet/company" element={<CompanyPage />} />
+        <Route path="/cabinet/assistance" element={<ClientAssistancePage />} />
         <Route path="/cabinet/applications/:id" element={<ApplicationPage />} />
       </Route>
       <Route
@@ -70,7 +64,8 @@ export function App() {
         <Route path="/bank/cases/:id" element={<CasePage />} />
       </Route>
       <Route element={<RequireRole roles={["AGENT"]}><Layout /></RequireRole>}>
-        <Route path="/agent" element={AgentPage ? <AgentPage /> : <AgentUnavailable />} />
+        <Route path="/agent" element={AgentPage ? <AgentPage /> : <LiveAssignments />} />
+        {AgentCasePage && <Route path="/agent/:id" element={<AgentCasePage />} />}
       </Route>
       <Route path="*" element={<Home />} />
     </Routes>

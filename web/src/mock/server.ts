@@ -15,9 +15,13 @@ import type {
   TimelineEntry,
 } from "../api/types";
 import { clientStatusLabel } from "../lib/labels";
-import { INFO_REQUEST_MESSAGE_MAX } from "../lib/applicationValidation";
+import { INFO_REQUEST_MESSAGE_MAX, validateInfoValue, validatePurposeDescription } from "../lib/applicationValidation";
 import { uuid } from "../lib/util";
 import { hasLegacyFinancials, hasProfileV2Fields, type FinancialCompany } from "../lib/profileCompatibility";
+import { ApiError } from "../api/problem";
+import type { AssistanceApplication, ChangeSet, NeedFields, PackageReview } from "../assistance/model";
+import { submitProblems } from "../assistance/rules";
+import { createAssistanceCommands, type StoredAssistance } from "./assistance";
 
 const STEP_MS = 1500;
 const KEY = "smart-credit-mock-v1";
@@ -42,8 +46,10 @@ const users: User[] = [
   client("30000000-0000-4000-8000-0000000000a3", "service@demo.local", "Мария Тестовая", ORG.service, "5401010012", "ООО «Сибирский сервис»"),
   client("30000000-0000-4000-8000-0000000000a4", "workshop@demo.local", "Павел Тестовый", ORG.workshop, "6671160003", "ООО «Уральская мастерская»"),
   client("30000000-0000-4000-8000-0000000000a5", "closing@demo.local", "Олег Тестовый", ORG.closing, "1111111117", "ООО «Закрытие»"),
+  { ...client("30000000-0000-4000-8000-0000000000a6", "viewer@demo.local", "Мария Бухгалтер", ORG.service, "5401010012", "ООО «Сибирский сервис»"), can_submit: false },
   { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", email: "analyst@demo.local", full_name: "Анна Аналитик", role: "ANALYST", can_submit: false, password: "demo", organization: null },
   { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab", email: "agent@demo.local", full_name: "Елена Агент", role: "AGENT", can_submit: false, password: "demo", organization: null },
+  { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaac", email: "agent2@demo.local", full_name: "Иван Агент", role: "AGENT", can_submit: false, password: "demo", organization: null },
 ];
 
 const rub = (rubles: number) => ({ amount_kopecks: Math.round(rubles * 100), currency: "RUB" as const });
@@ -182,18 +188,23 @@ type MockApp = {
   event?: ClientEvent;
   shownStatus?: ClientStatus;
   timeline: TimelineEntry[];
+  assistancePreferences?: Pick<NeedFields, "max_payment_kopecks" | "minimum_useful_amount_kopecks">;
 };
 
 type State = {
   session: string | null;
   companies: Record<string, { version: number; profile: CompanyProfile }>;
   apps: MockApp[];
+  assistances: StoredAssistance[];
 };
 
 function load(): State {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return JSON.parse(raw) as State;
+    if (raw) {
+      const stored = JSON.parse(raw) as State;
+      return { ...stored, assistances: stored.assistances ?? [] };
+    }
   } catch {
   }
   return seed();
@@ -227,6 +238,7 @@ function seed(): State {
       [ORG.closing]: { version: 1, profile: profile("1111111117", "ООО «Закрытие»", "2017-03-01", "47.11", 3_000_000, -200_000, 4_000_000) },
     },
     apps: [],
+    assistances: [],
   };
   const now = Date.now();
   const waiting = newApp(s, ORG.warehouse, PRODUCTS[0], new Date(now - 3 * 86400_000).toISOString());
@@ -437,6 +449,7 @@ function tick() {
     changed = recordTimeline(m) || changed;
   }
   if (changed) save();
+  assistanceCommands.sync();
 }
 
 
@@ -613,6 +626,131 @@ function checkVersion(request: Request, version: number) {
 
 const later = () => Date.now() + STEP_MS;
 
+function submitToBank(m: MockApp, user: CurrentUser) {
+  m.draft = false;
+  m.bank = { status: "SUBMITTED", nextAt: later(), version: 1, triggered_rules: [], infoRounds: 0, audit: [] };
+  audit(m, "CASE_RECEIVED", "CLIENT", undefined, "SUBMITTED", "ApplicationSubmitted получено из client.events", user.id);
+  touch(m);
+  recordTimeline(m);
+}
+
+function assistanceApplication(org: string, id: string): AssistanceApplication | undefined {
+  const m = state.apps.find(item => item.orgId === org && item.app.id === id);
+  if (!m) return;
+  const request = m.bank?.status === "NEEDS_INFO" && !m.event ? m.app.info_request : undefined;
+  const product = productOf(m);
+  return {
+    id, productId: product.id, productName: product.name, version: m.app.version,
+    status: clientStatus(m), form: m.app.form, documents: m.app.documents,
+    documentTypes: m.draft ? product.required_document_types : request?.required_document_types ?? [],
+    preferences: m.assistancePreferences,
+    profile: {
+      revenueKopecks: m.app.company.revenue_12m?.amount_kopecks,
+      profitKopecks: m.app.company.profit_12m?.amount_kopecks,
+      obligationsKopecks: m.app.company.obligations?.amount_kopecks,
+    },
+    infoRequest: request ? {
+      id: request.id, message: request.message, fields: request.required_fields ?? [], documentTypes: request.required_document_types ?? [],
+    } : undefined,
+  };
+}
+
+function createAssistedDraft(org: string, product: Product, need: NeedFields): string {
+  if (!state.companies[org]) throw new ApiError(422, "Сначала заполните профиль компании.", "COMPANY_REQUIRED");
+  const m = newApp(state, org, product);
+  if (need.requested_amount_kopecks && need.requested_term_months && need.purpose) {
+    m.app.form = {
+      amount: rub(need.requested_amount_kopecks / 100), term_months: need.requested_term_months,
+      purpose: need.purpose, purpose_description: need.purpose_description,
+    };
+  }
+  m.assistancePreferences = {
+    max_payment_kopecks: need.max_payment_kopecks, minimum_useful_amount_kopecks: need.minimum_useful_amount_kopecks,
+  };
+  return m.app.id;
+}
+
+function applyAssistancePackage(
+  application: AssistanceApplication, changes: ChangeSet, action: PackageReview, user: CurrentUser,
+) {
+  const index = state.apps.findIndex(item => item.app.id === application.id && item.orgId === user.organization?.id);
+  const current = state.apps[index];
+  if (!current || current.app.version !== changes.applicationVersion || current.event) {
+    throw new ApiError(409, "Данные заявки изменились. Попросите агента обновить пакет.");
+  }
+  const next = structuredClone(current);
+  const product = productOf(next);
+  const patch = changes.patch;
+  const values = {
+    APPLICATION_AMOUNT: patch.amountKopecks,
+    APPLICATION_TERM_MONTHS: patch.termMonths,
+    APPLICATION_PURPOSE: patch.purpose,
+    COMPANY_REVENUE_12M: patch.revenueKopecks,
+    COMPANY_PROFIT_12M: patch.profitKopecks,
+    COMPANY_OBLIGATIONS: patch.obligationsKopecks,
+  } as const;
+  for (const field of Object.keys(values) as (keyof typeof values)[]) {
+    const value = values[field];
+    if (value === undefined) continue;
+    const message = validateInfoValue(field, value);
+    if (message) throw new ApiError(422, message);
+    if (action === "answer" && !application.infoRequest?.fields.includes(field)) {
+      throw new ApiError(422, "Пакет содержит сведения, которые банк не запрашивал.");
+    }
+  }
+  const form = { ...next.app.form } as NonNullable<ClientApplication["form"]>;
+  if (patch.amountKopecks !== undefined) form.amount = rub(patch.amountKopecks / 100);
+  if (patch.termMonths !== undefined) form.term_months = patch.termMonths;
+  if (patch.purpose !== undefined) form.purpose = patch.purpose;
+  if (patch.purposeDescription !== undefined) {
+    if (action === "answer" && !application.infoRequest?.fields.includes("APPLICATION_PURPOSE")) {
+      throw new ApiError(422, "Банк не запрашивал пояснение цели.");
+    }
+    form.purpose_description = patch.purposeDescription;
+  }
+  if (patch.purpose !== undefined || patch.purposeDescription !== undefined) {
+    const message = validatePurposeDescription(form.purpose, form.purpose_description);
+    if (message) throw new ApiError(422, message);
+  }
+  if (Object.keys(form).length) next.app.form = form;
+  if (patch.revenueKopecks !== undefined) next.app.company.revenue_12m = rub(patch.revenueKopecks / 100);
+  if (patch.profitKopecks !== undefined) next.app.company.profit_12m = rub(patch.profitKopecks / 100);
+  if (patch.obligationsKopecks !== undefined) next.app.company.obligations = rub(patch.obligationsKopecks / 100);
+  if (changes.documents.some(document => !application.documentTypes.includes(document.document_type))) {
+    throw new ApiError(422, "Пакет содержит неподходящие для заявки документы.");
+  }
+  const replacements = new Set(changes.documents.map(document => document.document_type));
+  next.app.documents = [...next.app.documents.filter(document => !replacements.has(document.document_type)), ...changes.documents];
+  if (action === "submit") {
+    if (!next.draft) throw new ApiError(409, "Заявка уже отправлена.");
+    const message = submitProblems(product, form, next.app.documents);
+    if (message) throw new ApiError(422, message);
+    if (!hasLegacyFinancials(next.app.company)) throw new ApiError(422, "Сначала заполните профиль компании.");
+    submitToBank(next, user);
+  } else if (action === "answer") {
+    const request = application.infoRequest;
+    if (!request || request.id !== changes.requestId) throw new ApiError(409, "Запрос банка изменился.");
+    const response = {
+      APPLICATION_AMOUNT: form.amount?.amount_kopecks,
+      APPLICATION_TERM_MONTHS: form.term_months,
+      APPLICATION_PURPOSE: form.purpose,
+      COMPANY_REVENUE_12M: next.app.company.revenue_12m?.amount_kopecks,
+      COMPANY_PROFIT_12M: next.app.company.profit_12m?.amount_kopecks,
+      COMPANY_OBLIGATIONS: next.app.company.obligations?.amount_kopecks,
+    };
+    if (request.fields.some(field => validateInfoValue(field, response[field])) ||
+        request.documentTypes.some(type => !next.app.documents.some(document => document.document_type === type))) {
+      throw new ApiError(422, "Дополните запрошенные поля и документы перед отправкой ответа.");
+    }
+    next.event = { type: "INFO", at: later() };
+    touch(next);
+  } else {
+    if (!next.draft) throw new ApiError(409, "Изменения можно применить только к черновику.");
+    touch(next);
+  }
+  state.apps[index] = next;
+}
+
 type Handler = (request: Request, params: string[]) => Promise<Response> | Response;
 const A = "/api/client/applications/([0-9a-f-]{36})";
 const B = "/api/backoffice/applications/([0-9a-f-]{36})";
@@ -753,6 +891,7 @@ const routes: [string, RegExp, Handler][] = [
       if (!m.draft) return problem(409, "APPLICATION_STATE_CONFLICT", "Редактировать и удалять можно только черновик заявки.");
       if (r.headers.get("If-Match") !== `"${m.app.version}"`) return problem(409, "APPLICATION_VERSION_CONFLICT", "Заявка уже изменена; обновите карточку и повторите запрос.");
       state.apps.splice(index, 1);
+      assistanceCommands.sync();
       save();
       return new Response(null, { status: 204 });
     },
@@ -791,11 +930,8 @@ const routes: [string, RegExp, Handler][] = [
       if (f.purpose === "OTHER" && !f.purpose_description?.trim()) return problem(422, "PURPOSE_DESCRIPTION_REQUIRED", "Опишите, на что пойдут деньги.");
       if (f.amount.amount_kopecks < p.min_amount.amount_kopecks || f.amount.amount_kopecks > p.max_amount.amount_kopecks) return problem(422, "AMOUNT_OUT_OF_RANGE", "Сумма вне диапазона продукта.");
       if (f.term_months < p.min_term_months || f.term_months > p.max_term_months) return problem(422, "TERM_OUT_OF_RANGE", "Срок вне диапазона продукта.");
-      m.draft = false;
-      m.bank = { status: "SUBMITTED", nextAt: later(), version: 1, triggered_rules: [], infoRounds: 0, audit: [] };
-      audit(m, "CASE_RECEIVED", "CLIENT", undefined, "SUBMITTED", "ApplicationSubmitted получено из client.events", u.id);
-      touch(m);
-      recordTimeline(m);
+      submitToBank(m, u);
+      assistanceCommands.recordSubmission(id);
       return json(200, view(m));
     },
   ],
@@ -988,6 +1124,24 @@ async function sha256(file: File): Promise<string> {
 }
 
 let state: State = load();
+
+export const assistanceCommands = createAssistanceCommands({
+  actor: () => {
+    tick();
+    const user = users.find(item => item.id === state.session);
+    if (!user) throw new ApiError(401, "Войдите в кабинет, чтобы продолжить.");
+    return user;
+  },
+  records: () => state.assistances,
+  agents: users.filter(user => user.role === "AGENT"),
+  products: PRODUCTS.map(publicProduct),
+  application: assistanceApplication,
+  createDraft: createAssistedDraft,
+  applyPackage: applyAssistancePackage,
+  bankCaseExists: id => state.apps.some(item => item.app.id === id && item.bank),
+  hash: sha256,
+  save,
+});
 
 export async function mockFetch(request: Request): Promise<Response> {
   const path = new URL(request.url).pathname;

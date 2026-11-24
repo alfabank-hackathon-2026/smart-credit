@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import { clientApi } from "../../api/http";
 import { call } from "../../api/problem";
 import type { ApplicationFormPatch, ClientApplication, Offer, Product, PurposeTag } from "../../api/types";
-import { months, moneyShort, parseRubles, rub } from "../../lib/format";
-import { purposeLabel, purposeOrder } from "../../lib/labels";
+import { parseRubles, rub } from "../../lib/format";
+import { purposeOrder } from "../../lib/labels";
+
+export { misfit } from "../../lib/productFit";
 
 let cache: Promise<Product[]> | null = null;
 
@@ -122,13 +124,4 @@ export async function createDraft(product: Product, prefill: Prefill, key: strin
   } catch {
     return draft;
   }
-}
-
-export function misfit(p: Product, amount: number | undefined, term: number | undefined, purpose?: PurposeTag): string | null {
-  if (purpose && !p.purpose_tags.includes(purpose)) return `Цель «${purposeLabel[purpose]}» продукт не финансирует`;
-  if (amount !== undefined && amount < p.min_amount.amount_kopecks) return `Сумма от ${moneyShort(p.min_amount)}`;
-  if (amount !== undefined && amount > p.max_amount.amount_kopecks) return `Сумма до ${moneyShort(p.max_amount)}`;
-  if (term !== undefined && term < p.min_term_months) return `Срок от ${months(p.min_term_months)}`;
-  if (term !== undefined && term > p.max_term_months) return `Срок до ${months(p.max_term_months)}`;
-  return null;
 }

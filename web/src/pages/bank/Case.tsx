@@ -19,13 +19,13 @@ import {
   companyStatusLabel,
   documentLabel,
   infoFieldLabel,
-  purposeLabel,
   recommendationLabel,
   ruleLabel,
 } from "../../lib/labels";
 import { appendPage, etag, isUuid, useIntent, usePolling } from "../../lib/util";
 import { ScorePanel } from "./Score";
 import { productName, systemMessage } from "../../lib/presentation";
+import { CaseRequest } from "./CaseRequest";
 
 const automatic = new Set(["SUBMITTED", "VALIDATION", "ENRICHMENT", "SCORING", "DECISION", "OFFER_ACCEPTED", "SIGNING"]);
 const settled = new Set(["DISBURSED", "REJECTED", "CANCELLED", "EXPIRED"]);
@@ -64,8 +64,6 @@ export function CasePage() {
   if (error && !kase) return <ErrorNote error={error} onRetry={load} />;
   if (!kase) return <Loading />;
 
-  const amountToRevenue = kase.company.revenue_12m && kase.company.revenue_12m.amount_kopecks > 0 ? (kase.application.amount.amount_kopecks / kase.company.revenue_12m.amount_kopecks) * 100 : null;
-
   return (
     <>
       <Link to="/bank" className="back">
@@ -89,27 +87,7 @@ export function CasePage() {
       <ErrorNote error={error} />
 
       <div className="case-grid">
-        <section className="panel case-request">
-          <h2>Запрос</h2>
-          <div className="request-line">
-            <strong className="amount">{money(kase.application.amount)}</strong>
-            <span>
-              на {months(kase.application.term_months)}, {purposeLabel[kase.application.purpose].toLowerCase()}
-            </span>
-          </div>
-          {kase.application.purpose_description && (
-            <blockquote className="purpose-note">
-              <strong>На что клиент потратит деньги:</strong> {kase.application.purpose_description}
-            </blockquote>
-          )}
-          <Dl
-            items={[
-              ["Продукт", productName(kase.product_name)],
-              ["Документы", kase.application.document_types.length ? kase.application.document_types.map((d) => documentLabel[d]).join(", ") : "не приложены"],
-              ["Сумма к выручке", amountToRevenue === null ? "выручка не указана" : `${amountToRevenue.toFixed(1)}%`],
-            ]}
-          />
-        </section>
+        <CaseRequest key={kase.id} kase={kase} />
 
         <aside className="case-side">
           <Actions kase={kase} onUpdated={apply} reload={load} prefill={prefill} basis={basis} />
