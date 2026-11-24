@@ -29,7 +29,7 @@ const (
 	PurposeTag_PURPOSE_TAG_WORKING_CAPITAL PurposeTag = 1
 	PurposeTag_PURPOSE_TAG_EQUIPMENT       PurposeTag = 2
 	PurposeTag_PURPOSE_TAG_EXPANSION       PurposeTag = 3
-	PurposeTag_PURPOSE_TAG_OTHER           PurposeTag = 4 // Multiple spending categories or another purpose; describe in the form.
+	PurposeTag_PURPOSE_TAG_OTHER           PurposeTag = 4
 )
 
 // Enum value maps for PurposeTag.
@@ -90,21 +90,25 @@ const (
 	DocumentType_DOCUMENT_TYPE_INCOME_LEDGER         DocumentType = 7
 	DocumentType_DOCUMENT_TYPE_PATENT                DocumentType = 8
 	DocumentType_DOCUMENT_TYPE_RECEIVABLES_PAYABLES  DocumentType = 9
+	DocumentType_DOCUMENT_TYPE_GUARANTEE_AGREEMENT   DocumentType = 10
+	DocumentType_DOCUMENT_TYPE_COLLATERAL_DOCUMENT   DocumentType = 11
 )
 
 // Enum value maps for DocumentType.
 var (
 	DocumentType_name = map[int32]string{
-		0: "DOCUMENT_TYPE_UNSPECIFIED",
-		1: "DOCUMENT_TYPE_BANK_STATEMENT",
-		2: "DOCUMENT_TYPE_BUSINESS_PLAN",
-		3: "DOCUMENT_TYPE_ACCOUNTING_REPORT",
-		4: "DOCUMENT_TYPE_MANAGEMENT_REPORT",
-		5: "DOCUMENT_TYPE_TAX_DECLARATION_USN",
-		6: "DOCUMENT_TYPE_TAX_DECLARATION_3NDFL",
-		7: "DOCUMENT_TYPE_INCOME_LEDGER",
-		8: "DOCUMENT_TYPE_PATENT",
-		9: "DOCUMENT_TYPE_RECEIVABLES_PAYABLES",
+		0:  "DOCUMENT_TYPE_UNSPECIFIED",
+		1:  "DOCUMENT_TYPE_BANK_STATEMENT",
+		2:  "DOCUMENT_TYPE_BUSINESS_PLAN",
+		3:  "DOCUMENT_TYPE_ACCOUNTING_REPORT",
+		4:  "DOCUMENT_TYPE_MANAGEMENT_REPORT",
+		5:  "DOCUMENT_TYPE_TAX_DECLARATION_USN",
+		6:  "DOCUMENT_TYPE_TAX_DECLARATION_3NDFL",
+		7:  "DOCUMENT_TYPE_INCOME_LEDGER",
+		8:  "DOCUMENT_TYPE_PATENT",
+		9:  "DOCUMENT_TYPE_RECEIVABLES_PAYABLES",
+		10: "DOCUMENT_TYPE_GUARANTEE_AGREEMENT",
+		11: "DOCUMENT_TYPE_COLLATERAL_DOCUMENT",
 	}
 	DocumentType_value = map[string]int32{
 		"DOCUMENT_TYPE_UNSPECIFIED":           0,
@@ -117,6 +121,8 @@ var (
 		"DOCUMENT_TYPE_INCOME_LEDGER":         7,
 		"DOCUMENT_TYPE_PATENT":                8,
 		"DOCUMENT_TYPE_RECEIVABLES_PAYABLES":  9,
+		"DOCUMENT_TYPE_GUARANTEE_AGREEMENT":   10,
+		"DOCUMENT_TYPE_COLLATERAL_DOCUMENT":   11,
 	}
 )
 
@@ -685,7 +691,566 @@ func (RequirementsRoute) EnumDescriptor() ([]byte, []int) {
 	return file_proto_common_common_proto_rawDescGZIP(), []int{11}
 }
 
-// Денежные значения передаются целыми копейками. currency всегда RUB.
+type FinancingMode int32
+
+const (
+	FinancingMode_FINANCING_MODE_UNSPECIFIED        FinancingMode = 0
+	FinancingMode_FINANCING_MODE_SINGLE             FinancingMode = 1
+	FinancingMode_FINANCING_MODE_NON_REVOLVING_LINE FinancingMode = 2
+)
+
+// Enum value maps for FinancingMode.
+var (
+	FinancingMode_name = map[int32]string{
+		0: "FINANCING_MODE_UNSPECIFIED",
+		1: "FINANCING_MODE_SINGLE",
+		2: "FINANCING_MODE_NON_REVOLVING_LINE",
+	}
+	FinancingMode_value = map[string]int32{
+		"FINANCING_MODE_UNSPECIFIED":        0,
+		"FINANCING_MODE_SINGLE":             1,
+		"FINANCING_MODE_NON_REVOLVING_LINE": 2,
+	}
+)
+
+func (x FinancingMode) Enum() *FinancingMode {
+	p := new(FinancingMode)
+	*p = x
+	return p
+}
+
+func (x FinancingMode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (FinancingMode) Descriptor() protoreflect.EnumDescriptor {
+	return file_proto_common_common_proto_enumTypes[12].Descriptor()
+}
+
+func (FinancingMode) Type() protoreflect.EnumType {
+	return &file_proto_common_common_proto_enumTypes[12]
+}
+
+func (x FinancingMode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use FinancingMode.Descriptor instead.
+func (FinancingMode) EnumDescriptor() ([]byte, []int) {
+	return file_proto_common_common_proto_rawDescGZIP(), []int{12}
+}
+
+type SecurityKind int32
+
+const (
+	SecurityKind_SECURITY_KIND_UNSPECIFIED SecurityKind = 0
+	SecurityKind_SECURITY_KIND_GUARANTEE   SecurityKind = 1
+	SecurityKind_SECURITY_KIND_COLLATERAL  SecurityKind = 2
+)
+
+// Enum value maps for SecurityKind.
+var (
+	SecurityKind_name = map[int32]string{
+		0: "SECURITY_KIND_UNSPECIFIED",
+		1: "SECURITY_KIND_GUARANTEE",
+		2: "SECURITY_KIND_COLLATERAL",
+	}
+	SecurityKind_value = map[string]int32{
+		"SECURITY_KIND_UNSPECIFIED": 0,
+		"SECURITY_KIND_GUARANTEE":   1,
+		"SECURITY_KIND_COLLATERAL":  2,
+	}
+)
+
+func (x SecurityKind) Enum() *SecurityKind {
+	p := new(SecurityKind)
+	*p = x
+	return p
+}
+
+func (x SecurityKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SecurityKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_proto_common_common_proto_enumTypes[13].Descriptor()
+}
+
+func (SecurityKind) Type() protoreflect.EnumType {
+	return &file_proto_common_common_proto_enumTypes[13]
+}
+
+func (x SecurityKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use SecurityKind.Descriptor instead.
+func (SecurityKind) EnumDescriptor() ([]byte, []int) {
+	return file_proto_common_common_proto_rawDescGZIP(), []int{13}
+}
+
+type SecurityStatus int32
+
+const (
+	SecurityStatus_SECURITY_STATUS_UNSPECIFIED SecurityStatus = 0
+	SecurityStatus_SECURITY_STATUS_PENDING     SecurityStatus = 1
+	SecurityStatus_SECURITY_STATUS_VERIFIED    SecurityStatus = 2
+	SecurityStatus_SECURITY_STATUS_REJECTED    SecurityStatus = 3
+)
+
+// Enum value maps for SecurityStatus.
+var (
+	SecurityStatus_name = map[int32]string{
+		0: "SECURITY_STATUS_UNSPECIFIED",
+		1: "SECURITY_STATUS_PENDING",
+		2: "SECURITY_STATUS_VERIFIED",
+		3: "SECURITY_STATUS_REJECTED",
+	}
+	SecurityStatus_value = map[string]int32{
+		"SECURITY_STATUS_UNSPECIFIED": 0,
+		"SECURITY_STATUS_PENDING":     1,
+		"SECURITY_STATUS_VERIFIED":    2,
+		"SECURITY_STATUS_REJECTED":    3,
+	}
+)
+
+func (x SecurityStatus) Enum() *SecurityStatus {
+	p := new(SecurityStatus)
+	*p = x
+	return p
+}
+
+func (x SecurityStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SecurityStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_proto_common_common_proto_enumTypes[14].Descriptor()
+}
+
+func (SecurityStatus) Type() protoreflect.EnumType {
+	return &file_proto_common_common_proto_enumTypes[14]
+}
+
+func (x SecurityStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use SecurityStatus.Descriptor instead.
+func (SecurityStatus) EnumDescriptor() ([]byte, []int) {
+	return file_proto_common_common_proto_rawDescGZIP(), []int{14}
+}
+
+type RepaymentMethod int32
+
+const (
+	RepaymentMethod_REPAYMENT_METHOD_UNSPECIFIED    RepaymentMethod = 0
+	RepaymentMethod_REPAYMENT_METHOD_DIFFERENTIATED RepaymentMethod = 1
+)
+
+// Enum value maps for RepaymentMethod.
+var (
+	RepaymentMethod_name = map[int32]string{
+		0: "REPAYMENT_METHOD_UNSPECIFIED",
+		1: "REPAYMENT_METHOD_DIFFERENTIATED",
+	}
+	RepaymentMethod_value = map[string]int32{
+		"REPAYMENT_METHOD_UNSPECIFIED":    0,
+		"REPAYMENT_METHOD_DIFFERENTIATED": 1,
+	}
+)
+
+func (x RepaymentMethod) Enum() *RepaymentMethod {
+	p := new(RepaymentMethod)
+	*p = x
+	return p
+}
+
+func (x RepaymentMethod) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RepaymentMethod) Descriptor() protoreflect.EnumDescriptor {
+	return file_proto_common_common_proto_enumTypes[15].Descriptor()
+}
+
+func (RepaymentMethod) Type() protoreflect.EnumType {
+	return &file_proto_common_common_proto_enumTypes[15]
+}
+
+func (x RepaymentMethod) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RepaymentMethod.Descriptor instead.
+func (RepaymentMethod) EnumDescriptor() ([]byte, []int) {
+	return file_proto_common_common_proto_rawDescGZIP(), []int{15}
+}
+
+type InterestDayCount int32
+
+const (
+	InterestDayCount_INTEREST_DAY_COUNT_UNSPECIFIED   InterestDayCount = 0
+	InterestDayCount_INTEREST_DAY_COUNT_ACT_365_FIXED InterestDayCount = 1
+)
+
+// Enum value maps for InterestDayCount.
+var (
+	InterestDayCount_name = map[int32]string{
+		0: "INTEREST_DAY_COUNT_UNSPECIFIED",
+		1: "INTEREST_DAY_COUNT_ACT_365_FIXED",
+	}
+	InterestDayCount_value = map[string]int32{
+		"INTEREST_DAY_COUNT_UNSPECIFIED":   0,
+		"INTEREST_DAY_COUNT_ACT_365_FIXED": 1,
+	}
+)
+
+func (x InterestDayCount) Enum() *InterestDayCount {
+	p := new(InterestDayCount)
+	*p = x
+	return p
+}
+
+func (x InterestDayCount) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (InterestDayCount) Descriptor() protoreflect.EnumDescriptor {
+	return file_proto_common_common_proto_enumTypes[16].Descriptor()
+}
+
+func (InterestDayCount) Type() protoreflect.EnumType {
+	return &file_proto_common_common_proto_enumTypes[16]
+}
+
+func (x InterestDayCount) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use InterestDayCount.Descriptor instead.
+func (InterestDayCount) EnumDescriptor() ([]byte, []int) {
+	return file_proto_common_common_proto_rawDescGZIP(), []int{16}
+}
+
+type LoanStatus int32
+
+const (
+	LoanStatus_LOAN_STATUS_UNSPECIFIED LoanStatus = 0
+	LoanStatus_LOAN_STATUS_ACTIVE      LoanStatus = 1
+	LoanStatus_LOAN_STATUS_OVERDUE     LoanStatus = 2
+	LoanStatus_LOAN_STATUS_REPAID      LoanStatus = 3
+	LoanStatus_LOAN_STATUS_CLOSED      LoanStatus = 4
+)
+
+// Enum value maps for LoanStatus.
+var (
+	LoanStatus_name = map[int32]string{
+		0: "LOAN_STATUS_UNSPECIFIED",
+		1: "LOAN_STATUS_ACTIVE",
+		2: "LOAN_STATUS_OVERDUE",
+		3: "LOAN_STATUS_REPAID",
+		4: "LOAN_STATUS_CLOSED",
+	}
+	LoanStatus_value = map[string]int32{
+		"LOAN_STATUS_UNSPECIFIED": 0,
+		"LOAN_STATUS_ACTIVE":      1,
+		"LOAN_STATUS_OVERDUE":     2,
+		"LOAN_STATUS_REPAID":      3,
+		"LOAN_STATUS_CLOSED":      4,
+	}
+)
+
+func (x LoanStatus) Enum() *LoanStatus {
+	p := new(LoanStatus)
+	*p = x
+	return p
+}
+
+func (x LoanStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (LoanStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_proto_common_common_proto_enumTypes[17].Descriptor()
+}
+
+func (LoanStatus) Type() protoreflect.EnumType {
+	return &file_proto_common_common_proto_enumTypes[17]
+}
+
+func (x LoanStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use LoanStatus.Descriptor instead.
+func (LoanStatus) EnumDescriptor() ([]byte, []int) {
+	return file_proto_common_common_proto_rawDescGZIP(), []int{17}
+}
+
+type ScheduleStatus int32
+
+const (
+	ScheduleStatus_SCHEDULE_STATUS_UNSPECIFIED    ScheduleStatus = 0
+	ScheduleStatus_SCHEDULE_STATUS_PLANNED        ScheduleStatus = 1
+	ScheduleStatus_SCHEDULE_STATUS_PARTIALLY_PAID ScheduleStatus = 2
+	ScheduleStatus_SCHEDULE_STATUS_PAID           ScheduleStatus = 3
+	ScheduleStatus_SCHEDULE_STATUS_OVERDUE        ScheduleStatus = 4
+)
+
+// Enum value maps for ScheduleStatus.
+var (
+	ScheduleStatus_name = map[int32]string{
+		0: "SCHEDULE_STATUS_UNSPECIFIED",
+		1: "SCHEDULE_STATUS_PLANNED",
+		2: "SCHEDULE_STATUS_PARTIALLY_PAID",
+		3: "SCHEDULE_STATUS_PAID",
+		4: "SCHEDULE_STATUS_OVERDUE",
+	}
+	ScheduleStatus_value = map[string]int32{
+		"SCHEDULE_STATUS_UNSPECIFIED":    0,
+		"SCHEDULE_STATUS_PLANNED":        1,
+		"SCHEDULE_STATUS_PARTIALLY_PAID": 2,
+		"SCHEDULE_STATUS_PAID":           3,
+		"SCHEDULE_STATUS_OVERDUE":        4,
+	}
+)
+
+func (x ScheduleStatus) Enum() *ScheduleStatus {
+	p := new(ScheduleStatus)
+	*p = x
+	return p
+}
+
+func (x ScheduleStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ScheduleStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_proto_common_common_proto_enumTypes[18].Descriptor()
+}
+
+func (ScheduleStatus) Type() protoreflect.EnumType {
+	return &file_proto_common_common_proto_enumTypes[18]
+}
+
+func (x ScheduleStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ScheduleStatus.Descriptor instead.
+func (ScheduleStatus) EnumDescriptor() ([]byte, []int) {
+	return file_proto_common_common_proto_rawDescGZIP(), []int{18}
+}
+
+type TrancheStatus int32
+
+const (
+	TrancheStatus_TRANCHE_STATUS_UNSPECIFIED TrancheStatus = 0
+	TrancheStatus_TRANCHE_STATUS_PENDING     TrancheStatus = 1
+	TrancheStatus_TRANCHE_STATUS_DISBURSED   TrancheStatus = 2
+	TrancheStatus_TRANCHE_STATUS_REJECTED    TrancheStatus = 3
+)
+
+// Enum value maps for TrancheStatus.
+var (
+	TrancheStatus_name = map[int32]string{
+		0: "TRANCHE_STATUS_UNSPECIFIED",
+		1: "TRANCHE_STATUS_PENDING",
+		2: "TRANCHE_STATUS_DISBURSED",
+		3: "TRANCHE_STATUS_REJECTED",
+	}
+	TrancheStatus_value = map[string]int32{
+		"TRANCHE_STATUS_UNSPECIFIED": 0,
+		"TRANCHE_STATUS_PENDING":     1,
+		"TRANCHE_STATUS_DISBURSED":   2,
+		"TRANCHE_STATUS_REJECTED":    3,
+	}
+)
+
+func (x TrancheStatus) Enum() *TrancheStatus {
+	p := new(TrancheStatus)
+	*p = x
+	return p
+}
+
+func (x TrancheStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (TrancheStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_proto_common_common_proto_enumTypes[19].Descriptor()
+}
+
+func (TrancheStatus) Type() protoreflect.EnumType {
+	return &file_proto_common_common_proto_enumTypes[19]
+}
+
+func (x TrancheStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use TrancheStatus.Descriptor instead.
+func (TrancheStatus) EnumDescriptor() ([]byte, []int) {
+	return file_proto_common_common_proto_rawDescGZIP(), []int{19}
+}
+
+type RepaymentKind int32
+
+const (
+	RepaymentKind_REPAYMENT_KIND_UNSPECIFIED   RepaymentKind = 0
+	RepaymentKind_REPAYMENT_KIND_SCHEDULED     RepaymentKind = 1
+	RepaymentKind_REPAYMENT_KIND_EARLY_PARTIAL RepaymentKind = 2
+	RepaymentKind_REPAYMENT_KIND_EARLY_FULL    RepaymentKind = 3
+)
+
+// Enum value maps for RepaymentKind.
+var (
+	RepaymentKind_name = map[int32]string{
+		0: "REPAYMENT_KIND_UNSPECIFIED",
+		1: "REPAYMENT_KIND_SCHEDULED",
+		2: "REPAYMENT_KIND_EARLY_PARTIAL",
+		3: "REPAYMENT_KIND_EARLY_FULL",
+	}
+	RepaymentKind_value = map[string]int32{
+		"REPAYMENT_KIND_UNSPECIFIED":   0,
+		"REPAYMENT_KIND_SCHEDULED":     1,
+		"REPAYMENT_KIND_EARLY_PARTIAL": 2,
+		"REPAYMENT_KIND_EARLY_FULL":    3,
+	}
+)
+
+func (x RepaymentKind) Enum() *RepaymentKind {
+	p := new(RepaymentKind)
+	*p = x
+	return p
+}
+
+func (x RepaymentKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RepaymentKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_proto_common_common_proto_enumTypes[20].Descriptor()
+}
+
+func (RepaymentKind) Type() protoreflect.EnumType {
+	return &file_proto_common_common_proto_enumTypes[20]
+}
+
+func (x RepaymentKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RepaymentKind.Descriptor instead.
+func (RepaymentKind) EnumDescriptor() ([]byte, []int) {
+	return file_proto_common_common_proto_rawDescGZIP(), []int{20}
+}
+
+type RepaymentStatus int32
+
+const (
+	RepaymentStatus_REPAYMENT_STATUS_UNSPECIFIED RepaymentStatus = 0
+	RepaymentStatus_REPAYMENT_STATUS_PENDING     RepaymentStatus = 1
+	RepaymentStatus_REPAYMENT_STATUS_POSTED      RepaymentStatus = 2
+	RepaymentStatus_REPAYMENT_STATUS_REJECTED    RepaymentStatus = 3
+)
+
+// Enum value maps for RepaymentStatus.
+var (
+	RepaymentStatus_name = map[int32]string{
+		0: "REPAYMENT_STATUS_UNSPECIFIED",
+		1: "REPAYMENT_STATUS_PENDING",
+		2: "REPAYMENT_STATUS_POSTED",
+		3: "REPAYMENT_STATUS_REJECTED",
+	}
+	RepaymentStatus_value = map[string]int32{
+		"REPAYMENT_STATUS_UNSPECIFIED": 0,
+		"REPAYMENT_STATUS_PENDING":     1,
+		"REPAYMENT_STATUS_POSTED":      2,
+		"REPAYMENT_STATUS_REJECTED":    3,
+	}
+)
+
+func (x RepaymentStatus) Enum() *RepaymentStatus {
+	p := new(RepaymentStatus)
+	*p = x
+	return p
+}
+
+func (x RepaymentStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RepaymentStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_proto_common_common_proto_enumTypes[21].Descriptor()
+}
+
+func (RepaymentStatus) Type() protoreflect.EnumType {
+	return &file_proto_common_common_proto_enumTypes[21]
+}
+
+func (x RepaymentStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RepaymentStatus.Descriptor instead.
+func (RepaymentStatus) EnumDescriptor() ([]byte, []int) {
+	return file_proto_common_common_proto_rawDescGZIP(), []int{21}
+}
+
+type LoanTransactionKind int32
+
+const (
+	LoanTransactionKind_LOAN_TRANSACTION_KIND_UNSPECIFIED      LoanTransactionKind = 0
+	LoanTransactionKind_LOAN_TRANSACTION_KIND_DISBURSEMENT     LoanTransactionKind = 1
+	LoanTransactionKind_LOAN_TRANSACTION_KIND_INTEREST_ACCRUAL LoanTransactionKind = 2
+	LoanTransactionKind_LOAN_TRANSACTION_KIND_REPAYMENT        LoanTransactionKind = 3
+)
+
+// Enum value maps for LoanTransactionKind.
+var (
+	LoanTransactionKind_name = map[int32]string{
+		0: "LOAN_TRANSACTION_KIND_UNSPECIFIED",
+		1: "LOAN_TRANSACTION_KIND_DISBURSEMENT",
+		2: "LOAN_TRANSACTION_KIND_INTEREST_ACCRUAL",
+		3: "LOAN_TRANSACTION_KIND_REPAYMENT",
+	}
+	LoanTransactionKind_value = map[string]int32{
+		"LOAN_TRANSACTION_KIND_UNSPECIFIED":      0,
+		"LOAN_TRANSACTION_KIND_DISBURSEMENT":     1,
+		"LOAN_TRANSACTION_KIND_INTEREST_ACCRUAL": 2,
+		"LOAN_TRANSACTION_KIND_REPAYMENT":        3,
+	}
+)
+
+func (x LoanTransactionKind) Enum() *LoanTransactionKind {
+	p := new(LoanTransactionKind)
+	*p = x
+	return p
+}
+
+func (x LoanTransactionKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (LoanTransactionKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_proto_common_common_proto_enumTypes[22].Descriptor()
+}
+
+func (LoanTransactionKind) Type() protoreflect.EnumType {
+	return &file_proto_common_common_proto_enumTypes[22]
+}
+
+func (x LoanTransactionKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use LoanTransactionKind.Descriptor instead.
+func (LoanTransactionKind) EnumDescriptor() ([]byte, []int) {
+	return file_proto_common_common_proto_rawDescGZIP(), []int{22}
+}
+
 type Money struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	AmountKopecks int64                  `protobuf:"varint,1,opt,name=amount_kopecks,json=amountKopecks,proto3" json:"amount_kopecks,omitempty"`
@@ -743,9 +1308,9 @@ type CompanySnapshot struct {
 	Inn                  string                 `protobuf:"bytes,1,opt,name=inn,proto3" json:"inn,omitempty"`
 	Name                 string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	Okved                string                 `protobuf:"bytes,3,opt,name=okved,proto3" json:"okved,omitempty"`
-	RegisteredAt         string                 `protobuf:"bytes,4,opt,name=registered_at,json=registeredAt,proto3" json:"registered_at,omitempty"` // YYYY-MM-DD
+	RegisteredAt         string                 `protobuf:"bytes,4,opt,name=registered_at,json=registeredAt,proto3" json:"registered_at,omitempty"`
 	Revenue_12M          *Money                 `protobuf:"bytes,5,opt,name=revenue_12m,json=revenue12m,proto3" json:"revenue_12m,omitempty"`
-	Profit_12M           *Money                 `protobuf:"bytes,6,opt,name=profit_12m,json=profit12m,proto3" json:"profit_12m,omitempty"` // Может быть отрицательной.
+	Profit_12M           *Money                 `protobuf:"bytes,6,opt,name=profit_12m,json=profit12m,proto3" json:"profit_12m,omitempty"`
 	Obligations          *Money                 `protobuf:"bytes,7,opt,name=obligations,proto3" json:"obligations,omitempty"`
 	ProfileSchemaVersion *int32                 `protobuf:"varint,8,opt,name=profile_schema_version,json=profileSchemaVersion,proto3,oneof" json:"profile_schema_version,omitempty"`
 	LegalForm            LegalForm              `protobuf:"varint,9,opt,name=legal_form,json=legalForm,proto3,enum=smartcredit.common.LegalForm" json:"legal_form,omitempty"`
@@ -880,7 +1445,7 @@ func (x *CompanySnapshot) GetObligationsAsOf() string {
 
 type DocumentMetadata struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
-	DocumentId     string                 `protobuf:"bytes,1,opt,name=document_id,json=documentId,proto3" json:"document_id,omitempty"` // UUID
+	DocumentId     string                 `protobuf:"bytes,1,opt,name=document_id,json=documentId,proto3" json:"document_id,omitempty"`
 	DocumentType   DocumentType           `protobuf:"varint,2,opt,name=document_type,json=documentType,proto3,enum=smartcredit.common.DocumentType" json:"document_type,omitempty"`
 	FileName       string                 `protobuf:"bytes,3,opt,name=file_name,json=fileName,proto3" json:"file_name,omitempty"`
 	Sha256         string                 `protobuf:"bytes,4,opt,name=sha256,proto3" json:"sha256,omitempty"`
@@ -888,6 +1453,8 @@ type DocumentMetadata struct {
 	IsMock         bool                   `protobuf:"varint,6,opt,name=is_mock,json=isMock,proto3" json:"is_mock,omitempty"`
 	RequirementId  string                 `protobuf:"bytes,7,opt,name=requirement_id,json=requirementId,proto3" json:"requirement_id,omitempty"`
 	CoveragePeriod *DatePeriod            `protobuf:"bytes,8,opt,name=coverage_period,json=coveragePeriod,proto3" json:"coverage_period,omitempty"`
+	ContentType    *string                `protobuf:"bytes,9,opt,name=content_type,json=contentType,proto3,oneof" json:"content_type,omitempty"`
+	SizeBytes      *int64                 `protobuf:"varint,10,opt,name=size_bytes,json=sizeBytes,proto3,oneof" json:"size_bytes,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -978,12 +1545,27 @@ func (x *DocumentMetadata) GetCoveragePeriod() *DatePeriod {
 	return nil
 }
 
+func (x *DocumentMetadata) GetContentType() string {
+	if x != nil && x.ContentType != nil {
+		return *x.ContentType
+	}
+	return ""
+}
+
+func (x *DocumentMetadata) GetSizeBytes() int64 {
+	if x != nil && x.SizeBytes != nil {
+		return *x.SizeBytes
+	}
+	return 0
+}
+
 type ApplicationForm struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
 	Amount             *Money                 `protobuf:"bytes,1,opt,name=amount,proto3" json:"amount,omitempty"`
 	TermMonths         int32                  `protobuf:"varint,2,opt,name=term_months,json=termMonths,proto3" json:"term_months,omitempty"`
 	Purpose            PurposeTag             `protobuf:"varint,3,opt,name=purpose,proto3,enum=smartcredit.common.PurposeTag" json:"purpose,omitempty"`
-	PurposeDescription string                 `protobuf:"bytes,4,opt,name=purpose_description,json=purposeDescription,proto3" json:"purpose_description,omitempty"` // Required for OTHER, at most 1000 Unicode characters.
+	PurposeDescription string                 `protobuf:"bytes,4,opt,name=purpose_description,json=purposeDescription,proto3" json:"purpose_description,omitempty"`
+	CreditRequest      *CreditRequest         `protobuf:"bytes,5,opt,name=credit_request,json=creditRequest,proto3" json:"credit_request,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
@@ -1046,18 +1628,26 @@ func (x *ApplicationForm) GetPurposeDescription() string {
 	return ""
 }
 
+func (x *ApplicationForm) GetCreditRequest() *CreditRequest {
+	if x != nil {
+		return x.CreditRequest
+	}
+	return nil
+}
+
 type Offer struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
-	OfferId        string                 `protobuf:"bytes,1,opt,name=offer_id,json=offerId,proto3" json:"offer_id,omitempty"` // UUID
+	OfferId        string                 `protobuf:"bytes,1,opt,name=offer_id,json=offerId,proto3" json:"offer_id,omitempty"`
 	Kind           OfferKind              `protobuf:"varint,2,opt,name=kind,proto3,enum=smartcredit.common.OfferKind" json:"kind,omitempty"`
 	Amount         *Money                 `protobuf:"bytes,3,opt,name=amount,proto3" json:"amount,omitempty"`
 	TermMonths     int32                  `protobuf:"varint,4,opt,name=term_months,json=termMonths,proto3" json:"term_months,omitempty"`
 	RateBps        int32                  `protobuf:"varint,5,opt,name=rate_bps,json=rateBps,proto3" json:"rate_bps,omitempty"`
 	ExpiresAt      *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
 	Explanation    string                 `protobuf:"bytes,7,opt,name=explanation,proto3" json:"explanation,omitempty"`
-	ProductId      string                 `protobuf:"bytes,8,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"` // Может отличаться от продукта исходной заявки.
+	ProductId      string                 `protobuf:"bytes,8,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
 	ProductVersion int64                  `protobuf:"varint,9,opt,name=product_version,json=productVersion,proto3" json:"product_version,omitempty"`
-	ProductName    string                 `protobuf:"bytes,10,opt,name=product_name,json=productName,proto3" json:"product_name,omitempty"` // Снимок названия на момент предложения.
+	ProductName    string                 `protobuf:"bytes,10,opt,name=product_name,json=productName,proto3" json:"product_name,omitempty"`
+	CreditTerms    *CreditTerms           `protobuf:"bytes,11,opt,name=credit_terms,json=creditTerms,proto3" json:"credit_terms,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -1162,9 +1752,16 @@ func (x *Offer) GetProductName() string {
 	return ""
 }
 
+func (x *Offer) GetCreditTerms() *CreditTerms {
+	if x != nil {
+		return x.CreditTerms
+	}
+	return nil
+}
+
 type InfoRequest struct {
 	state                 protoimpl.MessageState `protogen:"open.v1"`
-	RequestId             string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"` // UUID
+	RequestId             string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	Message               string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
 	RequiredFields        []InfoField            `protobuf:"varint,3,rep,packed,name=required_fields,json=requiredFields,proto3,enum=smartcredit.common.InfoField" json:"required_fields,omitempty"`
 	RequiredDocumentTypes []DocumentType         `protobuf:"varint,4,rep,packed,name=required_document_types,json=requiredDocumentTypes,proto3,enum=smartcredit.common.DocumentType" json:"required_document_types,omitempty"`
@@ -1248,7 +1845,7 @@ func (x *InfoRequest) GetRequirements() []*Requirement {
 
 type Product struct {
 	state                     protoimpl.MessageState `protogen:"open.v1"`
-	ProductId                 string                 `protobuf:"bytes,1,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"` // UUID
+	ProductId                 string                 `protobuf:"bytes,1,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
 	Code                      string                 `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
 	Name                      string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
 	Description               string                 `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
@@ -1261,6 +1858,8 @@ type Product struct {
 	RequiredDocumentTypes     []DocumentType         `protobuf:"varint,11,rep,packed,name=required_document_types,json=requiredDocumentTypes,proto3,enum=smartcredit.common.DocumentType" json:"required_document_types,omitempty"`
 	Version                   int64                  `protobuf:"varint,12,opt,name=version,proto3" json:"version,omitempty"`
 	RequirementsPolicyVersion string                 `protobuf:"bytes,13,opt,name=requirements_policy_version,json=requirementsPolicyVersion,proto3" json:"requirements_policy_version,omitempty"`
+	FinancingModes            []FinancingMode        `protobuf:"varint,14,rep,packed,name=financing_modes,json=financingModes,proto3,enum=smartcredit.common.FinancingMode" json:"financing_modes,omitempty"`
+	SecurityKinds             []SecurityKind         `protobuf:"varint,15,rep,packed,name=security_kinds,json=securityKinds,proto3,enum=smartcredit.common.SecurityKind" json:"security_kinds,omitempty"`
 	unknownFields             protoimpl.UnknownFields
 	sizeCache                 protoimpl.SizeCache
 }
@@ -1386,6 +1985,20 @@ func (x *Product) GetRequirementsPolicyVersion() string {
 	return ""
 }
 
+func (x *Product) GetFinancingModes() []FinancingMode {
+	if x != nil {
+		return x.FinancingModes
+	}
+	return nil
+}
+
+func (x *Product) GetSecurityKinds() []SecurityKind {
+	if x != nil {
+		return x.SecurityKinds
+	}
+	return nil
+}
+
 type DatePeriod struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	From          string                 `protobuf:"bytes,1,opt,name=from,proto3" json:"from,omitempty"`
@@ -1441,7 +2054,7 @@ func (x *DatePeriod) GetTo() string {
 type TaxPeriod struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	From          string                 `protobuf:"bytes,1,opt,name=from,proto3" json:"from,omitempty"`
-	To            *string                `protobuf:"bytes,2,opt,name=to,proto3,oneof" json:"to,omitempty"` // inclusive; absent means still active
+	To            *string                `protobuf:"bytes,2,opt,name=to,proto3,oneof" json:"to,omitempty"`
 	Regimes       []TaxRegime            `protobuf:"varint,3,rep,packed,name=regimes,proto3,enum=smartcredit.common.TaxRegime" json:"regimes,omitempty"`
 	VatStatus     VatStatus              `protobuf:"varint,4,opt,name=vat_status,json=vatStatus,proto3,enum=smartcredit.common.VatStatus" json:"vat_status,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -1722,6 +2335,990 @@ func (x *RequirementsPlan) GetItems() []*Requirement {
 	return nil
 }
 
+type SecurityRequirement struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Kind           SecurityKind           `protobuf:"varint,1,opt,name=kind,proto3,enum=smartcredit.common.SecurityKind" json:"kind,omitempty"`
+	Description    string                 `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
+	CoverageAmount *Money                 `protobuf:"bytes,3,opt,name=coverage_amount,json=coverageAmount,proto3" json:"coverage_amount,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *SecurityRequirement) Reset() {
+	*x = SecurityRequirement{}
+	mi := &file_proto_common_common_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SecurityRequirement) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SecurityRequirement) ProtoMessage() {}
+
+func (x *SecurityRequirement) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_common_common_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SecurityRequirement.ProtoReflect.Descriptor instead.
+func (*SecurityRequirement) Descriptor() ([]byte, []int) {
+	return file_proto_common_common_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *SecurityRequirement) GetKind() SecurityKind {
+	if x != nil {
+		return x.Kind
+	}
+	return SecurityKind_SECURITY_KIND_UNSPECIFIED
+}
+
+func (x *SecurityRequirement) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *SecurityRequirement) GetCoverageAmount() *Money {
+	if x != nil {
+		return x.CoverageAmount
+	}
+	return nil
+}
+
+type SecuritySubmission struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Kind           SecurityKind           `protobuf:"varint,1,opt,name=kind,proto3,enum=smartcredit.common.SecurityKind" json:"kind,omitempty"`
+	ProviderName   string                 `protobuf:"bytes,2,opt,name=provider_name,json=providerName,proto3" json:"provider_name,omitempty"`
+	ProviderInn    *string                `protobuf:"bytes,3,opt,name=provider_inn,json=providerInn,proto3,oneof" json:"provider_inn,omitempty"`
+	Description    string                 `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
+	CoverageAmount *Money                 `protobuf:"bytes,5,opt,name=coverage_amount,json=coverageAmount,proto3" json:"coverage_amount,omitempty"`
+	DocumentIds    []string               `protobuf:"bytes,6,rep,name=document_ids,json=documentIds,proto3" json:"document_ids,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *SecuritySubmission) Reset() {
+	*x = SecuritySubmission{}
+	mi := &file_proto_common_common_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SecuritySubmission) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SecuritySubmission) ProtoMessage() {}
+
+func (x *SecuritySubmission) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_common_common_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SecuritySubmission.ProtoReflect.Descriptor instead.
+func (*SecuritySubmission) Descriptor() ([]byte, []int) {
+	return file_proto_common_common_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *SecuritySubmission) GetKind() SecurityKind {
+	if x != nil {
+		return x.Kind
+	}
+	return SecurityKind_SECURITY_KIND_UNSPECIFIED
+}
+
+func (x *SecuritySubmission) GetProviderName() string {
+	if x != nil {
+		return x.ProviderName
+	}
+	return ""
+}
+
+func (x *SecuritySubmission) GetProviderInn() string {
+	if x != nil && x.ProviderInn != nil {
+		return *x.ProviderInn
+	}
+	return ""
+}
+
+func (x *SecuritySubmission) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *SecuritySubmission) GetCoverageAmount() *Money {
+	if x != nil {
+		return x.CoverageAmount
+	}
+	return nil
+}
+
+func (x *SecuritySubmission) GetDocumentIds() []string {
+	if x != nil {
+		return x.DocumentIds
+	}
+	return nil
+}
+
+type SecurityItem struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Id             string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Kind           SecurityKind           `protobuf:"varint,2,opt,name=kind,proto3,enum=smartcredit.common.SecurityKind" json:"kind,omitempty"`
+	ProviderName   string                 `protobuf:"bytes,3,opt,name=provider_name,json=providerName,proto3" json:"provider_name,omitempty"`
+	ProviderInn    *string                `protobuf:"bytes,4,opt,name=provider_inn,json=providerInn,proto3,oneof" json:"provider_inn,omitempty"`
+	Description    string                 `protobuf:"bytes,5,opt,name=description,proto3" json:"description,omitempty"`
+	CoverageAmount *Money                 `protobuf:"bytes,6,opt,name=coverage_amount,json=coverageAmount,proto3" json:"coverage_amount,omitempty"`
+	DocumentIds    []string               `protobuf:"bytes,7,rep,name=document_ids,json=documentIds,proto3" json:"document_ids,omitempty"`
+	Status         SecurityStatus         `protobuf:"varint,8,opt,name=status,proto3,enum=smartcredit.common.SecurityStatus" json:"status,omitempty"`
+	PublicReason   *string                `protobuf:"bytes,9,opt,name=public_reason,json=publicReason,proto3,oneof" json:"public_reason,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *SecurityItem) Reset() {
+	*x = SecurityItem{}
+	mi := &file_proto_common_common_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SecurityItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SecurityItem) ProtoMessage() {}
+
+func (x *SecurityItem) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_common_common_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SecurityItem.ProtoReflect.Descriptor instead.
+func (*SecurityItem) Descriptor() ([]byte, []int) {
+	return file_proto_common_common_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *SecurityItem) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *SecurityItem) GetKind() SecurityKind {
+	if x != nil {
+		return x.Kind
+	}
+	return SecurityKind_SECURITY_KIND_UNSPECIFIED
+}
+
+func (x *SecurityItem) GetProviderName() string {
+	if x != nil {
+		return x.ProviderName
+	}
+	return ""
+}
+
+func (x *SecurityItem) GetProviderInn() string {
+	if x != nil && x.ProviderInn != nil {
+		return *x.ProviderInn
+	}
+	return ""
+}
+
+func (x *SecurityItem) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *SecurityItem) GetCoverageAmount() *Money {
+	if x != nil {
+		return x.CoverageAmount
+	}
+	return nil
+}
+
+func (x *SecurityItem) GetDocumentIds() []string {
+	if x != nil {
+		return x.DocumentIds
+	}
+	return nil
+}
+
+func (x *SecurityItem) GetStatus() SecurityStatus {
+	if x != nil {
+		return x.Status
+	}
+	return SecurityStatus_SECURITY_STATUS_UNSPECIFIED
+}
+
+func (x *SecurityItem) GetPublicReason() string {
+	if x != nil && x.PublicReason != nil {
+		return *x.PublicReason
+	}
+	return ""
+}
+
+type CreditRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	FinancingMode FinancingMode          `protobuf:"varint,1,opt,name=financing_mode,json=financingMode,proto3,enum=smartcredit.common.FinancingMode" json:"financing_mode,omitempty"`
+	Securities    []*SecuritySubmission  `protobuf:"bytes,2,rep,name=securities,proto3" json:"securities,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreditRequest) Reset() {
+	*x = CreditRequest{}
+	mi := &file_proto_common_common_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreditRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreditRequest) ProtoMessage() {}
+
+func (x *CreditRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_common_common_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreditRequest.ProtoReflect.Descriptor instead.
+func (*CreditRequest) Descriptor() ([]byte, []int) {
+	return file_proto_common_common_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *CreditRequest) GetFinancingMode() FinancingMode {
+	if x != nil {
+		return x.FinancingMode
+	}
+	return FinancingMode_FINANCING_MODE_UNSPECIFIED
+}
+
+func (x *CreditRequest) GetSecurities() []*SecuritySubmission {
+	if x != nil {
+		return x.Securities
+	}
+	return nil
+}
+
+type CreditTerms struct {
+	state                protoimpl.MessageState `protogen:"open.v1"`
+	FinancingMode        FinancingMode          `protobuf:"varint,1,opt,name=financing_mode,json=financingMode,proto3,enum=smartcredit.common.FinancingMode" json:"financing_mode,omitempty"`
+	DrawdownDeadline     *string                `protobuf:"bytes,2,opt,name=drawdown_deadline,json=drawdownDeadline,proto3,oneof" json:"drawdown_deadline,omitempty"`
+	RepaymentMethod      RepaymentMethod        `protobuf:"varint,3,opt,name=repayment_method,json=repaymentMethod,proto3,enum=smartcredit.common.RepaymentMethod" json:"repayment_method,omitempty"`
+	InterestDayCount     InterestDayCount       `protobuf:"varint,4,opt,name=interest_day_count,json=interestDayCount,proto3,enum=smartcredit.common.InterestDayCount" json:"interest_day_count,omitempty"`
+	SecurityRequirements []*SecurityRequirement `protobuf:"bytes,5,rep,name=security_requirements,json=securityRequirements,proto3" json:"security_requirements,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *CreditTerms) Reset() {
+	*x = CreditTerms{}
+	mi := &file_proto_common_common_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreditTerms) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreditTerms) ProtoMessage() {}
+
+func (x *CreditTerms) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_common_common_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreditTerms.ProtoReflect.Descriptor instead.
+func (*CreditTerms) Descriptor() ([]byte, []int) {
+	return file_proto_common_common_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *CreditTerms) GetFinancingMode() FinancingMode {
+	if x != nil {
+		return x.FinancingMode
+	}
+	return FinancingMode_FINANCING_MODE_UNSPECIFIED
+}
+
+func (x *CreditTerms) GetDrawdownDeadline() string {
+	if x != nil && x.DrawdownDeadline != nil {
+		return *x.DrawdownDeadline
+	}
+	return ""
+}
+
+func (x *CreditTerms) GetRepaymentMethod() RepaymentMethod {
+	if x != nil {
+		return x.RepaymentMethod
+	}
+	return RepaymentMethod_REPAYMENT_METHOD_UNSPECIFIED
+}
+
+func (x *CreditTerms) GetInterestDayCount() InterestDayCount {
+	if x != nil {
+		return x.InterestDayCount
+	}
+	return InterestDayCount_INTEREST_DAY_COUNT_UNSPECIFIED
+}
+
+func (x *CreditTerms) GetSecurityRequirements() []*SecurityRequirement {
+	if x != nil {
+		return x.SecurityRequirements
+	}
+	return nil
+}
+
+type Loan struct {
+	state                protoimpl.MessageState `protogen:"open.v1"`
+	Id                   string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	ApplicationId        string                 `protobuf:"bytes,2,opt,name=application_id,json=applicationId,proto3" json:"application_id,omitempty"`
+	Status               LoanStatus             `protobuf:"varint,3,opt,name=status,proto3,enum=smartcredit.common.LoanStatus" json:"status,omitempty"`
+	Terms                *CreditTerms           `protobuf:"bytes,4,opt,name=terms,proto3" json:"terms,omitempty"`
+	LimitAmount          *Money                 `protobuf:"bytes,5,opt,name=limit_amount,json=limitAmount,proto3" json:"limit_amount,omitempty"`
+	RateBps              int32                  `protobuf:"varint,6,opt,name=rate_bps,json=rateBps,proto3" json:"rate_bps,omitempty"`
+	TotalDisbursed       *Money                 `protobuf:"bytes,7,opt,name=total_disbursed,json=totalDisbursed,proto3" json:"total_disbursed,omitempty"`
+	AvailableLimit       *Money                 `protobuf:"bytes,8,opt,name=available_limit,json=availableLimit,proto3" json:"available_limit,omitempty"`
+	PrincipalOutstanding *Money                 `protobuf:"bytes,9,opt,name=principal_outstanding,json=principalOutstanding,proto3" json:"principal_outstanding,omitempty"`
+	AccruedInterest      *Money                 `protobuf:"bytes,10,opt,name=accrued_interest,json=accruedInterest,proto3" json:"accrued_interest,omitempty"`
+	OverduePrincipal     *Money                 `protobuf:"bytes,11,opt,name=overdue_principal,json=overduePrincipal,proto3" json:"overdue_principal,omitempty"`
+	OverdueInterest      *Money                 `protobuf:"bytes,12,opt,name=overdue_interest,json=overdueInterest,proto3" json:"overdue_interest,omitempty"`
+	Securities           []*SecurityItem        `protobuf:"bytes,13,rep,name=securities,proto3" json:"securities,omitempty"`
+	OpenedAt             *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=opened_at,json=openedAt,proto3" json:"opened_at,omitempty"`
+	MaturityDate         string                 `protobuf:"bytes,15,opt,name=maturity_date,json=maturityDate,proto3" json:"maturity_date,omitempty"`
+	AsOfDate             string                 `protobuf:"bytes,16,opt,name=as_of_date,json=asOfDate,proto3" json:"as_of_date,omitempty"`
+	Version              int64                  `protobuf:"varint,17,opt,name=version,proto3" json:"version,omitempty"`
+	OrgId                string                 `protobuf:"bytes,18,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	BorrowerName         string                 `protobuf:"bytes,19,opt,name=borrower_name,json=borrowerName,proto3" json:"borrower_name,omitempty"`
+	NextPayment          *ScheduleEntry         `protobuf:"bytes,20,opt,name=next_payment,json=nextPayment,proto3" json:"next_payment,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *Loan) Reset() {
+	*x = Loan{}
+	mi := &file_proto_common_common_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Loan) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Loan) ProtoMessage() {}
+
+func (x *Loan) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_common_common_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Loan.ProtoReflect.Descriptor instead.
+func (*Loan) Descriptor() ([]byte, []int) {
+	return file_proto_common_common_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *Loan) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Loan) GetApplicationId() string {
+	if x != nil {
+		return x.ApplicationId
+	}
+	return ""
+}
+
+func (x *Loan) GetStatus() LoanStatus {
+	if x != nil {
+		return x.Status
+	}
+	return LoanStatus_LOAN_STATUS_UNSPECIFIED
+}
+
+func (x *Loan) GetTerms() *CreditTerms {
+	if x != nil {
+		return x.Terms
+	}
+	return nil
+}
+
+func (x *Loan) GetLimitAmount() *Money {
+	if x != nil {
+		return x.LimitAmount
+	}
+	return nil
+}
+
+func (x *Loan) GetRateBps() int32 {
+	if x != nil {
+		return x.RateBps
+	}
+	return 0
+}
+
+func (x *Loan) GetTotalDisbursed() *Money {
+	if x != nil {
+		return x.TotalDisbursed
+	}
+	return nil
+}
+
+func (x *Loan) GetAvailableLimit() *Money {
+	if x != nil {
+		return x.AvailableLimit
+	}
+	return nil
+}
+
+func (x *Loan) GetPrincipalOutstanding() *Money {
+	if x != nil {
+		return x.PrincipalOutstanding
+	}
+	return nil
+}
+
+func (x *Loan) GetAccruedInterest() *Money {
+	if x != nil {
+		return x.AccruedInterest
+	}
+	return nil
+}
+
+func (x *Loan) GetOverduePrincipal() *Money {
+	if x != nil {
+		return x.OverduePrincipal
+	}
+	return nil
+}
+
+func (x *Loan) GetOverdueInterest() *Money {
+	if x != nil {
+		return x.OverdueInterest
+	}
+	return nil
+}
+
+func (x *Loan) GetSecurities() []*SecurityItem {
+	if x != nil {
+		return x.Securities
+	}
+	return nil
+}
+
+func (x *Loan) GetOpenedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.OpenedAt
+	}
+	return nil
+}
+
+func (x *Loan) GetMaturityDate() string {
+	if x != nil {
+		return x.MaturityDate
+	}
+	return ""
+}
+
+func (x *Loan) GetAsOfDate() string {
+	if x != nil {
+		return x.AsOfDate
+	}
+	return ""
+}
+
+func (x *Loan) GetVersion() int64 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *Loan) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *Loan) GetBorrowerName() string {
+	if x != nil {
+		return x.BorrowerName
+	}
+	return ""
+}
+
+func (x *Loan) GetNextPayment() *ScheduleEntry {
+	if x != nil {
+		return x.NextPayment
+	}
+	return nil
+}
+
+type ScheduleEntry struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	DueDate       string                 `protobuf:"bytes,2,opt,name=due_date,json=dueDate,proto3" json:"due_date,omitempty"`
+	PrincipalDue  *Money                 `protobuf:"bytes,3,opt,name=principal_due,json=principalDue,proto3" json:"principal_due,omitempty"`
+	InterestDue   *Money                 `protobuf:"bytes,4,opt,name=interest_due,json=interestDue,proto3" json:"interest_due,omitempty"`
+	PrincipalPaid *Money                 `protobuf:"bytes,5,opt,name=principal_paid,json=principalPaid,proto3" json:"principal_paid,omitempty"`
+	InterestPaid  *Money                 `protobuf:"bytes,6,opt,name=interest_paid,json=interestPaid,proto3" json:"interest_paid,omitempty"`
+	Status        ScheduleStatus         `protobuf:"varint,7,opt,name=status,proto3,enum=smartcredit.common.ScheduleStatus" json:"status,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ScheduleEntry) Reset() {
+	*x = ScheduleEntry{}
+	mi := &file_proto_common_common_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ScheduleEntry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ScheduleEntry) ProtoMessage() {}
+
+func (x *ScheduleEntry) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_common_common_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ScheduleEntry.ProtoReflect.Descriptor instead.
+func (*ScheduleEntry) Descriptor() ([]byte, []int) {
+	return file_proto_common_common_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *ScheduleEntry) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *ScheduleEntry) GetDueDate() string {
+	if x != nil {
+		return x.DueDate
+	}
+	return ""
+}
+
+func (x *ScheduleEntry) GetPrincipalDue() *Money {
+	if x != nil {
+		return x.PrincipalDue
+	}
+	return nil
+}
+
+func (x *ScheduleEntry) GetInterestDue() *Money {
+	if x != nil {
+		return x.InterestDue
+	}
+	return nil
+}
+
+func (x *ScheduleEntry) GetPrincipalPaid() *Money {
+	if x != nil {
+		return x.PrincipalPaid
+	}
+	return nil
+}
+
+func (x *ScheduleEntry) GetInterestPaid() *Money {
+	if x != nil {
+		return x.InterestPaid
+	}
+	return nil
+}
+
+func (x *ScheduleEntry) GetStatus() ScheduleStatus {
+	if x != nil {
+		return x.Status
+	}
+	return ScheduleStatus_SCHEDULE_STATUS_UNSPECIFIED
+}
+
+type TrancheRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	LoanId        string                 `protobuf:"bytes,2,opt,name=loan_id,json=loanId,proto3" json:"loan_id,omitempty"`
+	Amount        *Money                 `protobuf:"bytes,3,opt,name=amount,proto3" json:"amount,omitempty"`
+	Status        TrancheStatus          `protobuf:"varint,4,opt,name=status,proto3,enum=smartcredit.common.TrancheStatus" json:"status,omitempty"`
+	RequestedAt   *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=requested_at,json=requestedAt,proto3" json:"requested_at,omitempty"`
+	ProcessedAt   *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=processed_at,json=processedAt,proto3" json:"processed_at,omitempty"`
+	PublicReason  *string                `protobuf:"bytes,7,opt,name=public_reason,json=publicReason,proto3,oneof" json:"public_reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TrancheRequest) Reset() {
+	*x = TrancheRequest{}
+	mi := &file_proto_common_common_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TrancheRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TrancheRequest) ProtoMessage() {}
+
+func (x *TrancheRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_common_common_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TrancheRequest.ProtoReflect.Descriptor instead.
+func (*TrancheRequest) Descriptor() ([]byte, []int) {
+	return file_proto_common_common_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *TrancheRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *TrancheRequest) GetLoanId() string {
+	if x != nil {
+		return x.LoanId
+	}
+	return ""
+}
+
+func (x *TrancheRequest) GetAmount() *Money {
+	if x != nil {
+		return x.Amount
+	}
+	return nil
+}
+
+func (x *TrancheRequest) GetStatus() TrancheStatus {
+	if x != nil {
+		return x.Status
+	}
+	return TrancheStatus_TRANCHE_STATUS_UNSPECIFIED
+}
+
+func (x *TrancheRequest) GetRequestedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.RequestedAt
+	}
+	return nil
+}
+
+func (x *TrancheRequest) GetProcessedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ProcessedAt
+	}
+	return nil
+}
+
+func (x *TrancheRequest) GetPublicReason() string {
+	if x != nil && x.PublicReason != nil {
+		return *x.PublicReason
+	}
+	return ""
+}
+
+type Repayment struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Id               string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	LoanId           string                 `protobuf:"bytes,2,opt,name=loan_id,json=loanId,proto3" json:"loan_id,omitempty"`
+	Amount           *Money                 `protobuf:"bytes,3,opt,name=amount,proto3" json:"amount,omitempty"`
+	Kind             RepaymentKind          `protobuf:"varint,4,opt,name=kind,proto3,enum=smartcredit.common.RepaymentKind" json:"kind,omitempty"`
+	Status           RepaymentStatus        `protobuf:"varint,5,opt,name=status,proto3,enum=smartcredit.common.RepaymentStatus" json:"status,omitempty"`
+	RequestedAt      *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=requested_at,json=requestedAt,proto3" json:"requested_at,omitempty"`
+	ProcessedAt      *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=processed_at,json=processedAt,proto3" json:"processed_at,omitempty"`
+	PrincipalApplied *Money                 `protobuf:"bytes,8,opt,name=principal_applied,json=principalApplied,proto3" json:"principal_applied,omitempty"`
+	InterestApplied  *Money                 `protobuf:"bytes,9,opt,name=interest_applied,json=interestApplied,proto3" json:"interest_applied,omitempty"`
+	PublicReason     *string                `protobuf:"bytes,10,opt,name=public_reason,json=publicReason,proto3,oneof" json:"public_reason,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *Repayment) Reset() {
+	*x = Repayment{}
+	mi := &file_proto_common_common_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Repayment) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Repayment) ProtoMessage() {}
+
+func (x *Repayment) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_common_common_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Repayment.ProtoReflect.Descriptor instead.
+func (*Repayment) Descriptor() ([]byte, []int) {
+	return file_proto_common_common_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *Repayment) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Repayment) GetLoanId() string {
+	if x != nil {
+		return x.LoanId
+	}
+	return ""
+}
+
+func (x *Repayment) GetAmount() *Money {
+	if x != nil {
+		return x.Amount
+	}
+	return nil
+}
+
+func (x *Repayment) GetKind() RepaymentKind {
+	if x != nil {
+		return x.Kind
+	}
+	return RepaymentKind_REPAYMENT_KIND_UNSPECIFIED
+}
+
+func (x *Repayment) GetStatus() RepaymentStatus {
+	if x != nil {
+		return x.Status
+	}
+	return RepaymentStatus_REPAYMENT_STATUS_UNSPECIFIED
+}
+
+func (x *Repayment) GetRequestedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.RequestedAt
+	}
+	return nil
+}
+
+func (x *Repayment) GetProcessedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ProcessedAt
+	}
+	return nil
+}
+
+func (x *Repayment) GetPrincipalApplied() *Money {
+	if x != nil {
+		return x.PrincipalApplied
+	}
+	return nil
+}
+
+func (x *Repayment) GetInterestApplied() *Money {
+	if x != nil {
+		return x.InterestApplied
+	}
+	return nil
+}
+
+func (x *Repayment) GetPublicReason() string {
+	if x != nil && x.PublicReason != nil {
+		return *x.PublicReason
+	}
+	return ""
+}
+
+type LoanTransaction struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	Id                 string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	LoanId             string                 `protobuf:"bytes,2,opt,name=loan_id,json=loanId,proto3" json:"loan_id,omitempty"`
+	Kind               LoanTransactionKind    `protobuf:"varint,3,opt,name=kind,proto3,enum=smartcredit.common.LoanTransactionKind" json:"kind,omitempty"`
+	Amount             *Money                 `protobuf:"bytes,4,opt,name=amount,proto3" json:"amount,omitempty"`
+	PrincipalComponent *Money                 `protobuf:"bytes,5,opt,name=principal_component,json=principalComponent,proto3" json:"principal_component,omitempty"`
+	InterestComponent  *Money                 `protobuf:"bytes,6,opt,name=interest_component,json=interestComponent,proto3" json:"interest_component,omitempty"`
+	BusinessDate       string                 `protobuf:"bytes,7,opt,name=business_date,json=businessDate,proto3" json:"business_date,omitempty"`
+	PostedAt           *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=posted_at,json=postedAt,proto3" json:"posted_at,omitempty"`
+	RequestId          *string                `protobuf:"bytes,9,opt,name=request_id,json=requestId,proto3,oneof" json:"request_id,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *LoanTransaction) Reset() {
+	*x = LoanTransaction{}
+	mi := &file_proto_common_common_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LoanTransaction) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LoanTransaction) ProtoMessage() {}
+
+func (x *LoanTransaction) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_common_common_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LoanTransaction.ProtoReflect.Descriptor instead.
+func (*LoanTransaction) Descriptor() ([]byte, []int) {
+	return file_proto_common_common_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *LoanTransaction) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *LoanTransaction) GetLoanId() string {
+	if x != nil {
+		return x.LoanId
+	}
+	return ""
+}
+
+func (x *LoanTransaction) GetKind() LoanTransactionKind {
+	if x != nil {
+		return x.Kind
+	}
+	return LoanTransactionKind_LOAN_TRANSACTION_KIND_UNSPECIFIED
+}
+
+func (x *LoanTransaction) GetAmount() *Money {
+	if x != nil {
+		return x.Amount
+	}
+	return nil
+}
+
+func (x *LoanTransaction) GetPrincipalComponent() *Money {
+	if x != nil {
+		return x.PrincipalComponent
+	}
+	return nil
+}
+
+func (x *LoanTransaction) GetInterestComponent() *Money {
+	if x != nil {
+		return x.InterestComponent
+	}
+	return nil
+}
+
+func (x *LoanTransaction) GetBusinessDate() string {
+	if x != nil {
+		return x.BusinessDate
+	}
+	return ""
+}
+
+func (x *LoanTransaction) GetPostedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.PostedAt
+	}
+	return nil
+}
+
+func (x *LoanTransaction) GetRequestId() string {
+	if x != nil && x.RequestId != nil {
+		return *x.RequestId
+	}
+	return ""
+}
+
 var File_proto_common_common_proto protoreflect.FileDescriptor
 
 const file_proto_common_common_proto_rawDesc = "" +
@@ -1749,7 +3346,7 @@ const file_proto_common_common_proto_rawDesc = "" +
 	"\x10financial_period\x18\v \x01(\v2\x1e.smartcredit.common.DatePeriodR\x0ffinancialPeriod\x12K\n" +
 	"\x0ffinancial_basis\x18\f \x01(\x0e2\".smartcredit.common.FinancialBasisR\x0efinancialBasis\x12*\n" +
 	"\x11obligations_as_of\x18\r \x01(\tR\x0fobligationsAsOfB\x19\n" +
-	"\x17_profile_schema_version\"\xf5\x02\n" +
+	"\x17_profile_schema_version\"\xe1\x03\n" +
 	"\x10DocumentMetadata\x12\x1f\n" +
 	"\vdocument_id\x18\x01 \x01(\tR\n" +
 	"documentId\x12E\n" +
@@ -1760,13 +3357,20 @@ const file_proto_common_common_proto_rawDesc = "" +
 	"uploadedAt\x12\x17\n" +
 	"\ais_mock\x18\x06 \x01(\bR\x06isMock\x12%\n" +
 	"\x0erequirement_id\x18\a \x01(\tR\rrequirementId\x12G\n" +
-	"\x0fcoverage_period\x18\b \x01(\v2\x1e.smartcredit.common.DatePeriodR\x0ecoveragePeriod\"\xd0\x01\n" +
+	"\x0fcoverage_period\x18\b \x01(\v2\x1e.smartcredit.common.DatePeriodR\x0ecoveragePeriod\x12&\n" +
+	"\fcontent_type\x18\t \x01(\tH\x00R\vcontentType\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"size_bytes\x18\n" +
+	" \x01(\x03H\x01R\tsizeBytes\x88\x01\x01B\x0f\n" +
+	"\r_content_typeB\r\n" +
+	"\v_size_bytes\"\x9a\x02\n" +
 	"\x0fApplicationForm\x121\n" +
 	"\x06amount\x18\x01 \x01(\v2\x19.smartcredit.common.MoneyR\x06amount\x12\x1f\n" +
 	"\vterm_months\x18\x02 \x01(\x05R\n" +
 	"termMonths\x128\n" +
 	"\apurpose\x18\x03 \x01(\x0e2\x1e.smartcredit.common.PurposeTagR\apurpose\x12/\n" +
-	"\x13purpose_description\x18\x04 \x01(\tR\x12purposeDescription\"\x8c\x03\n" +
+	"\x13purpose_description\x18\x04 \x01(\tR\x12purposeDescription\x12H\n" +
+	"\x0ecredit_request\x18\x05 \x01(\v2!.smartcredit.common.CreditRequestR\rcreditRequest\"\xd0\x03\n" +
 	"\x05Offer\x12\x19\n" +
 	"\boffer_id\x18\x01 \x01(\tR\aofferId\x121\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x1d.smartcredit.common.OfferKindR\x04kind\x121\n" +
@@ -1781,7 +3385,8 @@ const file_proto_common_common_proto_rawDesc = "" +
 	"product_id\x18\b \x01(\tR\tproductId\x12'\n" +
 	"\x0fproduct_version\x18\t \x01(\x03R\x0eproductVersion\x12!\n" +
 	"\fproduct_name\x18\n" +
-	" \x01(\tR\vproductName\"\xe8\x02\n" +
+	" \x01(\tR\vproductName\x12B\n" +
+	"\fcredit_terms\x18\v \x01(\v2\x1f.smartcredit.common.CreditTermsR\vcreditTerms\"\xe8\x02\n" +
 	"\vInfoRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x18\n" +
@@ -1790,7 +3395,7 @@ const file_proto_common_common_proto_rawDesc = "" +
 	"\x17required_document_types\x18\x04 \x03(\x0e2 .smartcredit.common.DocumentTypeR\x15requiredDocumentTypes\x129\n" +
 	"\n" +
 	"created_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12C\n" +
-	"\frequirements\x18\x06 \x03(\v2\x1f.smartcredit.common.RequirementR\frequirements\"\xdd\x04\n" +
+	"\frequirements\x18\x06 \x03(\v2\x1f.smartcredit.common.RequirementR\frequirements\"\xf2\x05\n" +
 	"\aProduct\x12\x1d\n" +
 	"\n" +
 	"product_id\x18\x01 \x01(\tR\tproductId\x12\x12\n" +
@@ -1808,7 +3413,9 @@ const file_proto_common_common_proto_rawDesc = "" +
 	" \x01(\x05R\x11indicativeRateBps\x12X\n" +
 	"\x17required_document_types\x18\v \x03(\x0e2 .smartcredit.common.DocumentTypeR\x15requiredDocumentTypes\x12\x18\n" +
 	"\aversion\x18\f \x01(\x03R\aversion\x12>\n" +
-	"\x1brequirements_policy_version\x18\r \x01(\tR\x19requirementsPolicyVersion\"0\n" +
+	"\x1brequirements_policy_version\x18\r \x01(\tR\x19requirementsPolicyVersion\x12J\n" +
+	"\x0ffinancing_modes\x18\x0e \x03(\x0e2!.smartcredit.common.FinancingModeR\x0efinancingModes\x12G\n" +
+	"\x0esecurity_kinds\x18\x0f \x03(\x0e2 .smartcredit.common.SecurityKindR\rsecurityKinds\"0\n" +
 	"\n" +
 	"DatePeriod\x12\x12\n" +
 	"\x04from\x18\x01 \x01(\tR\x04from\x12\x0e\n" +
@@ -1844,14 +3451,117 @@ const file_proto_common_common_proto_rawDesc = "" +
 	"can_submit\x18\x03 \x01(\bR\tcanSubmit\x12;\n" +
 	"\x05route\x18\x04 \x01(\x0e2%.smartcredit.common.RequirementsRouteR\x05route\x12!\n" +
 	"\freason_codes\x18\x05 \x03(\tR\vreasonCodes\x125\n" +
-	"\x05items\x18\x06 \x03(\v2\x1f.smartcredit.common.RequirementR\x05items*\x97\x01\n" +
+	"\x05items\x18\x06 \x03(\v2\x1f.smartcredit.common.RequirementR\x05items\"\xb1\x01\n" +
+	"\x13SecurityRequirement\x124\n" +
+	"\x04kind\x18\x01 \x01(\x0e2 .smartcredit.common.SecurityKindR\x04kind\x12 \n" +
+	"\vdescription\x18\x02 \x01(\tR\vdescription\x12B\n" +
+	"\x0fcoverage_amount\x18\x03 \x01(\v2\x19.smartcredit.common.MoneyR\x0ecoverageAmount\"\xb1\x02\n" +
+	"\x12SecuritySubmission\x124\n" +
+	"\x04kind\x18\x01 \x01(\x0e2 .smartcredit.common.SecurityKindR\x04kind\x12#\n" +
+	"\rprovider_name\x18\x02 \x01(\tR\fproviderName\x12&\n" +
+	"\fprovider_inn\x18\x03 \x01(\tH\x00R\vproviderInn\x88\x01\x01\x12 \n" +
+	"\vdescription\x18\x04 \x01(\tR\vdescription\x12B\n" +
+	"\x0fcoverage_amount\x18\x05 \x01(\v2\x19.smartcredit.common.MoneyR\x0ecoverageAmount\x12!\n" +
+	"\fdocument_ids\x18\x06 \x03(\tR\vdocumentIdsB\x0f\n" +
+	"\r_provider_inn\"\xb3\x03\n" +
+	"\fSecurityItem\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x124\n" +
+	"\x04kind\x18\x02 \x01(\x0e2 .smartcredit.common.SecurityKindR\x04kind\x12#\n" +
+	"\rprovider_name\x18\x03 \x01(\tR\fproviderName\x12&\n" +
+	"\fprovider_inn\x18\x04 \x01(\tH\x00R\vproviderInn\x88\x01\x01\x12 \n" +
+	"\vdescription\x18\x05 \x01(\tR\vdescription\x12B\n" +
+	"\x0fcoverage_amount\x18\x06 \x01(\v2\x19.smartcredit.common.MoneyR\x0ecoverageAmount\x12!\n" +
+	"\fdocument_ids\x18\a \x03(\tR\vdocumentIds\x12:\n" +
+	"\x06status\x18\b \x01(\x0e2\".smartcredit.common.SecurityStatusR\x06status\x12(\n" +
+	"\rpublic_reason\x18\t \x01(\tH\x01R\fpublicReason\x88\x01\x01B\x0f\n" +
+	"\r_provider_innB\x10\n" +
+	"\x0e_public_reason\"\xa1\x01\n" +
+	"\rCreditRequest\x12H\n" +
+	"\x0efinancing_mode\x18\x01 \x01(\x0e2!.smartcredit.common.FinancingModeR\rfinancingMode\x12F\n" +
+	"\n" +
+	"securities\x18\x02 \x03(\v2&.smartcredit.common.SecuritySubmissionR\n" +
+	"securities\"\xa1\x03\n" +
+	"\vCreditTerms\x12H\n" +
+	"\x0efinancing_mode\x18\x01 \x01(\x0e2!.smartcredit.common.FinancingModeR\rfinancingMode\x120\n" +
+	"\x11drawdown_deadline\x18\x02 \x01(\tH\x00R\x10drawdownDeadline\x88\x01\x01\x12N\n" +
+	"\x10repayment_method\x18\x03 \x01(\x0e2#.smartcredit.common.RepaymentMethodR\x0frepaymentMethod\x12R\n" +
+	"\x12interest_day_count\x18\x04 \x01(\x0e2$.smartcredit.common.InterestDayCountR\x10interestDayCount\x12\\\n" +
+	"\x15security_requirements\x18\x05 \x03(\v2'.smartcredit.common.SecurityRequirementR\x14securityRequirementsB\x14\n" +
+	"\x12_drawdown_deadline\"\x8b\b\n" +
+	"\x04Loan\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12%\n" +
+	"\x0eapplication_id\x18\x02 \x01(\tR\rapplicationId\x126\n" +
+	"\x06status\x18\x03 \x01(\x0e2\x1e.smartcredit.common.LoanStatusR\x06status\x125\n" +
+	"\x05terms\x18\x04 \x01(\v2\x1f.smartcredit.common.CreditTermsR\x05terms\x12<\n" +
+	"\flimit_amount\x18\x05 \x01(\v2\x19.smartcredit.common.MoneyR\vlimitAmount\x12\x19\n" +
+	"\brate_bps\x18\x06 \x01(\x05R\arateBps\x12B\n" +
+	"\x0ftotal_disbursed\x18\a \x01(\v2\x19.smartcredit.common.MoneyR\x0etotalDisbursed\x12B\n" +
+	"\x0favailable_limit\x18\b \x01(\v2\x19.smartcredit.common.MoneyR\x0eavailableLimit\x12N\n" +
+	"\x15principal_outstanding\x18\t \x01(\v2\x19.smartcredit.common.MoneyR\x14principalOutstanding\x12D\n" +
+	"\x10accrued_interest\x18\n" +
+	" \x01(\v2\x19.smartcredit.common.MoneyR\x0faccruedInterest\x12F\n" +
+	"\x11overdue_principal\x18\v \x01(\v2\x19.smartcredit.common.MoneyR\x10overduePrincipal\x12D\n" +
+	"\x10overdue_interest\x18\f \x01(\v2\x19.smartcredit.common.MoneyR\x0foverdueInterest\x12@\n" +
+	"\n" +
+	"securities\x18\r \x03(\v2 .smartcredit.common.SecurityItemR\n" +
+	"securities\x127\n" +
+	"\topened_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\bopenedAt\x12#\n" +
+	"\rmaturity_date\x18\x0f \x01(\tR\fmaturityDate\x12\x1c\n" +
+	"\n" +
+	"as_of_date\x18\x10 \x01(\tR\basOfDate\x12\x18\n" +
+	"\aversion\x18\x11 \x01(\x03R\aversion\x12\x15\n" +
+	"\x06org_id\x18\x12 \x01(\tR\x05orgId\x12#\n" +
+	"\rborrower_name\x18\x13 \x01(\tR\fborrowerName\x12D\n" +
+	"\fnext_payment\x18\x14 \x01(\v2!.smartcredit.common.ScheduleEntryR\vnextPayment\"\xf6\x02\n" +
+	"\rScheduleEntry\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
+	"\bdue_date\x18\x02 \x01(\tR\adueDate\x12>\n" +
+	"\rprincipal_due\x18\x03 \x01(\v2\x19.smartcredit.common.MoneyR\fprincipalDue\x12<\n" +
+	"\finterest_due\x18\x04 \x01(\v2\x19.smartcredit.common.MoneyR\vinterestDue\x12@\n" +
+	"\x0eprincipal_paid\x18\x05 \x01(\v2\x19.smartcredit.common.MoneyR\rprincipalPaid\x12>\n" +
+	"\rinterest_paid\x18\x06 \x01(\v2\x19.smartcredit.common.MoneyR\finterestPaid\x12:\n" +
+	"\x06status\x18\a \x01(\x0e2\".smartcredit.common.ScheduleStatusR\x06status\"\xe1\x02\n" +
+	"\x0eTrancheRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
+	"\aloan_id\x18\x02 \x01(\tR\x06loanId\x121\n" +
+	"\x06amount\x18\x03 \x01(\v2\x19.smartcredit.common.MoneyR\x06amount\x129\n" +
+	"\x06status\x18\x04 \x01(\x0e2!.smartcredit.common.TrancheStatusR\x06status\x12=\n" +
+	"\frequested_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\vrequestedAt\x12=\n" +
+	"\fprocessed_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\vprocessedAt\x12(\n" +
+	"\rpublic_reason\x18\a \x01(\tH\x00R\fpublicReason\x88\x01\x01B\x10\n" +
+	"\x0e_public_reason\"\xa3\x04\n" +
+	"\tRepayment\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
+	"\aloan_id\x18\x02 \x01(\tR\x06loanId\x121\n" +
+	"\x06amount\x18\x03 \x01(\v2\x19.smartcredit.common.MoneyR\x06amount\x125\n" +
+	"\x04kind\x18\x04 \x01(\x0e2!.smartcredit.common.RepaymentKindR\x04kind\x12;\n" +
+	"\x06status\x18\x05 \x01(\x0e2#.smartcredit.common.RepaymentStatusR\x06status\x12=\n" +
+	"\frequested_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\vrequestedAt\x12=\n" +
+	"\fprocessed_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\vprocessedAt\x12F\n" +
+	"\x11principal_applied\x18\b \x01(\v2\x19.smartcredit.common.MoneyR\x10principalApplied\x12D\n" +
+	"\x10interest_applied\x18\t \x01(\v2\x19.smartcredit.common.MoneyR\x0finterestApplied\x12(\n" +
+	"\rpublic_reason\x18\n" +
+	" \x01(\tH\x00R\fpublicReason\x88\x01\x01B\x10\n" +
+	"\x0e_public_reason\"\xd1\x03\n" +
+	"\x0fLoanTransaction\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
+	"\aloan_id\x18\x02 \x01(\tR\x06loanId\x12;\n" +
+	"\x04kind\x18\x03 \x01(\x0e2'.smartcredit.common.LoanTransactionKindR\x04kind\x121\n" +
+	"\x06amount\x18\x04 \x01(\v2\x19.smartcredit.common.MoneyR\x06amount\x12J\n" +
+	"\x13principal_component\x18\x05 \x01(\v2\x19.smartcredit.common.MoneyR\x12principalComponent\x12H\n" +
+	"\x12interest_component\x18\x06 \x01(\v2\x19.smartcredit.common.MoneyR\x11interestComponent\x12#\n" +
+	"\rbusiness_date\x18\a \x01(\tR\fbusinessDate\x127\n" +
+	"\tposted_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\bpostedAt\x12\"\n" +
+	"\n" +
+	"request_id\x18\t \x01(\tH\x00R\trequestId\x88\x01\x01B\r\n" +
+	"\v_request_id*\x97\x01\n" +
 	"\n" +
 	"PurposeTag\x12\x1b\n" +
 	"\x17PURPOSE_TAG_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bPURPOSE_TAG_WORKING_CAPITAL\x10\x01\x12\x19\n" +
 	"\x15PURPOSE_TAG_EQUIPMENT\x10\x02\x12\x19\n" +
 	"\x15PURPOSE_TAG_EXPANSION\x10\x03\x12\x15\n" +
-	"\x11PURPOSE_TAG_OTHER\x10\x04*\xed\x02\n" +
+	"\x11PURPOSE_TAG_OTHER\x10\x04*\xbb\x03\n" +
 	"\fDocumentType\x12\x1d\n" +
 	"\x19DOCUMENT_TYPE_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cDOCUMENT_TYPE_BANK_STATEMENT\x10\x01\x12\x1f\n" +
@@ -1862,7 +3572,10 @@ const file_proto_common_common_proto_rawDesc = "" +
 	"#DOCUMENT_TYPE_TAX_DECLARATION_3NDFL\x10\x06\x12\x1f\n" +
 	"\x1bDOCUMENT_TYPE_INCOME_LEDGER\x10\a\x12\x18\n" +
 	"\x14DOCUMENT_TYPE_PATENT\x10\b\x12&\n" +
-	"\"DOCUMENT_TYPE_RECEIVABLES_PAYABLES\x10\t*[\n" +
+	"\"DOCUMENT_TYPE_RECEIVABLES_PAYABLES\x10\t\x12%\n" +
+	"!DOCUMENT_TYPE_GUARANTEE_AGREEMENT\x10\n" +
+	"\x12%\n" +
+	"!DOCUMENT_TYPE_COLLATERAL_DOCUMENT\x10\v*[\n" +
 	"\tOfferKind\x12\x1a\n" +
 	"\x16OFFER_KIND_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10OFFER_KIND_OFFER\x10\x01\x12\x1c\n" +
@@ -1919,7 +3632,59 @@ const file_proto_common_common_proto_rawDesc = "" +
 	"\x11RequirementsRoute\x12\"\n" +
 	"\x1eREQUIREMENTS_ROUTE_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bREQUIREMENTS_ROUTE_STANDARD\x10\x01\x12$\n" +
-	" REQUIREMENTS_ROUTE_MANUAL_REVIEW\x10\x02BNZLgithub.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common;commonpbb\x06proto3"
+	" REQUIREMENTS_ROUTE_MANUAL_REVIEW\x10\x02*q\n" +
+	"\rFinancingMode\x12\x1e\n" +
+	"\x1aFINANCING_MODE_UNSPECIFIED\x10\x00\x12\x19\n" +
+	"\x15FINANCING_MODE_SINGLE\x10\x01\x12%\n" +
+	"!FINANCING_MODE_NON_REVOLVING_LINE\x10\x02*h\n" +
+	"\fSecurityKind\x12\x1d\n" +
+	"\x19SECURITY_KIND_UNSPECIFIED\x10\x00\x12\x1b\n" +
+	"\x17SECURITY_KIND_GUARANTEE\x10\x01\x12\x1c\n" +
+	"\x18SECURITY_KIND_COLLATERAL\x10\x02*\x8a\x01\n" +
+	"\x0eSecurityStatus\x12\x1f\n" +
+	"\x1bSECURITY_STATUS_UNSPECIFIED\x10\x00\x12\x1b\n" +
+	"\x17SECURITY_STATUS_PENDING\x10\x01\x12\x1c\n" +
+	"\x18SECURITY_STATUS_VERIFIED\x10\x02\x12\x1c\n" +
+	"\x18SECURITY_STATUS_REJECTED\x10\x03*X\n" +
+	"\x0fRepaymentMethod\x12 \n" +
+	"\x1cREPAYMENT_METHOD_UNSPECIFIED\x10\x00\x12#\n" +
+	"\x1fREPAYMENT_METHOD_DIFFERENTIATED\x10\x01*\\\n" +
+	"\x10InterestDayCount\x12\"\n" +
+	"\x1eINTEREST_DAY_COUNT_UNSPECIFIED\x10\x00\x12$\n" +
+	" INTEREST_DAY_COUNT_ACT_365_FIXED\x10\x01*\x8a\x01\n" +
+	"\n" +
+	"LoanStatus\x12\x1b\n" +
+	"\x17LOAN_STATUS_UNSPECIFIED\x10\x00\x12\x16\n" +
+	"\x12LOAN_STATUS_ACTIVE\x10\x01\x12\x17\n" +
+	"\x13LOAN_STATUS_OVERDUE\x10\x02\x12\x16\n" +
+	"\x12LOAN_STATUS_REPAID\x10\x03\x12\x16\n" +
+	"\x12LOAN_STATUS_CLOSED\x10\x04*\xa9\x01\n" +
+	"\x0eScheduleStatus\x12\x1f\n" +
+	"\x1bSCHEDULE_STATUS_UNSPECIFIED\x10\x00\x12\x1b\n" +
+	"\x17SCHEDULE_STATUS_PLANNED\x10\x01\x12\"\n" +
+	"\x1eSCHEDULE_STATUS_PARTIALLY_PAID\x10\x02\x12\x18\n" +
+	"\x14SCHEDULE_STATUS_PAID\x10\x03\x12\x1b\n" +
+	"\x17SCHEDULE_STATUS_OVERDUE\x10\x04*\x86\x01\n" +
+	"\rTrancheStatus\x12\x1e\n" +
+	"\x1aTRANCHE_STATUS_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16TRANCHE_STATUS_PENDING\x10\x01\x12\x1c\n" +
+	"\x18TRANCHE_STATUS_DISBURSED\x10\x02\x12\x1b\n" +
+	"\x17TRANCHE_STATUS_REJECTED\x10\x03*\x8e\x01\n" +
+	"\rRepaymentKind\x12\x1e\n" +
+	"\x1aREPAYMENT_KIND_UNSPECIFIED\x10\x00\x12\x1c\n" +
+	"\x18REPAYMENT_KIND_SCHEDULED\x10\x01\x12 \n" +
+	"\x1cREPAYMENT_KIND_EARLY_PARTIAL\x10\x02\x12\x1d\n" +
+	"\x19REPAYMENT_KIND_EARLY_FULL\x10\x03*\x8d\x01\n" +
+	"\x0fRepaymentStatus\x12 \n" +
+	"\x1cREPAYMENT_STATUS_UNSPECIFIED\x10\x00\x12\x1c\n" +
+	"\x18REPAYMENT_STATUS_PENDING\x10\x01\x12\x1b\n" +
+	"\x17REPAYMENT_STATUS_POSTED\x10\x02\x12\x1d\n" +
+	"\x19REPAYMENT_STATUS_REJECTED\x10\x03*\xb5\x01\n" +
+	"\x13LoanTransactionKind\x12%\n" +
+	"!LOAN_TRANSACTION_KIND_UNSPECIFIED\x10\x00\x12&\n" +
+	"\"LOAN_TRANSACTION_KIND_DISBURSEMENT\x10\x01\x12*\n" +
+	"&LOAN_TRANSACTION_KIND_INTEREST_ACCRUAL\x10\x02\x12#\n" +
+	"\x1fLOAN_TRANSACTION_KIND_REPAYMENT\x10\x03BNZLgithub.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common;commonpbb\x06proto3"
 
 var (
 	file_proto_common_common_proto_rawDescOnce sync.Once
@@ -1933,8 +3698,8 @@ func file_proto_common_common_proto_rawDescGZIP() []byte {
 	return file_proto_common_common_proto_rawDescData
 }
 
-var file_proto_common_common_proto_enumTypes = make([]protoimpl.EnumInfo, 12)
-var file_proto_common_common_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_proto_common_common_proto_enumTypes = make([]protoimpl.EnumInfo, 23)
+var file_proto_common_common_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_proto_common_common_proto_goTypes = []any{
 	(PurposeTag)(0),               // 0: smartcredit.common.PurposeTag
 	(DocumentType)(0),             // 1: smartcredit.common.DocumentType
@@ -1948,58 +3713,129 @@ var file_proto_common_common_proto_goTypes = []any{
 	(RequirementStage)(0),         // 9: smartcredit.common.RequirementStage
 	(RequirementStatus)(0),        // 10: smartcredit.common.RequirementStatus
 	(RequirementsRoute)(0),        // 11: smartcredit.common.RequirementsRoute
-	(*Money)(nil),                 // 12: smartcredit.common.Money
-	(*CompanySnapshot)(nil),       // 13: smartcredit.common.CompanySnapshot
-	(*DocumentMetadata)(nil),      // 14: smartcredit.common.DocumentMetadata
-	(*ApplicationForm)(nil),       // 15: smartcredit.common.ApplicationForm
-	(*Offer)(nil),                 // 16: smartcredit.common.Offer
-	(*InfoRequest)(nil),           // 17: smartcredit.common.InfoRequest
-	(*Product)(nil),               // 18: smartcredit.common.Product
-	(*DatePeriod)(nil),            // 19: smartcredit.common.DatePeriod
-	(*TaxPeriod)(nil),             // 20: smartcredit.common.TaxPeriod
-	(*Requirement)(nil),           // 21: smartcredit.common.Requirement
-	(*RequirementsPlan)(nil),      // 22: smartcredit.common.RequirementsPlan
-	(*timestamppb.Timestamp)(nil), // 23: google.protobuf.Timestamp
+	(FinancingMode)(0),            // 12: smartcredit.common.FinancingMode
+	(SecurityKind)(0),             // 13: smartcredit.common.SecurityKind
+	(SecurityStatus)(0),           // 14: smartcredit.common.SecurityStatus
+	(RepaymentMethod)(0),          // 15: smartcredit.common.RepaymentMethod
+	(InterestDayCount)(0),         // 16: smartcredit.common.InterestDayCount
+	(LoanStatus)(0),               // 17: smartcredit.common.LoanStatus
+	(ScheduleStatus)(0),           // 18: smartcredit.common.ScheduleStatus
+	(TrancheStatus)(0),            // 19: smartcredit.common.TrancheStatus
+	(RepaymentKind)(0),            // 20: smartcredit.common.RepaymentKind
+	(RepaymentStatus)(0),          // 21: smartcredit.common.RepaymentStatus
+	(LoanTransactionKind)(0),      // 22: smartcredit.common.LoanTransactionKind
+	(*Money)(nil),                 // 23: smartcredit.common.Money
+	(*CompanySnapshot)(nil),       // 24: smartcredit.common.CompanySnapshot
+	(*DocumentMetadata)(nil),      // 25: smartcredit.common.DocumentMetadata
+	(*ApplicationForm)(nil),       // 26: smartcredit.common.ApplicationForm
+	(*Offer)(nil),                 // 27: smartcredit.common.Offer
+	(*InfoRequest)(nil),           // 28: smartcredit.common.InfoRequest
+	(*Product)(nil),               // 29: smartcredit.common.Product
+	(*DatePeriod)(nil),            // 30: smartcredit.common.DatePeriod
+	(*TaxPeriod)(nil),             // 31: smartcredit.common.TaxPeriod
+	(*Requirement)(nil),           // 32: smartcredit.common.Requirement
+	(*RequirementsPlan)(nil),      // 33: smartcredit.common.RequirementsPlan
+	(*SecurityRequirement)(nil),   // 34: smartcredit.common.SecurityRequirement
+	(*SecuritySubmission)(nil),    // 35: smartcredit.common.SecuritySubmission
+	(*SecurityItem)(nil),          // 36: smartcredit.common.SecurityItem
+	(*CreditRequest)(nil),         // 37: smartcredit.common.CreditRequest
+	(*CreditTerms)(nil),           // 38: smartcredit.common.CreditTerms
+	(*Loan)(nil),                  // 39: smartcredit.common.Loan
+	(*ScheduleEntry)(nil),         // 40: smartcredit.common.ScheduleEntry
+	(*TrancheRequest)(nil),        // 41: smartcredit.common.TrancheRequest
+	(*Repayment)(nil),             // 42: smartcredit.common.Repayment
+	(*LoanTransaction)(nil),       // 43: smartcredit.common.LoanTransaction
+	(*timestamppb.Timestamp)(nil), // 44: google.protobuf.Timestamp
 }
 var file_proto_common_common_proto_depIdxs = []int32{
-	12, // 0: smartcredit.common.CompanySnapshot.revenue_12m:type_name -> smartcredit.common.Money
-	12, // 1: smartcredit.common.CompanySnapshot.profit_12m:type_name -> smartcredit.common.Money
-	12, // 2: smartcredit.common.CompanySnapshot.obligations:type_name -> smartcredit.common.Money
+	23, // 0: smartcredit.common.CompanySnapshot.revenue_12m:type_name -> smartcredit.common.Money
+	23, // 1: smartcredit.common.CompanySnapshot.profit_12m:type_name -> smartcredit.common.Money
+	23, // 2: smartcredit.common.CompanySnapshot.obligations:type_name -> smartcredit.common.Money
 	4,  // 3: smartcredit.common.CompanySnapshot.legal_form:type_name -> smartcredit.common.LegalForm
-	20, // 4: smartcredit.common.CompanySnapshot.tax_periods:type_name -> smartcredit.common.TaxPeriod
-	19, // 5: smartcredit.common.CompanySnapshot.financial_period:type_name -> smartcredit.common.DatePeriod
+	31, // 4: smartcredit.common.CompanySnapshot.tax_periods:type_name -> smartcredit.common.TaxPeriod
+	30, // 5: smartcredit.common.CompanySnapshot.financial_period:type_name -> smartcredit.common.DatePeriod
 	7,  // 6: smartcredit.common.CompanySnapshot.financial_basis:type_name -> smartcredit.common.FinancialBasis
 	1,  // 7: smartcredit.common.DocumentMetadata.document_type:type_name -> smartcredit.common.DocumentType
-	23, // 8: smartcredit.common.DocumentMetadata.uploaded_at:type_name -> google.protobuf.Timestamp
-	19, // 9: smartcredit.common.DocumentMetadata.coverage_period:type_name -> smartcredit.common.DatePeriod
-	12, // 10: smartcredit.common.ApplicationForm.amount:type_name -> smartcredit.common.Money
+	44, // 8: smartcredit.common.DocumentMetadata.uploaded_at:type_name -> google.protobuf.Timestamp
+	30, // 9: smartcredit.common.DocumentMetadata.coverage_period:type_name -> smartcredit.common.DatePeriod
+	23, // 10: smartcredit.common.ApplicationForm.amount:type_name -> smartcredit.common.Money
 	0,  // 11: smartcredit.common.ApplicationForm.purpose:type_name -> smartcredit.common.PurposeTag
-	2,  // 12: smartcredit.common.Offer.kind:type_name -> smartcredit.common.OfferKind
-	12, // 13: smartcredit.common.Offer.amount:type_name -> smartcredit.common.Money
-	23, // 14: smartcredit.common.Offer.expires_at:type_name -> google.protobuf.Timestamp
-	3,  // 15: smartcredit.common.InfoRequest.required_fields:type_name -> smartcredit.common.InfoField
-	1,  // 16: smartcredit.common.InfoRequest.required_document_types:type_name -> smartcredit.common.DocumentType
-	23, // 17: smartcredit.common.InfoRequest.created_at:type_name -> google.protobuf.Timestamp
-	21, // 18: smartcredit.common.InfoRequest.requirements:type_name -> smartcredit.common.Requirement
-	0,  // 19: smartcredit.common.Product.purpose_tags:type_name -> smartcredit.common.PurposeTag
-	12, // 20: smartcredit.common.Product.min_amount:type_name -> smartcredit.common.Money
-	12, // 21: smartcredit.common.Product.max_amount:type_name -> smartcredit.common.Money
-	1,  // 22: smartcredit.common.Product.required_document_types:type_name -> smartcredit.common.DocumentType
-	5,  // 23: smartcredit.common.TaxPeriod.regimes:type_name -> smartcredit.common.TaxRegime
-	6,  // 24: smartcredit.common.TaxPeriod.vat_status:type_name -> smartcredit.common.VatStatus
-	8,  // 25: smartcredit.common.Requirement.kind:type_name -> smartcredit.common.RequirementKind
-	9,  // 26: smartcredit.common.Requirement.required_at:type_name -> smartcredit.common.RequirementStage
-	10, // 27: smartcredit.common.Requirement.status:type_name -> smartcredit.common.RequirementStatus
-	1,  // 28: smartcredit.common.Requirement.accepted_document_types:type_name -> smartcredit.common.DocumentType
-	19, // 29: smartcredit.common.Requirement.period:type_name -> smartcredit.common.DatePeriod
-	5,  // 30: smartcredit.common.Requirement.tax_regime:type_name -> smartcredit.common.TaxRegime
-	11, // 31: smartcredit.common.RequirementsPlan.route:type_name -> smartcredit.common.RequirementsRoute
-	21, // 32: smartcredit.common.RequirementsPlan.items:type_name -> smartcredit.common.Requirement
-	33, // [33:33] is the sub-list for method output_type
-	33, // [33:33] is the sub-list for method input_type
-	33, // [33:33] is the sub-list for extension type_name
-	33, // [33:33] is the sub-list for extension extendee
-	0,  // [0:33] is the sub-list for field type_name
+	37, // 12: smartcredit.common.ApplicationForm.credit_request:type_name -> smartcredit.common.CreditRequest
+	2,  // 13: smartcredit.common.Offer.kind:type_name -> smartcredit.common.OfferKind
+	23, // 14: smartcredit.common.Offer.amount:type_name -> smartcredit.common.Money
+	44, // 15: smartcredit.common.Offer.expires_at:type_name -> google.protobuf.Timestamp
+	38, // 16: smartcredit.common.Offer.credit_terms:type_name -> smartcredit.common.CreditTerms
+	3,  // 17: smartcredit.common.InfoRequest.required_fields:type_name -> smartcredit.common.InfoField
+	1,  // 18: smartcredit.common.InfoRequest.required_document_types:type_name -> smartcredit.common.DocumentType
+	44, // 19: smartcredit.common.InfoRequest.created_at:type_name -> google.protobuf.Timestamp
+	32, // 20: smartcredit.common.InfoRequest.requirements:type_name -> smartcredit.common.Requirement
+	0,  // 21: smartcredit.common.Product.purpose_tags:type_name -> smartcredit.common.PurposeTag
+	23, // 22: smartcredit.common.Product.min_amount:type_name -> smartcredit.common.Money
+	23, // 23: smartcredit.common.Product.max_amount:type_name -> smartcredit.common.Money
+	1,  // 24: smartcredit.common.Product.required_document_types:type_name -> smartcredit.common.DocumentType
+	12, // 25: smartcredit.common.Product.financing_modes:type_name -> smartcredit.common.FinancingMode
+	13, // 26: smartcredit.common.Product.security_kinds:type_name -> smartcredit.common.SecurityKind
+	5,  // 27: smartcredit.common.TaxPeriod.regimes:type_name -> smartcredit.common.TaxRegime
+	6,  // 28: smartcredit.common.TaxPeriod.vat_status:type_name -> smartcredit.common.VatStatus
+	8,  // 29: smartcredit.common.Requirement.kind:type_name -> smartcredit.common.RequirementKind
+	9,  // 30: smartcredit.common.Requirement.required_at:type_name -> smartcredit.common.RequirementStage
+	10, // 31: smartcredit.common.Requirement.status:type_name -> smartcredit.common.RequirementStatus
+	1,  // 32: smartcredit.common.Requirement.accepted_document_types:type_name -> smartcredit.common.DocumentType
+	30, // 33: smartcredit.common.Requirement.period:type_name -> smartcredit.common.DatePeriod
+	5,  // 34: smartcredit.common.Requirement.tax_regime:type_name -> smartcredit.common.TaxRegime
+	11, // 35: smartcredit.common.RequirementsPlan.route:type_name -> smartcredit.common.RequirementsRoute
+	32, // 36: smartcredit.common.RequirementsPlan.items:type_name -> smartcredit.common.Requirement
+	13, // 37: smartcredit.common.SecurityRequirement.kind:type_name -> smartcredit.common.SecurityKind
+	23, // 38: smartcredit.common.SecurityRequirement.coverage_amount:type_name -> smartcredit.common.Money
+	13, // 39: smartcredit.common.SecuritySubmission.kind:type_name -> smartcredit.common.SecurityKind
+	23, // 40: smartcredit.common.SecuritySubmission.coverage_amount:type_name -> smartcredit.common.Money
+	13, // 41: smartcredit.common.SecurityItem.kind:type_name -> smartcredit.common.SecurityKind
+	23, // 42: smartcredit.common.SecurityItem.coverage_amount:type_name -> smartcredit.common.Money
+	14, // 43: smartcredit.common.SecurityItem.status:type_name -> smartcredit.common.SecurityStatus
+	12, // 44: smartcredit.common.CreditRequest.financing_mode:type_name -> smartcredit.common.FinancingMode
+	35, // 45: smartcredit.common.CreditRequest.securities:type_name -> smartcredit.common.SecuritySubmission
+	12, // 46: smartcredit.common.CreditTerms.financing_mode:type_name -> smartcredit.common.FinancingMode
+	15, // 47: smartcredit.common.CreditTerms.repayment_method:type_name -> smartcredit.common.RepaymentMethod
+	16, // 48: smartcredit.common.CreditTerms.interest_day_count:type_name -> smartcredit.common.InterestDayCount
+	34, // 49: smartcredit.common.CreditTerms.security_requirements:type_name -> smartcredit.common.SecurityRequirement
+	17, // 50: smartcredit.common.Loan.status:type_name -> smartcredit.common.LoanStatus
+	38, // 51: smartcredit.common.Loan.terms:type_name -> smartcredit.common.CreditTerms
+	23, // 52: smartcredit.common.Loan.limit_amount:type_name -> smartcredit.common.Money
+	23, // 53: smartcredit.common.Loan.total_disbursed:type_name -> smartcredit.common.Money
+	23, // 54: smartcredit.common.Loan.available_limit:type_name -> smartcredit.common.Money
+	23, // 55: smartcredit.common.Loan.principal_outstanding:type_name -> smartcredit.common.Money
+	23, // 56: smartcredit.common.Loan.accrued_interest:type_name -> smartcredit.common.Money
+	23, // 57: smartcredit.common.Loan.overdue_principal:type_name -> smartcredit.common.Money
+	23, // 58: smartcredit.common.Loan.overdue_interest:type_name -> smartcredit.common.Money
+	36, // 59: smartcredit.common.Loan.securities:type_name -> smartcredit.common.SecurityItem
+	44, // 60: smartcredit.common.Loan.opened_at:type_name -> google.protobuf.Timestamp
+	40, // 61: smartcredit.common.Loan.next_payment:type_name -> smartcredit.common.ScheduleEntry
+	23, // 62: smartcredit.common.ScheduleEntry.principal_due:type_name -> smartcredit.common.Money
+	23, // 63: smartcredit.common.ScheduleEntry.interest_due:type_name -> smartcredit.common.Money
+	23, // 64: smartcredit.common.ScheduleEntry.principal_paid:type_name -> smartcredit.common.Money
+	23, // 65: smartcredit.common.ScheduleEntry.interest_paid:type_name -> smartcredit.common.Money
+	18, // 66: smartcredit.common.ScheduleEntry.status:type_name -> smartcredit.common.ScheduleStatus
+	23, // 67: smartcredit.common.TrancheRequest.amount:type_name -> smartcredit.common.Money
+	19, // 68: smartcredit.common.TrancheRequest.status:type_name -> smartcredit.common.TrancheStatus
+	44, // 69: smartcredit.common.TrancheRequest.requested_at:type_name -> google.protobuf.Timestamp
+	44, // 70: smartcredit.common.TrancheRequest.processed_at:type_name -> google.protobuf.Timestamp
+	23, // 71: smartcredit.common.Repayment.amount:type_name -> smartcredit.common.Money
+	20, // 72: smartcredit.common.Repayment.kind:type_name -> smartcredit.common.RepaymentKind
+	21, // 73: smartcredit.common.Repayment.status:type_name -> smartcredit.common.RepaymentStatus
+	44, // 74: smartcredit.common.Repayment.requested_at:type_name -> google.protobuf.Timestamp
+	44, // 75: smartcredit.common.Repayment.processed_at:type_name -> google.protobuf.Timestamp
+	23, // 76: smartcredit.common.Repayment.principal_applied:type_name -> smartcredit.common.Money
+	23, // 77: smartcredit.common.Repayment.interest_applied:type_name -> smartcredit.common.Money
+	22, // 78: smartcredit.common.LoanTransaction.kind:type_name -> smartcredit.common.LoanTransactionKind
+	23, // 79: smartcredit.common.LoanTransaction.amount:type_name -> smartcredit.common.Money
+	23, // 80: smartcredit.common.LoanTransaction.principal_component:type_name -> smartcredit.common.Money
+	23, // 81: smartcredit.common.LoanTransaction.interest_component:type_name -> smartcredit.common.Money
+	44, // 82: smartcredit.common.LoanTransaction.posted_at:type_name -> google.protobuf.Timestamp
+	83, // [83:83] is the sub-list for method output_type
+	83, // [83:83] is the sub-list for method input_type
+	83, // [83:83] is the sub-list for extension type_name
+	83, // [83:83] is the sub-list for extension extendee
+	0,  // [0:83] is the sub-list for field type_name
 }
 
 func init() { file_proto_common_common_proto_init() }
@@ -2008,14 +3844,21 @@ func file_proto_common_common_proto_init() {
 		return
 	}
 	file_proto_common_common_proto_msgTypes[1].OneofWrappers = []any{}
+	file_proto_common_common_proto_msgTypes[2].OneofWrappers = []any{}
 	file_proto_common_common_proto_msgTypes[8].OneofWrappers = []any{}
+	file_proto_common_common_proto_msgTypes[12].OneofWrappers = []any{}
+	file_proto_common_common_proto_msgTypes[13].OneofWrappers = []any{}
+	file_proto_common_common_proto_msgTypes[15].OneofWrappers = []any{}
+	file_proto_common_common_proto_msgTypes[18].OneofWrappers = []any{}
+	file_proto_common_common_proto_msgTypes[19].OneofWrappers = []any{}
+	file_proto_common_common_proto_msgTypes[20].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_common_common_proto_rawDesc), len(file_proto_common_common_proto_rawDesc)),
-			NumEnums:      12,
-			NumMessages:   11,
+			NumEnums:      23,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

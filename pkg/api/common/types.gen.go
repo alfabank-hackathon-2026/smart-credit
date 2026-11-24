@@ -144,11 +144,43 @@ func (e CompanyProfileProfileSchemaVersion) Valid() bool {
 	}
 }
 
+// Defines values for CreditTermsInterestDayCount.
+const (
+	ACT365FIXED CreditTermsInterestDayCount = "ACT_365_FIXED"
+)
+
+// Valid indicates whether the value is a known member of the CreditTermsInterestDayCount enum.
+func (e CreditTermsInterestDayCount) Valid() bool {
+	switch e {
+	case ACT365FIXED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreditTermsRepaymentMethod.
+const (
+	DIFFERENTIATED CreditTermsRepaymentMethod = "DIFFERENTIATED"
+)
+
+// Valid indicates whether the value is a known member of the CreditTermsRepaymentMethod enum.
+func (e CreditTermsRepaymentMethod) Valid() bool {
+	switch e {
+	case DIFFERENTIATED:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DocumentType.
 const (
 	ACCOUNTINGREPORT    DocumentType = "ACCOUNTING_REPORT"
 	BANKSTATEMENT       DocumentType = "BANK_STATEMENT"
 	BUSINESSPLAN        DocumentType = "BUSINESS_PLAN"
+	COLLATERALDOCUMENT  DocumentType = "COLLATERAL_DOCUMENT"
+	GUARANTEEAGREEMENT  DocumentType = "GUARANTEE_AGREEMENT"
 	INCOMELEDGER        DocumentType = "INCOME_LEDGER"
 	MANAGEMENTREPORT    DocumentType = "MANAGEMENT_REPORT"
 	PATENT              DocumentType = "PATENT"
@@ -166,6 +198,10 @@ func (e DocumentType) Valid() bool {
 		return true
 	case BUSINESSPLAN:
 		return true
+	case COLLATERALDOCUMENT:
+		return true
+	case GUARANTEEAGREEMENT:
+		return true
 	case INCOMELEDGER:
 		return true
 	case MANAGEMENTREPORT:
@@ -177,6 +213,24 @@ func (e DocumentType) Valid() bool {
 	case TAXDECLARATION3NDFL:
 		return true
 	case TAXDECLARATIONUSN:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FinancingMode.
+const (
+	NONREVOLVINGLINE FinancingMode = "NON_REVOLVING_LINE"
+	SINGLE           FinancingMode = "SINGLE"
+)
+
+// Valid indicates whether the value is a known member of the FinancingMode enum.
+func (e FinancingMode) Valid() bool {
+	switch e {
+	case NONREVOLVINGLINE:
+		return true
+	case SINGLE:
 		return true
 	default:
 		return false
@@ -225,6 +279,51 @@ func (e LegalForm) Valid() bool {
 	case IP:
 		return true
 	case LLC:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LoanStatus.
+const (
+	LoanStatusACTIVE  LoanStatus = "ACTIVE"
+	LoanStatusCLOSED  LoanStatus = "CLOSED"
+	LoanStatusOVERDUE LoanStatus = "OVERDUE"
+	LoanStatusREPAID  LoanStatus = "REPAID"
+)
+
+// Valid indicates whether the value is a known member of the LoanStatus enum.
+func (e LoanStatus) Valid() bool {
+	switch e {
+	case LoanStatusACTIVE:
+		return true
+	case LoanStatusCLOSED:
+		return true
+	case LoanStatusOVERDUE:
+		return true
+	case LoanStatusREPAID:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LoanTransactionKind.
+const (
+	DISBURSEMENT    LoanTransactionKind = "DISBURSEMENT"
+	INTERESTACCRUAL LoanTransactionKind = "INTEREST_ACCRUAL"
+	REPAYMENT       LoanTransactionKind = "REPAYMENT"
+)
+
+// Valid indicates whether the value is a known member of the LoanTransactionKind enum.
+func (e LoanTransactionKind) Valid() bool {
+	switch e {
+	case DISBURSEMENT:
+		return true
+	case INTERESTACCRUAL:
+		return true
+	case REPAYMENT:
 		return true
 	default:
 		return false
@@ -297,6 +396,87 @@ func (e PurposeTag) Valid() bool {
 	case PurposeTagOTHER:
 		return true
 	case PurposeTagWORKINGCAPITAL:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepaymentKind.
+const (
+	RepaymentKindEARLYFULL    RepaymentKind = "EARLY_FULL"
+	RepaymentKindEARLYPARTIAL RepaymentKind = "EARLY_PARTIAL"
+	RepaymentKindSCHEDULED    RepaymentKind = "SCHEDULED"
+)
+
+// Valid indicates whether the value is a known member of the RepaymentKind enum.
+func (e RepaymentKind) Valid() bool {
+	switch e {
+	case RepaymentKindEARLYFULL:
+		return true
+	case RepaymentKindEARLYPARTIAL:
+		return true
+	case RepaymentKindSCHEDULED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepaymentStatus.
+const (
+	RepaymentStatusPENDING  RepaymentStatus = "PENDING"
+	RepaymentStatusPOSTED   RepaymentStatus = "POSTED"
+	RepaymentStatusREJECTED RepaymentStatus = "REJECTED"
+)
+
+// Valid indicates whether the value is a known member of the RepaymentStatus enum.
+func (e RepaymentStatus) Valid() bool {
+	switch e {
+	case RepaymentStatusPENDING:
+		return true
+	case RepaymentStatusPOSTED:
+		return true
+	case RepaymentStatusREJECTED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepaymentCreateRequestKind.
+const (
+	RepaymentCreateRequestKindEARLYFULL    RepaymentCreateRequestKind = "EARLY_FULL"
+	RepaymentCreateRequestKindEARLYPARTIAL RepaymentCreateRequestKind = "EARLY_PARTIAL"
+	RepaymentCreateRequestKindSCHEDULED    RepaymentCreateRequestKind = "SCHEDULED"
+)
+
+// Valid indicates whether the value is a known member of the RepaymentCreateRequestKind enum.
+func (e RepaymentCreateRequestKind) Valid() bool {
+	switch e {
+	case RepaymentCreateRequestKindEARLYFULL:
+		return true
+	case RepaymentCreateRequestKindEARLYPARTIAL:
+		return true
+	case RepaymentCreateRequestKindSCHEDULED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepaymentDecisionRequestOutcome.
+const (
+	RepaymentDecisionRequestOutcomeCONFIRM RepaymentDecisionRequestOutcome = "CONFIRM"
+	RepaymentDecisionRequestOutcomeREJECT  RepaymentDecisionRequestOutcome = "REJECT"
+)
+
+// Valid indicates whether the value is a known member of the RepaymentDecisionRequestOutcome enum.
+func (e RepaymentDecisionRequestOutcome) Valid() bool {
+	switch e {
+	case RepaymentDecisionRequestOutcomeCONFIRM:
+		return true
+	case RepaymentDecisionRequestOutcomeREJECT:
 		return true
 	default:
 		return false
@@ -396,6 +576,7 @@ func (e RequirementsPlanRoute) Valid() bool {
 // Defines values for Role.
 const (
 	ADMIN   Role = "ADMIN"
+	AGENT   Role = "AGENT"
 	ANALYST Role = "ANALYST"
 	CLIENT  Role = "CLIENT"
 )
@@ -405,9 +586,92 @@ func (e Role) Valid() bool {
 	switch e {
 	case ADMIN:
 		return true
+	case AGENT:
+		return true
 	case ANALYST:
 		return true
 	case CLIENT:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleEntryStatus.
+const (
+	ScheduleEntryStatusOVERDUE       ScheduleEntryStatus = "OVERDUE"
+	ScheduleEntryStatusPAID          ScheduleEntryStatus = "PAID"
+	ScheduleEntryStatusPARTIALLYPAID ScheduleEntryStatus = "PARTIALLY_PAID"
+	ScheduleEntryStatusPLANNED       ScheduleEntryStatus = "PLANNED"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleEntryStatus enum.
+func (e ScheduleEntryStatus) Valid() bool {
+	switch e {
+	case ScheduleEntryStatusOVERDUE:
+		return true
+	case ScheduleEntryStatusPAID:
+		return true
+	case ScheduleEntryStatusPARTIALLYPAID:
+		return true
+	case ScheduleEntryStatusPLANNED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SecurityItemStatus.
+const (
+	SecurityItemStatusPENDING  SecurityItemStatus = "PENDING"
+	SecurityItemStatusREJECTED SecurityItemStatus = "REJECTED"
+	SecurityItemStatusVERIFIED SecurityItemStatus = "VERIFIED"
+)
+
+// Valid indicates whether the value is a known member of the SecurityItemStatus enum.
+func (e SecurityItemStatus) Valid() bool {
+	switch e {
+	case SecurityItemStatusPENDING:
+		return true
+	case SecurityItemStatusREJECTED:
+		return true
+	case SecurityItemStatusVERIFIED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SecurityKind.
+const (
+	COLLATERAL SecurityKind = "COLLATERAL"
+	GUARANTEE  SecurityKind = "GUARANTEE"
+)
+
+// Valid indicates whether the value is a known member of the SecurityKind enum.
+func (e SecurityKind) Valid() bool {
+	switch e {
+	case COLLATERAL:
+		return true
+	case GUARANTEE:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SecurityReviewRequestStatus.
+const (
+	SecurityReviewRequestStatusREJECTED SecurityReviewRequestStatus = "REJECTED"
+	SecurityReviewRequestStatusVERIFIED SecurityReviewRequestStatus = "VERIFIED"
+)
+
+// Valid indicates whether the value is a known member of the SecurityReviewRequestStatus enum.
+func (e SecurityReviewRequestStatus) Valid() bool {
+	switch e {
+	case SecurityReviewRequestStatusREJECTED:
+		return true
+	case SecurityReviewRequestStatusVERIFIED:
 		return true
 	default:
 		return false
@@ -492,6 +756,45 @@ func (e TaxRegime) Valid() bool {
 	}
 }
 
+// Defines values for TrancheDecisionRequestOutcome.
+const (
+	TrancheDecisionRequestOutcomeAPPROVE TrancheDecisionRequestOutcome = "APPROVE"
+	TrancheDecisionRequestOutcomeREJECT  TrancheDecisionRequestOutcome = "REJECT"
+)
+
+// Valid indicates whether the value is a known member of the TrancheDecisionRequestOutcome enum.
+func (e TrancheDecisionRequestOutcome) Valid() bool {
+	switch e {
+	case TrancheDecisionRequestOutcomeAPPROVE:
+		return true
+	case TrancheDecisionRequestOutcomeREJECT:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TrancheRequestStatus.
+const (
+	TrancheRequestStatusDISBURSED TrancheRequestStatus = "DISBURSED"
+	TrancheRequestStatusPENDING   TrancheRequestStatus = "PENDING"
+	TrancheRequestStatusREJECTED  TrancheRequestStatus = "REJECTED"
+)
+
+// Valid indicates whether the value is a known member of the TrancheRequestStatus enum.
+func (e TrancheRequestStatus) Valid() bool {
+	switch e {
+	case TrancheRequestStatusDISBURSED:
+		return true
+	case TrancheRequestStatusPENDING:
+		return true
+	case TrancheRequestStatusREJECTED:
+		return true
+	default:
+		return false
+	}
+}
+
 // BankStatus defines model for BankStatus.
 type BankStatus string
 
@@ -521,6 +824,27 @@ type CompanyProfileFinancialBasis string
 // CompanyProfileProfileSchemaVersion defines model for CompanyProfile.ProfileSchemaVersion.
 type CompanyProfileProfileSchemaVersion int
 
+// CreditRequest Пожелания клиента; окончательные условия фиксирует банк в оферте.
+type CreditRequest struct {
+	FinancingMode FinancingMode        `json:"financing_mode"`
+	Securities    []SecuritySubmission `json:"securities"`
+}
+
+// CreditTerms Для NON_REVOLVING_LINE обязателен drawdown_deadline не позже срока договора. Amount оферты — совокупный лимит выдач. Погашение лимит не восстанавливает. SINGLE выдаётся целиком один раз. Проценты ежемесячно на фактический остаток; без комиссий и капитализации.
+type CreditTerms struct {
+	DrawdownDeadline     *openapi_types.Date         `json:"drawdown_deadline,omitempty"`
+	FinancingMode        FinancingMode               `json:"financing_mode"`
+	InterestDayCount     CreditTermsInterestDayCount `json:"interest_day_count"`
+	RepaymentMethod      CreditTermsRepaymentMethod  `json:"repayment_method"`
+	SecurityRequirements []SecurityRequirement       `json:"security_requirements"`
+}
+
+// CreditTermsInterestDayCount defines model for CreditTerms.InterestDayCount.
+type CreditTermsInterestDayCount string
+
+// CreditTermsRepaymentMethod defines model for CreditTerms.RepaymentMethod.
+type CreditTermsRepaymentMethod string
+
 // DatePeriod defines model for DatePeriod.
 type DatePeriod struct {
 	From openapi_types.Date `json:"from"`
@@ -529,6 +853,8 @@ type DatePeriod struct {
 
 // DocumentMetadata defines model for DocumentMetadata.
 type DocumentMetadata struct {
+	// ContentType Проверенный MIME-тип; storage key и bucket не публикуются.
+	ContentType    *string      `json:"content_type,omitempty"`
 	CoveragePeriod *DatePeriod  `json:"coverage_period,omitempty"`
 	DocumentType   DocumentType `json:"document_type"`
 	FileName       string       `json:"file_name"`
@@ -536,6 +862,7 @@ type DocumentMetadata struct {
 	IsMock         bool         `json:"is_mock"`
 	RequirementId  *string      `json:"requirement_id,omitempty"`
 	Sha256         string       `json:"sha256"`
+	SizeBytes      *int64       `json:"size_bytes,omitempty"`
 
 	// UploadedAt RFC 3339, UTC.
 	UploadedAt Timestamp `json:"uploaded_at"`
@@ -543,6 +870,9 @@ type DocumentMetadata struct {
 
 // DocumentType defines model for DocumentType.
 type DocumentType string
+
+// FinancingMode defines model for FinancingMode.
+type FinancingMode string
 
 // Id defines model for Id.
 type Id = openapi_types.UUID
@@ -564,6 +894,69 @@ type InfoRequest struct {
 // LegalForm defines model for LegalForm.
 type LegalForm string
 
+// Loan Публичный снимок кредита. Версия относится к агрегату Loan; ETag равен version. Закрытие заявки не заменяет закрытие кредита.
+type Loan struct {
+	AccruedInterest Money              `json:"accrued_interest"`
+	ApplicationId   Id                 `json:"application_id"`
+	AsOfDate        openapi_types.Date `json:"as_of_date"`
+	AvailableLimit  Money              `json:"available_limit"`
+	BorrowerName    string             `json:"borrower_name"`
+	Id              Id                 `json:"id"`
+	LimitAmount     Money              `json:"limit_amount"`
+	MaturityDate    openapi_types.Date `json:"maturity_date"`
+
+	// NextPayment График будущих процентов прогнозный, пересчитывается после выдачи/погашения; оплаченные строки и операции неизменяемы.
+	NextPayment *ScheduleEntry `json:"next_payment,omitempty"`
+
+	// OpenedAt RFC 3339, UTC.
+	OpenedAt             Timestamp      `json:"opened_at"`
+	OrgId                Id             `json:"org_id"`
+	OverdueInterest      Money          `json:"overdue_interest"`
+	OverduePrincipal     Money          `json:"overdue_principal"`
+	PrincipalOutstanding Money          `json:"principal_outstanding"`
+	RateBps              int            `json:"rate_bps"`
+	Securities           []SecurityItem `json:"securities"`
+	Status               LoanStatus     `json:"status"`
+
+	// Terms Для NON_REVOLVING_LINE обязателен drawdown_deadline не позже срока договора. Amount оферты — совокупный лимит выдач. Погашение лимит не восстанавливает. SINGLE выдаётся целиком один раз. Проценты ежемесячно на фактический остаток; без комиссий и капитализации.
+	Terms          CreditTerms `json:"terms"`
+	TotalDisbursed Money       `json:"total_disbursed"`
+	Version        int64       `json:"version"`
+}
+
+// LoanStatus defines model for Loan.Status.
+type LoanStatus string
+
+// LoanPage defines model for LoanPage.
+type LoanPage struct {
+	Items      []Loan  `json:"items"`
+	NextCursor *string `json:"next_cursor,omitempty"`
+}
+
+// LoanTransaction Неизменяемая проводка. Для REPAYMENT/DISBURSEMENT request_id ссылается на платёж/транш. INTEREST_ACCRUAL содержит проценты за business_date. amount равен сумме компонентов.
+type LoanTransaction struct {
+	Amount            Money               `json:"amount"`
+	BusinessDate      openapi_types.Date  `json:"business_date"`
+	Id                Id                  `json:"id"`
+	InterestComponent Money               `json:"interest_component"`
+	Kind              LoanTransactionKind `json:"kind"`
+	LoanId            Id                  `json:"loan_id"`
+
+	// PostedAt RFC 3339, UTC.
+	PostedAt           Timestamp `json:"posted_at"`
+	PrincipalComponent Money     `json:"principal_component"`
+	RequestId          *Id       `json:"request_id,omitempty"`
+}
+
+// LoanTransactionKind defines model for LoanTransaction.Kind.
+type LoanTransactionKind string
+
+// LoanTransactionPage defines model for LoanTransactionPage.
+type LoanTransactionPage struct {
+	Items      []LoanTransaction `json:"items"`
+	NextCursor *string           `json:"next_cursor,omitempty"`
+}
+
 // Money defines model for Money.
 type Money struct {
 	AmountKopecks int64         `json:"amount_kopecks"`
@@ -576,6 +969,9 @@ type MoneyCurrency string
 // Offer defines model for Offer.
 type Offer struct {
 	Amount Money `json:"amount"`
+
+	// CreditTerms Для NON_REVOLVING_LINE обязателен drawdown_deadline не позже срока договора. Amount оферты — совокупный лимит выдач. Погашение лимит не восстанавливает. SINGLE выдаётся целиком один раз. Проценты ежемесячно на фактический остаток; без комиссий и капитализации.
+	CreditTerms *CreditTerms `json:"credit_terms,omitempty"`
 
 	// ExpiresAt RFC 3339, UTC.
 	ExpiresAt   Timestamp `json:"expires_at"`
@@ -607,9 +1003,10 @@ type Problem struct {
 
 // Product defines model for Product.
 type Product struct {
-	Code        string `json:"code"`
-	Description string `json:"description"`
-	Id          Id     `json:"id"`
+	Code           string           `json:"code"`
+	Description    string           `json:"description"`
+	FinancingModes *[]FinancingMode `json:"financing_modes,omitempty"`
+	Id             Id               `json:"id"`
 
 	// IndicativeRateBps Не является офертой.
 	IndicativeRateBps     *int           `json:"indicative_rate_bps,omitempty"`
@@ -623,6 +1020,7 @@ type Product struct {
 
 	// RequirementsPolicyVersion Absent means legacy required_document_types. Versioned with product. v2 requires required_document_types=[]; never combine both policies.
 	RequirementsPolicyVersion *ProductRequirementsPolicyVersion `json:"requirements_policy_version,omitempty"`
+	SecurityKinds             *[]SecurityKind                   `json:"security_kinds,omitempty"`
 	Version                   int64                             `json:"version"`
 }
 
@@ -631,6 +1029,55 @@ type ProductRequirementsPolicyVersion string
 
 // PurposeTag WORKING_CAPITAL — goods and current expenses; EQUIPMENT — equipment and transport; EXPANSION — premises, opening a location or expansion project; OTHER — multiple purposes or another purpose, requiring purpose_description. Product purpose_tags are explicit eligibility restrictions, not suggestions.
 type PurposeTag string
+
+// Repayment Демо-погашение, без внешнего платёжного провайдера. POSTED содержит principal_applied и interest_applied; сумма распределений равна amount.
+type Repayment struct {
+	Amount           Money         `json:"amount"`
+	Id               Id            `json:"id"`
+	InterestApplied  *Money        `json:"interest_applied,omitempty"`
+	Kind             RepaymentKind `json:"kind"`
+	LoanId           Id            `json:"loan_id"`
+	PrincipalApplied *Money        `json:"principal_applied,omitempty"`
+
+	// ProcessedAt RFC 3339, UTC.
+	ProcessedAt  *Timestamp `json:"processed_at,omitempty"`
+	PublicReason *string    `json:"public_reason,omitempty"`
+
+	// RequestedAt RFC 3339, UTC.
+	RequestedAt Timestamp       `json:"requested_at"`
+	Status      RepaymentStatus `json:"status"`
+}
+
+// RepaymentKind defines model for Repayment.Kind.
+type RepaymentKind string
+
+// RepaymentStatus defines model for Repayment.Status.
+type RepaymentStatus string
+
+// RepaymentCreateRequest defines model for RepaymentCreateRequest.
+type RepaymentCreateRequest struct {
+	// Amount RUB; amount_kopecks > 0, проверяет usecase.
+	Amount Money                      `json:"amount"`
+	Kind   RepaymentCreateRequestKind `json:"kind"`
+}
+
+// RepaymentCreateRequestKind defines model for RepaymentCreateRequest.Kind.
+type RepaymentCreateRequestKind string
+
+// RepaymentDecisionRequest Подтверждение демо-поступления банком; REJECT требует public_reason. Деньги распределяются на дату подтверждения.
+type RepaymentDecisionRequest struct {
+	Outcome      RepaymentDecisionRequestOutcome `json:"outcome"`
+	PublicReason *string                         `json:"public_reason,omitempty"`
+}
+
+// RepaymentDecisionRequestOutcome defines model for RepaymentDecisionRequest.Outcome.
+type RepaymentDecisionRequestOutcome string
+
+// RepaymentPage defines model for RepaymentPage.
+type RepaymentPage struct {
+	Items      []Repayment `json:"items"`
+	NextCursor *string     `json:"next_cursor,omitempty"`
+}
 
 // Requirement defines model for Requirement.
 type Requirement struct {
@@ -676,6 +1123,71 @@ type RequirementsPlanRoute string
 // Role defines model for Role.
 type Role string
 
+// ScheduleEntry График будущих процентов прогнозный, пересчитывается после выдачи/погашения; оплаченные строки и операции неизменяемы.
+type ScheduleEntry struct {
+	DueDate       openapi_types.Date  `json:"due_date"`
+	Id            Id                  `json:"id"`
+	InterestDue   Money               `json:"interest_due"`
+	InterestPaid  Money               `json:"interest_paid"`
+	PrincipalDue  Money               `json:"principal_due"`
+	PrincipalPaid Money               `json:"principal_paid"`
+	Status        ScheduleEntryStatus `json:"status"`
+}
+
+// ScheduleEntryStatus defines model for ScheduleEntry.Status.
+type ScheduleEntryStatus string
+
+// SchedulePage defines model for SchedulePage.
+type SchedulePage struct {
+	Items      []ScheduleEntry `json:"items"`
+	NextCursor *string         `json:"next_cursor,omitempty"`
+}
+
+// SecurityItem VERIFIED выставляет банк после проверки документов и оформления обеспечения. Клиент не может менять статус.
+type SecurityItem struct {
+	CoverageAmount *Money             `json:"coverage_amount,omitempty"`
+	Description    string             `json:"description"`
+	DocumentIds    []Id               `json:"document_ids"`
+	Id             Id                 `json:"id"`
+	Kind           SecurityKind       `json:"kind"`
+	ProviderInn    *string            `json:"provider_inn,omitempty"`
+	ProviderName   string             `json:"provider_name"`
+	PublicReason   *string            `json:"public_reason,omitempty"`
+	Status         SecurityItemStatus `json:"status"`
+}
+
+// SecurityItemStatus defines model for SecurityItem.Status.
+type SecurityItemStatus string
+
+// SecurityKind defines model for SecurityKind.
+type SecurityKind string
+
+// SecurityRequirement defines model for SecurityRequirement.
+type SecurityRequirement struct {
+	CoverageAmount *Money       `json:"coverage_amount,omitempty"`
+	Description    string       `json:"description"`
+	Kind           SecurityKind `json:"kind"`
+}
+
+// SecurityReviewRequest Только ANALYST/ADMIN; REJECTED требует public_reason. VERIFIED означает проверку подписанных документов обеспечения.
+type SecurityReviewRequest struct {
+	PublicReason *string                     `json:"public_reason,omitempty"`
+	Status       SecurityReviewRequestStatus `json:"status"`
+}
+
+// SecurityReviewRequestStatus defines model for SecurityReviewRequest.Status.
+type SecurityReviewRequestStatus string
+
+// SecuritySubmission defines model for SecuritySubmission.
+type SecuritySubmission struct {
+	CoverageAmount *Money       `json:"coverage_amount,omitempty"`
+	Description    string       `json:"description"`
+	DocumentIds    []Id         `json:"document_ids"`
+	Kind           SecurityKind `json:"kind"`
+	ProviderInn    *string      `json:"provider_inn,omitempty"`
+	ProviderName   string       `json:"provider_name"`
+}
+
 // SignedMoney defines model for SignedMoney.
 type SignedMoney struct {
 	AmountKopecks int64               `json:"amount_kopecks"`
@@ -701,6 +1213,45 @@ type TaxRegime string
 
 // Timestamp RFC 3339, UTC.
 type Timestamp = time.Time
+
+// TrancheCreateRequest defines model for TrancheCreateRequest.
+type TrancheCreateRequest struct {
+	// Amount RUB; amount_kopecks > 0, проверяет usecase.
+	Amount Money `json:"amount"`
+}
+
+// TrancheDecisionRequest Для REJECT обязателен public_reason. APPROVE атомарно проводит демо-выдачу и обновляет долг; второй раз исполнить заявку нельзя.
+type TrancheDecisionRequest struct {
+	Outcome      TrancheDecisionRequestOutcome `json:"outcome"`
+	PublicReason *string                       `json:"public_reason,omitempty"`
+}
+
+// TrancheDecisionRequestOutcome defines model for TrancheDecisionRequest.Outcome.
+type TrancheDecisionRequestOutcome string
+
+// TrancheRequest Повтор команды возвращает прежний результат. Отказ освобождает резерв лимита.
+type TrancheRequest struct {
+	Amount Money `json:"amount"`
+	Id     Id    `json:"id"`
+	LoanId Id    `json:"loan_id"`
+
+	// ProcessedAt RFC 3339, UTC.
+	ProcessedAt  *Timestamp `json:"processed_at,omitempty"`
+	PublicReason *string    `json:"public_reason,omitempty"`
+
+	// RequestedAt RFC 3339, UTC.
+	RequestedAt Timestamp            `json:"requested_at"`
+	Status      TrancheRequestStatus `json:"status"`
+}
+
+// TrancheRequestStatus defines model for TrancheRequest.Status.
+type TrancheRequestStatus string
+
+// TrancheRequestPage defines model for TrancheRequestPage.
+type TrancheRequestPage struct {
+	Items      []TrancheRequest `json:"items"`
+	NextCursor *string          `json:"next_cursor,omitempty"`
+}
 
 // ApplicationId defines model for ApplicationId.
 type ApplicationId = Id
@@ -731,6 +1282,9 @@ type Forbidden = Problem
 
 // NotFound defines model for NotFound.
 type NotFound = Problem
+
+// ServiceUnavailable defines model for ServiceUnavailable.
+type ServiceUnavailable = Problem
 
 // Unauthorized defines model for Unauthorized.
 type Unauthorized = Problem

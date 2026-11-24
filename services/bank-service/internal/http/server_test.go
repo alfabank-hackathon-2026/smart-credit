@@ -6,11 +6,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
@@ -20,7 +23,6 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
 	getcase "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/get"
 	summarycase "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/summary"
-	"github.com/google/uuid"
 )
 
 type pingerStub struct {
@@ -66,7 +68,7 @@ func (p *pingerStub) Ping(context.Context) error {
 
 func TestHealth(t *testing.T) {
 	db := &pingerStub{err: errors.New("database is unavailable")}
-	handler := New(db, time.Second, nil, nil, nil, nil, nil, nil, nil, nil)
+	handler := New(slog.New(slog.DiscardHandler), db, time.Second, nil, nil, nil, nil, nil, nil, nil, nil)
 
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/healthz", nil))
@@ -92,7 +94,7 @@ func TestReady(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			db := &pingerStub{err: tt.pingError}
-			handler := New(db, time.Second, nil, nil, nil, nil, nil, nil, nil, nil)
+			handler := New(slog.New(slog.DiscardHandler), db, time.Second, nil, nil, nil, nil, nil, nil, nil, nil)
 
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/readyz", nil))
@@ -108,7 +110,7 @@ func TestReady(t *testing.T) {
 }
 
 func TestSummaryRouteRequiresEmployee(t *testing.T) {
-	handler := New(&pingerStub{}, time.Second, nil, nil, nil, nil, nil, nil, nil, nil)
+	handler := New(slog.New(slog.DiscardHandler), &pingerStub{}, time.Second, nil, nil, nil, nil, nil, nil, nil, nil)
 
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/backoffice/applications/00000000-0000-0000-0000-000000000001/summary", nil))
@@ -119,7 +121,7 @@ func TestSummaryRouteRequiresEmployee(t *testing.T) {
 }
 
 func TestSummaryRouteReturnsTextAndSource(t *testing.T) {
-	handler := New(&pingerStub{}, time.Second, nil, nil, nil, nil, nil,
+	handler := New(slog.New(slog.DiscardHandler), &pingerStub{}, time.Second, nil, nil, nil, nil, nil,
 		summaryUseCaseStub{output: summarycase.Output{Text: "Продукт: кредит.", Source: "template"}}, nil, nil)
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost,
 		"/backoffice/applications/10000000-0000-4000-8000-000000000001/summary", nil)
@@ -139,7 +141,7 @@ func TestSummaryRouteReturnsTextAndSource(t *testing.T) {
 }
 
 func TestSummaryRouteReturnsNotFound(t *testing.T) {
-	handler := New(&pingerStub{}, time.Second, nil, nil, nil, nil, nil,
+	handler := New(slog.New(slog.DiscardHandler), &pingerStub{}, time.Second, nil, nil, nil, nil, nil,
 		summaryUseCaseStub{err: summarycase.ErrNotFound}, nil, nil)
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost,
 		"/backoffice/applications/10000000-0000-4000-8000-000000000001/summary", nil)
@@ -152,7 +154,7 @@ func TestSummaryRouteReturnsNotFound(t *testing.T) {
 }
 
 func TestAuditRouteRequiresEmployee(t *testing.T) {
-	handler := New(&pingerStub{}, time.Second, nil, nil, nil, nil, nil, nil, nil, nil)
+	handler := New(slog.New(slog.DiscardHandler), &pingerStub{}, time.Second, nil, nil, nil, nil, nil, nil, nil, nil)
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, httptest.NewRequestWithContext(t.Context(), http.MethodGet,
 		"/backoffice/applications/10000000-0000-4000-8000-000000000001/audit", nil))
@@ -180,7 +182,7 @@ func TestTakeInvalidHeadersReturnProblemJSON(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			handler := New(&pingerStub{}, time.Second, nil, nil, nil, nil, nil, nil, nil, nil)
+			handler := New(slog.New(slog.DiscardHandler), &pingerStub{}, time.Second, nil, nil, nil, nil, nil, nil, nil, nil)
 			request := httptest.NewRequestWithContext(t.Context(), http.MethodPost,
 				"/backoffice/applications/10000000-0000-4000-8000-000000000001/take", nil)
 			request.Header.Set("Idempotency-Key", tt.idempotencyKey)
@@ -220,7 +222,7 @@ func TestProductsRouteReturnsActiveTermsOnlyToEmployees(t *testing.T) {
 		MaxAmount:             &commonpb.Money{AmountKopecks: 500000000, Currency: "RUB"},
 		MinTermMonths:         6, MaxTermMonths: 24, IndicativeRateBps: 1650,
 	}}}
-	api := New(&pingerStub{}, time.Second, nil, nil, nil, nil, nil, nil, repository, nil)
+	api := New(slog.New(slog.DiscardHandler), &pingerStub{}, time.Second, nil, nil, nil, nil, nil, nil, repository, nil)
 	handler := authmiddleware.RequireEmployee(verifierStub(func(_ context.Context, token string) (jwt.Principal, error) {
 		return jwt.Principal{UserID: uuid.New(), Role: token}, nil
 	}), api)
@@ -282,7 +284,7 @@ func TestCaseDocumentDownloadChecksRoleMembershipAndChecksum(t *testing.T) {
 	caseReader := documentCaseStub{value: model.Case{Documents: []model.DocumentMetadata{{
 		ID: documentID, FileName: "example.txt", SHA256: hex.EncodeToString(checksum[:]),
 	}}}}
-	api := New(&pingerStub{}, time.Second, nil, caseReader, nil, nil, nil, nil, nil,
+	api := New(slog.New(slog.DiscardHandler), &pingerStub{}, time.Second, nil, caseReader, nil, nil, nil, nil, nil,
 		documenthandler.New(caseReader, upstream.URL, time.Second))
 	handler := authmiddleware.RequireEmployee(verifierStub(func(_ context.Context, token string) (jwt.Principal, error) {
 		return jwt.Principal{UserID: uuid.New(), Role: token}, nil
@@ -311,7 +313,7 @@ func TestCaseDocumentDownloadChecksRoleMembershipAndChecksum(t *testing.T) {
 		t.Fatalf("download status = %d, headers = %v, body = %q", response.Code, response.Header(), response.Body.String())
 	}
 	caseReader.value.Documents[0].SHA256 = strings.Repeat("0", 64)
-	badAPI := New(&pingerStub{}, time.Second, nil, caseReader, nil, nil, nil, nil, nil,
+	badAPI := New(slog.New(slog.DiscardHandler), &pingerStub{}, time.Second, nil, caseReader, nil, nil, nil, nil, nil,
 		documenthandler.New(caseReader, upstream.URL, time.Second))
 	badHandler := authmiddleware.RequireEmployee(verifierStub(func(_ context.Context, token string) (jwt.Principal, error) {
 		return jwt.Principal{UserID: uuid.New(), Role: token}, nil

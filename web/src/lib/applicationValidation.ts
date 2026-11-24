@@ -28,7 +28,6 @@ export function limitCodePoints(text: string, max: number): string {
   return text.length <= max ? text : [...text].slice(0, max).join("");
 }
 
-// validatePurposeDescription: OTHER needs a nonblank explanation before submit; any purpose caps it at 1000 characters.
 export function validatePurposeDescription(purpose: string | undefined, description: string | undefined): string | null {
   const text = description ?? "";
   if ([...text].length > PURPOSE_DESCRIPTION_MAX) return `Не больше ${PURPOSE_DESCRIPTION_MAX} символов.`;

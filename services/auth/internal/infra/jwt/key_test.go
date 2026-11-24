@@ -23,7 +23,7 @@ func TestGenerateKeyNeverOverwrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	info, err := os.Stat(path)
-	if err != nil || info.Mode().Perm() != 0600 {
+	if err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatal("private key must have mode 0600")
 	}
 	if _, err := loadKey(path); err != nil {
@@ -42,7 +42,7 @@ func TestLoadPKCS1AndRejectInvalidKeys(t *testing.T) {
 	m := newManager(t)
 	path := filepath.Join(t.TempDir(), "key.pem")
 	pkcs1 := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(m.key)})
-	if err := os.WriteFile(path, pkcs1, 0600); err != nil {
+	if err := os.WriteFile(path, pkcs1, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := loadKey(path); err != nil {
@@ -56,6 +56,7 @@ func TestLoadPKCS1AndRejectInvalidKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// #nosec G403 -- Deliberately weak RSA key used to verify rejection.
 	weak, err := rsa.GenerateKey(rand.Reader, 1024)
 	if err != nil {
 		t.Fatal(err)
@@ -77,7 +78,7 @@ func TestLoadPKCS1AndRejectInvalidKeys(t *testing.T) {
 		{"encrypted", pem.EncodeToMemory(&pem.Block{Type: "ENCRYPTED PRIVATE KEY", Bytes: []byte("private-secret")})},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if err := os.WriteFile(path, tc.data, 0600); err != nil {
+			if err := os.WriteFile(path, tc.data, 0o600); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := loadKey(path); err == nil || strings.Contains(err.Error(), "private-secret") {

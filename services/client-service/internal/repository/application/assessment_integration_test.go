@@ -9,13 +9,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assessment"
 	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/consumer/bankevents"
 	assessmenthandler "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/assessment"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/middleware"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
-	"github.com/google/uuid"
 )
 
 type assessmentPrincipal struct{ p model.Principal }
@@ -28,7 +29,6 @@ func TestAssessmentProjectionOrderingPrivacyAndHTTPIsolation(t *testing.T) {
 	f := newApplicationFixture(t)
 	f.submit(t)
 	state := &eventspb.ApplicationPublicStatePublished{Status: eventspb.ClientStatus_CLIENT_STATUS_UNDER_REVIEW, StageLabel: "Synthetic assessment"}
-	// Even an accidentally over-broad bank payload must not leak private fields.
 	state.AssessmentJson = []byte(`{"schema_version":1,"assessment_id":"current","status":"MANUAL_REVIEW","risk":{"score":123},"checks":{"sources":[{"subject_id":"private"}]}}`)
 	old := f.project(t, 2, state)
 	read := func() string {
@@ -53,7 +53,6 @@ func TestAssessmentProjectionOrderingPrivacyAndHTTPIsolation(t *testing.T) {
 	if got := read(); got != "" {
 		t.Fatal("replay resurrected assessment")
 	}
-	// New HTTP routes all enforce the organization in the SQL predicate.
 	for _, foreign := range []bool{false, true} {
 		org := f.params.OrgID
 		if foreign {
@@ -78,7 +77,6 @@ func TestAssessmentProjectionOrderingPrivacyAndHTTPIsolation(t *testing.T) {
 	result := assessment.PublicResult{SchemaVersion: 1, ID: "next", Generation: 2, ValidUntil: time.Now().Add(time.Hour)}
 	state.AssessmentJson, _ = json.Marshal(result)
 	f.project(t, 4, state)
-	// Status-only full snapshots carry the same public result.
 	state.Status = eventspb.ClientStatus_CLIENT_STATUS_DISBURSED
 	f.project(t, 5, state)
 	if got := read(); !strings.Contains(got, "next") {

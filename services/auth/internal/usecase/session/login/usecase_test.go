@@ -5,9 +5,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/model"
-	"github.com/google/uuid"
 )
 
 type fixture struct {
@@ -22,8 +23,10 @@ type fixture struct {
 func setup() fixture {
 	user := model.User{Principal: model.Principal{UserID: uuid.New(), OrgID: uuid.New(), Role: model.RoleClient}, PasswordHash: "stored", Active: true}
 	f := fixture{users: &usersMock{user: user, current: user}, passwords: &passwordsMock{match: true}, sessions: &sessionsMock{}, access: &accessMock{}, transactions: &transactionsMock{}}
-	f.params = Params{Users: f.users, Passwords: f.passwords, Sessions: f.sessions, AccessTokens: f.access,
-		RefreshTokens: refreshMock{}, Transactions: f.transactions, DummyPasswordHash: "dummy"}
+	f.params = Params{
+		Users: f.users, Passwords: f.passwords, Sessions: f.sessions, AccessTokens: f.access,
+		RefreshTokens: refreshMock{}, Transactions: f.transactions, DummyPasswordHash: "dummy",
+	}
 	return f
 }
 

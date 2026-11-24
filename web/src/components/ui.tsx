@@ -33,8 +33,6 @@ export function Select(props: ComponentPropsWithoutRef<"select">) {
   return <span className="select-control"><select {...props} /></span>;
 }
 
-// Field labels one control and links its hint or error through aria-describedby.
-// With group, it labels a set of controls (radios, checkboxes) as fieldset + legend.
 export function Field({
   label,
   hint,
@@ -91,7 +89,6 @@ type ChoiceProps<T extends string> = {
   optionClassName: (value: T, checked: boolean) => string;
 };
 
-// Choices renders native radio inputs styled as cards: arrows, Tab and screen readers work as usual.
 export function Choices<T extends string>({ name, options, value, onChange, className, optionClassName }: ChoiceProps<T>) {
   return (
     <div className={className}>
@@ -106,7 +103,6 @@ export function Choices<T extends string>({ name, options, value, onChange, clas
   );
 }
 
-// Keeps the browser tab title in sync with the page, so history and screen readers name the page.
 export function useTitle(title: string | undefined) {
   useEffect(() => {
     if (title) document.title = `${title} — Кредитный кабинет`;
@@ -115,7 +111,6 @@ export function useTitle(title: string | undefined) {
 
 type BoundaryState = { error: Error | null };
 
-// ErrorBoundary replaces a crashed screen with a way back instead of a blank page.
 export class ErrorBoundary extends Component<{ children: ReactNode }, BoundaryState> {
   state: BoundaryState = { error: null };
 
@@ -155,7 +150,6 @@ export function Dl({ items }: { items: [string, ReactNode][] }) {
   );
 }
 
-// Tracks an async action: busy flag and the last error, shown next to the button that started it.
 export function useAction() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -174,7 +168,6 @@ export function useAction() {
   return { busy, error, setError, run };
 }
 
-// Re-renders every intervalMs so relative times («ещё 3 ч») stay current.
 export function useNow(intervalMs = 30000) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {

@@ -3,6 +3,8 @@ import logging
 import os
 import re
 import socket
+import signal
+import threading
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from urllib.request import Request, urlopen
@@ -11,9 +13,9 @@ from urllib.parse import urlparse
 
 import grpc
 
-# Локальный сгенерированный пакет лежит в proto/gen/python.
-# noinspection PyPackageRequirements
-from proto.assistant import assistant_pb2, assistant_pb2_grpc
+from smart_credit_telemetry import ServerTelemetry, observe_model, start
+
+from proto.assistant import assistant_pb2, assistant_pb2_grpc, help_pb2
 
 
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "ollama").strip().lower()
@@ -62,6 +64,7 @@ def clean(value: str) -> str:
     return " ".join(value.split())
 
 
+@observe_model
 def generate_json(system_prompt: str, facts: dict, output_format: dict, timeout: float) -> tuple[dict, str]:
     if LLM_PROVIDER == "ollama":
         endpoint = f"{LLM_BASE_URL}/api/generate"
@@ -119,8 +122,6 @@ def generate_json(system_prompt: str, facts: dict, output_format: dict, timeout:
 
 
 def response(text: str, model_version: str):
-    # Protobuf создаёт класс TextResponse динамически при импорте.
-    # noinspection PyUnresolvedReferences
     return assistant_pb2.TextResponse(text=text, model_version=model_version)
 
 
@@ -369,7 +370,6 @@ def explanation_template(outcome: str, product_name: str, public_reason: str, st
 
 
 class AssistantService(assistant_pb2_grpc.AssistantServiceServicer):
-    # noinspection PyPep8Naming
     def SummarizeCase(self, request, context):
         facts = summary_facts(request)
         fallback = summary_template(facts)
@@ -389,7 +389,6 @@ class AssistantService(assistant_pb2_grpc.AssistantServiceServicer):
             return response(fallback, TEMPLATE_VERSION)
         return response(polish_summary(text), model_version)
 
-    # noinspection PyPep8Naming
     def ExplainDecision(self, request, context):
         outcome = clean(request.outcome).upper()
         if outcome not in DECISION_SENTENCES:
@@ -419,6 +418,16 @@ class AssistantService(assistant_pb2_grpc.AssistantServiceServicer):
         return response(explanation_template(outcome, product_name, public_reason, style, offer), model_version)
 
 
+def fallback_reason(response):
+    if isinstance(response, help_pb2.HelpResponse):
+        if response.source == help_pb2.RESPONSE_SOURCE_TEMPLATE:
+            reason = help_pb2.FallbackReason.DESCRIPTOR.values_by_number.get(response.fallback_reason)
+            return reason.name if reason else "UNSPECIFIED"
+    elif getattr(response, "model_version", "") == TEMPLATE_VERSION:
+        return "SUMMARY_OR_EXPLANATION"
+    return ""
+
+
 def serve():
     if LLM_PROVIDER not in ("ollama", "openai"):
         raise SystemExit("LLM_PROVIDER должен быть ollama или openai")
@@ -428,7 +437,7 @@ def serve():
     if parsed_url.scheme not in ("http", "https") or not parsed_url.netloc or parsed_url.username or parsed_url.password or parsed_url.query or parsed_url.fragment:
         raise SystemExit("LLM_BASE_URL/OLLAMA_URL должен быть HTTP(S) URL без учётных данных, параметров и фрагмента")
 
-    server = grpc.server(ThreadPoolExecutor(max_workers=4))
+    server = grpc.server(ThreadPoolExecutor(max_workers=4), interceptors=(ServerTelemetry(fallback_reason),))
     assistant_pb2_grpc.add_AssistantServiceServicer_to_server(AssistantService(), server)
     from proto.assistant import help_pb2_grpc
     from help.catalog import load_catalog
@@ -442,12 +451,21 @@ def serve():
     if port == 0:
         raise RuntimeError(f"Не удалось открыть адрес {ASSISTANT_ADDR}")
 
+    stop_telemetry = start("assistant")
+    stopping = threading.Event()
+
+    def stop_requested(_signum, _frame):
+        stopping.set()
+
+    for signum in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(signum, stop_requested)
     server.start()
-    print(f"Assistant gRPC server слушает {ASSISTANT_ADDR}")
+    LOGGER.info("Assistant gRPC server is ready")
     try:
-        server.wait_for_termination()
-    except KeyboardInterrupt:
+        stopping.wait()
+    finally:
         server.stop(grace=5).wait()
+        stop_telemetry()
 
 
 if __name__ == "__main__":

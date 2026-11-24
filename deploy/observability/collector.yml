@@ -1,0 +1,78 @@
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+  kafka_metrics:
+    brokers: [kafka:19092]
+    protocol_version: 3.9.0
+    cluster_alias: smart-credit
+    collection_interval: 15s
+    topic_match: '^(client|bank)\.events$'
+    group_match: '^(client|bank)-service$'
+    scrapers: [brokers, topics, consumers]
+    metadata:
+      retry:
+        max: 2
+  httpcheck:
+    collection_interval: 15s
+    targets:
+      - endpoint: http://auth:8080/readyz
+      - endpoint: http://client-service:8080/readyz
+      - endpoint: http://bank-service:8080/readyz
+      - endpoint: http://web:8080/healthz
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 300
+    spike_limit_mib: 60
+  transform/clean_metrics:
+    metric_statements:
+      - context: datapoint
+        statements:
+          - delete_key(attributes, "error.message") where metric.name == "httpcheck.error"
+  batch:
+    send_batch_size: 256
+    send_batch_max_size: 512
+    timeout: 2s
+
+exporters:
+  otlp_grpc/jaeger:
+    endpoint: jaeger:4317
+    tls:
+      insecure: true
+    sending_queue:
+      queue_size: 64
+    retry_on_failure:
+      max_interval: 5s
+      max_elapsed_time: 20s
+  otlp_http/loki:
+    endpoint: http://loki:3100/otlp
+    sending_queue:
+      queue_size: 64
+    retry_on_failure:
+      max_interval: 5s
+      max_elapsed_time: 20s
+  prometheus:
+    endpoint: 0.0.0.0:8889
+    enable_open_metrics: true
+    translation_strategy: UnderscoreEscapingWithSuffixes
+    metric_expiration: 2m
+    resource_to_telemetry_conversion:
+      enabled: true
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlp_grpc/jaeger]
+    metrics:
+      receivers: [otlp, httpcheck, kafka_metrics]
+      processors: [memory_limiter, transform/clean_metrics, batch]
+      exporters: [prometheus]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlp_http/loki]

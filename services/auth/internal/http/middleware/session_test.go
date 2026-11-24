@@ -61,7 +61,6 @@ func TestLoginConcurrentWorkIsBounded(t *testing.T) {
 	if w.Code != http.StatusTooManyRequests {
 		t.Fatal("more than four login computations were allowed")
 	}
-	// Drain the workers before this test's context is cancelled.
 	for range 4 {
 		release <- struct{}{}
 	}

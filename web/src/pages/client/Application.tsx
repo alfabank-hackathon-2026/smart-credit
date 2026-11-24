@@ -27,8 +27,6 @@ export function ApplicationPage() {
   const [productError, setProductError] = useState<unknown>(null);
   const [error, setError] = useState<unknown>(null);
 
-  // Every response goes through apply: an older version never replaces a newer one
-  // (a slow poll or PATCH answer must not roll back an upload or a later save).
   const apply = useCallback((next: ClientApplication) => {
     setApp((prev) => (prev && prev.id === next.id && prev.version > next.version ? prev : next));
   }, []);
@@ -75,7 +73,6 @@ export function ApplicationPage() {
 
   const isDraft = app.status === "DRAFT";
   const amount = app.form?.amount;
-  // After acceptance the header shows the terms being issued; the request stays as context.
   const issued = app.status === "FORMALIZING" || app.status === "DISBURSED" ? (app.offer ?? recallOffer(app.id)) : null;
   return (
     <div className="application-page">
@@ -183,7 +180,6 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
       amount: app.form?.amount?.amount_kopecks ?? saved.amount ?? undefined,
       term: app.form?.term_months ?? saved.term,
       purpose: app.form?.purpose ?? saved.purpose ?? (product?.purpose_tags.length === 1 ? product.purpose_tags[0] : undefined),
-      // An incomplete draft has no form yet; the explanation then comes from the top level.
       description: app.form?.purpose_description ?? app.purpose_description ?? saved.description,
     };
   });
@@ -197,7 +193,6 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
   if (app.version >= latest.current.version) latest.current = app;
   const [pendingPrefill] = useState(() => app.form ? undefined : recallDraft(app.id).pendingPrefill);
   const queue = useRef<ApplicationFormPatch | null>(pendingPrefill ?? null);
-  // Assessment preferences (priority, comfortable payment…) share the queue: both bump the card version.
   const [prefs, setPrefs] = useState<AssessmentPreferences | null>(null);
   const prefsQueue = useRef<AssessmentPreferences | null>(null);
   const inflight = useRef<Promise<boolean> | null>(null);
@@ -222,9 +217,6 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
     [],
   );
 
-  // Sends one PATCH. A 409 means the draft changed elsewhere (for example a document upload
-  // raised its version): take the fresh version and repeat once. On failure the patch goes back
-  // to the queue under any newer edits, so nothing typed is lost and «Повторить» resends it.
   const save = useCallback(
     async (patch: ApplicationFormPatch): Promise<boolean> => {
       setSaveState("saving");
@@ -296,7 +288,6 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
     [onChange, putPrefs, refresh],
   );
 
-  // Drains the queue one request at a time; every caller waits until nothing is left in flight.
   const flush = useCallback(async (): Promise<boolean> => {
     window.clearTimeout(timer.current);
     while (!failed.current && (inflight.current || queue.current || prefsQueue.current)) {
@@ -320,7 +311,6 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
     return !failed.current;
   }, [save, savePrefs]);
 
-  // Products with the cash-flow assessment accept preferences; for others the endpoint is absent.
   useEffect(() => {
     call(assessmentApi.GET("/client/applications/{application_id}/assessment-input", { params: { path: { application_id: app.id } } }))
       .then((env) => setPrefs(env.assessment_input.preferences ?? {}))
@@ -340,13 +330,11 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
     void flush();
   };
 
-  // Leaving the page within the autosave delay must not drop the last edit.
   useEffect(() => () => void flush(), [flush]);
   useEffect(() => {
     if (pendingPrefill) void flush();
   }, [flush, pendingPrefill]);
 
-  // A product with a single purpose needs no choice; the product may load after the editor mounts.
   useEffect(() => {
     if (form.purpose === undefined && product?.purpose_tags.length === 1) update({ purpose: product.purpose_tags[0] }, { purpose: product.purpose_tags[0] });
   }, [product]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -364,8 +352,6 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
     timer.current = window.setTimeout(() => void flush(), 700);
   }
 
-  // The product's purpose_tags are restrictions: only they can be chosen, and a purpose saved
-  // earlier that the product no longer finances blocks submission until it is changed.
   const purposes = product ? purposeOrder.filter((p) => product.purpose_tags.includes(p)) : purposeOrder;
   const purposeError =
     form.purpose && product && !product.purpose_tags.includes(form.purpose)
@@ -396,8 +382,6 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
   const canSubmit =
     !!product && app.allowed_actions.includes("SUBMIT") && formReady && user?.can_submit !== false && saveState !== "error";
 
-  // Deleting waits for autosave so If-Match carries the version the server has. Conflicts reload
-  // the card and are reported; the delete is never retried automatically.
   async function remove(): Promise<string | null> {
     if (!(await flush())) await refresh().catch(() => undefined);
     try {
@@ -430,7 +414,6 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
 
   async function send() {
     const result = await submit.run(async () => {
-      // The bank must receive exactly what is on screen: save first, submit only if that worked.
       if (!(await flush())) throw new ApiError(0, "Черновик не сохранился. Нажмите «Повторить» рядом с полями и отправьте снова.");
       return submitIntent.send((key) =>
         call(clientApi.POST("/client/applications/{application_id}/submit", { params: { path: { application_id: latest.current.id }, header: { "Idempotency-Key": key } } })),
@@ -461,7 +444,6 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
   const ready = canSubmit && planReady && docsReady;
   const onUploaded = (doc: DocumentMetadata) => {
     onChange({ ...latest.current, documents: [...latest.current.documents.filter((d) => d.id !== doc.id && (plan || d.document_type !== doc.document_type)), doc] });
-    // The upload raised the draft version on the server; the next PATCH needs it in If-Match.
     void refresh().catch(() => undefined);
   };
 
@@ -622,7 +604,6 @@ type ToolbarProps = {
   savedAt: Date | null;
   saveError: unknown;
   onRetry: () => void;
-  // Resolves to a message when the draft was not deleted (it changed meanwhile).
   onDelete: () => Promise<string | null>;
 };
 
@@ -707,7 +688,6 @@ function CompanySnapshot({ company }: { company: CompanyProfile }) {
   );
 }
 
-// Requirement field paths that the legacy inputs already know how to edit.
 const fieldByPath: Record<string, InfoField> = {
   "company.revenue_12m": "COMPANY_REVENUE_12M",
   "company.profit_12m": "COMPANY_PROFIT_12M",
@@ -737,7 +717,6 @@ function InfoResponse({ app, onChange, reload }: { app: ClientApplication; onCha
   const documents = latestDocuments(app.documents);
   const send = useAction();
   const intent = useIntent();
-  // Profile v2 requests name requirements (documents with periods, fields by path); legacy ones use the two arrays.
   const requirements = request.requirements ?? [];
   const v2 = requirements.length > 0;
   const docRequirements = requirements.filter((r) => r.kind === "DOCUMENT");
@@ -766,11 +745,9 @@ function InfoResponse({ app, onChange, reload }: { app: ClientApplication; onCha
       if (f === "APPLICATION_TERM_MONTHS") fields.term_months = Number(values[f]);
       if (f === "APPLICATION_PURPOSE") {
         fields.purpose = values[f] as PurposeTag;
-        // The explanation travels with the purpose; an empty string clears a previous one.
         fields.purpose_description = description;
       }
     }
-    // The button stays busy until the refreshed card arrives, so a second click cannot resend.
     await send.run(async () => {
       await intent.send((key) =>
         call(
@@ -780,8 +757,6 @@ function InfoResponse({ app, onChange, reload }: { app: ClientApplication; onCha
               request_id: request.id,
               ...(requestedFields.some((f) => companyFields[f]) ? { company } : {}),
               ...(Object.keys(fields).length ? { fields } : {}),
-              // Legacy: omit document_ids, the backend includes all attached document types.
-              // Profile v2: name the files that answer each requirement.
               ...(v2 ? { document_ids: docRequirements.flatMap((r) => attachedFor(r).map((d) => d.id)) } : {}),
             },
           }),
@@ -1054,7 +1029,6 @@ function Timeline({ id, version }: { id: string; version: number }) {
       })
       .catch(setError);
   }, [id, version]);
-  // The timeline endpoint may not be deployed yet; the rest of the card works without it.
   if (error instanceof ApiError && error.status === 501) return null;
   return (
     <section className="timeline-wrap">

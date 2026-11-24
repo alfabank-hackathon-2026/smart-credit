@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -14,6 +15,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/config"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/generated"
@@ -22,9 +27,6 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/infra/transaction"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/model"
 	refreshrepo "github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/repository/refresh"
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func sessionDatabase(t *testing.T) (*pgxpool.Pool, string) {
@@ -56,16 +58,18 @@ func sessionDatabase(t *testing.T) (*pgxpool.Pool, string) {
 	if _, err := pool.Exec(t.Context(), "CREATE SCHEMA "+pgx.Identifier{schema}.Sanitize()); err != nil {
 		t.Fatal(err)
 	}
-	sql, err := os.ReadFile("../../migrations/00001_auth_init.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	up, _, found := strings.Cut(string(sql), "-- +goose Down")
-	if !found {
-		t.Fatal("missing migration Up")
-	}
-	if _, err := pool.Exec(t.Context(), up); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"00001_auth_init.sql", "00002_auth_agent_role.sql"} {
+		sql, err := os.ReadFile(filepath.Join("../../migrations", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		up, _, found := strings.Cut(string(sql), "-- +goose Down")
+		if !found {
+			t.Fatalf("missing Up section in %s", name)
+		}
+		if _, err := pool.Exec(t.Context(), up); err != nil {
+			t.Fatalf("apply %s: %v", name, err)
+		}
 	}
 	return pool, u.String()
 }
@@ -82,7 +86,7 @@ func sessionContainer(t *testing.T, dsn string) *Container {
 	cfg.Database.ConnectTimeout = 5 * time.Second
 	cfg.ReadinessTimeout = time.Second
 	cfg.Cookie = config.CookieConfig{Name: "refresh", Path: "/api/auth", Secure: true}
-	c, err := New(t.Context(), cfg)
+	c, err := New(t.Context(), cfg, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +94,7 @@ func sessionContainer(t *testing.T, dsn string) *Container {
 	return c
 }
 
-func addUser(t *testing.T, db *pgxpool.Pool, c *Container, role string, active bool) model.Principal {
+func addUser(t *testing.T, db *pgxpool.Pool, c *Container, role string) model.Principal {
 	t.Helper()
 	p := model.Principal{UserID: uuid.New(), Role: role}
 	var org any
@@ -106,7 +110,7 @@ func addUser(t *testing.T, db *pgxpool.Pool, c *Container, role string, active b
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(t.Context(), `INSERT INTO users (id, email, full_name, password_hash, role, org_id, is_active)
-	VALUES ($1, $2, 'Тест', $3, $4, $5, $6)`, p.UserID, p.UserID.String()+"@example.test", hash, role, org, active); err != nil {
+	VALUES ($1, $2, 'Тест', $3, $4, $5, true)`, p.UserID, p.UserID.String()+"@example.test", hash, role, org); err != nil {
 		t.Fatal(err)
 	}
 	return p
@@ -147,6 +151,7 @@ func accessResponse(t *testing.T, c *Container, w *httptest.ResponseRecorder) mo
 
 func loginUser(t *testing.T, c *Container, p model.Principal) (*http.Cookie, *httptest.ResponseRecorder) {
 	t.Helper()
+	// #nosec G101 -- Synthetic password for an isolated test user.
 	body, err := json.Marshal(map[string]string{"email": strings.ToUpper(p.UserID.String() + "@example.test"), "password": " пароль 🔐 "})
 	if err != nil {
 		t.Fatal(err)
@@ -165,9 +170,9 @@ func loginUser(t *testing.T, c *Container, p model.Principal) (*http.Cookie, *ht
 func TestSessionLifecycleIntegration(t *testing.T) {
 	db, dsn := sessionDatabase(t)
 	c := sessionContainer(t, dsn)
-	for _, role := range []string{model.RoleClient, model.RoleAnalyst, model.RoleAdmin} {
+	for _, role := range []string{model.RoleClient, model.RoleAnalyst, model.RoleAdmin, model.RoleAgent} {
 		t.Run(role, func(t *testing.T) {
-			p := addUser(t, db, c, role, true)
+			p := addUser(t, db, c, role)
 			cookie, _ := loginUser(t, c, p)
 			hash := sha256.Sum256([]byte(cookie.Value))
 			var stored []byte
@@ -232,7 +237,7 @@ func TestSessionLifecycleIntegration(t *testing.T) {
 func TestLoginRejectionsAndRefreshExpiryIntegration(t *testing.T) {
 	db, dsn := sessionDatabase(t)
 	c := sessionContainer(t, dsn)
-	p := addUser(t, db, c, model.RoleAdmin, true)
+	p := addUser(t, db, c, model.RoleAdmin)
 	var expectedDetail string
 	for _, tc := range []struct {
 		email, password string
@@ -286,6 +291,7 @@ func TestLoginRejectionsAndRefreshExpiryIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// #nosec G124 -- Request cookie carries only the name and value.
 	unknown := &http.Cookie{Name: "refresh", Value: secret.Token}
 	checkStatus(t, sessionRequest(c, "/auth/refresh", "", unknown), 401)
 	checkStatus(t, sessionRequest(c, "/auth/logout", "", unknown), 204)
@@ -294,7 +300,7 @@ func TestLoginRejectionsAndRefreshExpiryIntegration(t *testing.T) {
 func TestLoginCommitFailureDoesNotExposeTokensIntegration(t *testing.T) {
 	db, dsn := sessionDatabase(t)
 	c := sessionContainer(t, dsn)
-	p := addUser(t, db, c, model.RoleAdmin, true)
+	p := addUser(t, db, c, model.RoleAdmin)
 	_, err := db.Exec(t.Context(), `CREATE FUNCTION fail_session_commit() RETURNS trigger LANGUAGE plpgsql AS $$
 	BEGIN RAISE EXCEPTION 'private-commit-failure'; END $$;
 	CREATE CONSTRAINT TRIGGER reject_session AFTER INSERT ON refresh_tokens
@@ -302,6 +308,7 @@ func TestLoginCommitFailureDoesNotExposeTokensIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// #nosec G101 -- Synthetic password for an isolated test user.
 	data, err := json.Marshal(map[string]string{"email": p.UserID.String() + "@example.test", "password": " пароль 🔐 "})
 	if err != nil {
 		t.Fatal(err)
@@ -320,7 +327,7 @@ func TestLoginCommitFailureDoesNotExposeTokensIntegration(t *testing.T) {
 func TestRefreshLocksSerializeLogoutIntegration(t *testing.T) {
 	db, dsn := sessionDatabase(t)
 	c := sessionContainer(t, dsn)
-	p := addUser(t, db, c, model.RoleAdmin, true)
+	p := addUser(t, db, c, model.RoleAdmin)
 	cookie, _ := loginUser(t, c, p)
 	hash := sha256.Sum256([]byte(cookie.Value))
 	sessions, transactions := refreshrepo.New(db), transaction.New(db)

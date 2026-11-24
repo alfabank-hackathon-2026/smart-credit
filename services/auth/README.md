@@ -207,9 +207,12 @@ PHC-строка совместима с ограничением `users.passwor
 
 `internal/infra/jwt` выпускает и локально проверяет RS256 access JWT.
 В заголовке — `alg`, `typ=JWT`, `kid`; в payload — `sub`, `role`, `can_submit`,
-`iss`, `aud`, `iat`, `exp`. Только CLIENT получает `org_id`; для ANALYST/ADMIN
-организация отсутствует, `can_submit=false`. `expires_in` и `exp` используют
-одинаковый TTL в целых секундах. JWKS содержит только публичные параметры.
+`iss`, `aud`, `iat`, `exp`. `sub` содержит UUID учётной записи. Только `CLIENT`
+получает `org_id`. Токены `ANALYST`, `ADMIN` и `AGENT` содержат `can_submit=false`.
+При проверке токена `AGENT` поле `can_submit` должно быть явно равно `false`,
+а поле `org_id` должно отсутствовать.
+`expires_in` и `exp` используют одинаковый TTL в целых секундах. JWKS содержит
+только публичные параметры.
 Токены с неверными подписью, алгоритмом, ключом, issuer/audience, сроком или
 сочетанием роли и организации отклоняются.
 
@@ -264,8 +267,8 @@ Refresh-cookie и токен в query не заменяют Bearer. Отсутс
 удалённая либо отключённая учётка дают `401` с `WWW-Authenticate: Bearer`.
 
 По проверенному `sub` сервис читает БД и возвращает `id`, `email`, `full_name`,
-`role`, `can_submit`. У CLIENT есть `organization` с `id`, `inn`, `name`;
-у ANALYST/ADMIN это поле отсутствует. Профиль, роль и права в ответе актуальны
+`role`, `can_submit`. Только у `CLIENT` есть поле `organization` с `id`, `inn`, `name`.
+Для агента сервис возвращает `role=AGENT` и `can_submit=false`. Профиль, роль и права в ответе актуальны
 на момент чтения БД, даже если JWT был выдан до изменения пользователя.
 Query-параметры `user_id`/`org_id` не влияют на выбор пользователя.
 Парольный хеш, активность и данные сессий в ответ не попадают.

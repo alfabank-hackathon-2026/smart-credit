@@ -6,12 +6,13 @@ import (
 	"fmt"
 	"time"
 
-	scoringpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/scoring"
-	scoringclient "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/client/scoring"
-	scoringrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/scoring"
 	"github.com/google/uuid"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+
+	scoringpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/scoring"
+	scoringclient "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/client/scoring"
+	scoringrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/scoring"
 )
 
 type Attempts interface {
@@ -63,7 +64,6 @@ func (r *Runner) Run(ctx context.Context, caseID uuid.UUID) (uuid.UUID, bool, er
 		response = nil
 		errorCode = classifyError(scoreErr)
 	}
-	// Record the outcome even if the caller's context expired during gRPC.
 	completeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	applied, completeErr := r.attempts.Complete(completeCtx, attemptID, response, errorCode)

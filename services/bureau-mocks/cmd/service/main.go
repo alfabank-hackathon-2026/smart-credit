@@ -11,17 +11,19 @@ import (
 	"syscall"
 	"time"
 
-	bureaupb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/bureau"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bureau-mocks/internal/grpcserver"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bureau-mocks/internal/persona"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
+	bureaupb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/bureau"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bureau-mocks/internal/grpcserver"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bureau-mocks/internal/persona"
 )
 
 func main() {
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	if len(os.Args) > 1 {
+		logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 		if len(os.Args) != 2 || os.Args[1] != "healthcheck" {
 			logger.Error("unknown bureau-mocks command")
 			os.Exit(2)
@@ -32,12 +34,20 @@ func main() {
 		}
 		return
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	if err := run(ctx, logger); err != nil {
-		logger.Error("bureau-mocks stopped with error", "error", err)
+	logger, stopTelemetry, err := telemetry.Start("bureau-mocks")
+	if err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	err = run(ctx, logger)
+	stop()
+	if err != nil {
+		logger.Error("bureau-mocks stopped with error", "error", err)
+		stopTelemetry()
+		os.Exit(1)
+	}
+	stopTelemetry()
 }
 
 func checkHealth() error {
@@ -52,7 +62,6 @@ func checkHealth() error {
 	response, err := healthpb.NewHealthClient(connection).Check(ctx, &healthpb.HealthCheckRequest{
 		Service: bureaupb.BureauService_ServiceDesc.ServiceName,
 	})
-
 	if err != nil {
 		return err
 	}

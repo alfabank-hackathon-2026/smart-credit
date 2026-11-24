@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Syntactic PHC fixture for schema constraints; not a usable demo credential.
+// #nosec G101 -- Synthetic hash used as migration fixture data.
 const testPasswordHash = "$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 
 func readSQL(t *testing.T, path string) string {
@@ -26,13 +26,22 @@ func readSQL(t *testing.T, path string) string {
 	return string(contents)
 }
 
-func migration(t *testing.T) (string, string) {
+func migration(t *testing.T, path string) (string, string) {
 	t.Helper()
-	up, down, ok := strings.Cut(readSQL(t, "00001_auth_init.sql"), "-- +goose Down")
+	up, down, ok := strings.Cut(readSQL(t, path), "-- +goose Down")
 	if !ok {
-		t.Fatal("migration must contain Up and Down sections")
+		t.Fatalf("%s must contain Up and Down sections", path)
 	}
 	return up, down
+}
+
+func applySQL(t *testing.T, db *pgxpool.Pool, statements ...string) {
+	t.Helper()
+	for _, sql := range statements {
+		if _, err := db.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 func database(t *testing.T) *pgxpool.Pool {
@@ -62,10 +71,6 @@ func database(t *testing.T) *pgxpool.Pool {
 	if _, err := pool.Exec(t.Context(), "CREATE SCHEMA "+pgx.Identifier{schema}.Sanitize()); err != nil {
 		t.Fatal(err)
 	}
-	up, _ := migration(t)
-	if _, err := pool.Exec(t.Context(), up); err != nil {
-		t.Fatal(err)
-	}
 	return pool
 }
 
@@ -84,6 +89,9 @@ func fixture(t *testing.T, db *pgxpool.Pool) (uuid.UUID, uuid.UUID) {
 
 func TestMigrationRoundTripIntegration(t *testing.T) {
 	db := database(t)
+	initUp, initDown := migration(t, "00001_auth_init.sql")
+	agentUp, agentDown := migration(t, "00002_auth_agent_role.sql")
+	applySQL(t, db, initUp, agentUp)
 	assertEmpty := func() {
 		t.Helper()
 		var count int
@@ -98,26 +106,75 @@ func TestMigrationRoundTripIntegration(t *testing.T) {
 	    VALUES ($1, $2, now() + interval '7 days')`, make([]byte, 32), userID); err != nil {
 		t.Fatal(err)
 	}
-	_, down := migration(t)
-	if _, err := db.Exec(t.Context(), down); err != nil {
-		t.Fatal(err)
-	}
+	applySQL(t, db, agentDown, initDown)
 	var remaining int
 	if err := db.QueryRow(t.Context(), `SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema()`).Scan(&remaining); err != nil || remaining != 0 {
 		t.Fatalf("rollback left %d tables, err=%v", remaining, err)
 	}
-	up, _ := migration(t)
-	if _, err := db.Exec(t.Context(), up); err != nil {
+	applySQL(t, db, initUp, agentUp)
+	assertEmpty()
+}
+
+func TestAgentRoleMigrationUpgradeIntegration(t *testing.T) {
+	db := database(t)
+	initUp, _ := migration(t, "00001_auth_init.sql")
+	agentUp, agentDown := migration(t, "00002_auth_agent_role.sql")
+	applySQL(t, db, initUp)
+	orgID, userID := fixture(t, db)
+	if _, err := db.Exec(t.Context(), `INSERT INTO refresh_tokens (token_hash, user_id, expires_at)
+	    VALUES ($1, $2, now() + interval '7 days')`, make([]byte, 32), userID); err != nil {
 		t.Fatal(err)
 	}
-	assertEmpty()
+	const insertAgent = `INSERT INTO users (id, email, full_name, password_hash, role)
+	    VALUES ($1, 'agent@example.test', 'Тестовый агент', $2, 'AGENT')`
+	agentID := uuid.New()
+	_, err := db.Exec(t.Context(), insertAgent, agentID, testPasswordHash)
+	assertSQLState(t, err, "23514")
+
+	applySQL(t, db, agentUp)
+	if _, err := db.Exec(t.Context(), insertAgent, agentID, testPasswordHash); err != nil {
+		t.Fatal(err)
+	}
+	var role string
+	var org *uuid.UUID
+	var canSubmit bool
+	if err := db.QueryRow(t.Context(), `SELECT role, org_id, can_submit FROM users WHERE id = $1`, agentID).
+		Scan(&role, &org, &canSubmit); err != nil || role != "AGENT" || org != nil || canSubmit {
+		t.Fatalf("invalid agent after upgrade: role=%s org=%v can_submit=%t err=%v", role, org, canSubmit, err)
+	}
+	_, err = db.Exec(t.Context(), agentDown)
+	assertSQLState(t, err, "23514")
+	var agentStillExists bool
+	if err := db.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND role = 'AGENT')`, agentID).
+		Scan(&agentStillExists); err != nil || !agentStillExists {
+		t.Fatalf("failed rollback must preserve the agent: exists=%t err=%v", agentStillExists, err)
+	}
+	if _, err := db.Exec(t.Context(), `DELETE FROM users WHERE id = $1`, agentID); err != nil {
+		t.Fatal(err)
+	}
+	applySQL(t, db, agentDown)
+	_, err = db.Exec(t.Context(), insertAgent, agentID, testPasswordHash)
+	assertSQLState(t, err, "23514")
+	var clientStillExists bool
+	if err := db.QueryRow(t.Context(), `SELECT EXISTS (
+	    SELECT 1 FROM users u JOIN refresh_tokens r ON r.user_id = u.id
+	    WHERE u.id = $1 AND u.org_id = $2 AND u.role = 'CLIENT' AND r.token_hash = $3
+	)`, userID, orgID, make([]byte, 32)).Scan(&clientStillExists); err != nil || !clientStillExists {
+		t.Fatalf("migration must preserve the existing client and session: exists=%t err=%v", clientStillExists, err)
+	}
 }
 
 func TestAuthSchemaConstraintsIntegration(t *testing.T) {
 	db := database(t)
+	initUp, _ := migration(t, "00001_auth_init.sql")
+	agentUp, _ := migration(t, "00002_auth_agent_role.sql")
+	applySQL(t, db, initUp, agentUp)
 	orgID, userID := fixture(t, db)
 	userInsert := `INSERT INTO users (id, email, full_name, password_hash, role, org_id, can_submit)
 	    SELECT $1, $2, 'Тест', password_hash, $3, $4, $5 FROM users WHERE id = $6`
+	if _, err := db.Exec(t.Context(), userInsert, uuid.New(), "agent@example.test", "AGENT", nil, false, userID); err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		name, role string
 		org        any
@@ -127,6 +184,8 @@ func TestAuthSchemaConstraintsIntegration(t *testing.T) {
 		{"client without organization", "CLIENT", nil, true, "23514"},
 		{"analyst with organization", "ANALYST", orgID, false, "23514"},
 		{"admin with submit permission", "ADMIN", nil, true, "23514"},
+		{"agent with organization", "AGENT", orgID, false, "23514"},
+		{"agent with submit permission", "AGENT", nil, true, "23514"},
 		{"unknown role", "UNKNOWN", nil, false, "23514"},
 		{"foreign organization", "CLIENT", uuid.NewString(), true, "23503"},
 	} {

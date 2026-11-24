@@ -13,8 +13,6 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/domainerror"
 )
 
-// ProfileJSON preserves the contract distinction between an omitted value and null.
-// It also rejects client-supplied verification flags before generated decoding can ignore them.
 func ProfileJSON(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var target any
@@ -56,6 +54,7 @@ func ProfileJSON(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 }
+
 func invalidPresence(value any) bool {
 	switch v := value.(type) {
 	case nil:

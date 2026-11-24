@@ -119,7 +119,6 @@ export function CasePage() {
           <BankAssessmentPanel kase={kase} onUse={(c) => setPrefill({ candidate: c, nonce: Date.now() })} onChanged={() => void load()} onBasis={setBasis} />
 
           <AssistantSummary id={kase.id} />
-          {/* The in-browser mock has no assistant: the panel only makes sense against the backend. */}
           {!isMock && <HelpPanel applicationId={kase.id} audience="analyst" modes={analystModes} />}
 
           <section className="panel">
@@ -235,8 +234,6 @@ function Audit({ id, refreshKey }: { id: string; refreshKey: number }) {
     [id],
   );
 
-  // The history runs oldest to newest, so new entries land on the last page:
-  // a refresh walks as many pages as are already on screen.
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -365,7 +362,6 @@ const outcomes: { value: Outcome; label: string; hint: string }[] = [
 ];
 
 const infoFields = Object.keys(infoFieldLabel) as InfoField[];
-// The legacy request flow supports these types until the requirements engine is enabled.
 const documentTypes: DocumentType[] = ["BANK_STATEMENT", "BUSINESS_PLAN"];
 
 function parsePercent(text: string): number | null {
@@ -412,7 +408,6 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
     setComment((cm) => cm || `Подтверждён расчётный вариант ${c.candidate_id.slice(0, 12)}.`);
   }
 
-  // «Предложить этот вариант» in the assessment panel fills the form with the calculated terms.
   useEffect(() => {
     if (prefill && basis?.candidates.some((c) => c.candidate_id === prefill.candidate.candidate_id)) {
       applyCandidate(prefill.candidate);
@@ -420,7 +415,6 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
     }
   }, [prefill?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // A recheck replaces the options: a picked option that is gone can no longer be offered.
   const candidates = basis?.candidates ?? [];
   const picked = candidates.find((c) => c.candidate_id === candidateId) ?? null;
 
@@ -455,10 +449,8 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
     const body: AnalystDecisionRequest = {
       outcome,
       comment: comment.trim(),
-      // The reason field is hidden for REQUEST_INFO; text typed under another outcome must not leak.
       ...(outcome !== "REQUEST_INFO" && publicReason.trim() ? { public_reason: publicReason.trim() } : {}),
       ...(withOffer ? { offer: { product_id: finalProduct, amount: { amount_kopecks: amount!, currency: "RUB" }, term_months: termN, rate_bps: rateBps! } } : {}),
-      // Profile v2 cases ask by requirement IDs from the server plan; legacy arrays stay empty.
       ...(outcome === "REQUEST_INFO"
         ? {
             info_request: plan
@@ -478,7 +470,6 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
           ),
         );
       } catch (e) {
-        // A newer version of the case exists: refresh it so the analyst decides on current data.
         if (e instanceof ApiError && e.status === 409) void reload();
         throw e;
       }

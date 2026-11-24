@@ -5,17 +5,20 @@ import (
 	"os"
 	"testing"
 
-	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/proto"
+
+	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 )
 
-const testDecisionV2Product = `INSERT INTO products (id,version,code,name,purpose_tags,required_document_types,min_amount_kopecks,max_amount_kopecks,min_term_months,max_term_months,indicative_rate_bps,is_active,requirements_policy_version) VALUES ($1,1,$2,'V2 decision test',ARRAY['WORKING_CAPITAL'],ARRAY[]::text[],10000000,500000000,6,36,1800,true,'sme-profile-v1')`
-const testDecisionV2Case = `INSERT INTO cases (id,org_id,client_user_id,product_id,product_version,product_name,company_inn,company_name,company_snapshot,application_snapshot,documents_snapshot,requested_amount_kopecks,requested_term_months,purpose_tag,status,client_event_version,requirements_reference_date,created_at) VALUES ($1,$2,$3,$4,1,'V2 decision test','990000000115','ИП Демо',$5::jsonb,'{}'::jsonb,'[]'::jsonb,100000000,24,'WORKING_CAPITAL','DECISION',1,'2026-10-26','1900-01-01'::timestamptz)`
-const testDecisionV2Rows = `SELECT c.status,c.version,(SELECT count(*) FROM info_requests WHERE case_id=c.id),(SELECT count(*) FROM outbox WHERE aggregate_id=c.id::text) FROM cases c WHERE c.id=$1`
-const testDecisionV2Request = `SELECT requirements FROM info_requests WHERE case_id=$1 AND status='OPEN'`
+const (
+	testDecisionV2Product = `INSERT INTO products (id,version,code,name,purpose_tags,required_document_types,min_amount_kopecks,max_amount_kopecks,min_term_months,max_term_months,indicative_rate_bps,is_active,requirements_policy_version) VALUES ($1,1,$2,'V2 decision test',ARRAY['WORKING_CAPITAL'],ARRAY[]::text[],10000000,500000000,6,36,1800,true,'sme-profile-v1')`
+	testDecisionV2Case    = `INSERT INTO cases (id,org_id,client_user_id,product_id,product_version,product_name,company_inn,company_name,company_snapshot,application_snapshot,documents_snapshot,requested_amount_kopecks,requested_term_months,purpose_tag,status,client_event_version,requirements_reference_date,created_at) VALUES ($1,$2,$3,$4,1,'V2 decision test','990000000115','ИП Демо',$5::jsonb,'{}'::jsonb,'[]'::jsonb,100000000,24,'WORKING_CAPITAL','DECISION',1,'2026-10-26','1900-01-01'::timestamptz)`
+	testDecisionV2Rows    = `SELECT c.status,c.version,(SELECT count(*) FROM info_requests WHERE case_id=c.id),(SELECT count(*) FROM outbox WHERE aggregate_id=c.id::text) FROM cases c WHERE c.id=$1`
+	testDecisionV2Request = `SELECT requirements FROM info_requests WHERE case_id=$1 AND status='OPEN'`
+)
 
 func TestV2WorkerPublishesRequirementsOnce(t *testing.T) {
 	url := os.Getenv("BANK_DATABASE_URL")

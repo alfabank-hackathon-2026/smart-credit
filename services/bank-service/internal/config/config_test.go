@@ -90,6 +90,7 @@ func TestLoadRejectsInvalidEnvironment(t *testing.T) {
 		},
 		{
 			name: "unsupported database scheme",
+			// #nosec G101 -- Synthetic database URL used to validate configuration.
 			env:  map[string]string{"BANK_DATABASE_URL": "mysql://bank:bank@localhost/bank_db"},
 			want: "BANK_DATABASE_URL must be a postgres URL",
 		},
@@ -141,6 +142,7 @@ func TestLoadRejectsInvalidEnvironment(t *testing.T) {
 func setValidEnvironment(t *testing.T) {
 	t.Helper()
 
+	// #nosec G101 -- Synthetic database URL used to validate configuration.
 	values := map[string]string{
 		"BANK_HTTP_ADDR":                ":8080",
 		"BANK_HTTP_READ_HEADER_TIMEOUT": "5s",

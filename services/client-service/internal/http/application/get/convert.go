@@ -9,8 +9,8 @@ import (
 
 func ToResponse(value model.Application) generated.ClientApplication {
 	response := generated.ClientApplication{
-		Id:                 common.Id(value.ID),
-		ProductId:          common.Id(value.ProductID),
+		Id:                 value.ID,
+		ProductId:          value.ProductID,
 		ProductVersion:     value.ProductVersion,
 		Company:            companyProfile(value.Company),
 		RequirementsPlan:   profile.PlanHTTP(value.RequirementsPlan),
@@ -62,7 +62,7 @@ func documents(values []model.ApplicationDocument) []common.DocumentMetadata {
 	result := make([]common.DocumentMetadata, len(values))
 	for i, value := range values {
 		result[i] = common.DocumentMetadata{
-			Id:            common.Id(value.ID),
+			Id:            value.ID,
 			DocumentType:  common.DocumentType(value.DocumentType),
 			FileName:      value.FileName,
 			Sha256:        value.Sha256,
@@ -84,7 +84,7 @@ func infoRequest(value *model.ApplicationInfoRequest) *common.InfoRequest {
 		documentTypes[i] = common.DocumentType(documentType)
 	}
 	return &common.InfoRequest{
-		Id:                    common.Id(value.ID),
+		Id:                    value.ID,
 		Message:               value.Message,
 		RequiredFields:        fields,
 		RequiredDocumentTypes: documentTypes,
@@ -95,9 +95,9 @@ func infoRequest(value *model.ApplicationInfoRequest) *common.InfoRequest {
 
 func offer(value *model.ApplicationOffer) *common.Offer {
 	return &common.Offer{
-		Id:             common.Id(value.ID),
+		Id:             value.ID,
 		Kind:           common.OfferKind(value.Kind),
-		ProductId:      common.Id(value.ProductID),
+		ProductId:      value.ProductID,
 		ProductVersion: value.ProductVersion,
 		ProductName:    value.ProductName,
 		Amount:         common.Money{AmountKopecks: value.AmountKopecks, Currency: common.MoneyCurrencyRUB},

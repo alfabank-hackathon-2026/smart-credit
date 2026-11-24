@@ -46,9 +46,12 @@ func TestExplicitLegalFormValidation(t *testing.T) {
 		inn, form string
 		fail      bool
 	}{
-		{"7707083893", "LLC", false}, {"500100732259", "IP", false},
-		{"7707083893", "", false}, {"7707083893", "IP", true},
-		{"500100732259", "LLC", true}, {"7707083893", "UNKNOWN", true},
+		{"7707083893", "LLC", false},
+		{"500100732259", "IP", false},
+		{"7707083893", "", false},
+		{"7707083893", "IP", true},
+		{"500100732259", "LLC", true},
+		{"7707083893", "UNKNOWN", true},
 	} {
 		_, err := convert(personaSeed{INN: test.inn, Profile: profileSeed{LegalForm: test.form, Status: "ACTIVE", RegisteredAt: "2020-01-01", OKVED: "47.11"}})
 		if (err != nil) != test.fail {

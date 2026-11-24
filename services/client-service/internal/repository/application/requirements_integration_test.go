@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 
-	productrepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/product"
+	"github.com/google/uuid"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
@@ -19,10 +21,8 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
 	companyrepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/company"
+	productrepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/product"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/testutil"
-	"github.com/google/uuid"
-	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 func fixtureProfile(t *testing.T, file string) model.Company {
@@ -37,6 +37,7 @@ func fixtureProfile(t *testing.T, file string) model.Company {
 	}
 	return profile.FromHTTP(c)
 }
+
 func newV2Fixture(t *testing.T) applicationFixture {
 	t.Helper()
 	db := testutil.Postgres(t)
@@ -70,6 +71,7 @@ func newV2Fixture(t *testing.T) applicationFixture {
 	}
 	return applicationFixture{db: db, repo: repo, params: params, draft: draft}
 }
+
 func (f applicationFixture) completeV2(t *testing.T) model.Application {
 	t.Helper()
 	c := fixtureProfile(t, "company-ip-psn.json")
@@ -85,6 +87,7 @@ func (f applicationFixture) completeV2(t *testing.T) model.Application {
 	}
 	return app
 }
+
 func (f applicationFixture) submitV2(t *testing.T) model.Application {
 	t.Helper()
 	f.completeV2(t)
@@ -114,6 +117,7 @@ func (f applicationFixture) submitV2(t *testing.T) model.Application {
 	}
 	return app
 }
+
 func (f applicationFixture) requestV2(t *testing.T, version int64, plan *commonpb.RequirementsPlan, items []*commonpb.Requirement) (*commonpb.InfoRequest, *eventspb.Event) {
 	t.Helper()
 	request := &commonpb.InfoRequest{RequestId: uuid.NewString(), Message: "Уточните данные", CreatedAt: timestamppb.Now(), Requirements: items}
@@ -124,6 +128,7 @@ func (f applicationFixture) requestV2(t *testing.T, version int64, plan *commonp
 	}
 	return request, event
 }
+
 func (f applicationFixture) uploadV2(t *testing.T, r *commonpb.Requirement) model.ApplicationDocument {
 	t.Helper()
 	from, err := time.Parse(time.DateOnly, r.Period.From)
@@ -150,6 +155,7 @@ func (f applicationFixture) uploadV2(t *testing.T, r *commonpb.Requirement) mode
 	}
 	return doc
 }
+
 func (f applicationFixture) infoParams(request *commonpb.InfoRequest) model.ProvideInfoParams {
 	hash := sha256.Sum256([]byte(request.RequestId))
 	return model.ProvideInfoParams{OrgID: f.params.OrgID, UserID: f.params.UserID, ApplicationID: f.draft.ID, RequestID: uuid.MustParse(request.RequestId), IdempotencyID: uuid.New(), DocumentsSpecified: true, RequestHash: hash[:]}
@@ -190,6 +196,7 @@ func TestOrphanBankEventDoesNotBlockNextApplication(t *testing.T) {
 		t.Fatalf("next application status=%q err=%v", got.Status, err)
 	}
 }
+
 func TestV2DraftSnapshotAndSubmitWithoutFiles(t *testing.T) {
 	f := newV2Fixture(t)
 	app := f.completeV2(t)
@@ -216,6 +223,7 @@ func TestV2DraftSnapshotAndSubmitWithoutFiles(t *testing.T) {
 		t.Fatalf("submit=%+v err=%v", result, err)
 	}
 }
+
 func TestV2InfoAccumulationExplicitFieldsAndProjectionOrder(t *testing.T) {
 	f := newV2Fixture(t)
 	app := f.submitV2(t)
@@ -279,7 +287,6 @@ func TestV2InfoAccumulationExplicitFieldsAndProjectionOrder(t *testing.T) {
 	if len(event.GetInfoProvided().Documents) != len(assessment)+1 {
 		t.Fatal("follow-up lost previous documents")
 	}
-	// Explicitly requested existing value must be sent again, not inferred from old data.
 	var field *commonpb.Requirement
 	for _, r := range plan.Items {
 		if r.FieldPath == "company.profit_12m" {
@@ -304,33 +311,9 @@ func TestV2InfoAccumulationExplicitFieldsAndProjectionOrder(t *testing.T) {
 	if ids := event.GetInfoProvided().AnsweredRequirementIds; len(ids) != 1 || ids[0] != field.Id {
 		t.Fatalf("answered fields=%v", ids)
 	}
-	projection := bankevents.NewProjection(f.db)
-	if applied, err := projection.Execute(t.Context(), oldEvent); err != nil || applied {
-		t.Fatalf("duplicate=%v %v", applied, err)
-	}
-	stale := proto.Clone(oldEvent).(*eventspb.Event)
-	stale.EventId = uuid.NewString()
-	if _, err := projection.Execute(t.Context(), stale); err == nil {
-		t.Fatal("conflicting version accepted")
-	}
-	// A newer full snapshot without a plan must clear the projection.
-	clear := proto.Clone(oldEvent).(*eventspb.Event)
-	clear.EventId = uuid.NewString()
-	clear.AggregateVersion = 4
-	clear.GetApplicationPublicStatePublished().RequirementsPlan = nil
-	clear.GetApplicationPublicStatePublished().ActiveInfoRequest = nil
-	clear.GetApplicationPublicStatePublished().Status = eventspb.ClientStatus_CLIENT_STATUS_UNDER_REVIEW
-	if _, err := projection.Execute(t.Context(), clear); err != nil {
-		t.Fatal(err)
-	}
-	got, err := f.repo.Get(t.Context(), f.params.OrgID, app.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.RequirementsPlan != nil || got.InfoRequest != nil {
-		t.Fatal("stale plan/request survived full state")
-	}
+	assertV2ProjectionOrder(t, f, app.ID, oldEvent)
 }
+
 func TestV2CorrectionRemovesPatentRequirement(t *testing.T) {
 	f := newV2Fixture(t)
 	app := f.submitV2(t)
@@ -404,6 +387,7 @@ func TestV2DocumentCoverageVersionsAndOwnership(t *testing.T) {
 		t.Fatalf("foreign application=%v", err)
 	}
 }
+
 func TestV2StaleRequestAndInvalidLoanCorrection(t *testing.T) {
 	f := newV2Fixture(t)
 	app := f.submitV2(t)
@@ -508,5 +492,34 @@ func TestV2CatalogProjectionAndUnknownPolicy(t *testing.T) {
 	params.IdempotencyID = uuid.New()
 	if _, err := f.repo.Create(t.Context(), params); err == nil {
 		t.Fatal("unknown policy entered legacy path")
+	}
+}
+
+func assertV2ProjectionOrder(t *testing.T, f applicationFixture, appID uuid.UUID, oldEvent *eventspb.Event) {
+	t.Helper()
+	projection := bankevents.NewProjection(f.db)
+	if applied, err := projection.Execute(t.Context(), oldEvent); err != nil || applied {
+		t.Fatalf("duplicate=%v %v", applied, err)
+	}
+	stale := proto.Clone(oldEvent).(*eventspb.Event)
+	stale.EventId = uuid.NewString()
+	if _, err := projection.Execute(t.Context(), stale); err == nil {
+		t.Fatal("conflicting version accepted")
+	}
+	clear := proto.Clone(oldEvent).(*eventspb.Event)
+	clear.EventId = uuid.NewString()
+	clear.AggregateVersion = 4
+	clear.GetApplicationPublicStatePublished().RequirementsPlan = nil
+	clear.GetApplicationPublicStatePublished().ActiveInfoRequest = nil
+	clear.GetApplicationPublicStatePublished().Status = eventspb.ClientStatus_CLIENT_STATUS_UNDER_REVIEW
+	if _, err := projection.Execute(t.Context(), clear); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.repo.Get(t.Context(), f.params.OrgID, appID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.RequirementsPlan != nil || got.InfoRequest != nil {
+		t.Fatal("stale plan/request survived full state")
 	}
 }

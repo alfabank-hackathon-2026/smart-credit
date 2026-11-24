@@ -121,7 +121,7 @@ func (x *CompanyProfileRequest) GetInn() string {
 type CompanyProfileResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Status        CompanyStatus          `protobuf:"varint,1,opt,name=status,proto3,enum=smartcredit.bureau.CompanyStatus" json:"status,omitempty"`
-	RegisteredAt  string                 `protobuf:"bytes,2,opt,name=registered_at,json=registeredAt,proto3" json:"registered_at,omitempty"` // YYYY-MM-DD
+	RegisteredAt  string                 `protobuf:"bytes,2,opt,name=registered_at,json=registeredAt,proto3" json:"registered_at,omitempty"`
 	Okved         string                 `protobuf:"bytes,3,opt,name=okved,proto3" json:"okved,omitempty"`
 	DirectorName  string                 `protobuf:"bytes,4,opt,name=director_name,json=directorName,proto3" json:"director_name,omitempty"`
 	FounderNames  []string               `protobuf:"bytes,5,rep,name=founder_names,json=founderNames,proto3" json:"founder_names,omitempty"`
@@ -255,13 +255,11 @@ func (x *CreditHistoryRequest) GetInn() string {
 }
 
 type CreditHistoryResponse struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	TotalDebt   *common.Money          `protobuf:"bytes,1,opt,name=total_debt,json=totalDebt,proto3" json:"total_debt,omitempty"`
-	Obligations []*Obligation          `protobuf:"bytes,2,rep,name=obligations,proto3" json:"obligations,omitempty"`
-	// Same trailing 12-calendar-month window as the financial snapshot.
-	// Explicit zero is known zero; absence is unknown and must remain absent.
-	OverdueCount_12M *int32 `protobuf:"varint,3,opt,name=overdue_count_12m,json=overdueCount12m,proto3,oneof" json:"overdue_count_12m,omitempty"`
-	MaxOverdueDays   *int32 `protobuf:"varint,4,opt,name=max_overdue_days,json=maxOverdueDays,proto3,oneof" json:"max_overdue_days,omitempty"` // Maximum DPD reached within the window.
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	TotalDebt        *common.Money          `protobuf:"bytes,1,opt,name=total_debt,json=totalDebt,proto3" json:"total_debt,omitempty"`
+	Obligations      []*Obligation          `protobuf:"bytes,2,rep,name=obligations,proto3" json:"obligations,omitempty"`
+	OverdueCount_12M *int32                 `protobuf:"varint,3,opt,name=overdue_count_12m,json=overdueCount12m,proto3,oneof" json:"overdue_count_12m,omitempty"`
+	MaxOverdueDays   *int32                 `protobuf:"varint,4,opt,name=max_overdue_days,json=maxOverdueDays,proto3,oneof" json:"max_overdue_days,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -376,7 +374,6 @@ func (x *Obligation) GetOutstanding() *common.Money {
 	return nil
 }
 
-// Versioned typed JSON schema lives in pkg/assessment and api/assessment.yaml.
 type AssessmentSourcesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Inn           string                 `protobuf:"bytes,1,opt,name=inn,proto3" json:"inn,omitempty"`

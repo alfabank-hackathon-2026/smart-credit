@@ -8,12 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/middleware"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
-	"github.com/google/uuid"
 )
 
 func TestHandleReturnsApplicationDetails(t *testing.T) {
@@ -31,7 +32,7 @@ func TestHandleReturnsApplicationDetails(t *testing.T) {
 		PublicReason:   stringPtr("Предварительное решение"), Version: 7, CreatedAt: createdAt, UpdatedAt: createdAt.Add(time.Hour),
 	}}
 	applicationID = usecase.application.ID
-	response, err := New(usecase).Handle(withClient(t), generated.GetApplicationRequestObject{ApplicationId: common.Id(applicationID)})
+	response, err := New(usecase).Handle(withClient(t), generated.GetApplicationRequestObject{ApplicationId: applicationID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,14 +44,14 @@ func TestHandleReturnsApplicationDetails(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if recorder.Code != http.StatusOK || recorder.Header().Get("ETag") != `"7"` || !usecase.called || body.Id != common.Id(applicationID) || body.Form == nil || body.Form.Amount.AmountKopecks != 100_00 || body.Offer == nil || len(body.Documents) != 1 || body.InfoRequest == nil {
+	if recorder.Code != http.StatusOK || recorder.Header().Get("ETag") != `"7"` || !usecase.called || body.Id != applicationID || body.Form == nil || body.Form.Amount.AmountKopecks != 100_00 || body.Offer == nil || len(body.Documents) != 1 || body.InfoRequest == nil {
 		t.Fatalf("status = %d, headers = %v, called = %v, body = %+v", recorder.Code, recorder.Header(), usecase.called, body)
 	}
 }
 
 func TestHandleMapsNotFound(t *testing.T) {
 	usecase := &usecaseMock{err: domain.ErrApplicationNotFound}
-	response, err := New(usecase).Handle(withClient(t), generated.GetApplicationRequestObject{ApplicationId: common.Id(uuid.New())})
+	response, err := New(usecase).Handle(withClient(t), generated.GetApplicationRequestObject{ApplicationId: uuid.New()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +69,7 @@ func TestHandleMapsNotFound(t *testing.T) {
 }
 
 func TestHandleRejectsMissingClient(t *testing.T) {
-	response, err := New(&usecaseMock{}).Handle(context.Background(), generated.GetApplicationRequestObject{ApplicationId: common.Id(uuid.New())})
+	response, err := New(&usecaseMock{}).Handle(context.Background(), generated.GetApplicationRequestObject{ApplicationId: uuid.New()})
 	if err != nil {
 		t.Fatal(err)
 	}

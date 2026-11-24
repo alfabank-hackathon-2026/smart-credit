@@ -17,8 +17,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/config"
 	"github.com/google/uuid"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/config"
 )
 
 func TestVerifyAuthTokenAndRotateJWKS(t *testing.T) {
@@ -52,8 +53,10 @@ func TestVerifyAuthTokenAndRotateJWKS(t *testing.T) {
 	})
 	userID := uuid.New()
 	now := time.Now().Unix()
-	claims := map[string]any{"sub": userID.String(), "role": "ANALYST", "iss": "smart-credit-auth",
-		"aud": "smart-credit", "iat": now, "exp": now + 3600}
+	claims := map[string]any{
+		"sub": userID.String(), "role": "ANALYST", "iss": "smart-credit-auth",
+		"aud": "smart-credit", "iat": now, "exp": now + 3600,
+	}
 	token := signToken(t, key, "first", claims)
 	for range 2 {
 		principal, err := verifier.Verify(t.Context(), token)

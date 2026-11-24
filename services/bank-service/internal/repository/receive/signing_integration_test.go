@@ -7,23 +7,27 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/protobuf/proto"
+
 	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 	disbursementrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/disbursement"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/receive"
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"google.golang.org/protobuf/proto"
 )
 
-const acceptOfferForSigningTestQuery = `UPDATE offers SET status = 'ACCEPTED', accepted_at = $2 WHERE id = $1`
-const selectSigningStateTestQuery = `SELECT status, client_event_version, version, audit_version, next_run_at FROM cases WHERE id = $1`
-const selectSignedOfferTestQuery = `SELECT status, signed_at FROM offers WHERE id = $1`
-const selectSigningAuditTestQuery = `SELECT action, actor_type, actor_id, case_version, reason FROM audit_log WHERE case_id = $1 ORDER BY case_version`
-const selectSigningOutboxTestQuery = `SELECT aggregate_version, payload FROM outbox WHERE aggregate_id = $1 ORDER BY aggregate_version`
-const makeDisbursementDueTestQuery = `UPDATE cases SET next_run_at = now() - interval '100 years' WHERE id = $1`
-const savepointSigningTestQuery = `SAVEPOINT invalid_signing`
-const rollbackSigningTestQuery = `ROLLBACK TO SAVEPOINT invalid_signing`
+const (
+	acceptOfferForSigningTestQuery = `UPDATE offers SET status = 'ACCEPTED', accepted_at = $2 WHERE id = $1`
+	selectSigningStateTestQuery    = `SELECT status, client_event_version, version, audit_version, next_run_at FROM cases WHERE id = $1`
+	selectSignedOfferTestQuery     = `SELECT status, signed_at FROM offers WHERE id = $1`
+	selectSigningAuditTestQuery    = `SELECT action, actor_type, actor_id, case_version, reason FROM audit_log WHERE case_id = $1 ORDER BY case_version`
+	selectSigningOutboxTestQuery   = `SELECT aggregate_version, payload FROM outbox WHERE aggregate_id = $1 ORDER BY aggregate_version`
+	makeDisbursementDueTestQuery   = `UPDATE cases SET next_run_at = now() - interval '100 years' WHERE id = $1`
+	savepointSigningTestQuery      = `SAVEPOINT invalid_signing`
+	rollbackSigningTestQuery       = `ROLLBACK TO SAVEPOINT invalid_signing`
+)
 
 func TestContractSignedAndDemoDisbursement(t *testing.T) {
 	databaseURL := os.Getenv("BANK_DATABASE_URL")
@@ -58,8 +62,10 @@ func TestContractSignedAndDemoDisbursement(t *testing.T) {
 		t.Fatal(err)
 	}
 	signedAt := time.Now().UTC()
-	input := receive.Input{EventID: uuid.New(), ApplicationID: caseID, AggregateVersion: 3,
-		OfferAction: "ContractSigned", OfferID: offerID, SignedAt: signedAt}
+	input := receive.Input{
+		EventID: uuid.New(), ApplicationID: caseID, AggregateVersion: 3,
+		OfferAction: "ContractSigned", OfferID: offerID, SignedAt: signedAt,
+	}
 	conflict := func(name string, invalid receive.Input) {
 		t.Helper()
 		if _, err := tx.Exec(ctx, savepointSigningTestQuery); err != nil {
@@ -91,23 +97,7 @@ func TestContractSignedAndDemoDisbursement(t *testing.T) {
 	if applied, err := repo.Apply(ctx, input); err != nil || applied {
 		t.Fatalf("replay = %v, %v", applied, err)
 	}
-	var status string
-	var clientVersion, caseVersion, auditVersion int64
-	var due *time.Time
-	if err := tx.QueryRow(ctx, selectSigningStateTestQuery, caseID).Scan(&status, &clientVersion, &caseVersion, &auditVersion, &due); err != nil {
-		t.Fatal(err)
-	}
-	if status != "SIGNING" || clientVersion != 3 || caseVersion != 6 || auditVersion != 2 || due == nil || due.Before(signedAt.Add(2*time.Second)) {
-		t.Fatalf("signing state = %s, versions %d/%d/%d, due %v", status, clientVersion, caseVersion, auditVersion, due)
-	}
-	var offerStatus string
-	var storedSignedAt *time.Time
-	if err := tx.QueryRow(ctx, selectSignedOfferTestQuery, offerID).Scan(&offerStatus, &storedSignedAt); err != nil {
-		t.Fatal(err)
-	}
-	if offerStatus != "SIGNED" || storedSignedAt == nil || !storedSignedAt.Equal(signedAt) {
-		t.Fatalf("signed offer = %s at %v", offerStatus, storedSignedAt)
-	}
+	assertSignedOffer(t, ctx, tx, caseID, offerID, signedAt)
 	if _, err := tx.Exec(ctx, savepointSigningTestQuery); err != nil {
 		t.Fatal(err)
 	}
@@ -132,6 +122,34 @@ func TestContractSignedAndDemoDisbursement(t *testing.T) {
 	if _, err := tx.Exec(ctx, rollbackSigningTestQuery); err != nil {
 		t.Fatal(err)
 	}
+	runDisbursement(t, ctx, tx, caseID)
+	assertSigningAudits(t, ctx, tx, caseID, userID)
+	assertSigningEvents(t, ctx, tx, caseID)
+}
+
+func assertSignedOffer(t *testing.T, ctx context.Context, tx pgx.Tx, caseID, offerID uuid.UUID, signedAt time.Time) {
+	t.Helper()
+	var status string
+	var clientVersion, caseVersion, auditVersion int64
+	var due *time.Time
+	if err := tx.QueryRow(ctx, selectSigningStateTestQuery, caseID).Scan(&status, &clientVersion, &caseVersion, &auditVersion, &due); err != nil {
+		t.Fatal(err)
+	}
+	if status != "SIGNING" || clientVersion != 3 || caseVersion != 6 || auditVersion != 2 || due == nil || due.Before(signedAt.Add(2*time.Second)) {
+		t.Fatalf("signing state = %s, versions %d/%d/%d, due %v", status, clientVersion, caseVersion, auditVersion, due)
+	}
+	var offerStatus string
+	var storedSignedAt *time.Time
+	if err := tx.QueryRow(ctx, selectSignedOfferTestQuery, offerID).Scan(&offerStatus, &storedSignedAt); err != nil {
+		t.Fatal(err)
+	}
+	if offerStatus != "SIGNED" || storedSignedAt == nil || !storedSignedAt.Equal(signedAt) {
+		t.Fatalf("signed offer = %s at %v", offerStatus, storedSignedAt)
+	}
+}
+
+func runDisbursement(t *testing.T, ctx context.Context, tx pgx.Tx, caseID uuid.UUID) {
+	t.Helper()
 	worker := disbursementrepository.New(tx, transaction.New(tx))
 	if _, err := tx.Exec(ctx, makeDisbursementDueTestQuery, caseID); err != nil {
 		t.Fatal(err)
@@ -139,12 +157,19 @@ func TestContractSignedAndDemoDisbursement(t *testing.T) {
 	if completed, err := worker.RunOnce(ctx); err != nil || !completed {
 		t.Fatalf("due disbursement = %v, %v", completed, err)
 	}
+	var status string
+	var clientVersion, caseVersion, auditVersion int64
+	var due *time.Time
 	if err := tx.QueryRow(ctx, selectSigningStateTestQuery, caseID).Scan(&status, &clientVersion, &caseVersion, &auditVersion, &due); err != nil {
 		t.Fatal(err)
 	}
 	if status != "DISBURSED" || clientVersion != 3 || caseVersion != 7 || auditVersion != 3 || due != nil {
 		t.Fatalf("disbursed state = %s, versions %d/%d/%d, due %v", status, clientVersion, caseVersion, auditVersion, due)
 	}
+}
+
+func assertSigningAudits(t *testing.T, ctx context.Context, tx pgx.Tx, caseID, userID uuid.UUID) {
+	t.Helper()
 	auditRows, err := tx.Query(ctx, selectSigningAuditTestQuery, caseID)
 	if err != nil {
 		t.Fatal(err)
@@ -172,6 +197,10 @@ func TestContractSignedAndDemoDisbursement(t *testing.T) {
 	if len(actions) != 2 || actions[0] != "CONTRACT_SIGNED" || actions[1] != "DEMO_DISBURSED" {
 		t.Fatalf("audit actions = %v", actions)
 	}
+}
+
+func assertSigningEvents(t *testing.T, ctx context.Context, tx pgx.Tx, caseID uuid.UUID) {
+	t.Helper()
 	outboxRows, err := tx.Query(ctx, selectSigningOutboxTestQuery, caseID.String())
 	if err != nil {
 		t.Fatal(err)

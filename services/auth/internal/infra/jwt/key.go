@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 )
 
-// GenerateKey creates a persistent PKCS#8 RSA key. Existing keys are never replaced.
 func GenerateKey(path string) error {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -23,10 +22,10 @@ func GenerateKey(path string) error {
 	if err != nil {
 		return fmt.Errorf("encode RSA key: %w", err)
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return fmt.Errorf("create key directory: %w", err)
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return fmt.Errorf("create key file (existing keys cannot be overwritten): %w", err)
 	}

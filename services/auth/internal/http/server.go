@@ -7,6 +7,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/config"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/http/domainerror"
@@ -18,7 +21,6 @@ import (
 	refreshhttp "github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/http/session/refresh"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/http/sessioncookie"
 	mehttp "github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/http/user/me"
-	"github.com/go-chi/chi/v5"
 )
 
 type Params struct {
@@ -47,7 +49,7 @@ var _ generated.StrictServerInterface = (*server)(nil)
 
 func New(params Params) http.Handler {
 	router := chi.NewRouter()
-	router.Use(domainerror.Trace, middleware.Requests(params.Logger), middleware.Recover(params.Logger), middleware.NewSessions(params.Cookie).Wrap)
+	router.Use(telemetry.CaptureRoute, domainerror.Trace, middleware.Recover(params.Logger), middleware.NewSessions(params.Cookie).Wrap)
 	router.NotFound(func(w http.ResponseWriter, r *http.Request) {
 		domainerror.Write(w, domainerror.Problem(r.Context(), http.StatusNotFound, "NOT_FOUND", "Ресурс не найден."))
 	})
@@ -83,10 +85,12 @@ func New(params Params) http.Handler {
 			domainerror.Write(w, problem)
 		},
 	})
-	return generated.HandlerWithOptions(strict, generated.ChiServerOptions{BaseRouter: router,
+	return telemetry.HTTP(generated.HandlerWithOptions(strict, generated.ChiServerOptions{
+		BaseRouter: router,
 		ErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, _ error) {
 			domainerror.Write(w, domainerror.Problem(r.Context(), http.StatusBadRequest, "BAD_REQUEST", "Некорректный запрос."))
-		}})
+		},
+	}), params.Logger)
 }
 
 func (s *server) GetCurrentUser(ctx context.Context, request generated.GetCurrentUserRequestObject) (generated.GetCurrentUserResponseObject, error) {

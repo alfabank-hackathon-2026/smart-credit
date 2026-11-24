@@ -10,21 +10,29 @@ import (
 	"sync"
 	"syscall"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/config"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/container"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/httpserver"
 )
 
 func main() {
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
-	if err := run(ctx, logger); err != nil {
-		logger.Error("bank-service stopped with error", "error", err)
+	logger, stopTelemetry, err := telemetry.Start("bank-service")
+	if err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+
+	err = run(ctx, logger)
+	stop()
+	if err != nil {
+		logger.Error("bank-service stopped with error", "error", err)
+		stopTelemetry()
+		os.Exit(1)
+	}
+	stopTelemetry()
 }
 
 func run(ctx context.Context, logger *slog.Logger) error {
@@ -33,11 +41,15 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		return fmt.Errorf("load config: %w", err)
 	}
 
-	dependencies, err := container.New(ctx, cfg)
+	dependencies, err := container.New(ctx, cfg, logger)
 	if err != nil {
 		return fmt.Errorf("create container: %w", err)
 	}
 	defer dependencies.Close()
+	unregisterPool := telemetry.ObservePool(dependencies.DB)
+	defer unregisterPool()
+	unregisterDatabase := telemetry.ObserveDatabase(dependencies.DB, true)
+	defer unregisterDatabase()
 
 	server := httpserver.New(httpserver.Config{
 		Address:           cfg.HTTP.Address,

@@ -13,5 +13,7 @@ func New(db Queryer) *Repository {
 	return &Repository{db: db}
 }
 
-var _ listcase.Repository = (*Repository)(nil)
-var _ getcase.Repository = (*Repository)(nil)
+var (
+	_ listcase.Repository = (*Repository)(nil)
+	_ getcase.Repository  = (*Repository)(nil)
+)

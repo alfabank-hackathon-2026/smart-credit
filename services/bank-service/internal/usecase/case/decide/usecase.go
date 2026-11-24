@@ -8,8 +8,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
 	"github.com/google/uuid"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
 )
 
 var (
@@ -144,48 +145,54 @@ func Validate(in Input) error {
 		if in.Offer != nil || in.InfoRequest == nil {
 			return bad("info_request is required and offer is forbidden")
 		}
-		if strings.TrimSpace(in.InfoRequest.Message) == "" || utf8.RuneCountInString(in.InfoRequest.Message) > 1000 {
-			return bad("info_request.message must contain 1–1000 characters")
-		}
-		if in.InfoRequest.V2 {
-			if len(in.InfoRequest.RequiredFields)+len(in.InfoRequest.RequiredDocumentTypes) != 0 || len(in.InfoRequest.RequirementIDs) == 0 {
-				return bad("requirement_ids must be nonempty and cannot be mixed with legacy fields")
-			}
-			return nil
-		}
-		if len(in.InfoRequest.RequiredFields)+len(in.InfoRequest.RequiredDocumentTypes) == 0 {
-			return bad("info_request requires missing items")
-		}
-		fields := map[string]bool{}
-		docs := map[string]bool{}
-		for _, v := range in.InfoRequest.RequiredFields {
-			switch v {
-			case "COMPANY_REVENUE_12M", "COMPANY_PROFIT_12M", "COMPANY_OBLIGATIONS", "APPLICATION_AMOUNT", "APPLICATION_TERM_MONTHS", "APPLICATION_PURPOSE":
-			default:
-				return bad("unknown required field")
-			}
-			if fields[v] {
-				return bad("duplicate required field")
-			}
-			fields[v] = true
-		}
-		for _, v := range in.InfoRequest.RequiredDocumentTypes {
-			switch v {
-			case "BANK_STATEMENT", "BUSINESS_PLAN":
-			default:
-				return bad("unknown document type")
-			}
-			if docs[v] {
-				return bad("duplicate document type")
-			}
-			docs[v] = true
-		}
+		return validateInfoRequest(in.InfoRequest)
 	case "REJECT":
 		if in.Offer != nil || in.InfoRequest != nil || strings.TrimSpace(in.PublicReason) == "" {
 			return bad("reject requires public_reason and forbids offer and info_request")
 		}
 	default:
 		return bad("unknown outcome")
+	}
+	return nil
+}
+
+func validateInfoRequest(request *InfoRequest) error {
+	bad := func(message string) error { return fmt.Errorf("%w: %s", ErrValidation, message) }
+	if strings.TrimSpace(request.Message) == "" || utf8.RuneCountInString(request.Message) > 1000 {
+		return bad("info_request.message must contain 1–1000 characters")
+	}
+	if request.V2 {
+		if len(request.RequiredFields)+len(request.RequiredDocumentTypes) != 0 || len(request.RequirementIDs) == 0 {
+			return bad("requirement_ids must be nonempty and cannot be mixed with legacy fields")
+		}
+		return nil
+	}
+	if len(request.RequiredFields)+len(request.RequiredDocumentTypes) == 0 {
+		return bad("info_request requires missing items")
+	}
+	fields := map[string]bool{}
+	docs := map[string]bool{}
+	for _, v := range request.RequiredFields {
+		switch v {
+		case "COMPANY_REVENUE_12M", "COMPANY_PROFIT_12M", "COMPANY_OBLIGATIONS", "APPLICATION_AMOUNT", "APPLICATION_TERM_MONTHS", "APPLICATION_PURPOSE":
+		default:
+			return bad("unknown required field")
+		}
+		if fields[v] {
+			return bad("duplicate required field")
+		}
+		fields[v] = true
+	}
+	for _, v := range request.RequiredDocumentTypes {
+		switch v {
+		case "BANK_STATEMENT", "BUSINESS_PLAN":
+		default:
+			return bad("unknown document type")
+		}
+		if docs[v] {
+			return bad("duplicate document type")
+		}
+		docs[v] = true
 	}
 	return nil
 }

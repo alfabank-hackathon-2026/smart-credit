@@ -18,11 +18,15 @@ make web-dev    # с backend: /api проксируется на gateway (make g
 make web-up     # production-сборка в Docker, http://localhost:3000
 ```
 
-`make web-dev` проксирует `/api` на gateway `http://127.0.0.1:${GATEWAY_PORT}` из
-корневого `.env` (другой адрес — `WEB_API_PROXY`, например `http://127.0.0.1:3000`,
-чтобы ходить через уже запущенный web-контейнер). В Docker nginx web-контейнера сам
-маршрутизирует `/api/auth`, `/api/client`, `/api/backoffice` на `auth`,
-`client-service`, `bank-service` внутри compose-сети.
+`make web-dev` направляет `/api/backoffice/*` в `backoffice-gateway`
+(`BACKOFFICE_GATEWAY_PORT`, по умолчанию 8001), остальные `/api/*` — в
+`client-gateway` (`CLIENT_GATEWAY_PORT`, по умолчанию 8000; прежний `GATEWAY_PORT`
+используется как fallback). Порты берутся из корневого `.env`.
+Адреса можно задать отдельно через `WEB_CLIENT_API_PROXY` и
+`WEB_BACKOFFICE_API_PROXY` в web/.env.local. Прежний `WEB_API_PROXY` остаётся
+общим fallback для обоих, например через web-контейнер на порту 3000.
+В Docker web-nginx также обращается только к двум Gateway. Для браузера пути
+`/api/*` и origin сохраняются, refresh-cookie остаётся HttpOnly с Path=/api/auth.
 
 ## С настоящим backend
 
@@ -154,9 +158,9 @@ npm --prefix web test
 черновика, но не реализует `api/assessment.yaml` и профиль v2: оценки денежного
 потока, расчётных вариантов и помощника в моке нет. Кабинет агента использует отдельные
 синтетические сопровождения. Решение по входящему назначению сохраняется в браузере
-до выхода из учётной записи. Для связи с клиентскими и банковскими заявками нужен
-контракт агентского канала из [ТЗ2](../TZ2.md). Production-сборка включает клиентский
-кабинет и рабочее место банка.
+до выхода из учётной записи. В production агенты могут войти в кабинет. Подключение
+кабинета к сервису сопровождений ещё предстоит, поэтому список сопровождений доступен
+в деморежиме.
 
 ## Устройство
 

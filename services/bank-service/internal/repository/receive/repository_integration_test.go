@@ -7,10 +7,12 @@ import (
 	"os"
 	"testing"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	caserepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/case"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/receive"
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const insertNeedsInfoCaseQuery = `
@@ -167,36 +169,7 @@ func TestApplyInfoProvidedUpdatesCaseAndDeduplicates(t *testing.T) {
 		AmountKopecks: 2000, TermMonths: 24, PurposeTag: "EQUIPMENT",
 	}
 
-	// A failed event reservation is rolled back with its surrounding transaction.
-	expectConflict := func(name string, invalid receive.Input) {
-		t.Helper()
-		if _, err := tx.Exec(ctx, "SAVEPOINT invalid_info"); err != nil {
-			t.Fatal(err)
-		}
-		invalid.EventID = uuid.New()
-		if applied, err := repository.Apply(ctx, invalid); applied || !errors.Is(err, ErrInfoProvidedConflict) {
-			t.Fatalf("%s = %v, %v", name, applied, err)
-		}
-		if _, err := tx.Exec(ctx, "ROLLBACK TO SAVEPOINT invalid_info"); err != nil {
-			t.Fatal(err)
-		}
-	}
-	invalid := input
-	invalid.RequestID = uuid.New()
-	expectConflict("wrong request", invalid)
-	invalid = input
-	invalid.AggregateVersion = 1
-	expectConflict("stale version", invalid)
-	if _, err := tx.Exec(ctx, "SAVEPOINT wrong_status"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := tx.Exec(ctx, setValidationStatusQuery, caseID); err != nil {
-		t.Fatal(err)
-	}
-	expectConflict("wrong status", input)
-	if _, err := tx.Exec(ctx, "ROLLBACK TO SAVEPOINT wrong_status"); err != nil {
-		t.Fatal(err)
-	}
+	assertInvalidInfoEventsRejected(t, ctx, tx, repository, input)
 
 	applied, err := repository.Apply(ctx, input)
 	if err != nil || !applied {
@@ -206,44 +179,8 @@ func TestApplyInfoProvidedUpdatesCaseAndDeduplicates(t *testing.T) {
 	if err != nil || applied {
 		t.Fatalf("replayed Apply = %v, %v", applied, err)
 	}
-	var status, inn, name, purpose string
-	var recommendation, reason *string
-	var companyJSON, formJSON, documentsJSON []byte
-	var scheduled bool
-	var amount, eventVersion, version, auditVersion, scoringRevision int64
-	var term int32
-	var attemptID *uuid.UUID
-	err = tx.QueryRow(ctx, selectInfoProvidedStateQuery, caseID).Scan(
-		&status, &recommendation, &reason, &scheduled,
-		&inn, &name, &companyJSON, &formJSON, &documentsJSON,
-		&amount, &term, &purpose, &eventVersion, &version, &auditVersion,
-		&scoringRevision, &attemptID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if status != "VALIDATION" || recommendation != nil || reason != nil || !scheduled ||
-		inn != input.CompanyINN || name != input.CompanyName || amount != input.AmountKopecks ||
-		term != input.TermMonths || purpose != input.PurposeTag || eventVersion != 3 ||
-		version != 3 || auditVersion != 2 || scoringRevision != 4 || attemptID != nil {
-		t.Fatalf("case state = %s, %v, %v, scheduled=%v, %s, %s, %d, %d, %s, versions=%d/%d/%d/%d, attempt=%v",
-			status, recommendation, reason, scheduled, inn, name, amount, term, purpose,
-			eventVersion, version, auditVersion, scoringRevision, attemptID)
-	}
-	var company, form map[string]any
-	var documents []map[string]any
-	if err := json.Unmarshal(companyJSON, &company); err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(formJSON, &form); err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(documentsJSON, &documents); err != nil {
-		t.Fatal(err)
-	}
-	if company["name"] != "Updated" || form["purpose"] != "PURPOSE_TAG_EQUIPMENT" ||
-		len(documents) != 1 || documents[0]["document_type"] != "BANK_STATEMENT" {
-		t.Fatalf("snapshots = %v, %v, %v", company, form, documents)
-	}
+	assertUpdatedInfoCase(t, ctx, tx, input)
+
 	var requestStatus string
 	var responded bool
 	if err := tx.QueryRow(ctx, selectInfoRequestStateQuery, requestID).Scan(&requestStatus, &responded); err != nil {
@@ -296,5 +233,81 @@ func TestOtherPurposeReachesBankCaseIntegration(t *testing.T) {
 	got, found, err := caserepository.New(tx).GetCase(ctx, id)
 	if err != nil || !found || got.Application.Purpose != "OTHER" || got.Application.PurposeDescription != description {
 		t.Fatalf("bank application=%+v found=%v err=%v", got.Application, found, err)
+	}
+}
+
+func assertInvalidInfoEventsRejected(t *testing.T, ctx context.Context, tx pgx.Tx, repository *Repository, input receive.Input) {
+	t.Helper()
+	expectConflict := func(name string, invalid receive.Input) {
+		t.Helper()
+		if _, err := tx.Exec(ctx, "SAVEPOINT invalid_info"); err != nil {
+			t.Fatal(err)
+		}
+		invalid.EventID = uuid.New()
+		if applied, err := repository.Apply(ctx, invalid); applied || !errors.Is(err, ErrInfoProvidedConflict) {
+			t.Fatalf("%s = %v, %v", name, applied, err)
+		}
+		if _, err := tx.Exec(ctx, "ROLLBACK TO SAVEPOINT invalid_info"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	invalid := input
+	invalid.RequestID = uuid.New()
+	expectConflict("wrong request", invalid)
+	invalid = input
+	invalid.AggregateVersion = 1
+	expectConflict("stale version", invalid)
+	if _, err := tx.Exec(ctx, "SAVEPOINT wrong_status"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, setValidationStatusQuery, input.ApplicationID); err != nil {
+		t.Fatal(err)
+	}
+	expectConflict("wrong status", input)
+	if _, err := tx.Exec(ctx, "ROLLBACK TO SAVEPOINT wrong_status"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func assertUpdatedInfoCase(t *testing.T, ctx context.Context, tx pgx.Tx, input receive.Input) {
+	t.Helper()
+	var status, inn, name, purpose string
+	var recommendation, reason *string
+	var companyJSON, formJSON, documentsJSON []byte
+	var scheduled bool
+	var amount, eventVersion, version, auditVersion, scoringRevision int64
+	var term int32
+	var attemptID *uuid.UUID
+	err := tx.QueryRow(ctx, selectInfoProvidedStateQuery, input.ApplicationID).Scan(
+		&status, &recommendation, &reason, &scheduled,
+		&inn, &name, &companyJSON, &formJSON, &documentsJSON,
+		&amount, &term, &purpose, &eventVersion, &version, &auditVersion,
+		&scoringRevision, &attemptID,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status != "VALIDATION" || recommendation != nil || reason != nil || !scheduled ||
+		inn != input.CompanyINN || name != input.CompanyName || amount != input.AmountKopecks ||
+		term != input.TermMonths || purpose != input.PurposeTag || eventVersion != 3 ||
+		version != 3 || auditVersion != 2 || scoringRevision != 4 || attemptID != nil {
+		t.Fatalf("case state = %s, %v, %v, scheduled=%v, %s, %s, %d, %d, %s, versions=%d/%d/%d/%d, attempt=%v",
+			status, recommendation, reason, scheduled, inn, name, amount, term, purpose,
+			eventVersion, version, auditVersion, scoringRevision, attemptID)
+	}
+	var company, form map[string]any
+	var documents []map[string]any
+	if err := json.Unmarshal(companyJSON, &company); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(formJSON, &form); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(documentsJSON, &documents); err != nil {
+		t.Fatal(err)
+	}
+	if company["name"] != "Updated" || form["purpose"] != "PURPOSE_TAG_EQUIPMENT" ||
+		len(documents) != 1 || documents[0]["document_type"] != "BANK_STATEMENT" {
+		t.Fatalf("snapshots = %v, %v, %v", company, form, documents)
 	}
 }

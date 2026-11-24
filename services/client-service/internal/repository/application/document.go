@@ -12,14 +12,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
-	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
-
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
+	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 )
+
+const statusNeedsInfo = "NEEDS_INFO"
 
 const documentIdempotencyRoutePrefix = "POST /client/applications/"
 
@@ -79,81 +81,8 @@ func (r *Repository) AddDocument(ctx context.Context, params model.AddApplicatio
 		return model.ApplicationDocument{}, fmt.Errorf("reserve document idempotency key: %w", err)
 	}
 
-	var status string
-	var pending *string
-	var companyRaw, productRaw []byte
-	var ref *time.Time
-	var amount *int64
-	var term *int
-	var purpose *string
-	var requested []*commonpb.Requirement
-	var productDocumentTypes []string
-	var infoDocumentTypes []string
-	err = tx.QueryRow(ctx, `
-		SELECT a.status,
-		       COALESCE(ARRAY(
-			       SELECT jsonb_array_elements_text(a.product_snapshot->'required_document_types')
-		       ), '{}'::text[]),
-		       COALESCE((
-			       SELECT ir.required_document_types
-			       FROM info_requests ir
-			       WHERE ir.application_id = a.id AND ir.is_active
-			       ORDER BY ir.created_at DESC, ir.id DESC
-			       LIMIT 1
-		       ), '{}'::text[]), a.pending_action,a.company_snapshot,a.product_snapshot,a.requirements_reference_date,a.requested_amount_kopecks,a.requested_term_months,a.purpose_tag,
- COALESCE((SELECT ir.requirements FROM info_requests ir WHERE ir.application_id=a.id AND ir.is_active LIMIT 1),'[]'::jsonb)
- FROM applications a
-		WHERE a.id = $1 AND a.org_id = $2
-		FOR UPDATE`, params.ApplicationID, params.OrgID).Scan(&status, &productDocumentTypes, &infoDocumentTypes, &pending, &companyRaw, &productRaw, &ref, &amount, &term, &purpose, &requested)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return model.ApplicationDocument{}, domain.ErrApplicationNotFound
-	}
-	if err != nil {
-		return model.ApplicationDocument{}, fmt.Errorf("load application for document upload: %w", err)
-	}
-	if pending != nil || (status != "DRAFT" && status != "NEEDS_INFO") {
-		return model.ApplicationDocument{}, domain.ErrApplicationDocumentState
-	}
-	var product productSnapshotJSON
-	if err := json.Unmarshal(productRaw, &product); err != nil {
+	if err := validateDocumentUpload(ctx, tx, params); err != nil {
 		return model.ApplicationDocument{}, err
-	}
-	if product.RequirementsPolicyVersion != nil {
-		if params.RequirementID == nil || params.CoverageFrom == nil || params.CoverageTo == nil || params.CoverageFrom.After(*params.CoverageTo) {
-			return model.ApplicationDocument{}, &requirements.RuleError{Code: requirements.InvalidDocumentCoverage}
-		}
-		if status == "DRAFT" {
-			var company model.Company
-			if err := decodeCompanySnapshot(companyRaw, &company); err != nil {
-				return model.ApplicationDocument{}, err
-			}
-			plan, err := buildPlan(company, product, &model.ApplicationForm{AmountKopecks: valueOrZero(amount), TermMonths: valueOrZero(term), Purpose: valueOrEmpty(purpose)}, nil, ref)
-			if err != nil {
-				return model.ApplicationDocument{}, err
-			}
-			requested = plan.GetItems()
-		}
-		var requirement *commonpb.Requirement
-		for _, item := range requested {
-			if item.GetId() == *params.RequirementID {
-				requirement = item
-				break
-			}
-		}
-		if requirement == nil || requirement.GetKind() != commonpb.RequirementKind_REQUIREMENT_KIND_DOCUMENT {
-			return model.ApplicationDocument{}, &requirements.RuleError{Code: requirements.UnknownRequirement}
-		}
-		candidate := &commonpb.DocumentMetadata{DocumentId: "candidate", RequirementId: *params.RequirementID, DocumentType: commonpb.DocumentType(commonpb.DocumentType_value["DOCUMENT_TYPE_"+params.DocumentType]), CoveragePeriod: coverageProto(params.CoverageFrom, params.CoverageTo)}
-		if len(requirements.MatchDocuments(requirement, []*commonpb.DocumentMetadata{candidate})) == 0 {
-			return model.ApplicationDocument{}, &requirements.RuleError{Code: requirements.InvalidDocumentCoverage}
-		}
-	} else {
-		if params.RequirementID != nil || params.CoverageFrom != nil || params.CoverageTo != nil {
-			return model.ApplicationDocument{}, &requirements.RuleError{Code: requirements.UnknownRequirement}
-		}
-		if !contains(productDocumentTypes, params.DocumentType) && !contains(infoDocumentTypes, params.DocumentType) {
-			return model.ApplicationDocument{}, domain.ErrApplicationDocumentType
-		}
 	}
 
 	documentID := uuid.New()
@@ -205,6 +134,86 @@ func (r *Repository) AddDocument(ctx context.Context, params model.AddApplicatio
 	}
 	removeStoredDocument = false
 	return document, nil
+}
+
+func validateDocumentUpload(ctx context.Context, tx Tx, params model.AddApplicationDocumentParams) error {
+	var status string
+	var pending *string
+	var companyRaw, productRaw []byte
+	var ref *time.Time
+	var amount *int64
+	var term *int
+	var purpose *string
+	var requested []*commonpb.Requirement
+	var productDocumentTypes []string
+	var infoDocumentTypes []string
+	err := tx.QueryRow(ctx, `
+		SELECT a.status,
+		       COALESCE(ARRAY(
+			       SELECT jsonb_array_elements_text(a.product_snapshot->'required_document_types')
+		       ), '{}'::text[]),
+		       COALESCE((
+			       SELECT ir.required_document_types
+			       FROM info_requests ir
+			       WHERE ir.application_id = a.id AND ir.is_active
+			       ORDER BY ir.created_at DESC, ir.id DESC
+			       LIMIT 1
+		       ), '{}'::text[]), a.pending_action,a.company_snapshot,a.product_snapshot,a.requirements_reference_date,a.requested_amount_kopecks,a.requested_term_months,a.purpose_tag,
+ COALESCE((SELECT ir.requirements FROM info_requests ir WHERE ir.application_id=a.id AND ir.is_active LIMIT 1),'[]'::jsonb)
+ FROM applications a
+		WHERE a.id = $1 AND a.org_id = $2
+		FOR UPDATE`, params.ApplicationID, params.OrgID).Scan(&status, &productDocumentTypes, &infoDocumentTypes, &pending, &companyRaw, &productRaw, &ref, &amount, &term, &purpose, &requested)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.ErrApplicationNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("load application for document upload: %w", err)
+	}
+	if pending != nil || (status != statusDraft && status != statusNeedsInfo) {
+		return domain.ErrApplicationDocumentState
+	}
+	var product productSnapshotJSON
+	if err := json.Unmarshal(productRaw, &product); err != nil {
+		return err
+	}
+	if product.RequirementsPolicyVersion != nil {
+		if params.RequirementID == nil || params.CoverageFrom == nil || params.CoverageTo == nil || params.CoverageFrom.After(*params.CoverageTo) {
+			return &requirements.RuleError{Code: requirements.InvalidDocumentCoverage}
+		}
+		if status == statusDraft {
+			var company model.Company
+			if err := decodeCompanySnapshot(companyRaw, &company); err != nil {
+				return err
+			}
+			plan, err := buildPlan(company, product, &model.ApplicationForm{AmountKopecks: valueOrZero(amount), TermMonths: valueOrZero(term), Purpose: valueOrEmpty(purpose)}, nil, ref)
+			if err != nil {
+				return err
+			}
+			requested = plan.GetItems()
+		}
+		var requirement *commonpb.Requirement
+		for _, item := range requested {
+			if item.GetId() == *params.RequirementID {
+				requirement = item
+				break
+			}
+		}
+		if requirement == nil || requirement.GetKind() != commonpb.RequirementKind_REQUIREMENT_KIND_DOCUMENT {
+			return &requirements.RuleError{Code: requirements.UnknownRequirement}
+		}
+		candidate := &commonpb.DocumentMetadata{DocumentId: "candidate", RequirementId: *params.RequirementID, DocumentType: commonpb.DocumentType(commonpb.DocumentType_value["DOCUMENT_TYPE_"+params.DocumentType]), CoveragePeriod: coverageProto(params.CoverageFrom, params.CoverageTo)}
+		if len(requirements.MatchDocuments(requirement, []*commonpb.DocumentMetadata{candidate})) == 0 {
+			return &requirements.RuleError{Code: requirements.InvalidDocumentCoverage}
+		}
+	} else {
+		if params.RequirementID != nil || params.CoverageFrom != nil || params.CoverageTo != nil {
+			return &requirements.RuleError{Code: requirements.UnknownRequirement}
+		}
+		if !contains(productDocumentTypes, params.DocumentType) && !contains(infoDocumentTypes, params.DocumentType) {
+			return domain.ErrApplicationDocumentType
+		}
+	}
+	return nil
 }
 
 func writeDocument(path string, content []byte) error {

@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"time"
 
-	bureaupb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/bureau"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
+	bureaupb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/bureau"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 )
 
 type Claim struct {
@@ -43,16 +45,16 @@ func New(db transaction.Queryer, transactions *transaction.Manager) *Repository 
 }
 
 func (r *Repository) ClaimNext(ctx context.Context) (Claim, bool, error) {
+	var traceparent, tracestate string
 	var claim Claim
-	err := r.db.QueryRow(ctx, claimNextQuery).Scan(
-		&claim.CaseID, &claim.INN, &claim.Version, &claim.InputRevision, &claim.LeaseUntil, &claim.Generation, &claim.AsOf,
-	)
+	err := r.db.QueryRow(ctx, claimNextQuery).Scan(&claim.CaseID, &claim.INN, &claim.Version, &claim.InputRevision, &claim.LeaseUntil, &claim.Generation, &claim.AsOf, &traceparent, &tracestate)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Claim{}, false, nil
 	}
 	if err != nil {
 		return Claim{}, false, fmt.Errorf("claim enrichment case: %w", err)
 	}
+	telemetry.LinkCase(ctx, claim.CaseID.String(), traceparent, tracestate)
 	return claim, true, nil
 }
 

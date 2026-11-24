@@ -7,11 +7,11 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/middleware"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
-	"github.com/google/uuid"
 )
 
 func TestHandleAcceptsOffer(t *testing.T) {
@@ -19,9 +19,9 @@ func TestHandleAcceptsOffer(t *testing.T) {
 	response, err := New(usecaseMock{accepted: model.ActionAccepted{
 		ApplicationID: applicationID, PendingAction: "ACCEPT_PENDING",
 	}}).Handle(withClient(t), generated.AcceptOfferRequestObject{
-		ApplicationId: common.Id(applicationID),
-		Params:        generated.AcceptOfferParams{IdempotencyKey: common.IdempotencyKey(uuid.New())},
-		Body:          &generated.OfferActionRequest{OfferId: common.Id(offerID)},
+		ApplicationId: applicationID,
+		Params:        generated.AcceptOfferParams{IdempotencyKey: uuid.New()},
+		Body:          &generated.OfferActionRequest{OfferId: offerID},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -34,15 +34,15 @@ func TestHandleAcceptsOffer(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if recorder.Code != http.StatusAccepted || body.ApplicationId != common.Id(applicationID) || body.PendingAction != "ACCEPT_PENDING" {
+	if recorder.Code != http.StatusAccepted || body.ApplicationId != applicationID || body.PendingAction != "ACCEPT_PENDING" {
 		t.Fatalf("status = %d, body = %+v", recorder.Code, body)
 	}
 }
 
 func TestHandleRejectsMissingOffer(t *testing.T) {
 	response, err := New(usecaseMock{}).Handle(withClient(t), generated.AcceptOfferRequestObject{
-		ApplicationId: common.Id(uuid.New()),
-		Params:        generated.AcceptOfferParams{IdempotencyKey: common.IdempotencyKey(uuid.New())},
+		ApplicationId: uuid.New(),
+		Params:        generated.AcceptOfferParams{IdempotencyKey: uuid.New()},
 		Body:          &generated.OfferActionRequest{},
 	})
 	if err != nil {

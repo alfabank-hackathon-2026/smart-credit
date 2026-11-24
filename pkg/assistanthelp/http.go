@@ -6,10 +6,11 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/pkg/httpjson"
-	pb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistant"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/encoding/protojson"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/httpjson"
+	pb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistant"
 )
 
 type SelectionRequest struct {
@@ -22,8 +23,6 @@ type SelectionRequest struct {
 	Question       string   `json:"question"`
 }
 
-// ServeHTTP reloads the authorized snapshot after inference. No response based
-// on an obsolete snapshot is delivered, even if the model answered successfully.
 func ServeHTTP(w http.ResponseWriter, r *http.Request, target string, audience pb.Audience, load func(context.Context) (View, error)) {
 	v, err := load(r.Context())
 	if err != nil {

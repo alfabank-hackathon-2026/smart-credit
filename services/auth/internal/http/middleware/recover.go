@@ -4,13 +4,14 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"runtime/debug"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/http/domainerror"
 )
 
 func Recover(logger *slog.Logger) func(http.Handler) http.Handler {
 	if logger == nil {
-		logger = slog.Default()
+		logger = slog.New(slog.DiscardHandler)
 	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -23,8 +24,7 @@ func Recover(logger *slog.Logger) func(http.Handler) http.Handler {
 					if err, ok := value.(error); ok && errors.Is(err, http.ErrAbortHandler) {
 						panic(http.ErrAbortHandler)
 					}
-					// Panic values may contain credentials; never log their contents.
-					logger.ErrorContext(r.Context(), "auth request panic", "trace_id", domainerror.TraceID(r.Context()))
+					logger.ErrorContext(r.Context(), "auth request panic", "request_id", domainerror.TraceID(r.Context()), "stack", string(debug.Stack()))
 					if response.status != 0 {
 						panic(http.ErrAbortHandler)
 					}

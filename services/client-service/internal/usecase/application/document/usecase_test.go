@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
+	"github.com/google/uuid"
 
+	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
-	"github.com/google/uuid"
 )
 
 type repositoryMock struct {
@@ -33,8 +33,10 @@ func validParams() model.AddApplicationDocumentParams {
 
 func TestExecutePassesValidDocument(t *testing.T) {
 	repository := &repositoryMock{}
-	if _, err := New(repository).Execute(context.Background(), validParams()); err != nil {
-		t.Fatal(err)
+	params := validParams()
+	got, err := New(repository).Execute(context.Background(), params)
+	if err != nil || got.DocumentType != params.DocumentType {
+		t.Fatalf("document = %+v, err = %v", got, err)
 	}
 	if !repository.called {
 		t.Fatal("repository was not called")

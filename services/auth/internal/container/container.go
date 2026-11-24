@@ -3,7 +3,11 @@ package container
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/config"
 	httpapi "github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/http"
@@ -19,8 +23,6 @@ import (
 	logoutuc "github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/usecase/session/logout"
 	refreshuc "github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/usecase/session/refresh"
 	meuc "github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/usecase/user/me"
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Container struct {
@@ -30,13 +32,12 @@ type Container struct {
 	Tokens      *jwt.Manager
 }
 
-func New(ctx context.Context, cfg config.Config) (*Container, error) {
+func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Container, error) {
 	tokens, err := jwt.New(cfg.JWT)
 	if err != nil {
 		return nil, fmt.Errorf("create JWT dependency: %w", err)
 	}
 	passwords := password.New()
-	// Work-equivalent verification for unknown users; never saved as a credential.
 	dummyHash, err := passwords.Hash(uuid.NewString())
 	if err != nil {
 		return nil, fmt.Errorf("initialize password verifier: %w", err)
@@ -47,15 +48,20 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 	}
 	users, sessions := userrepo.New(db), refreshrepo.New(db)
 	transactions, refreshTokens := transaction.New(db), refreshtoken.New()
-	login := loginuc.New(loginuc.Params{Users: users, Sessions: sessions, Passwords: passwords,
-		AccessTokens: tokens, RefreshTokens: refreshTokens, Transactions: transactions, DummyPasswordHash: dummyHash})
-	refresh := refreshuc.New(refreshuc.Params{Sessions: sessions, AccessTokens: tokens,
-		RefreshTokens: refreshTokens, Transactions: transactions})
+	login := loginuc.New(loginuc.Params{
+		Users: users, Sessions: sessions, Passwords: passwords,
+		AccessTokens: tokens, RefreshTokens: refreshTokens, Transactions: transactions, DummyPasswordHash: dummyHash,
+	})
+	refresh := refreshuc.New(refreshuc.Params{
+		Sessions: sessions, AccessTokens: tokens,
+		RefreshTokens: refreshTokens, Transactions: transactions,
+	})
 	logout := logoutuc.New(logoutuc.Params{Sessions: sessions, RefreshTokens: refreshTokens})
 	return &Container{
 		DB: db, Passwords: passwords, Tokens: tokens,
 		HTTPHandler: httpapi.New(httpapi.Params{
-			DB: db, ReadinessTimeout: cfg.ReadinessTimeout,
+			Logger: logger,
+			DB:     db, ReadinessTimeout: cfg.ReadinessTimeout,
 			JWKS:  keyget.New(tokens),
 			Login: login, Refresh: refresh, Logout: logout, Cookie: cfg.Cookie,
 			Me: meuc.New(users), Verifier: tokens,

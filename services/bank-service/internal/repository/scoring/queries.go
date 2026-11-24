@@ -97,7 +97,7 @@ UPDATE cases AS c
 SET lease_until = now() + interval '30 seconds'
 FROM candidate
 WHERE c.id = candidate.id
-RETURNING c.id, c.lease_until`
+RETURNING c.id, c.lease_until, c.pipeline_traceparent, c.pipeline_tracestate`
 
 const currentWorkerAttemptQuery = `
 SELECT a.id, a.status,

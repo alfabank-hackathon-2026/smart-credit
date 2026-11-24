@@ -71,8 +71,6 @@ def extract_source(archive, release, sha):
     with tarfile.open(archive) as source:
         if source.pax_headers.get("comment") != sha:
             raise RuntimeError("Archive revision does not match deployment revision")
-        # The data filter intentionally drops directory modes. A secret-safe 077
-        # process umask would make COPY'ed source unreadable to non-root images.
         previous_mask = os.umask(0o022)
         try:
             source.extractall(release, filter="data")
@@ -98,7 +96,6 @@ def merge_env(release):
     global settings
     existing = read_env(SHARED / "runtime.env")
     defaults = read_env(release / ".env.example")
-    # Existing values, including intentionally empty optional values, always win.
     settings = defaults | existing
     required = ["POSTGRES_SUPERUSER_PASSWORD", "AUTH_DB_PASSWORD", "CLIENT_DB_PASSWORD", "BANK_DB_PASSWORD",
                 "AUTH_DEV_CLIENT_PASSWORD", "AUTH_DEV_ANALYST_PASSWORD", "AUTH_DEV_ADMIN_PASSWORD"]
@@ -123,13 +120,12 @@ def prepare(release, tag):
     overlay = (INSTALL / "compose.server.yml").read_text()
     overlay = overlay.replace("${RELEASE_DIR}", str(release)).replace("${RELEASE_TAG}", tag)
     atomic(server / "compose.yml", overlay)
-    for name in ("web", "gateway"):
-        source = "web.conf" if name == "web" else "nginx.conf"
+    for name, source in (("web", "web.conf"), ("client-gateway", "client.conf"),
+                         ("backoffice-gateway", "backoffice.conf")):
         content = (release / "deploy/nginx" / source).read_text()
         content = content.replace("proxy_read_timeout 30s;", "proxy_read_timeout 65s;")
         content = content.replace("proxy_send_timeout 30s;", "proxy_send_timeout 65s;")
         if name == "web":
-            # Only edge can reach this private web service. Use its observed client IP.
             content = content.replace("proxy_set_header X-Real-IP $remote_addr;",
                                       "proxy_set_header X-Real-IP $http_x_real_ip;")
             content = content.replace("proxy_set_header X-Forwarded-Proto $scheme;",
@@ -151,7 +147,6 @@ def backup(old_compose, tag):
                                      "-Fc", database], stdout=stream, stderr=subprocess.PIPE, timeout=120)
         if result.returncode:
             raise RuntimeError("Database backup failed")
-        # Check that every archive has a readable catalog before touching migrations.
         with (destination / (database + ".dump")).open("rb") as stream:
             subprocess.run([str(old_compose), "exec", "-T", "postgres", "pg_restore", "--list"],
                            stdin=stream, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

@@ -1,5 +1,31 @@
 # Контракты Smart Credit
 
+## Кредитный цикл: контракты следующего этапа
+
+Требования и критерии приёмки: [TZ_Pravki.md](../TZ_Pravki.md). Описаны разовая
+выдача и невозобновляемая линия, обеспечение/поручительство, проценты, график,
+обычное и досрочное погашение с подтверждением демо-поступления банком.
+
+- [client-credit.yaml](client-credit.yaml) — свои кредиты, график, транши, платежи и проводки клиента.
+- [bank-credit.yaml](bank-credit.yaml) — банковский портфель, проверка обеспечения,
+  решения по траншам и подтверждение/отклонение демо-платежей.
+- Общие модели в common.yaml; новые поля существующих сообщений необязательны.
+- TrancheRequested/RepaymentRequested в client.events; LoanPublicStatePublished
+  в bank.events с собственной версией Loan.
+- Go-интерфейсы обслуживания генерируются отдельно в
+  services/{client-service,bank-service}/internal/generated/credit, TS — в
+  web/src/api/generated/{client-credit,bank-credit}.ts.
+
+Это этап контрактов: новые обработчики, миграции, экраны и задания обслуживания
+ещё предстоит реализовать. Оригиналы документов должны перейти в приватный S3
+без записи на диск; multipart и внутреннее потоковое скачивание сохраняются.
+content_type/size_bytes — публичные метаданные, ключи S3 не публикуются.
+x-gateway описывает границы раздельных ingress для CLIENT и ANALYST/ADMIN.
+Gateway реализованы в deploy/nginx/client.conf и backoffice.conf; запуск и
+проверки описаны в [deploy/README.md](../deploy/README.md).
+
+Генерация всех HTTP/protobuf: make gen; TypeScript: make web-gen.
+
 ## Профиль ИП/ООО: состояние интеграции
 
 Схемы профиля v2, налоговых периодов, требований и документов подключены к
@@ -95,7 +121,7 @@ Generated Go находится в `proto/gen/go`, Python — в `proto/gen/pyth
 - У ручного решения внутренний `comment` остаётся в аудите; для отказа и контрпредложения аналитик вводит отдельный `public_reason`. В assistant уходит только эта безопасная причина и публичные коды, а не внутренний комментарий.
 - `GET /client/applications/{application_id}` возвращает понятное название этапа и допустимые действия; `GET /backoffice/applications/{application_id}` возвращает активный запрос данных и текст, опубликованный клиенту. Web не вычисляет эти поля по локальным догадкам.
 - `InfoField` в HTTP передаётся без префикса; одноимённые значения protobuf имеют префикс `INFO_FIELD_`. Adapter явно конвертирует их и отклоняет `UNSPECIFIED`.
-- Генератор выдаёт `*multipart.Reader` для `POST /documents`; HTTP adapter ограничивает файл 5 MiB (с запасом на multipart-обёртку для тела), читает `document_type`, считает SHA-256 и записывает файл в volume.
+- Генератор выдаёт `*multipart.Reader` для `POST /documents`; HTTP adapter ограничивает файл 5 MiB (с запасом на multipart-обёртку для тела), читает `document_type`, считает SHA-256. Текущий adapter пишет в volume; целевой контракт требует S3 без локального fallback — см. TZ_Pravki.md.
 - Ручная оферта обязана содержать `product_id`; это позволяет банку предложить другой продукт, сумму, срок и ставку. Публичная оферта несёт снимок названия и версии предложенного продукта.
 - Для заявки используются `PurposeTag` и `DocumentType` из общих схем. Целей четыре: `WORKING_CAPITAL`, `EQUIPMENT`, `EXPANSION` и `OTHER`; для `OTHER` до отправки нужен непустой `purpose_description` (до 1000 символов), для остальных он необязателен; в PATCH отсутствие поля сохраняет значение, `""` очищает. `GET /client/products?purpose=` возвращает весь каталог, продукты под цель — первыми; `purpose_tags` продукта — жёсткое ограничение.
 - `DELETE /client/applications/{application_id}` с `If-Match` удаляет только собственный `DRAFT` (204; при этом `allowed_actions` содержит `DELETE_DRAFT`). Ошибки: 409 `APPLICATION_VERSION_CONFLICT`/`APPLICATION_STATE_CONFLICT`, 404 `APPLICATION_NOT_FOUND`. Файлы удаляет фоновый worker client-service; событие банку не публикуется. Grades и причины scoring определены в `proto/scoring/scoring.proto` и [README scoring](../ml/scoring/README.md). Продуктовые данные и правила принадлежат bank-service; демо-каталог находится в `services/bank-service/seeds/demo.sql`.

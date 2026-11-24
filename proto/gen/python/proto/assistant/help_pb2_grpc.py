@@ -26,21 +26,7 @@ if _version_not_supported:
 
 
 class AssistantHelpServiceStub(object):
-    """Smart Credit assistant contract, specification v1.0 (2026-10-26).
-    Intended repository path: proto/assistant/help.proto.
-    Coexists with smartcredit.assistant.AssistantService; legacy wire fields stay intact.
-    Both backends may call Help. The caller authorizes access, filters by audience,
-    builds the context and checks its freshness again after inference.
-    No scoring, financial calculations or workflow mutations are performed here.
-
-    Validation requirements in comments are application-level invariants, NOT
-    enforced by protobuf. Reject zero/unknown enums, invalid UUIDs/timestamps,
-    invalid references and oversized inputs before inference. Do not silently trim.
-
-    Enum values use prefixed protobuf names. Short labels in the specification's
-    HTTP/model JSON (e.g. CLIENT, ANSWERED) require explicit adapter mapping;
-    raw ProtoJSON uses AUDIENCE_CLIENT, ANSWER_STATUS_ANSWERED, etc.
-    """
+    """Missing associated documentation comment in .proto file."""
 
     def __init__(self, channel):
         """Constructor.
@@ -56,21 +42,7 @@ class AssistantHelpServiceStub(object):
 
 
 class AssistantHelpServiceServicer(object):
-    """Smart Credit assistant contract, specification v1.0 (2026-10-26).
-    Intended repository path: proto/assistant/help.proto.
-    Coexists with smartcredit.assistant.AssistantService; legacy wire fields stay intact.
-    Both backends may call Help. The caller authorizes access, filters by audience,
-    builds the context and checks its freshness again after inference.
-    No scoring, financial calculations or workflow mutations are performed here.
-
-    Validation requirements in comments are application-level invariants, NOT
-    enforced by protobuf. Reject zero/unknown enums, invalid UUIDs/timestamps,
-    invalid references and oversized inputs before inference. Do not silently trim.
-
-    Enum values use prefixed protobuf names. Short labels in the specification's
-    HTTP/model JSON (e.g. CLIENT, ANSWERED) require explicit adapter mapping;
-    raw ProtoJSON uses AUDIENCE_CLIENT, ANSWER_STATUS_ANSWERED, etc.
-    """
+    """Missing associated documentation comment in .proto file."""
 
     def Help(self, request, context):
         """Missing associated documentation comment in .proto file."""
@@ -95,21 +67,7 @@ def add_AssistantHelpServiceServicer_to_server(servicer, server):
 
  # This class is part of an EXPERIMENTAL API.
 class AssistantHelpService(object):
-    """Smart Credit assistant contract, specification v1.0 (2026-10-26).
-    Intended repository path: proto/assistant/help.proto.
-    Coexists with smartcredit.assistant.AssistantService; legacy wire fields stay intact.
-    Both backends may call Help. The caller authorizes access, filters by audience,
-    builds the context and checks its freshness again after inference.
-    No scoring, financial calculations or workflow mutations are performed here.
-
-    Validation requirements in comments are application-level invariants, NOT
-    enforced by protobuf. Reject zero/unknown enums, invalid UUIDs/timestamps,
-    invalid references and oversized inputs before inference. Do not silently trim.
-
-    Enum values use prefixed protobuf names. Short labels in the specification's
-    HTTP/model JSON (e.g. CLIENT, ANSWERED) require explicit adapter mapping;
-    raw ProtoJSON uses AUDIENCE_CLIENT, ANSWER_STATUS_ANSWERED, etc.
-    """
+    """Missing associated documentation comment in .proto file."""
 
     @staticmethod
     def Help(request,

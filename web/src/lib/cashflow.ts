@@ -9,7 +9,6 @@ export type CashFlowPoint = {
 
 const monthIndex = (period: string) => Number(period.slice(0, 4)) * 12 + Number(period.slice(5, 7)) - 1;
 
-// Missing observations remain gaps, including months omitted from both scenarios.
 export function cashFlowPoints(base: readonly CashMonth[], stress: readonly CashMonth[]): CashFlowPoint[] {
   const periods = [...new Set([...base, ...stress].map((row) => row.period))].sort();
   if (!periods.length) return [];
@@ -32,7 +31,6 @@ export function cashFlowPoints(base: readonly CashMonth[], stress: readonly Cash
 }
 
 export function historicalCashFlowPoints(history: readonly HistoricalCashMonth[]): CashFlowPoint[] {
-  // Reuse the calendar alignment, without inventing historical loan payments.
   const points = cashFlowPoints(history.map((row) => ({ ...row, existing_debt_payment_kopecks: 0, new_debt_payment_kopecks: 0, closing_cash_kopecks: 0 })), []);
   return points.map((point) => ({ ...point, payment: null }));
 }

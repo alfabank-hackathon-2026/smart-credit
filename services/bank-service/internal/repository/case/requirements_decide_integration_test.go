@@ -8,19 +8,23 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/protobuf/proto"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
 	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/decide"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/validation"
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"google.golang.org/protobuf/proto"
 )
 
-const testV2DecisionProduct = `INSERT INTO products (id,version,code,name,purpose_tags,required_document_types,min_amount_kopecks,max_amount_kopecks,min_term_months,max_term_months,indicative_rate_bps,is_active,requirements_policy_version) VALUES ($1,1,$2,'V2 test',ARRAY['WORKING_CAPITAL'],ARRAY[]::text[],10000000,500000000,6,36,1800,true,'sme-profile-v1')`
-const testV2DecisionCase = `INSERT INTO cases (id,org_id,client_user_id,product_id,product_version,product_name,company_inn,company_name,company_snapshot,application_snapshot,documents_snapshot,requested_amount_kopecks,requested_term_months,purpose_tag,status,assignee_id,client_event_version,requirements_reference_date) VALUES ($1,$2,$3,$4,1,'V2 test','990000000115','ИП Демо',$5::jsonb,'{}'::jsonb,'[]'::jsonb,100000000,24,'WORKING_CAPITAL','MANUAL_REVIEW',$6,1,'2026-10-26')`
-const testV2DecisionRequest = `SELECT requirements,required_fields,required_document_types FROM info_requests WHERE case_id=$1 AND status='OPEN'`
-const testV2DecisionRows = `SELECT (SELECT count(*) FROM decisions WHERE case_id=$1),(SELECT count(*) FROM info_requests WHERE case_id=$1),(SELECT count(*) FROM audit_log WHERE case_id=$1),(SELECT count(*) FROM outbox WHERE aggregate_id=$2)`
+const (
+	testV2DecisionProduct = `INSERT INTO products (id,version,code,name,purpose_tags,required_document_types,min_amount_kopecks,max_amount_kopecks,min_term_months,max_term_months,indicative_rate_bps,is_active,requirements_policy_version) VALUES ($1,1,$2,'V2 test',ARRAY['WORKING_CAPITAL'],ARRAY[]::text[],10000000,500000000,6,36,1800,true,'sme-profile-v1')`
+	testV2DecisionCase    = `INSERT INTO cases (id,org_id,client_user_id,product_id,product_version,product_name,company_inn,company_name,company_snapshot,application_snapshot,documents_snapshot,requested_amount_kopecks,requested_term_months,purpose_tag,status,assignee_id,client_event_version,requirements_reference_date) VALUES ($1,$2,$3,$4,1,'V2 test','990000000115','ИП Демо',$5::jsonb,'{}'::jsonb,'[]'::jsonb,100000000,24,'WORKING_CAPITAL','MANUAL_REVIEW',$6,1,'2026-10-26')`
+	testV2DecisionRequest = `SELECT requirements,required_fields,required_document_types FROM info_requests WHERE case_id=$1 AND status='OPEN'`
+	testV2DecisionRows    = `SELECT (SELECT count(*) FROM decisions WHERE case_id=$1),(SELECT count(*) FROM info_requests WHERE case_id=$1),(SELECT count(*) FROM audit_log WHERE case_id=$1),(SELECT count(*) FROM outbox WHERE aggregate_id=$2)`
+)
 
 func TestV2ManualRequestSelectsFreshRequirementsAndReplays(t *testing.T) {
 	url := os.Getenv("BANK_DATABASE_URL")
@@ -62,8 +66,10 @@ func TestV2ManualRequestSelectsFreshRequirementsAndReplays(t *testing.T) {
 	}
 	id := outcome.RequestedRequirements[0].GetId()
 	repo := New(tx)
-	offerInput := decide.Input{CaseID: caseID, AnalystID: analystID, IdempotencyKey: uuid.New(), ExpectedVersion: 1,
-		Outcome: "APPROVE", Comment: "Проверка комплекта", Offer: &decide.Offer{ProductID: productID, AmountKopecks: 10000000, TermMonths: 24, RateBPS: 1800}}
+	offerInput := decide.Input{
+		CaseID: caseID, AnalystID: analystID, IdempotencyKey: uuid.New(), ExpectedVersion: 1,
+		Outcome: "APPROVE", Comment: "Проверка комплекта", Offer: &decide.Offer{ProductID: productID, AmountKopecks: 10000000, TermMonths: 24, RateBPS: 1800},
+	}
 	if _, err = repo.Decide(ctx, offerInput); !errors.Is(err, decide.ErrValidation) {
 		t.Fatalf("incomplete v2 offer error=%v", err)
 	}
@@ -91,7 +97,6 @@ func TestV2ManualRequestSelectsFreshRequirementsAndReplays(t *testing.T) {
 			t.Fatalf("unknown ID error=%v", err)
 		}
 	}
-	// The rejected attempt reserved a key in this test transaction; production rolls it back.
 	in := bad
 	in.IdempotencyKey = uuid.New()
 	in.InfoRequest = &decide.InfoRequest{Message: "Добавьте документ", V2: true, RequirementIDs: []string{id}}
@@ -102,7 +107,6 @@ func TestV2ManualRequestSelectsFreshRequirementsAndReplays(t *testing.T) {
 	if result.Status != "NEEDS_INFO" || result.InfoRequest == nil || len(result.InfoRequest.Requirements) != 1 {
 		t.Fatalf("result=%+v", result)
 	}
-	// When the client answers, the case returns to the queue for any analyst.
 	var assignee *uuid.UUID
 	if err = tx.QueryRow(ctx, `SELECT assignee_id FROM cases WHERE id=$1`, caseID).Scan(&assignee); err != nil || assignee != nil {
 		t.Fatalf("assignee after REQUEST_INFO=%v err=%v", assignee, err)
@@ -111,33 +115,7 @@ func TestV2ManualRequestSelectsFreshRequirementsAndReplays(t *testing.T) {
 	if err != nil || replay.Version != result.Version {
 		t.Fatalf("replay=%+v err=%v", replay, err)
 	}
-	var raw []byte
-	var fields, docs []string
-	if err = tx.QueryRow(ctx, testV2DecisionRequest, caseID).Scan(&raw, &fields, &docs); err != nil {
-		t.Fatal(err)
-	}
-	if len(raw) <= 2 || len(fields) != 0 || len(docs) != 0 {
-		t.Fatalf("stored request=%s fields=%v docs=%v", raw, fields, docs)
-	}
-	var decisions, requests, audits, outbox int
-	if err = tx.QueryRow(ctx, testV2DecisionRows, caseID, caseID.String()).Scan(&decisions, &requests, &audits, &outbox); err != nil {
-		t.Fatal(err)
-	}
-	if decisions != 1 || requests != 1 || audits != 1 || outbox != 1 {
-		t.Fatalf("rows=%d/%d/%d/%d", decisions, requests, audits, outbox)
-	}
-	var payload []byte
-	if err = tx.QueryRow(ctx, testDecisionPayload, caseID.String()).Scan(&payload); err != nil {
-		t.Fatal(err)
-	}
-	event := new(eventspb.Event)
-	if err = proto.Unmarshal(payload, event); err != nil {
-		t.Fatal(err)
-	}
-	state := event.GetApplicationPublicStatePublished()
-	if state.GetRequirementsPlan() == nil || len(state.GetActiveInfoRequest().GetRequirements()) != 1 || state.GetActiveInfoRequest().GetRequirements()[0].GetId() != id {
-		t.Fatalf("event=%v", state)
-	}
+	assertV2DecisionRequest(t, ctx, tx, caseID, id)
 }
 
 func TestRejectCaseWithUnknownProduct(t *testing.T) {
@@ -157,14 +135,15 @@ func TestRejectCaseWithUnknownProduct(t *testing.T) {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	caseID, analystID := uuid.New(), uuid.New()
-	// The receive consumer keeps an application for an unknown product as a manual case.
 	company := []byte(`{"inn":"990000000115","name":"ИП Демо","okved":"47.11","registered_at":"2020-01-01"}`)
 	if _, err = tx.Exec(ctx, testV2DecisionCase, caseID, uuid.New(), uuid.New(), uuid.New(), company, analystID); err != nil {
 		t.Fatal(err)
 	}
 	repo := New(tx)
-	in := decide.Input{CaseID: caseID, AnalystID: analystID, IdempotencyKey: uuid.New(), ExpectedVersion: 1,
-		Outcome: "REJECT", Comment: "Продукт снят с продажи", PublicReason: "Выбранный продукт больше не доступен."}
+	in := decide.Input{
+		CaseID: caseID, AnalystID: analystID, IdempotencyKey: uuid.New(), ExpectedVersion: 1,
+		Outcome: "REJECT", Comment: "Продукт снят с продажи", PublicReason: "Выбранный продукт больше не доступен.",
+	}
 	if _, ok := repo.PrepareDecision(ctx, in); !ok {
 		t.Fatal("preview rejected a case with an unknown product")
 	}
@@ -174,5 +153,36 @@ func TestRejectCaseWithUnknownProduct(t *testing.T) {
 	}
 	if result.Status != "REJECTED" {
 		t.Fatalf("status=%s", result.Status)
+	}
+}
+
+func assertV2DecisionRequest(t *testing.T, ctx context.Context, tx pgx.Tx, caseID uuid.UUID, id string) {
+	t.Helper()
+	var raw []byte
+	var fields, docs []string
+	if err := tx.QueryRow(ctx, testV2DecisionRequest, caseID).Scan(&raw, &fields, &docs); err != nil {
+		t.Fatal(err)
+	}
+	if len(raw) <= 2 || len(fields) != 0 || len(docs) != 0 {
+		t.Fatalf("stored request=%s fields=%v docs=%v", raw, fields, docs)
+	}
+	var decisions, requests, audits, outbox int
+	if err := tx.QueryRow(ctx, testV2DecisionRows, caseID, caseID.String()).Scan(&decisions, &requests, &audits, &outbox); err != nil {
+		t.Fatal(err)
+	}
+	if decisions != 1 || requests != 1 || audits != 1 || outbox != 1 {
+		t.Fatalf("rows=%d/%d/%d/%d", decisions, requests, audits, outbox)
+	}
+	var payload []byte
+	if err := tx.QueryRow(ctx, testDecisionPayload, caseID.String()).Scan(&payload); err != nil {
+		t.Fatal(err)
+	}
+	event := new(eventspb.Event)
+	if err := proto.Unmarshal(payload, event); err != nil {
+		t.Fatal(err)
+	}
+	state := event.GetApplicationPublicStatePublished()
+	if state.GetRequirementsPlan() == nil || len(state.GetActiveInfoRequest().GetRequirements()) != 1 || state.GetActiveInfoRequest().GetRequirements()[0].GetId() != id {
+		t.Fatalf("event=%v", state)
 	}
 }

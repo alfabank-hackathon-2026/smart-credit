@@ -9,14 +9,16 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
-
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
 )
+
+const currencyRUB = "RUB"
 
 const idempotencyRoute = "/client/applications"
 
@@ -196,12 +198,14 @@ type companySnapshotJSON struct {
 func companySnapshot(value model.Company) companySnapshotJSON {
 	return companySnapshotJSON{ProfileDetails: value.ProfileDetails, INN: value.INN, Name: value.Name, OKVED: value.OKVED, RegisteredAt: value.RegisteredAt.Format(time.DateOnly), Revenue12m: optionalMoney(value.Revenue12mKopecks), Profit12m: optionalMoney(value.Profit12mKopecks), Obligations: optionalMoney(value.ObligationsKopecks)}
 }
+
 func optionalMoney(v *int64) *moneySnapshot {
 	if v == nil {
 		return nil
 	}
-	return &moneySnapshot{AmountKopecks: *v, Currency: "RUB"}
+	return &moneySnapshot{AmountKopecks: *v, Currency: currencyRUB}
 }
+
 func snapshotCompany(v companySnapshotJSON) model.Company {
 	registered, _ := time.Parse(time.DateOnly, v.RegisteredAt)
 	c := model.Company{ProfileDetails: v.ProfileDetails, INN: v.INN, Name: v.Name, OKVED: v.OKVED, RegisteredAt: registered}
@@ -238,8 +242,8 @@ func productSnapshot(value model.Product) productSnapshotJSON {
 		RequirementsPolicyVersion: value.RequirementsPolicyVersion,
 		ID:                        value.ID, Version: value.Version, Code: value.Code, Name: value.Name,
 		Description: value.Description, PurposeTags: value.PurposeTags,
-		MinAmount:     moneySnapshot{AmountKopecks: value.MinAmountKopecks, Currency: "RUB"},
-		MaxAmount:     moneySnapshot{AmountKopecks: value.MaxAmountKopecks, Currency: "RUB"},
+		MinAmount:     moneySnapshot{AmountKopecks: value.MinAmountKopecks, Currency: currencyRUB},
+		MaxAmount:     moneySnapshot{AmountKopecks: value.MaxAmountKopecks, Currency: currencyRUB},
 		MinTermMonths: value.MinTermMonths, MaxTermMonths: value.MaxTermMonths,
 		IndicativeRateBps: value.IndicativeRateBps, RequiredDocumentTypes: value.RequiredDocumentTypes,
 	}

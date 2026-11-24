@@ -7,16 +7,19 @@ import (
 	"fmt"
 	"time"
 
-	bureaupb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/bureau"
-	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
-	scoringclient "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/client/scoring"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/encoding/protojson"
+
+	bureaupb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/bureau"
+	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
+	scoringclient "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/client/scoring"
 )
 
-var ErrInputNotReady = errors.New("latest company and credit checks must both be successful")
-var ErrMalformedInput = errors.New("saved scoring input is malformed")
+var (
+	ErrInputNotReady  = errors.New("latest company and credit checks must both be successful")
+	ErrMalformedInput = errors.New("saved scoring input is malformed")
+)
 
 type SavedInput struct {
 	Input      scoringclient.Input

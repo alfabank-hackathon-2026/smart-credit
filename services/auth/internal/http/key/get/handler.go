@@ -31,6 +31,8 @@ func (h *Handler) Get(ctx context.Context, _ generated.GetJwksRequestObject) (ge
 		}{Alg: generated.RS256, E: key.E, Kid: key.KeyID, Kty: generated.RSA, N: key.N, Use: generated.Sig})
 	}
 	cacheControl := "public, max-age=300"
-	return generated.GetJwks200JSONResponse{Body: body,
-		Headers: generated.GetJwks200ResponseHeaders{CacheControl: &cacheControl}}, nil
+	return generated.GetJwks200JSONResponse{
+		Body:    body,
+		Headers: generated.GetJwks200ResponseHeaders{CacheControl: &cacheControl},
+	}, nil
 }

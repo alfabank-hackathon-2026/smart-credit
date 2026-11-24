@@ -20,6 +20,7 @@ func validUntil(in Input) time.Time {
 	}
 	return t
 }
+
 func rate(p Product, grade string) int {
 	if grade == "A" {
 		return p.RateABPS
@@ -27,10 +28,8 @@ func rate(p Product, grade string) int {
 	return p.RateBBPS
 }
 
-// CheckOffer is also the final manual-confirmation gate. Call with the original
-// request, current product versions and the pinned assessment input.
 func CheckOffer(in Input, productID string, t creditcalc.Terms) (Candidate, error) {
-	if Checks(in).Conclusion != "CLEAR" {
+	if Checks(in).Conclusion != conclusionClear {
 		return Candidate{}, errors.New("ADMISSION_NOT_CLEAR")
 	}
 	f, issues := Normalize(in)
@@ -38,7 +37,7 @@ func CheckOffer(in Input, productID string, t creditcalc.Terms) (Candidate, erro
 		return Candidate{}, errors.New("FINANCIALS_INSUFFICIENT")
 	}
 	risk := Score(f, in.Sources.Credit)
-	if risk.Status != "ASSESSED" || risk.Grade != "A" && risk.Grade != "B" {
+	if risk.Status != statusAssessed || risk.Grade != "A" && risk.Grade != "B" {
 		return Candidate{}, errors.New("RISK_NOT_ELIGIBLE")
 	}
 	return checkTerms(in, f, risk, productID, t)
@@ -61,7 +60,7 @@ func checkTerms(in Input, f FinancialSnapshot, risk RiskResult, productID string
 		return Candidate{}, errors.New("PRODUCT_RANGE")
 	}
 	pref := in.Submission.Preferences
-	minimum := in.RequestedAmount // Absence never implies consent to a smaller useful amount.
+	minimum := in.RequestedAmount
 	if pref.MinimumUsefulAmountKopecks != nil {
 		minimum = *pref.MinimumUsefulAmountKopecks
 	}
@@ -93,7 +92,7 @@ func checkTerms(in Input, f FinancialSnapshot, risk RiskResult, productID string
 	if err != nil {
 		return Candidate{}, errors.New("STRESS_" + err.Error())
 	}
-	c := Candidate{ProductID: p.ID, ProductVersion: p.Version, ProductName: p.Name, Schedule: schedule, UncoveredNeedKopecks: in.RequestedAmount - t.AmountKopecks, Base: base, Stress: stress, BaseCoverageBPS: bcr, StressCoverageBPS: scr, Status: "CALCULATED", ValidUntil: validUntil(in)}
+	c := Candidate{ProductID: p.ID, ProductVersion: p.Version, ProductName: p.Name, Schedule: schedule, UncoveredNeedKopecks: in.RequestedAmount - t.AmountKopecks, Base: base, Stress: stress, BaseCoverageBPS: bcr, StressCoverageBPS: scr, Status: qualityCalculated, ValidUntil: validUntil(in)}
 	c.ID = hash(struct {
 		InputHash string
 		Product   Product
@@ -117,7 +116,6 @@ func checkCash(rows []CashMonth, s creditcalc.Schedule, reserve int64, required 
 			return nil, 0, errors.New("CASH_GAP")
 		}
 	}
-	// Every rolling 12-month window (or the complete shorter term) must pass.
 	window := min(12, len(out))
 	for start := 0; start+window <= len(out); start++ {
 		var cf, debt int64
@@ -137,7 +135,7 @@ func checkCash(rows []CashMonth, s creditcalc.Schedule, reserve int64, required 
 func Generate(in Input, f FinancialSnapshot, risk RiskResult) []Candidate {
 	options := []Candidate{}
 	seen := map[string]bool{}
-	if risk.Status != "ASSESSED" || risk.Grade != "A" && risk.Grade != "B" {
+	if risk.Status != statusAssessed || risk.Grade != "A" && risk.Grade != "B" {
 		return options
 	}
 	minimum := in.RequestedAmount
@@ -148,7 +146,7 @@ func Generate(in Input, f FinancialSnapshot, risk RiskResult) []Candidate {
 		if !slices.Contains(p.Purposes, in.Purpose) {
 			continue
 		}
-		if p.MinTerm < 1 || p.MaxTerm > 120 || p.MaxTerm < p.MinTerm || p.RateABPS < 0 || p.RateBBPS < 0 || p.RateABPS > 10000 || p.RateBBPS > 10000 {
+		if !validOptionProduct(p) {
 			continue
 		}
 		maxTerm := p.MaxTerm
@@ -156,30 +154,7 @@ func Generate(in Input, f FinancialSnapshot, risk RiskResult) []Candidate {
 			maxTerm = min(maxTerm, *in.Submission.Preferences.MaxTermMonths)
 		}
 		for term := p.MinTerm; term <= maxTerm; term++ {
-			upper := min(in.RequestedAmount, p.MaxAmount)
-			t := creditcalc.Terms{AmountKopecks: upper, TermMonths: term, RateBPS: rate(p, risk.Grade)}
-			c, err := checkTerms(in, f, risk, p.ID, t)
-			if err != nil && minimum < upper {
-				const step int64 = 100000 // 1,000 RUB; always round principal down.
-				lo := (max(minimum, p.MinAmount) + step - 1) / step
-				hi := upper / step
-				best := int64(0)
-				for lo <= hi {
-					mid := (lo + hi) / 2
-					t.AmountKopecks = mid * step
-					_, e := checkTerms(in, f, risk, p.ID, t)
-					if e == nil {
-						best = mid
-						lo = mid + 1
-					} else {
-						hi = mid - 1
-					}
-				}
-				if best > 0 {
-					t.AmountKopecks = best * step
-					c, err = checkTerms(in, f, risk, p.ID, t)
-				}
-			}
+			c, err := affordableCandidate(in, f, risk, p, term, minimum)
 			if err == nil && !seen[c.ID] {
 				seen[c.ID] = true
 				options = append(options, c)
@@ -206,8 +181,6 @@ func Generate(in Input, f FinancialSnapshot, risk RiskResult) []Candidate {
 	if len(options) > 3 {
 		options = options[:3]
 	}
-	// Retain the requested terms when affordable, so the UI can compare them
-	// with optimized alternatives without reconstructing a calculation.
 	for _, p := range in.Products {
 		if p.ID == in.RequestedProductID {
 			original, err := checkTerms(in, f, risk, p.ID, creditcalc.Terms{AmountKopecks: in.RequestedAmount, TermMonths: in.RequestedTerm, RateBPS: rate(p, risk.Grade)})
@@ -228,4 +201,36 @@ func Generate(in Input, f FinancialSnapshot, risk RiskResult) []Candidate {
 		}
 	}
 	return options
+}
+
+func affordableCandidate(in Input, f FinancialSnapshot, risk RiskResult, p Product, term int, minimum int64) (Candidate, error) {
+	upper := min(in.RequestedAmount, p.MaxAmount)
+	t := creditcalc.Terms{AmountKopecks: upper, TermMonths: term, RateBPS: rate(p, risk.Grade)}
+	c, err := checkTerms(in, f, risk, p.ID, t)
+	if err != nil && minimum < upper {
+		const step int64 = 100000
+		lo := (max(minimum, p.MinAmount) + step - 1) / step
+		hi := upper / step
+		best := int64(0)
+		for lo <= hi {
+			mid := (lo + hi) / 2
+			t.AmountKopecks = mid * step
+			_, e := checkTerms(in, f, risk, p.ID, t)
+			if e == nil {
+				best = mid
+				lo = mid + 1
+			} else {
+				hi = mid - 1
+			}
+		}
+		if best > 0 {
+			t.AmountKopecks = best * step
+			c, err = checkTerms(in, f, risk, p.ID, t)
+		}
+	}
+	return c, err
+}
+
+func validOptionProduct(p Product) bool {
+	return p.MinTerm >= 1 && p.MaxTerm <= 120 && p.MaxTerm >= p.MinTerm && p.RateABPS >= 0 && p.RateBBPS >= 0 && p.RateABPS <= 10000 && p.RateBBPS <= 10000
 }

@@ -7,13 +7,17 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 )
 
-var ErrLeaseLost = errors.New("scoring case lease lost")
-var ErrPendingAttempt = errors.New("scoring attempt is still pending")
+var (
+	ErrLeaseLost      = errors.New("scoring case lease lost")
+	ErrPendingAttempt = errors.New("scoring attempt is still pending")
+)
 
 type Claim struct {
 	CaseID     uuid.UUID
@@ -26,17 +30,17 @@ type CurrentAttempt struct {
 	Recoverable bool
 }
 
-// ClaimNext uses the cases lease so independent service instances cannot
-// process the same scoring case at the same time.
 func (r *Repository) ClaimNext(ctx context.Context) (Claim, bool, error) {
+	var traceparent, tracestate string
 	var claim Claim
-	err := r.db.QueryRow(ctx, claimScoringCaseQuery).Scan(&claim.CaseID, &claim.LeaseUntil)
+	err := r.db.QueryRow(ctx, claimScoringCaseQuery).Scan(&claim.CaseID, &claim.LeaseUntil, &traceparent, &tracestate)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Claim{}, false, nil
 	}
 	if err != nil {
 		return Claim{}, false, fmt.Errorf("claim scoring case: %w", err)
 	}
+	telemetry.LinkCase(ctx, claim.CaseID.String(), traceparent, tracestate)
 	return claim, true, nil
 }
 
@@ -57,8 +61,6 @@ func (r *Repository) CurrentAttempt(ctx context.Context, claim Claim) (CurrentAt
 	return current, nil
 }
 
-// Finish advances only the still leased SCORING case. A completed assessment
-// hands off to DECISION; all other outcomes require analyst review.
 func (r *Repository) Finish(ctx context.Context, claim Claim, inputErrorCode string) (bool, error) {
 	var finished bool
 	err := r.transactions.WithinTransaction(ctx, func(ctx context.Context) error {
@@ -83,14 +85,11 @@ func (r *Repository) Finish(ctx context.Context, claim Claim, inputErrorCode str
 			return ErrPendingAttempt
 		}
 
-		status, reason := scoringDestination(attemptStatus, storedError, inputErrorCode)
-		var recommendation any
-		if status == "MANUAL_REVIEW" {
-			recommendation = "MANUAL_REVIEW"
-		}
+		const status = "DECISION"
+		reason := scoringAuditReason(attemptStatus, storedError, inputErrorCode)
 		var version int64
 		err = queryer.QueryRow(ctx, finishScoringCaseQuery,
-			claim.CaseID, claim.LeaseUntil, status, recommendation).Scan(&version)
+			claim.CaseID, claim.LeaseUntil, status, nil).Scan(&version)
 		if err != nil {
 			return fmt.Errorf("finish scoring case: %w", err)
 		}
@@ -112,22 +111,20 @@ func (r *Repository) Finish(ctx context.Context, claim Claim, inputErrorCode str
 	return finished, err
 }
 
-// The legacy score is a comparison baseline. Its absence cannot replace or
-// prevent the independent v2 assessment; all errors remain stored in the attempt.
-func scoringDestination(status, storedError *string, inputErrorCode string) (string, string) {
+func scoringAuditReason(status, storedError *string, inputErrorCode string) string {
 	if inputErrorCode != "" {
-		return "DECISION", inputErrorCode
+		return inputErrorCode
 	}
 	if status == nil {
-		return "DECISION", "BASELINE_MISSING_ATTEMPT"
+		return "BASELINE_MISSING_ATTEMPT"
 	}
-	if *status == "ASSESSED" {
-		return "DECISION", ""
+	if *status == statusAssessed {
+		return ""
 	}
 	if storedError != nil && *storedError != "" {
-		return "DECISION", *storedError
+		return *storedError
 	}
-	return "DECISION", "BASELINE_" + *status
+	return "BASELINE_" + *status
 }
 
 func (r *Repository) Release(ctx context.Context, claim Claim) error {

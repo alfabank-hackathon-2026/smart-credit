@@ -26,7 +26,6 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type ScoringServiceClient interface {
-	// Borrower risk index, not a credit decision. Called by bank-service.
 	Score(ctx context.Context, in *ScoreRequest, opts ...grpc.CallOption) (*ScoreResponse, error)
 }
 
@@ -52,7 +51,6 @@ func (c *scoringServiceClient) Score(ctx context.Context, in *ScoreRequest, opts
 // All implementations must embed UnimplementedScoringServiceServer
 // for forward compatibility.
 type ScoringServiceServer interface {
-	// Borrower risk index, not a credit decision. Called by bank-service.
 	Score(context.Context, *ScoreRequest) (*ScoreResponse, error)
 	mustEmbedUnimplementedScoringServiceServer()
 }

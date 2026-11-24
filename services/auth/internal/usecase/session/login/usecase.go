@@ -29,8 +29,6 @@ func (u *Usecase) Execute(ctx context.Context, params model.LoginParams) (model.
 	}
 	match, verifyErr := u.params.Passwords.Verify(hash, params.Password)
 	if verifyErr != nil {
-		// A corrupt stored hash must not make this account distinguishable from
-		// an unknown account by skipping the expensive password calculation.
 		_, _ = u.params.Passwords.Verify(u.params.DummyPasswordHash, params.Password)
 	}
 	if !found || !user.Active || !match || verifyErr != nil {
@@ -57,8 +55,10 @@ func (u *Usecase) Execute(ctx context.Context, params model.LoginParams) (model.
 			return err
 		}
 		now := u.now().UTC().Truncate(time.Microsecond)
-		session := model.RefreshSession{Hash: refresh.Hash, UserID: current.UserID,
-			CreatedAt: now, ExpiresAt: now.Add(model.RefreshLifetime)}
+		session := model.RefreshSession{
+			Hash: refresh.Hash, UserID: current.UserID,
+			CreatedAt: now, ExpiresAt: now.Add(model.RefreshLifetime),
+		}
 		if err := u.params.Sessions.Save(ctx, session); err != nil {
 			return err
 		}

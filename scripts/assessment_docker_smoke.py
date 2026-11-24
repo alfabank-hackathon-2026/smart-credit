@@ -18,7 +18,6 @@ from bank_integration import verify_bank_integration
 
 ROOT = Path(__file__).resolve().parents[1]
 PRODUCT_ID = "10000000-0000-4000-8000-000000000022"
-# Persona organizations created by auth-dev-seed; their INN is unique in auth_db.
 DEMO_COMPANIES = json.loads((ROOT / "pkg/demodata/companies.json").read_text())
 SEEDED_PERSONAS = {c["inn"]: c["email"] for c in DEMO_COMPANIES}
 
@@ -62,15 +61,11 @@ def main():
         temp = Path(directory)
         env_file = temp / "smoke.env"
         env_file.write_text("".join(f"{key}={value}\n" for key, value in settings.items()))
-        nginx = temp / "nginx.conf"
-        # The gateway already routes the bank through the Compose network.
-        nginx.write_text((ROOT / "deploy/nginx/nginx.conf").read_text())
         override = temp / "override.yml"
         override.write_text("services:\n"
                             "  postgres:\n    ports: !override [\"127.0.0.1::5432\"]\n"
-                            "  gateway:\n    ports: !override [\"127.0.0.1::8080\"]\n"
-                            f"    volumes: !override [\"{nginx}:/etc/nginx/nginx.conf:ro\","
-                            f" \"{ROOT / 'api'}:/usr/share/nginx/html/api:ro\"]\n"
+                            "  client-gateway:\n    ports: !override [\"127.0.0.1::8080\"]\n"
+                            "  backoffice-gateway:\n    ports: !override [\"127.0.0.1::8080\"]\n"
                             + "".join(f"  {name}:\n    ports: !reset []\n" + (f"    image: {args.images_from}-{name}:latest\n" if args.images_from and name not in ("kafka", "swagger-ui") else "") +
                                       (f"    volumes: [\"{args.go_binaries / name}:/usr/local/bin/service:ro\"]\n" if args.go_binaries and name in ("auth", "client-service", "bank-service", "bureau-mocks") else "") for name in
                                       ("kafka", "auth", "client-service", "bank-service", "swagger-ui",
@@ -115,9 +110,11 @@ def main():
                                "--partitions", "1", "--replication-factor", "1"])
             print("Starting auth, client, and bank", flush=True)
             run(compose + ["up", "-d", "--wait", "auth", "client-service", "bank-service", "scoring",
-                           "bureau-mocks", "assistant", "gateway"])
-            port = int(run(compose + ["port", "gateway", "8080"]).rsplit(":", 1)[1])
+                           "bureau-mocks", "assistant", "client-gateway", "backoffice-gateway"])
+            port = int(run(compose + ["port", "client-gateway", "8080"]).rsplit(":", 1)[1])
             base = f"http://127.0.0.1:{port}"
+            bank_port = int(run(compose + ["port", "backoffice-gateway", "8080"]).rsplit(":", 1)[1])
+            bank_base = f"http://127.0.0.1:{bank_port}"
 
             def api(method, path, token=None, body=None, headers=None, want=200):
                 data = None if body is None else json.dumps(body).encode()
@@ -127,7 +124,8 @@ def main():
                 if data is not None and "Content-Type" not in h:
                     h["Content-Type"] = "application/json"
                 for attempt in range(10):
-                    req = Request(base + path, data=data, headers=h, method=method)
+                    target = bank_base if path.startswith("/api/backoffice/") else base
+                    req = Request(target + path, data=data, headers=h, method=method)
                     try:
                         response = urlopen(req, timeout=15)
                     except HTTPError as error:
@@ -175,7 +173,6 @@ def main():
                                    obligations={"amount_kopecks": scenario["debt_kopecks"], "currency": "RUB"})
                     profile["tax_periods"] = [{"from": scenario["registered_at"], "regimes": [scenario["tax_regime"]], "vat_status": "EXEMPT"}]
                     if scenario["email"] == "warehouse@smart-credit.test":
-                        # The UI demo preset leaves accounting profit unknown; it is not cash flow.
                         profile.pop("profit_12m", None)
                 if profile["inn"] in SEEDED_PERSONAS:
                     client = login(SEEDED_PERSONAS[profile["inn"]])
@@ -353,7 +350,7 @@ def main():
             run(compose + ["exec", "-T", "postgres", "psql", "-X", "-v", "ON_ERROR_STOP=1",
                            "-U", "postgres", "-d", "bank_db"],
                 (ROOT / "services/bank-service/seeds/demo.sql").read_text())
-            verify_bank_integration(base + "/api", analyst)
+            verify_bank_integration(bank_base + "/api", analyst)
             deadline = time.monotonic() + 60
             while not any("OTHER" in p["purpose_tags"] for p in api("GET", "/api/client/products", client)["items"]):
                 if time.monotonic() > deadline:
@@ -385,7 +382,7 @@ def main():
             print("All assessment E2E scenarios passed", flush=True)
         except Exception:
             diagnostics = subprocess.run(compose + ["logs", "--no-color", "--tail=20",
-                                                  "gateway", "client-service", "bank-service"],
+                                                  "client-gateway", "backoffice-gateway", "client-service", "bank-service"],
                                          cwd=ROOT, env=env, text=True, stdout=subprocess.PIPE,
                                          stderr=subprocess.PIPE)
             print(diagnostics.stdout[-5000:], flush=True)

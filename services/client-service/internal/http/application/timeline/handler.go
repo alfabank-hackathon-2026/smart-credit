@@ -22,7 +22,7 @@ func (h *Handler) Handle(ctx context.Context, request generated.GetApplicationTi
 	items := make([]generated.TimelineEntry, len(entries))
 	for i, entry := range entries {
 		items[i] = generated.TimelineEntry{
-			Id: common.Id(entry.ID), Status: common.ClientStatus(entry.Status),
+			Id: entry.ID, Status: common.ClientStatus(entry.Status),
 			Message: entry.Message, OccurredAt: entry.OccurredAt.UTC(),
 		}
 	}

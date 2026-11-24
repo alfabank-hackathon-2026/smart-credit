@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	profileconv "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
-
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
+	profileconv "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
 )
 
 func TestFetchScopesQueryAndMapsMissingProfile(t *testing.T) {
@@ -20,7 +20,8 @@ func TestFetchScopesQueryAndMapsMissingProfile(t *testing.T) {
 		name           string
 		dbErr, wantErr error
 	}{
-		{"found", nil, nil}, {"missing", pgx.ErrNoRows, domain.ErrCompanyNotFound},
+		{"found", nil, nil},
+		{"missing", pgx.ErrNoRows, domain.ErrCompanyNotFound},
 		{"failure", context.DeadlineExceeded, context.DeadlineExceeded},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

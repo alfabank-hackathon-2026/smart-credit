@@ -1,4 +1,3 @@
-// Package password hashes passwords in the Argon2id PHC format stored in users.
 package password
 
 import (
@@ -14,7 +13,7 @@ import (
 )
 
 const (
-	memory  = 64 * 1024 // KiB; RFC 9106's second recommended Argon2id profile.
+	memory  = 64 * 1024
 	passes  = 3
 	threads = 4
 	saltLen = 16
@@ -40,8 +39,6 @@ func (*Hasher) Hash(password string) (string, error) {
 		base64.RawStdEncoding.EncodeToString(salt), base64.RawStdEncoding.EncodeToString(key)), nil
 }
 
-// Verify bounds the PHC work factors before allocating Argon2 memory. A malformed
-// database value must not cause unbounded work or an argon2.IDKey panic.
 func (*Hasher) Verify(hash, password string) (bool, error) {
 	if len(hash) > 256 {
 		return false, ErrInvalidHash

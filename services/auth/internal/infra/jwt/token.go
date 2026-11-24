@@ -1,4 +1,3 @@
-// Package jwt issues and verifies RS256 access tokens using a persistent RSA key.
 package jwt
 
 import (
@@ -14,9 +13,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/config"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/model"
-	"github.com/google/uuid"
 )
 
 var ErrInvalidToken = errors.New("invalid access token")
@@ -63,8 +63,10 @@ func (m *Manager) Issue(principal model.Principal) (model.AccessToken, error) {
 	}
 	now := m.now().Unix()
 	ttl := int64(m.cfg.AccessTTL / time.Second)
-	c := claims{Subject: principal.UserID.String(), Role: principal.Role, CanSubmit: principal.CanSubmit,
-		Issuer: m.cfg.Issuer, Audience: m.cfg.Audience, IssuedAt: now, Expires: now + ttl}
+	c := claims{
+		Subject: principal.UserID.String(), Role: principal.Role, CanSubmit: principal.CanSubmit,
+		Issuer: m.cfg.Issuer, Audience: m.cfg.Audience, IssuedAt: now, Expires: now + ttl,
+	}
 	if principal.Role == model.RoleClient {
 		c.OrgID = principal.OrgID.String()
 	}
@@ -105,11 +107,24 @@ func (m *Manager) Verify(_ context.Context, token string) (model.Principal, erro
 	if rsa.VerifyPKCS1v15(&m.key.PublicKey, crypto.SHA256, digest[:], signature) != nil {
 		return model.Principal{}, ErrInvalidToken
 	}
+	payload, err := base64.RawURLEncoding.Strict().DecodeString(parts[1])
+	if err != nil {
+		return model.Principal{}, ErrInvalidToken
+	}
 	var c claims
 	now := m.now().Unix()
-	if decode(parts[1], &c) != nil || c.Issuer != m.cfg.Issuer || c.Audience != m.cfg.Audience ||
+	if json.Unmarshal(payload, &c) != nil || c.Issuer != m.cfg.Issuer || c.Audience != m.cfg.Audience ||
 		c.Expires <= now || c.IssuedAt <= 0 || c.IssuedAt > now || c.Expires <= c.IssuedAt || c.NotBefore > now {
 		return model.Principal{}, ErrInvalidToken
+	}
+	if c.Role == model.RoleAgent {
+		var agentFields struct {
+			OrgID     json.RawMessage `json:"org_id"`
+			CanSubmit *bool           `json:"can_submit"`
+		}
+		if json.Unmarshal(payload, &agentFields) != nil || agentFields.OrgID != nil || agentFields.CanSubmit == nil {
+			return model.Principal{}, ErrInvalidToken
+		}
 	}
 	userID, err := uuid.Parse(c.Subject)
 	if err != nil {
@@ -129,8 +144,10 @@ func (m *Manager) Verify(_ context.Context, token string) (model.Principal, erro
 }
 
 func (m *Manager) PublicKey() model.PublicKey {
-	return model.PublicKey{KeyID: m.cfg.KeyID, N: base64.RawURLEncoding.EncodeToString(m.key.N.Bytes()),
-		E: base64.RawURLEncoding.EncodeToString(big.NewInt(int64(m.key.E)).Bytes())}
+	return model.PublicKey{
+		KeyID: m.cfg.KeyID, N: base64.RawURLEncoding.EncodeToString(m.key.N.Bytes()),
+		E: base64.RawURLEncoding.EncodeToString(big.NewInt(int64(m.key.E)).Bytes()),
+	}
 }
 
 func validPrincipal(p model.Principal) bool {
@@ -140,7 +157,7 @@ func validPrincipal(p model.Principal) bool {
 	switch p.Role {
 	case model.RoleClient:
 		return p.OrgID != uuid.Nil
-	case model.RoleAnalyst, model.RoleAdmin:
+	case model.RoleAnalyst, model.RoleAdmin, model.RoleAgent:
 		return p.OrgID == uuid.Nil && !p.CanSubmit
 	default:
 		return false

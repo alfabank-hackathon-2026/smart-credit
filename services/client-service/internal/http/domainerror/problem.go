@@ -4,15 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log/slog"
 	"net/http"
 	"strings"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
+	"github.com/google/uuid"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
-	"github.com/google/uuid"
 )
 
 type traceKey struct{}
@@ -30,8 +30,10 @@ func Problem(ctx context.Context, status int, code, detail string) common.Proble
 	if id == "" {
 		id = uuid.NewString()
 	}
-	return common.Problem{Type: "about:blank", Title: http.StatusText(status), Status: status,
-		Code: code, Detail: &detail, TraceId: id}
+	return common.Problem{
+		Type: "about:blank", Title: http.StatusText(status), Status: status,
+		Code: code, Detail: &detail, TraceId: id,
+	}
 }
 
 func Map(ctx context.Context, err error) common.Problem {
@@ -61,6 +63,10 @@ func Map(ctx context.Context, err error) common.Problem {
 		}
 		return Problem(ctx, http.StatusUnprocessableEntity, code, strings.Join(validation.Issues, " "))
 	}
+	return mapDomainError(ctx, err)
+}
+
+func mapDomainError(ctx context.Context, err error) common.Problem {
 	switch {
 	case errors.Is(err, domain.ErrCompanyNotFound):
 		return Problem(ctx, http.StatusNotFound, "COMPANY_NOT_FOUND", "Профиль компании не найден.")
@@ -112,11 +118,9 @@ func Map(ctx context.Context, err error) common.Problem {
 	return internal(ctx, err)
 }
 
-// internal logs the unmapped error under the response trace_id, so a 500 seen in the
-// browser can be found in the service log.
 func internal(ctx context.Context, err error) common.Problem {
 	p := Problem(ctx, http.StatusInternalServerError, "INTERNAL_ERROR", "Не удалось обработать запрос.")
-	slog.ErrorContext(ctx, "request failed", "trace_id", p.TraceId, "error", err)
+	telemetry.RecordHTTPError(ctx, err)
 	return p
 }
 

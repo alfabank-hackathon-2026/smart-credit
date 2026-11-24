@@ -145,7 +145,6 @@ func (x *SummarizeCaseRequest) GetTriggeredRuleFacts() []*SummaryFact {
 	return nil
 }
 
-// Проверенное банком описание кода. Ассистент не должен угадывать его смысл.
 type SummaryFact struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Code          string                 `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
@@ -204,8 +203,8 @@ type ExplainDecisionRequest struct {
 	Outcome             string                 `protobuf:"bytes,2,opt,name=outcome,proto3" json:"outcome,omitempty"`
 	ProductName         string                 `protobuf:"bytes,3,opt,name=product_name,json=productName,proto3" json:"product_name,omitempty"`
 	PublicReasonCodes   []string               `protobuf:"bytes,4,rep,name=public_reason_codes,json=publicReasonCodes,proto3" json:"public_reason_codes,omitempty"`
-	AnalystPublicReason string                 `protobuf:"bytes,5,opt,name=analyst_public_reason,json=analystPublicReason,proto3" json:"analyst_public_reason,omitempty"` // Безопасное основание; не внутренний comment.
-	SelectedOffer       *DecisionOffer         `protobuf:"bytes,6,opt,name=selected_offer,json=selectedOffer,proto3" json:"selected_offer,omitempty"`                     // Уже выбранная и проверенная банком оферта.
+	AnalystPublicReason string                 `protobuf:"bytes,5,opt,name=analyst_public_reason,json=analystPublicReason,proto3" json:"analyst_public_reason,omitempty"`
+	SelectedOffer       *DecisionOffer         `protobuf:"bytes,6,opt,name=selected_offer,json=selectedOffer,proto3" json:"selected_offer,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }

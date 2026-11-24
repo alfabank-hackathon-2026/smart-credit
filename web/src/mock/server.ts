@@ -1,7 +1,3 @@
-// In-browser stand-in for auth, client-service and bank-service, built from api/*.yaml.
-// Enabled only with VITE_API_MOCK=true (npm run dev:mock). It imitates the asynchronous
-// conveyor with timers so both roles can be clicked through without backend services.
-// The real decision logic lives in bank-service; the rules here are a simplified copy for the demo.
 import type {
   AnalystDecisionRequest,
   AuditEntry,
@@ -15,7 +11,7 @@ import type {
   Offer,
   Product,
   ScoreResult,
-  SessionUser,
+  CurrentUser,
   TimelineEntry,
 } from "../api/types";
 import { clientStatusLabel } from "../lib/labels";
@@ -26,7 +22,7 @@ import { hasLegacyFinancials, hasProfileV2Fields, type FinancialCompany } from "
 const STEP_MS = 1500;
 const KEY = "smart-credit-mock-v1";
 
-type User = SessionUser & { password: string; orgId?: string };
+type User = CurrentUser & { password: string; orgId?: string };
 
 const ORG = {
   bakery: "20000000-0000-4000-8000-0000000000a1",
@@ -75,7 +71,6 @@ const PRODUCTS: (Product & { maxShareBps: number; minAgeMonths: number; rates: R
     code: "DEVELOPMENT",
     name: "Кредит на развитие",
     description: "Для оборудования, новой точки или крупного проекта. Срок до трёх лет, нужен бизнес-план.",
-    // The universal product finances any purpose, including several at once (OTHER).
     purpose_tags: ["WORKING_CAPITAL", "EQUIPMENT", "EXPANSION", "OTHER"],
     min_amount: rub(500_000),
     max_amount: rub(8_000_000),
@@ -92,7 +87,6 @@ const PRODUCTS: (Product & { maxShareBps: number; minAgeMonths: number; rates: R
 
 const publicProduct = ({ maxShareBps: _a, minAgeMonths: _b, rates: _c, ...p }: (typeof PRODUCTS)[number]): Product => p;
 
-// Synthetic bureau answers and scores, consistent with seed/personas.yaml.
 type Persona = {
   checks: NonNullable<BankCase["checks"]>;
   score: number;
@@ -201,7 +195,6 @@ function load(): State {
     const raw = localStorage.getItem(KEY);
     if (raw) return JSON.parse(raw) as State;
   } catch {
-    // Storage may be unavailable in a private window; start from the seed.
   }
   return seed();
 }
@@ -210,7 +203,6 @@ function save() {
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
   } catch {
-    // Demo keeps working in memory.
   }
 }
 
@@ -237,7 +229,6 @@ function seed(): State {
     apps: [],
   };
   const now = Date.now();
-  // A case already waiting for the analyst, so the queue is not empty on first login.
   const waiting = newApp(s, ORG.warehouse, PRODUCTS[0], new Date(now - 3 * 86400_000).toISOString());
   waiting.app.form = { amount: rub(1_800_000), term_months: 12, purpose: "WORKING_CAPITAL" };
   waiting.app.documents = [demoDoc("BANK_STATEMENT", "vypiska_2026.pdf", waiting.app.created_at)];
@@ -248,7 +239,6 @@ function seed(): State {
     waiting.bank.nextAt = 0;
     step(waiting, now);
   }
-  // A filled draft that exceeds the product limit relative to revenue: the analyst makes a counter offer.
   const large = newApp(s, ORG.workshop, PRODUCTS[1], new Date(now - 3600_000).toISOString());
   large.app.form = { amount: rub(7_000_000), term_months: 30, purpose: "EQUIPMENT" };
   large.app.documents = [demoDoc("BANK_STATEMENT", "vypiska.pdf", large.app.created_at), demoDoc("BUSINESS_PLAN", "plan_stanok.pdf", large.app.created_at)];
@@ -281,7 +271,6 @@ function newApp(s: State, orgId: string, product: Product, createdAt = new Date(
 
 const productOf = (m: MockApp) => PRODUCTS.find((p) => p.id === m.app.product_id)!;
 
-// ---------- the conveyor ----------
 
 const autoStatuses: BankStatus[] = ["SUBMITTED", "VALIDATION", "ENRICHMENT", "SCORING", "DECISION", "SIGNING"];
 
@@ -410,7 +399,6 @@ function offer(kind: Offer["kind"], product: Product, amount: Offer["amount"], t
   };
 }
 
-// Client events reach the bank after a delay, as they would through the outbox and Kafka.
 function deliver(m: MockApp, now: number) {
   const e = m.event;
   if (!e || e.at > now || !m.bank) return;
@@ -451,7 +439,6 @@ function tick() {
   if (changed) save();
 }
 
-// ---------- client projection ----------
 
 function clientStatus(m: MockApp): ClientStatus {
   if (m.draft) return "DRAFT";
@@ -507,17 +494,13 @@ function view(m: MockApp): ClientApplication {
     if (status === "NEEDS_INFO") allowed.push("PROVIDE_INFO", "UPLOAD_DOCUMENT");
     if (status === "OFFER_AVAILABLE") allowed.push("ACCEPT_OFFER", "DECLINE_OFFER");
     if (m.bank?.status === "OFFER_ACCEPTED") allowed.push("SIGN");
-    // As in client-service: cancellable until the contract is signed.
     if (["SUBMITTED", "UNDER_REVIEW", "NEEDS_INFO", "OFFER_AVAILABLE"].includes(status) || m.bank?.status === "OFFER_ACCEPTED") allowed.push("CANCEL");
   }
-  // As in client-service: the offer is visible only while it awaits an answer.
   const showOffer = m.bank && ["OFFER", "COUNTER_OFFER"].includes(m.bank.status);
   const f = m.app.form;
   return {
     ...m.app,
-    // client-service returns the form only when amount, term and purpose are all set.
     form: f?.amount?.amount_kopecks && f.term_months && f.purpose ? f : undefined,
-    // Until the form is complete the explanation is still returned at the top level.
     purpose_description: f?.purpose_description,
     offer: showOffer ? m.app.offer : undefined,
     info_request: m.bank?.status === "NEEDS_INFO" ? m.app.info_request : undefined,
@@ -539,7 +522,6 @@ function recordTimeline(m: MockApp): boolean {
   return true;
 }
 
-// ---------- bank projection ----------
 
 function caseView(m: MockApp, me: User): BankCase {
   const b = m.bank!;
@@ -572,7 +554,6 @@ function caseView(m: MockApp, me: User): BankCase {
   };
 }
 
-// ---------- HTTP layer ----------
 
 function json(status: number, body?: unknown, headers: Record<string, string> = {}): Response {
   return new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
@@ -694,7 +675,6 @@ const routes: [string, RegExp, Handler][] = [
     /^\/api\/client\/products$/,
     (r) => {
       requireClient(r);
-      // As in client-service: the whole catalog, products for the chosen purpose first.
       const purpose = new URL(r.url).searchParams.get("purpose");
       const fits = (p: (typeof PRODUCTS)[number]) => !purpose || p.purpose_tags.includes(purpose as never);
       const items = [...PRODUCTS.filter(fits), ...PRODUCTS.filter((p) => !fits(p))].map(publicProduct);
@@ -754,11 +734,9 @@ const routes: [string, RegExp, Handler][] = [
       checkVersion(r, m.app.version);
       const patch = (await r.json()) as Partial<NonNullable<ClientApplication["form"]>> & { company?: CompanyProfile };
       if (patch.company !== undefined) return problem(422, "PROFILE_V2_NOT_ENABLED", "Этап 1 ещё не подключён.");
-      // A draft may be filled field by field; missing fields stay missing.
       const current = m.app.form ?? ({} as NonNullable<ClientApplication["form"]>);
       if ((patch.purpose_description?.length ?? 0) > 1000) return problem(422, "INVALID_APPLICATION", "Пояснение цели — не больше 1000 символов.");
       m.app.form = { ...current, ...patch } as ClientApplication["form"];
-      // An empty string clears the explanation, an omitted field keeps it.
       if (patch.purpose_description === "") delete m.app.form!.purpose_description;
       touch(m);
       return json(200, view(m));
@@ -1009,7 +987,6 @@ async function sha256(file: File): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-// Initialised after all module constants: seed() relies on them.
 let state: State = load();
 
 export async function mockFetch(request: Request): Promise<Response> {

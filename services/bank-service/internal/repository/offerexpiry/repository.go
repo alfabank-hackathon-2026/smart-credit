@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/events/publicstate"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/events/publicstate"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 )
 
 type Repository struct {
@@ -28,13 +30,15 @@ func (r *Repository) RunOnce(ctx context.Context) (bool, error) {
 		var caseID, offerID uuid.UUID
 		var version int64
 		var now time.Time
-		err := q.QueryRow(ctx, claimExpiredOfferQuery).Scan(&caseID, &version, &offerID, &now)
+		var traceparent, tracestate string
+		err := q.QueryRow(ctx, claimExpiredOfferQuery).Scan(&caseID, &version, &offerID, &now, &traceparent, &tracestate)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
 		if err != nil {
 			return fmt.Errorf("claim expired offer: %w", err)
 		}
+		telemetry.LinkCase(ctx, caseID.String(), traceparent, tracestate)
 		result, err := q.Exec(ctx, expireOfferQuery, offerID, caseID, now)
 		if err != nil {
 			return fmt.Errorf("expire offer: %w", err)

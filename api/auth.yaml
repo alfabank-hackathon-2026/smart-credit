@@ -14,7 +14,7 @@ paths:
   /healthz:
     get:
       operationId: authHealth
-      summary: Liveness процесса
+      summary: Check process liveness
       servers: [{ url: /internal/auth }]
       security: []
       responses:
@@ -22,7 +22,7 @@ paths:
   /readyz:
     get:
       operationId: authReady
-      summary: Готовность обслуживать запросы, включая auth_db
+      summary: Check service readiness, including connectivity to auth_db
       servers: [{ url: /internal/auth }]
       security: []
       responses:
@@ -32,7 +32,7 @@ paths:
     post:
       tags: [Session]
       operationId: login
-      summary: Начать сессию пользователя
+      summary: Start a user session
       security: []
       requestBody:
         required: true
@@ -60,7 +60,7 @@ paths:
     post:
       tags: [Session]
       operationId: refreshSession
-      summary: Выпустить новый access JWT по действующему refresh cookie
+      summary: Issue a new access JWT using a valid refresh cookie
       description: >-
         В MVP refresh token не ротируется при каждом обращении. В БД хранится
         только его хеш; logout отзывает токен. Срок refresh ограничен 7 днями.
@@ -76,7 +76,7 @@ paths:
     post:
       tags: [Session]
       operationId: logout
-      summary: Отозвать refresh token и очистить cookie
+      summary: Revoke the refresh token and clear its cookie
       description: Не требует действующего access JWT; сервис отзывает токен из refresh cookie.
       security: []
       responses:
@@ -89,7 +89,11 @@ paths:
     get:
       tags: [Session]
       operationId: getCurrentUser
-      summary: Получить роль и организацию текущего пользователя
+      summary: Get the current user's profile
+      description: >-
+        По sub из access JWT сервис находит учётную запись и возвращает её текущие
+        данные. Для агента ответ содержит role=AGENT и can_submit=false.
+        Поле organization присутствует только у CLIENT.
       responses:
         '200':
           description: Текущий пользователь.
@@ -101,10 +105,13 @@ paths:
     get:
       tags: [Keys]
       operationId: getJwks
-      summary: Получить публичные ключи проверки JWT
+      summary: Get the public keys used to verify user access tokens
       description: >-
-        Вызывают client-service и bank-service напрямую во внутренней сети.
-        Nginx при необходимости проксирует публичный /api/.well-known/jwks.json.
+        По kid из заголовка токена потребитель выбирает ключ auth для проверки подписи RS256.
+        Внутри сети client-service и bank-service получают JWKS напрямую. В агентском
+        канале agent-service и client-service проверяют этим же ключом пользовательский
+        JWT агента. Служебный JWT agent-service подписывается отдельным ключом.
+        Через nginx JWKS доступен по /api/.well-known/jwks.json.
       security: []
       responses:
         '200':
@@ -164,7 +171,7 @@ components:
       properties:
         access_token: { type: string }
         token_type: { type: string, const: Bearer }
-        expires_in: { type: integer, minimum: 1, description: Секунды до истечения. }
+        expires_in: { type: integer, minimum: 1, description: Seconds until the access token expires. }
     CurrentUser:
       type: object
       additionalProperties: false
@@ -174,8 +181,9 @@ components:
         email: { type: string, format: email }
         full_name: { type: string }
         role: { $ref: './common.yaml#/components/schemas/Role' }
-        can_submit: { type: boolean }
+        can_submit: { type: boolean, description: Whether the user can submit an application. Always false for AGENT. }
         organization:
+          description: The user's organization. Present only for CLIENT.
           type: [object, 'null']
           additionalProperties: false
           required: [id, inn, name]

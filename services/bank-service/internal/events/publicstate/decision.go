@@ -4,12 +4,15 @@ import (
 	"fmt"
 	"time"
 
-	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
-	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
+
+	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
+	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
 )
+
+const aggregateApplication = "APPLICATION"
 
 func Decision(eventID, caseID uuid.UUID, version int64, at time.Time, outcome, publicReason string, offer *commonpb.Offer, request *commonpb.InfoRequest) ([]byte, error) {
 	state := &eventspb.ApplicationPublicStatePublished{PublicReason: publicReason}
@@ -38,6 +41,6 @@ func Decision(eventID, caseID uuid.UUID, version int64, at time.Time, outcome, p
 	default:
 		return nil, fmt.Errorf("unknown outcome %q", outcome)
 	}
-	event := &eventspb.Event{EventId: eventID.String(), AggregateType: "APPLICATION", AggregateId: caseID.String(), AggregateVersion: version, OccurredAt: timestamppb.New(at), CorrelationId: caseID.String(), Payload: &eventspb.Event_ApplicationPublicStatePublished{ApplicationPublicStatePublished: state}}
+	event := &eventspb.Event{EventId: eventID.String(), AggregateType: aggregateApplication, AggregateId: caseID.String(), AggregateVersion: version, OccurredAt: timestamppb.New(at), CorrelationId: caseID.String(), Payload: &eventspb.Event_ApplicationPublicStatePublished{ApplicationPublicStatePublished: state}}
 	return proto.Marshal(event)
 }

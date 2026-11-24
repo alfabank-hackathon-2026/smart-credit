@@ -13,7 +13,6 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def main():
     project = f"smart-credit-auth-smoke-{uuid.uuid4().hex[:12]}"
-    # Use only demonstration settings; a caller's .env must not override them.
     example = (ROOT / ".env.example").read_text(encoding="utf-8")
     settings = dict(
         line.split("=", 1)
@@ -40,7 +39,6 @@ def main():
             encoding="utf-8",
         )
         override = temporary / "compose.override.yml"
-        # Dynamic host ports keep the smoke test independent of running stacks.
         override.write_text(
             "services:\n"
             "  postgres:\n    ports: !override [\"127.0.0.1::5432\"]\n"
@@ -48,7 +46,7 @@ def main():
             "  auth:\n    ports: !reset []\n"
             "  client-service:\n    ports: !reset []\n"
             "  swagger-ui:\n    ports: !reset []\n"
-            "  gateway:\n    ports: !override [\"127.0.0.1::8080\"]\n",
+            "  client-gateway:\n    ports: !override [\"127.0.0.1::8080\"]\n",
             encoding="utf-8",
         )
         compose = [
@@ -86,9 +84,9 @@ def main():
                     "--bootstrap-server", "kafka:19092", "--create", "--if-not-exists",
                     "--topic", topic, "--partitions", "1", "--replication-factor", "1",
                 ])
-            run(compose + ["up", "-d", "--wait", "auth", "client-service", "gateway"])
+            run(compose + ["up", "-d", "--wait", "auth", "client-service", "client-gateway"])
             env.update({
-                "AUTH_DOCKER_TEST_URL": f"http://127.0.0.1:{published_port('gateway', 8080)}",
+                "AUTH_DOCKER_TEST_URL": f"http://127.0.0.1:{published_port('client-gateway', 8080)}",
                 "AUTH_DOCKER_TEST_PROJECT": project,
                 "AUTH_DOCKER_TEST_ENV": str(env_file),
                 "AUTH_DOCKER_TEST_OVERRIDE": str(override),
@@ -104,7 +102,7 @@ def main():
         except (subprocess.CalledProcessError, KeyboardInterrupt):
             run(compose + [
                 "logs", "--no-color", "--tail=100",
-                "postgres", "kafka", "auth", "client-service", "gateway",
+                "postgres", "kafka", "auth", "client-service", "client-gateway",
             ], check=False)
             raise
         finally:

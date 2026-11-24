@@ -12,12 +12,11 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/gabriel-vasile/mimetype"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 )
 
-// validateFile checks the file format without extracting financial data or
-// modifying the original bytes. It does not verify the document's authenticity.
 func validateFile(name string, content []byte) error {
 	var valid bool
 	switch strings.ToLower(filepath.Ext(name)) {
@@ -92,8 +91,6 @@ func validOfficeArchive(content []byte, mainPart string) bool {
 	if err != nil {
 		return false
 	}
-	// Inspect ZIP metadata only. Never extract an untrusted archive into the
-	// filesystem or decompress arbitrary entries while accepting an upload.
 	var hasTypes, hasDocument bool
 	for _, file := range archive.File {
 		if file.UncompressedSize64 == 0 {

@@ -158,6 +158,8 @@ paths:
             application/problem+json:
               schema:
                 "$ref": "./common.yaml#/components/schemas/Problem"
+        '503':
+          "$ref": "#/components/responses/ServiceUnavailable"
   "/backoffice/applications/{application_id}/take":
     post:
       tags:
@@ -286,6 +288,12 @@ paths:
           "$ref": "#/components/responses/NotFound"
 components:
   responses:
+    ServiceUnavailable:
+      description: Временная недоступность хранилища.
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem
     BadRequest:
       description: Некорректный запрос.
       content:
@@ -455,6 +463,12 @@ components:
           minimum: 1
         requirements_plan:
           "$ref": "./common.yaml#/components/schemas/RequirementsPlan"
+        loan_id:
+          $ref: ./common.yaml#/components/schemas/Id
+        securities:
+          type: array
+          items:
+            $ref: ./common.yaml#/components/schemas/SecurityItem
     SubmittedApplication:
       type: object
       required:
@@ -478,6 +492,8 @@ components:
           type: array
           items:
             "$ref": "./common.yaml#/components/schemas/DocumentType"
+        credit_request:
+          $ref: ./common.yaml#/components/schemas/CreditRequest
     Checks:
       type: object
       required:
@@ -703,6 +719,8 @@ components:
         rate_bps:
           type: integer
           minimum: 0
+        credit_terms:
+          $ref: ./common.yaml#/components/schemas/CreditTerms
     InfoRequestDraft:
       type: object
       additionalProperties: false
@@ -773,3 +791,9 @@ components:
           type:
           - string
           - 'null'
+
+x-gateway:
+  actor: backoffice
+  public-prefix: /api/backoffice/
+  deny-prefixes: [/internal/, /healthz, /readyz]
+  description: Целевая граница ingress; конфигурация развёртывания реализуется отдельно.

@@ -7,16 +7,24 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/encoding/protojson"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assessment"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/creditcalc"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/events/publicstate"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/validation"
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-	"google.golang.org/protobuf/encoding/protojson"
+)
+
+const (
+	outcomeReject      = "REJECT"
+	statusNeedsInfo    = "NEEDS_INFO"
+	statusManualReview = "MANUAL_REVIEW"
 )
 
 type Repository struct {
@@ -73,7 +81,10 @@ func (r *Repository) RunOnce(ctx context.Context) (bool, error) {
 		q := transaction.QueryerFromContext(ctx, r.db)
 		var id uuid.UUID
 		var version int64
-		err := q.QueryRow(ctx, `SELECT id,version FROM cases WHERE status='DECISION' ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 1`).Scan(&id, &version)
+		var traceparent, tracestate string
+		err := q.QueryRow(ctx, `SELECT id,version,pipeline_traceparent,pipeline_tracestate
+		    FROM cases WHERE status='DECISION' ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 1`).
+			Scan(&id, &version, &traceparent, &tracestate)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -81,6 +92,7 @@ func (r *Repository) RunOnce(ctx context.Context) (bool, error) {
 			return err
 		}
 		found = true
+		telemetry.LinkCase(ctx, id.String(), traceparent, tracestate)
 		in, err := LoadInput(ctx, q, id)
 		if err != nil {
 			return err
@@ -90,11 +102,11 @@ func (r *Repository) RunOnce(ctx context.Context) (bool, error) {
 		if err != nil {
 			return err
 		}
-		if result.Status != "REJECT" && len(missing) > 0 {
-			result.Status = "NEEDS_INFO"
+		if result.Status != outcomeReject && len(missing) > 0 {
+			result.Status = statusNeedsInfo
 			result.Candidates = []assessment.Candidate{}
 		}
-		if result.Status == "NEEDS_INFO" && len(result.Issues) > 0 {
+		if result.Status == statusNeedsInfo && len(result.Issues) > 0 {
 			missing = append(missing, &commonpb.Requirement{Id: "assessment_input", Code: "ASSESSMENT_INPUT", Label: "Структурированные финансовые данные", Reason: "Нужны помесячные потоки, резерв, концентрация и график действующих долгов", Kind: commonpb.RequirementKind_REQUIREMENT_KIND_FIELD, RequiredAt: commonpb.RequirementStage_REQUIREMENT_STAGE_ASSESSMENT, Status: commonpb.RequirementStatus_REQUIREMENT_STATUS_MISSING, FieldPath: "assessment_input"})
 			plan.Items = append(plan.Items, missing[len(missing)-1])
 		}
@@ -126,16 +138,16 @@ func (r *Repository) RunOnce(ctx context.Context) (bool, error) {
 		if err != nil {
 			return err
 		}
-		state := "MANUAL_REVIEW"
-		recommendation := "MANUAL_REVIEW"
+		state := statusManualReview
+		recommendation := statusManualReview
 		reason := "Расчёт подготовлен. Условия подтверждает сотрудник банка."
-		if result.Status == "REJECT" {
+		if result.Status == outcomeReject {
 			state = "REJECTED"
-			recommendation = "REJECT"
+			recommendation = outcomeReject
 			reason = "Банк не может предложить кредит по действующим условиям продукта."
 		}
-		if result.Status == "NEEDS_INFO" {
-			state = "NEEDS_INFO"
+		if result.Status == statusNeedsInfo {
+			state = statusNeedsInfo
 			recommendation = "REQUEST_INFO"
 			reason = "Для продолжения дополните данные по указанным требованиям."
 		}
@@ -149,7 +161,7 @@ func (r *Repository) RunOnce(ctx context.Context) (bool, error) {
 		now := time.Now().UTC()
 		var payload []byte
 		switch state {
-		case "NEEDS_INFO":
+		case statusNeedsInfo:
 			requestID := uuid.New()
 			raw := []json.RawMessage{}
 			for _, item := range missing {
@@ -171,7 +183,7 @@ func (r *Repository) RunOnce(ctx context.Context) (bool, error) {
 				payload, err = publicstate.WithRequirements(payload, plan, missing)
 			}
 		case "REJECTED":
-			payload, err = publicstate.Decision(eventID, id, version+1, now, "REJECT", reason, nil, nil)
+			payload, err = publicstate.Decision(eventID, id, version+1, now, outcomeReject, reason, nil, nil)
 		default:
 			payload, err = publicstate.ManualReview(eventID, id, version+1, now, reason)
 		}
@@ -280,7 +292,6 @@ func (r *Repository) Recheck(ctx context.Context, id, actor, key uuid.UUID, vers
 		if err = q.QueryRow(ctx, `SELECT version,status,assignee_id FROM cases WHERE id=$1 FOR UPDATE`, id).Scan(&current, &state, &assignee); err != nil {
 			return err
 		}
-		// Re-read after acquiring the aggregate lock to handle concurrent retries.
 		err = q.QueryRow(ctx, `SELECT actor_id,expected_version,generation FROM assessment_commands WHERE case_id=$1 AND idempotency_key=$2`, id, key).Scan(&oldActor, &oldVersion, &generation)
 		if err == nil {
 			if oldActor != actor || oldVersion != version {
@@ -294,7 +305,7 @@ func (r *Repository) Recheck(ctx context.Context, id, actor, key uuid.UUID, vers
 		if assignee == nil || *assignee != actor {
 			return errors.New("FORBIDDEN")
 		}
-		if current != version || state != "MANUAL_REVIEW" && state != "NEEDS_INFO" {
+		if current != version || state != statusManualReview && state != statusNeedsInfo {
 			return errors.New("VERSION_CONFLICT")
 		}
 		if err = q.QueryRow(ctx, `UPDATE cases SET assessment_generation=assessment_generation+1,assessment_as_of=now(),assessment_sources=NULL,current_scoring_attempt_id=NULL,status='VALIDATION',recommendation=NULL,public_reason=NULL,triggered_rules='{}',lease_until=NULL,next_run_at=now(),version=version+1,audit_version=audit_version+1,updated_at=now() WHERE id=$1 RETURNING assessment_generation`, id).Scan(&generation); err != nil {

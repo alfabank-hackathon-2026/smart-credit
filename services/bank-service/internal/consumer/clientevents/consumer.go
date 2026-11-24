@@ -7,14 +7,18 @@ import (
 	"log/slog"
 	"time"
 
-	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/receive"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"google.golang.org/protobuf/proto"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
+	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/receive"
 )
 
-const retryDelay = 2 * time.Second
-const topic = "client.events"
+const (
+	retryDelay = 2 * time.Second
+	topic      = "client.events"
+)
 
 type Receiver interface {
 	Execute(context.Context, *eventspb.Event) (bool, error)
@@ -63,25 +67,36 @@ func (c *Consumer) Run(ctx context.Context, logger *slog.Logger) {
 			return
 		}
 		var record *kgo.Record
-		fetches.EachRecord(func(r *kgo.Record) { record = r })
+		var highWatermark int64
+		fetches.EachPartition(func(partition kgo.FetchTopicPartition) {
+			if len(partition.Records) != 0 {
+				record = partition.Records[0]
+				highWatermark = partition.HighWatermark
+			}
+		})
 		if record == nil {
 			continue
 		}
 		for ctx.Err() == nil {
-			eventID, applicationID, err := c.apply(ctx, record)
+			attemptCtx, finish := telemetry.KafkaConsumer(ctx, record)
+			eventID, applicationID, err := c.apply(attemptCtx, record)
 			if errors.Is(err, receive.ErrEventSkipped) {
-				logger.Warn("client event skipped: it no longer matches the case state",
+				logger.WarnContext(attemptCtx, "client event skipped: it no longer matches the case state",
 					"partition", record.Partition, "offset", record.Offset,
 					"event_id", eventID, "application_id", applicationID, "error", err)
 				err = nil
 			}
 			if err == nil {
-				err = c.client.CommitRecords(ctx, record)
+				err = c.client.CommitRecords(attemptCtx, record)
 			}
+			finish(err)
 			if err == nil {
+				telemetry.ObserveKafkaLag(attemptCtx, record.Topic, record.Partition, highWatermark-record.Offset-1)
+				logger.InfoContext(attemptCtx, "Kafka event processed", "operation", "kafka.process", "outcome", "success",
+					"topic", record.Topic, "event_id", eventID, "application_id", applicationID)
 				break
 			}
-			logger.Error("client event processing failed", "topic", record.Topic,
+			logger.ErrorContext(attemptCtx, "client event processing failed", "topic", record.Topic,
 				"partition", record.Partition, "offset", record.Offset,
 				"event_id", eventID, "application_id", applicationID, "error", err)
 			if !pause(ctx) {

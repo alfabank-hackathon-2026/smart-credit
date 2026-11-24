@@ -8,13 +8,15 @@ import (
 	"fmt"
 	"time"
 
-	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
+	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 )
 
 const offerActionRoutePrefix = "POST /client/applications/"
@@ -94,7 +96,8 @@ func (r *Repository) offerAction(ctx context.Context, params offerActionParams) 
 		FROM applications
 		WHERE id = $1 AND org_id = $2
 		FOR UPDATE`, params.ApplicationID, params.OrgID).Scan(
-		&status, &pendingAction, &version, &clientEventVersion)
+		&status, &pendingAction, &version, &clientEventVersion,
+	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return model.ActionAccepted{}, domain.ErrApplicationNotFound
 	}
@@ -128,7 +131,7 @@ func (r *Repository) offerAction(ctx context.Context, params offerActionParams) 
 	clientEventVersion++
 	event := &eventspb.Event{
 		EventId:          eventID.String(),
-		AggregateType:    "APPLICATION",
+		AggregateType:    aggregateApplication,
 		AggregateId:      params.ApplicationID.String(),
 		AggregateVersion: clientEventVersion,
 		OccurredAt:       timestamppb.New(now),
@@ -167,10 +170,11 @@ func (r *Repository) offerAction(ctx context.Context, params offerActionParams) 
 		uuid.New(), params.ApplicationID, params.TimelineAction, params.UserID, params.TimelineMessage, eventID, now); err != nil {
 		return model.ActionAccepted{}, fmt.Errorf("create offer action timeline: %w", err)
 	}
+	traceparent, tracestate := telemetry.TraceHeaders(ctx)
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO outbox (event_id, aggregate_id, aggregate_version, event_type, payload)
-		VALUES ($1, $2, $3, $4, $5)`,
-		eventID, params.ApplicationID, clientEventVersion, params.EventType, payload); err != nil {
+		INSERT INTO outbox (event_id, aggregate_id, aggregate_version, event_type, payload, traceparent, tracestate)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+		eventID, params.ApplicationID, clientEventVersion, params.EventType, payload, traceparent, tracestate); err != nil {
 		return model.ActionAccepted{}, fmt.Errorf("save offer action outbox event: %w", err)
 	}
 

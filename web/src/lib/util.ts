@@ -4,7 +4,6 @@ export function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
 }
 
-// crypto.randomUUID exists only in secure contexts; a demo may be opened over plain HTTP.
 export function uuid(): string {
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
   const b = crypto.getRandomValues(new Uint8Array(16));
@@ -16,8 +15,6 @@ export function uuid(): string {
 
 export type Intent = { send: <T>(fn: (key: string) => Promise<T>) => Promise<T> };
 
-// One Idempotency-Key per user intent. A retry after a network failure or a 5xx repeats the key,
-// so the server returns the first result instead of acting twice; a definite 4xx or success starts over.
 export function makeIntent(): Intent {
   let key: string | null = null;
   return {
@@ -42,7 +39,6 @@ export function useIntent(): Intent {
   return ref.current;
 }
 
-// Separate intents per target (for example per product), so switching the target never reuses a key.
 export function useIntents(): (target: string) => Intent {
   const ref = useRef(new Map<string, Intent>());
   return (target) => {
@@ -56,7 +52,6 @@ export function etag(version: number): string {
   return `"${version}"`;
 }
 
-// Checks the INN control digits (10 digits for a company, 12 for a sole proprietor).
 export function isValidInn(inn: string): boolean {
   const d = inn.split("").map(Number);
   const check = (weights: number[]) => (weights.reduce((sum, w, i) => sum + w * d[i], 0) % 11) % 10;
@@ -67,8 +62,6 @@ export function isValidInn(inn: string): boolean {
   return false;
 }
 
-// Calls fn every intervalMs while enabled and the tab is visible. Status updates use polling by design.
-// When fn returns a promise, a tick is skipped until it settles, so slow answers do not pile up.
 export function usePolling(fn: () => unknown, intervalMs: number, enabled: boolean) {
   const saved = useRef(fn);
   saved.current = fn;
@@ -87,14 +80,11 @@ export function usePolling(fn: () => unknown, intervalMs: number, enabled: boole
   }, [intervalMs, enabled]);
 }
 
-// Polling refreshes only the first page. Once the user loaded more with «Показать ещё»,
-// fresh rows replace their old copies and the extra pages stay in place.
 export function mergeFirstPage<T extends { id: string }>(prev: T[] | null, first: T[]): T[] {
   const fresh = new Set(first.map((i) => i.id));
   return [...first, ...(prev ?? []).filter((i) => !fresh.has(i.id))];
 }
 
-// Appends the next page, skipping rows already shown (a row can move between pages while polling).
 export function appendPage<T extends { id: string }>(prev: T[] | null, next: T[]): T[] {
   const seen = new Set((prev ?? []).map((i) => i.id));
   return [...(prev ?? []), ...next.filter((i) => !seen.has(i.id))];

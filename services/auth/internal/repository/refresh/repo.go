@@ -4,12 +4,13 @@ import (
 	"context"
 	"errors"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/infra/postgres"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/infra/transaction"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/model"
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 )
 
 type Repository struct{ db transaction.Executor }
@@ -26,8 +27,6 @@ func (r *Repository) Save(ctx context.Context, session model.RefreshSession) err
 	return nil
 }
 
-// Lock serializes token issuance with logout and user changes. Check the expiry
-// in the usecase after acquiring the lock, rather than before a possible wait.
 func (r *Repository) Lock(ctx context.Context, hash [32]byte) (model.SessionState, error) {
 	var session model.SessionState
 	var orgID *uuid.UUID
@@ -36,7 +35,8 @@ func (r *Repository) Lock(ctx context.Context, hash [32]byte) (model.SessionStat
 	FROM refresh_tokens t JOIN users u ON u.id = t.user_id
 	WHERE t.token_hash = $1 FOR SHARE OF t, u`, hash[:]).Scan(
 		&session.UserID, &orgID, &session.Role, &session.CanSubmit, &session.Active,
-		&session.CreatedAt, &session.ExpiresAt, &session.RevokedAt)
+		&session.CreatedAt, &session.ExpiresAt, &session.RevokedAt,
+	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return model.SessionState{}, domain.ErrUnauthorized
 	}

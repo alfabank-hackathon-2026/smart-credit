@@ -41,15 +41,11 @@ def main():
         temp = Path(directory)
         env_file = temp / "smoke.env"
         env_file.write_text("".join(f"{key}={value}\n" for key, value in settings.items()))
-        nginx = temp / "nginx.conf"
-        # The gateway already routes the bank through the Compose network.
-        nginx.write_text((ROOT / "deploy/nginx/nginx.conf").read_text())
         override = temp / "override.yml"
         override.write_text("services:\n"
                             "  postgres:\n    ports: !override [\"127.0.0.1::5432\"]\n"
-                            "  gateway:\n    ports: !override [\"127.0.0.1::8080\"]\n"
-                            f"    volumes: !override [\"{nginx}:/etc/nginx/nginx.conf:ro\","
-                            f" \"{ROOT / 'api'}:/usr/share/nginx/html/api:ro\"]\n"
+                            "  client-gateway:\n    ports: !override [\"127.0.0.1::8080\"]\n"
+                            "  backoffice-gateway:\n    ports: !override [\"127.0.0.1::8080\"]\n"
                             + "".join(f"  {name}:\n    ports: !reset []\n" for name in
                                       ("kafka", "auth", "client-service", "bank-service", "swagger-ui",
                                        "scoring", "bureau-mocks", "assistant")))
@@ -92,9 +88,11 @@ def main():
                                "--partitions", "1", "--replication-factor", "1"])
             print("Starting auth, client, and bank", flush=True)
             run(compose + ["up", "-d", "--wait", "auth", "client-service", "bank-service", "scoring",
-                           "bureau-mocks", "assistant", "gateway"])
-            port = int(run(compose + ["port", "gateway", "8080"]).rsplit(":", 1)[1])
+                           "bureau-mocks", "assistant", "client-gateway", "backoffice-gateway"])
+            port = int(run(compose + ["port", "client-gateway", "8080"]).rsplit(":", 1)[1])
             base = f"http://127.0.0.1:{port}"
+            bank_port = int(run(compose + ["port", "backoffice-gateway", "8080"]).rsplit(":", 1)[1])
+            bank_base = f"http://127.0.0.1:{bank_port}"
 
             def api(method, path, token=None, body=None, headers=None, want=200):
                 data = None if body is None else json.dumps(body).encode()
@@ -104,7 +102,8 @@ def main():
                 if data is not None and "Content-Type" not in h:
                     h["Content-Type"] = "application/json"
                 for attempt in range(10):
-                    req = Request(base + path, data=data, headers=h, method=method)
+                    target = bank_base if path.startswith("/api/backoffice/") else base
+                    req = Request(target + path, data=data, headers=h, method=method)
                     try:
                         response = urlopen(req, timeout=15)
                     except HTTPError as error:
@@ -209,7 +208,7 @@ def main():
             print(f"E2E v2 catalog → submit → NEEDS_INFO → InfoProvided → {bank_case['status']} passed ({application_id})", flush=True)
         except Exception:
             diagnostics = subprocess.run(compose + ["logs", "--no-color", "--tail=20",
-                                                  "gateway", "client-service", "bank-service"],
+                                                  "client-gateway", "backoffice-gateway", "client-service", "bank-service"],
                                          cwd=ROOT, env=env, text=True, stdout=subprocess.PIPE,
                                          stderr=subprocess.PIPE)
             print(diagnostics.stdout[-5000:], flush=True)

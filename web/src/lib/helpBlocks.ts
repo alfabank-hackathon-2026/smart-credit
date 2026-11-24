@@ -10,9 +10,6 @@ export const blockTitle: Record<string, string> = {
 
 type Block = NonNullable<HelpResponse["blocks"]>[number];
 
-// tidyBlocks presents the model's plan without repetition: blocks of one kind are merged, the
-// standard limitation (statement "limitations") always closes the answer, and the first main
-// block needs no "Подробнее" heading because nothing precedes it.
 export function tidyBlocks(blocks: Block[]): { block: Block; title?: string }[] {
   const merged: Block[] = [];
   const limits: NonNullable<Block["items"]> = [];

@@ -3,12 +3,14 @@ package application
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
-	"github.com/google/uuid"
 )
 
 func TestTimelineIntegration(t *testing.T) {
@@ -22,7 +24,6 @@ func TestTimelineIntegration(t *testing.T) {
 	lastID := uuid.New()
 	tiedTime := initial[0].OccurredAt.Add(time.Minute)
 	lastTime := tiedTime.Add(time.Minute)
-	// Insert out of chronological order and reverse UUID order for equal times.
 	for _, entry := range []model.TimelineEntry{
 		{ID: lastID, Status: "UNDER_REVIEW", Message: "На рассмотрении", OccurredAt: lastTime},
 		{ID: secondID, Status: "SUBMITTED", Message: "Второе действие", OccurredAt: tiedTime},
@@ -42,7 +43,7 @@ func TestTimelineIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := f.repo.Timeline(t.Context(), f.params.OrgID, f.draft.ID)
-	want := append(initial,
+	want := append(slices.Clone(initial),
 		model.TimelineEntry{ID: firstID, Status: "SUBMITTED", Message: "Первое действие", OccurredAt: tiedTime},
 		model.TimelineEntry{ID: secondID, Status: "SUBMITTED", Message: "Второе действие", OccurredAt: tiedTime},
 		model.TimelineEntry{ID: lastID, Status: "UNDER_REVIEW", Message: "На рассмотрении", OccurredAt: lastTime},

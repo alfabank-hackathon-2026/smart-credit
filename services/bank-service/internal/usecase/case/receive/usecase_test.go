@@ -7,10 +7,11 @@ import (
 	"testing"
 	"time"
 
-	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
-	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/timestamppb"
+
+	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
+	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
 )
 
 func submittedEvent() *eventspb.Event {

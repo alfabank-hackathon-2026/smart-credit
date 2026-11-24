@@ -8,8 +8,10 @@ import (
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 )
 
-const policyVersion = "sme-profile-v1"
-const SourceFirstPolicyVersion = "sme-profile-v2"
+const (
+	policyVersion            = "sme-profile-v1"
+	SourceFirstPolicyVersion = "sme-profile-v2"
+)
 
 func SupportedPolicy(v string) bool { return v == policyVersion || v == SourceFirstPolicyVersion }
 
@@ -75,6 +77,7 @@ func taxAt(periods []*commonpb.TaxPeriod, at time.Time) *commonpb.TaxPeriod {
 	}
 	return nil
 }
+
 func has(regimes []commonpb.TaxRegime, target commonpb.TaxRegime) bool {
 	for _, r := range regimes {
 		if r == target {
@@ -83,6 +86,7 @@ func has(regimes []commonpb.TaxRegime, target commonpb.TaxRegime) bool {
 	}
 	return false
 }
+
 func supported(regimes []commonpb.TaxRegime) bool {
 	for _, r := range regimes {
 		switch r {
@@ -93,6 +97,7 @@ func supported(regimes []commonpb.TaxRegime) bool {
 	}
 	return true
 }
+
 func period(from, to time.Time) *commonpb.DatePeriod {
 	return &commonpb.DatePeriod{From: from.Format("2006-01-02"), To: to.Format("2006-01-02")}
 }
@@ -122,7 +127,6 @@ func historyComplete(company *commonpb.CompanySnapshot, from, to time.Time) bool
 	return true
 }
 
-// Build produces a deterministic plan. Missing submit fields are requirements; contradictory inputs are errors.
 func Build(in Input) (*commonpb.RequirementsPlan, error) {
 	if in.Product == nil || !SupportedPolicy(in.Product.GetRequirementsPolicyVersion()) {
 		return nil, &RuleError{Code: InvalidProfile, Issues: []Issue{issue("product.requirements_policy_version", InvalidProfile, "Неизвестная версия правил")}}
@@ -138,49 +142,7 @@ func Build(in Input) (*commonpb.RequirementsPlan, error) {
 		f = &commonpb.ApplicationForm{}
 	}
 	active := taxAt(c.GetTaxPeriods(), ref)
-	taxPresent := active != nil && len(active.GetRegimes()) > 0
-	legalPresent := c.GetLegalForm() != commonpb.LegalForm_LEGAL_FORM_UNSPECIFIED
-	finance := c.GetFinancialPeriod()
-	fields := []*commonpb.Requirement{
-		field("company.legal_form", legalPresent), field("company.tax_periods", taxPresent), field("company.revenue_12m", c.Revenue_12M != nil), field("company.profit_12m", c.Profit_12M != nil), field("company.obligations", c.Obligations != nil), field("company.financial_period", finance != nil), field("company.financial_basis", c.GetFinancialBasis() != commonpb.FinancialBasis_FINANCIAL_BASIS_UNSPECIFIED), field("company.obligations_as_of", c.GetObligationsAsOf() != ""), field("form.amount", f.GetAmount() != nil), field("form.term_months", f.GetTermMonths() > 0), field("form.purpose", f.GetPurpose() != commonpb.PurposeTag_PURPOSE_TAG_UNSPECIFIED),
-	}
-	if f.GetPurpose() == commonpb.PurposeTag_PURPOSE_TAG_OTHER {
-		fields = append(fields, field("form.purpose_description", strings.TrimSpace(f.GetPurposeDescription()) != ""))
-	}
-	for _, item := range fields {
-		if in.Product.GetRequirementsPolicyVersion() == SourceFirstPolicyVersion && strings.HasPrefix(item.FieldPath, "company.") && item.FieldPath != "company.legal_form" {
-			item.RequiredAt = commonpb.RequirementStage_REQUIREMENT_STAGE_ON_REQUEST
-			if item.FieldPath == "company.tax_periods" {
-				item.RequiredAt = commonpb.RequirementStage_REQUIREMENT_STAGE_ASSESSMENT
-			}
-		}
-	}
-	plan.Items = append(plan.Items, fields...)
-	plan.CanSubmit = true
-	for _, r := range fields {
-		if r.GetRequiredAt() == commonpb.RequirementStage_REQUIREMENT_STAGE_SUBMIT && r.GetStatus() != commonpb.RequirementStatus_REQUIREMENT_STATUS_PROVIDED {
-			plan.CanSubmit = false
-		}
-	}
-	if amount := f.GetAmount(); amount != nil {
-		if amount.GetCurrency() != "RUB" || in.Product.GetMinAmount() == nil || in.Product.GetMaxAmount() == nil || amount.GetAmountKopecks() < in.Product.GetMinAmount().GetAmountKopecks() || amount.GetAmountKopecks() > in.Product.GetMaxAmount().GetAmountKopecks() {
-			plan.CanSubmit = false
-		}
-	}
-	if f.GetTermMonths() > 0 && (f.GetTermMonths() < in.Product.GetMinTermMonths() || f.GetTermMonths() > in.Product.GetMaxTermMonths()) {
-		plan.CanSubmit = false
-	}
-	if f.GetPurpose() != commonpb.PurposeTag_PURPOSE_TAG_UNSPECIFIED {
-		allowed := false
-		for _, p := range in.Product.GetPurposeTags() {
-			if p == f.GetPurpose() {
-				allowed = true
-			}
-		}
-		if !allowed {
-			plan.CanSubmit = false
-		}
-	}
+	addSubmissionRequirements(plan, in.Product, c, f, active)
 	var validation []Issue
 	if in.Company != nil {
 		validation = ValidateProfile(in.Company, ref)
@@ -190,113 +152,9 @@ func Build(in Input) (*commonpb.RequirementsPlan, error) {
 	if len(validation) > 0 {
 		plan.CanSubmit = false
 	}
-	manual := func(reason string) {
-		plan.Route = commonpb.RequirementsRoute_REQUIREMENTS_ROUTE_MANUAL_REVIEW
-		for _, v := range plan.ReasonCodes {
-			if v == reason {
-				return
-			}
-		}
-		plan.ReasonCodes = append(plan.ReasonCodes, reason)
-	}
-	var from, to time.Time
-	validFinance := false
-	if finance != nil {
-		var a, b bool
-		from, a = day(finance.GetFrom())
-		to, b = day(finance.GetTo())
-		validFinance = a && b && !to.Before(from)
-	}
-	if in.Product.GetRequirementsPolicyVersion() == SourceFirstPolicyVersion {
-		// Source-first assessment always uses the last twelve full calendar months.
-		from = time.Date(ref.Year(), ref.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, -12, 0)
-		to = from.AddDate(1, 0, -1)
-		validFinance = true
-	}
-	if validFinance {
-		standardTo := time.Date(ref.Year(), ref.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, 0, -1)
-		standardFrom := standardTo.AddDate(0, -12, 1)
-		if !from.Equal(standardFrom) || !to.Equal(standardTo) {
-			manual("FINANCIAL_PERIOD_UNSUPPORTED")
-		}
-		if !historyComplete(c, from, ref) {
-			manual("TAX_HISTORY_INCOMPLETE")
-		}
-	}
-	if in.Product.GetRequirementsPolicyVersion() != SourceFirstPolicyVersion && c.GetFinancialBasis() != commonpb.FinancialBasis_FINANCIAL_BASIS_UNSPECIFIED && c.GetFinancialBasis() != commonpb.FinancialBasis_FINANCIAL_BASIS_MANAGEMENT {
-		manual("FINANCIAL_BASIS_UNSUPPORTED")
-	}
-	if d, ok := day(c.GetObligationsAsOf()); in.Product.GetRequirementsPolicyVersion() != SourceFirstPolicyVersion && ok && ref.Sub(d) > 31*24*time.Hour {
-		manual("DEBT_DATE_STALE")
-	}
-	if active != nil && !supported(active.GetRegimes()) {
-		manual("TAX_REGIME_REQUIRES_REVIEW")
-	}
-	if plan.Route == commonpb.RequirementsRoute_REQUIREMENTS_ROUTE_STANDARD && validFinance && active != nil && legalPresent {
-		r := period(from, to)
-		y := ref.Year() - 1
-		year := period(time.Date(y, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(y, 12, 31, 0, 0, 0, 0, time.UTC))
-		point := period(ref, ref)
-		plan.Items = append(plan.Items, doc("CASH_FLOW", commonpb.RequirementStage_REQUIREMENT_STAGE_ASSESSMENT, r, 0, commonpb.DocumentType_DOCUMENT_TYPE_BANK_STATEMENT))
-		registered, ok := day(c.GetRegisteredAt())
-		annual := ok && !registered.After(time.Date(y, 12, 31, 0, 0, 0, 0, time.UTC)) && (ref.Month() > time.June || ref.Month() == time.June)
-		if c.GetLegalForm() == commonpb.LegalForm_LEGAL_FORM_LLC && annual {
-			plan.Items = append(plan.Items, doc("BUSINESS_RESULT", commonpb.RequirementStage_REQUIREMENT_STAGE_ASSESSMENT, year, 0, commonpb.DocumentType_DOCUMENT_TYPE_ACCOUNTING_REPORT))
-		} else {
-			plan.Items = append(plan.Items, doc("BUSINESS_RESULT", commonpb.RequirementStage_REQUIREMENT_STAGE_ASSESSMENT, r, 0, commonpb.DocumentType_DOCUMENT_TYPE_MANAGEMENT_REPORT))
-		}
-		if c.GetLegalForm() == commonpb.LegalForm_LEGAL_FORM_IP && has(active.GetRegimes(), commonpb.TaxRegime_TAX_REGIME_PSN) {
-			plan.Items = append(plan.Items, doc("PATENT_RIGHT", commonpb.RequirementStage_REQUIREMENT_STAGE_ASSESSMENT, point, commonpb.TaxRegime_TAX_REGIME_PSN, commonpb.DocumentType_DOCUMENT_TYPE_PATENT))
-		}
-		if c.GetLegalForm() == commonpb.LegalForm_LEGAL_FORM_LLC {
-			plan.Items = append(plan.Items, doc("RECEIVABLES_PAYABLES", commonpb.RequirementStage_REQUIREMENT_STAGE_ON_REQUEST, point, 0, commonpb.DocumentType_DOCUMENT_TYPE_RECEIVABLES_PAYABLES))
-			if annual {
-				plan.Items = append(plan.Items, doc("MANAGEMENT_REPORT", commonpb.RequirementStage_REQUIREMENT_STAGE_ON_REQUEST, r, 0, commonpb.DocumentType_DOCUMENT_TYPE_MANAGEMENT_REPORT))
-			}
-		} else {
-			plan.Items = append(plan.Items, doc("MANAGEMENT_REPORT", commonpb.RequirementStage_REQUIREMENT_STAGE_ON_REQUEST, r, 0, commonpb.DocumentType_DOCUMENT_TYPE_MANAGEMENT_REPORT))
-		}
-		if annual {
-			for _, reg := range []commonpb.TaxRegime{commonpb.TaxRegime_TAX_REGIME_OSNO, commonpb.TaxRegime_TAX_REGIME_USN_INCOME, commonpb.TaxRegime_TAX_REGIME_USN_INCOME_EXPENSE} {
-				if !regimeOccurred(c.GetTaxPeriods(), reg, year) {
-					continue
-				}
-				if reg == commonpb.TaxRegime_TAX_REGIME_OSNO && c.GetLegalForm() == commonpb.LegalForm_LEGAL_FORM_IP {
-					plan.Items = append(plan.Items, doc("TAX_DECLARATION", commonpb.RequirementStage_REQUIREMENT_STAGE_ON_REQUEST, year, reg, commonpb.DocumentType_DOCUMENT_TYPE_TAX_DECLARATION_3NDFL))
-				} else if reg != commonpb.TaxRegime_TAX_REGIME_OSNO {
-					plan.Items = append(plan.Items, doc("TAX_DECLARATION", commonpb.RequirementStage_REQUIREMENT_STAGE_ON_REQUEST, year, reg, commonpb.DocumentType_DOCUMENT_TYPE_TAX_DECLARATION_USN))
-				}
-			}
-		}
-		if c.GetLegalForm() == commonpb.LegalForm_LEGAL_FORM_IP {
-			for _, p := range c.GetTaxPeriods() {
-				if p == nil {
-					continue
-				}
-				pf, ok := day(p.GetFrom())
-				if !ok {
-					continue
-				}
-				pt := ref
-				if p.To != nil {
-					pt, _ = day(p.GetTo())
-				}
-				if pf.Before(from) {
-					pf = from
-				}
-				if pt.After(to) {
-					pt = to
-				}
-				if pt.Before(pf) {
-					continue
-				}
-				for _, reg := range p.GetRegimes() {
-					if reg == commonpb.TaxRegime_TAX_REGIME_PSN || reg == commonpb.TaxRegime_TAX_REGIME_OSNO || reg == commonpb.TaxRegime_TAX_REGIME_USN_INCOME || reg == commonpb.TaxRegime_TAX_REGIME_USN_INCOME_EXPENSE {
-						plan.Items = append(plan.Items, doc("INCOME_LEDGER", commonpb.RequirementStage_REQUIREMENT_STAGE_ON_REQUEST, period(pf, pt), reg, commonpb.DocumentType_DOCUMENT_TYPE_INCOME_LEDGER))
-					}
-				}
-			}
-		}
+	from, to, validFinance := determineFinancialPeriod(plan, c, active, ref, in.Product.GetRequirementsPolicyVersion() == SourceFirstPolicyVersion)
+	if plan.Route == commonpb.RequirementsRoute_REQUIREMENTS_ROUTE_STANDARD && validFinance && active != nil && c.GetLegalForm() != commonpb.LegalForm_LEGAL_FORM_UNSPECIFIED {
+		addDocumentRequirements(plan, c, active, from, to, ref)
 	}
 	for _, r := range plan.Items {
 		if r.GetKind() == commonpb.RequirementKind_REQUIREMENT_KIND_DOCUMENT {
@@ -317,6 +175,166 @@ func Build(in Input) (*commonpb.RequirementsPlan, error) {
 		return plan, &RuleError{Code: validation[0].Code, Issues: validation}
 	}
 	return plan, nil
+}
+
+func addSubmissionRequirements(plan *commonpb.RequirementsPlan, product *commonpb.Product, c *commonpb.CompanySnapshot, f *commonpb.ApplicationForm, active *commonpb.TaxPeriod) {
+	taxPresent := active != nil && len(active.GetRegimes()) > 0
+	legalPresent := c.GetLegalForm() != commonpb.LegalForm_LEGAL_FORM_UNSPECIFIED
+	fields := []*commonpb.Requirement{
+		field("company.legal_form", legalPresent), field("company.tax_periods", taxPresent), field("company.revenue_12m", c.Revenue_12M != nil), field("company.profit_12m", c.Profit_12M != nil), field("company.obligations", c.Obligations != nil), field("company.financial_period", c.GetFinancialPeriod() != nil), field("company.financial_basis", c.GetFinancialBasis() != commonpb.FinancialBasis_FINANCIAL_BASIS_UNSPECIFIED), field("company.obligations_as_of", c.GetObligationsAsOf() != ""), field("form.amount", f.GetAmount() != nil), field("form.term_months", f.GetTermMonths() > 0), field("form.purpose", f.GetPurpose() != commonpb.PurposeTag_PURPOSE_TAG_UNSPECIFIED),
+	}
+	if f.GetPurpose() == commonpb.PurposeTag_PURPOSE_TAG_OTHER {
+		fields = append(fields, field("form.purpose_description", strings.TrimSpace(f.GetPurposeDescription()) != ""))
+	}
+	for _, item := range fields {
+		if product.GetRequirementsPolicyVersion() == SourceFirstPolicyVersion && strings.HasPrefix(item.FieldPath, "company.") && item.FieldPath != "company.legal_form" {
+			item.RequiredAt = commonpb.RequirementStage_REQUIREMENT_STAGE_ON_REQUEST
+			if item.FieldPath == "company.tax_periods" {
+				item.RequiredAt = commonpb.RequirementStage_REQUIREMENT_STAGE_ASSESSMENT
+			}
+		}
+	}
+	plan.Items = append(plan.Items, fields...)
+	plan.CanSubmit = true
+	for _, r := range fields {
+		if r.GetRequiredAt() == commonpb.RequirementStage_REQUIREMENT_STAGE_SUBMIT && r.GetStatus() != commonpb.RequirementStatus_REQUIREMENT_STATUS_PROVIDED {
+			plan.CanSubmit = false
+		}
+	}
+	if amount := f.GetAmount(); amount != nil {
+		if amount.GetCurrency() != "RUB" || product.GetMinAmount() == nil || product.GetMaxAmount() == nil || amount.GetAmountKopecks() < product.GetMinAmount().GetAmountKopecks() || amount.GetAmountKopecks() > product.GetMaxAmount().GetAmountKopecks() {
+			plan.CanSubmit = false
+		}
+	}
+	if f.GetTermMonths() > 0 && (f.GetTermMonths() < product.GetMinTermMonths() || f.GetTermMonths() > product.GetMaxTermMonths()) {
+		plan.CanSubmit = false
+	}
+	if f.GetPurpose() != commonpb.PurposeTag_PURPOSE_TAG_UNSPECIFIED {
+		allowed := false
+		for _, p := range product.GetPurposeTags() {
+			if p == f.GetPurpose() {
+				allowed = true
+			}
+		}
+		if !allowed {
+			plan.CanSubmit = false
+		}
+	}
+}
+
+func determineFinancialPeriod(plan *commonpb.RequirementsPlan, c *commonpb.CompanySnapshot, active *commonpb.TaxPeriod, ref time.Time, sourceFirst bool) (from, to time.Time, validFinance bool) {
+	finance := c.GetFinancialPeriod()
+	manual := func(reason string) {
+		plan.Route = commonpb.RequirementsRoute_REQUIREMENTS_ROUTE_MANUAL_REVIEW
+		for _, v := range plan.ReasonCodes {
+			if v == reason {
+				return
+			}
+		}
+		plan.ReasonCodes = append(plan.ReasonCodes, reason)
+	}
+	if finance != nil {
+		var a, b bool
+		from, a = day(finance.GetFrom())
+		to, b = day(finance.GetTo())
+		validFinance = a && b && !to.Before(from)
+	}
+	if sourceFirst {
+		from = time.Date(ref.Year(), ref.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, -12, 0)
+		to = from.AddDate(1, 0, -1)
+		validFinance = true
+	}
+	if validFinance {
+		standardTo := time.Date(ref.Year(), ref.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, 0, -1)
+		standardFrom := standardTo.AddDate(0, -12, 1)
+		if !from.Equal(standardFrom) || !to.Equal(standardTo) {
+			manual("FINANCIAL_PERIOD_UNSUPPORTED")
+		}
+		if !historyComplete(c, from, ref) {
+			manual("TAX_HISTORY_INCOMPLETE")
+		}
+	}
+	if !sourceFirst && c.GetFinancialBasis() != commonpb.FinancialBasis_FINANCIAL_BASIS_UNSPECIFIED && c.GetFinancialBasis() != commonpb.FinancialBasis_FINANCIAL_BASIS_MANAGEMENT {
+		manual("FINANCIAL_BASIS_UNSUPPORTED")
+	}
+	if d, ok := day(c.GetObligationsAsOf()); !sourceFirst && ok && ref.Sub(d) > 31*24*time.Hour {
+		manual("DEBT_DATE_STALE")
+	}
+	if active != nil && !supported(active.GetRegimes()) {
+		manual("TAX_REGIME_REQUIRES_REVIEW")
+	}
+	return from, to, validFinance
+}
+
+func addDocumentRequirements(plan *commonpb.RequirementsPlan, c *commonpb.CompanySnapshot, active *commonpb.TaxPeriod, from, to, ref time.Time) {
+	r := period(from, to)
+	y := ref.Year() - 1
+	year := period(time.Date(y, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(y, 12, 31, 0, 0, 0, 0, time.UTC))
+	point := period(ref, ref)
+	plan.Items = append(plan.Items, doc("CASH_FLOW", commonpb.RequirementStage_REQUIREMENT_STAGE_ASSESSMENT, r, 0, commonpb.DocumentType_DOCUMENT_TYPE_BANK_STATEMENT))
+	registered, ok := day(c.GetRegisteredAt())
+	annual := ok && !registered.After(time.Date(y, 12, 31, 0, 0, 0, 0, time.UTC)) && (ref.Month() > time.June || ref.Month() == time.June)
+	if c.GetLegalForm() == commonpb.LegalForm_LEGAL_FORM_LLC && annual {
+		plan.Items = append(plan.Items, doc("BUSINESS_RESULT", commonpb.RequirementStage_REQUIREMENT_STAGE_ASSESSMENT, year, 0, commonpb.DocumentType_DOCUMENT_TYPE_ACCOUNTING_REPORT))
+	} else {
+		plan.Items = append(plan.Items, doc("BUSINESS_RESULT", commonpb.RequirementStage_REQUIREMENT_STAGE_ASSESSMENT, r, 0, commonpb.DocumentType_DOCUMENT_TYPE_MANAGEMENT_REPORT))
+	}
+	if c.GetLegalForm() == commonpb.LegalForm_LEGAL_FORM_IP && has(active.GetRegimes(), commonpb.TaxRegime_TAX_REGIME_PSN) {
+		plan.Items = append(plan.Items, doc("PATENT_RIGHT", commonpb.RequirementStage_REQUIREMENT_STAGE_ASSESSMENT, point, commonpb.TaxRegime_TAX_REGIME_PSN, commonpb.DocumentType_DOCUMENT_TYPE_PATENT))
+	}
+	if c.GetLegalForm() == commonpb.LegalForm_LEGAL_FORM_LLC {
+		plan.Items = append(plan.Items, doc("RECEIVABLES_PAYABLES", commonpb.RequirementStage_REQUIREMENT_STAGE_ON_REQUEST, point, 0, commonpb.DocumentType_DOCUMENT_TYPE_RECEIVABLES_PAYABLES))
+		if annual {
+			plan.Items = append(plan.Items, doc("MANAGEMENT_REPORT", commonpb.RequirementStage_REQUIREMENT_STAGE_ON_REQUEST, r, 0, commonpb.DocumentType_DOCUMENT_TYPE_MANAGEMENT_REPORT))
+		}
+	} else {
+		plan.Items = append(plan.Items, doc("MANAGEMENT_REPORT", commonpb.RequirementStage_REQUIREMENT_STAGE_ON_REQUEST, r, 0, commonpb.DocumentType_DOCUMENT_TYPE_MANAGEMENT_REPORT))
+	}
+	if annual {
+		for _, reg := range []commonpb.TaxRegime{commonpb.TaxRegime_TAX_REGIME_OSNO, commonpb.TaxRegime_TAX_REGIME_USN_INCOME, commonpb.TaxRegime_TAX_REGIME_USN_INCOME_EXPENSE} {
+			if !regimeOccurred(c.GetTaxPeriods(), reg, year) {
+				continue
+			}
+			if reg == commonpb.TaxRegime_TAX_REGIME_OSNO && c.GetLegalForm() == commonpb.LegalForm_LEGAL_FORM_IP {
+				plan.Items = append(plan.Items, doc("TAX_DECLARATION", commonpb.RequirementStage_REQUIREMENT_STAGE_ON_REQUEST, year, reg, commonpb.DocumentType_DOCUMENT_TYPE_TAX_DECLARATION_3NDFL))
+			} else if reg != commonpb.TaxRegime_TAX_REGIME_OSNO {
+				plan.Items = append(plan.Items, doc("TAX_DECLARATION", commonpb.RequirementStage_REQUIREMENT_STAGE_ON_REQUEST, year, reg, commonpb.DocumentType_DOCUMENT_TYPE_TAX_DECLARATION_USN))
+			}
+		}
+	}
+	if c.GetLegalForm() == commonpb.LegalForm_LEGAL_FORM_IP {
+		addIncomeLedgerRequirements(plan, c.GetTaxPeriods(), from, to, ref)
+	}
+}
+
+func addIncomeLedgerRequirements(plan *commonpb.RequirementsPlan, taxPeriods []*commonpb.TaxPeriod, from, to, ref time.Time) {
+	for _, p := range taxPeriods {
+		if p == nil {
+			continue
+		}
+		pf, ok := day(p.GetFrom())
+		if !ok {
+			continue
+		}
+		pt := ref
+		if p.To != nil {
+			pt, _ = day(p.GetTo())
+		}
+		if pf.Before(from) {
+			pf = from
+		}
+		if pt.After(to) {
+			pt = to
+		}
+		if pt.Before(pf) {
+			continue
+		}
+		for _, reg := range p.GetRegimes() {
+			if reg == commonpb.TaxRegime_TAX_REGIME_PSN || reg == commonpb.TaxRegime_TAX_REGIME_OSNO || reg == commonpb.TaxRegime_TAX_REGIME_USN_INCOME || reg == commonpb.TaxRegime_TAX_REGIME_USN_INCOME_EXPENSE {
+				plan.Items = append(plan.Items, doc("INCOME_LEDGER", commonpb.RequirementStage_REQUIREMENT_STAGE_ON_REQUEST, period(pf, pt), reg, commonpb.DocumentType_DOCUMENT_TYPE_INCOME_LEDGER))
+			}
+		}
+	}
 }
 
 func regimeOccurred(periods []*commonpb.TaxPeriod, regime commonpb.TaxRegime, target *commonpb.DatePeriod) bool {

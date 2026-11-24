@@ -8,12 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/middleware"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
-	"github.com/google/uuid"
 )
 
 func TestHandleUpdatesDraft(t *testing.T) {
@@ -29,7 +30,7 @@ func TestHandleUpdatesDraft(t *testing.T) {
 	ctx := withClient(t)
 	principal, _ := middleware.Client(ctx)
 	response, err := New(usecase).Handle(ctx, generated.UpdateApplicationRequestObject{
-		ApplicationId: common.Id(applicationID),
+		ApplicationId: applicationID,
 		Params:        generated.UpdateApplicationParams{IfMatch: `"1"`},
 		Body:          &generated.ApplicationFormPatch{Amount: &amount, TermMonths: &term, Purpose: &purpose},
 	})
@@ -100,7 +101,7 @@ func TestHandleMapsErrors(t *testing.T) {
 func validRequest() generated.UpdateApplicationRequestObject {
 	term := 12
 	return generated.UpdateApplicationRequestObject{
-		ApplicationId: common.Id(uuid.New()),
+		ApplicationId: uuid.New(),
 		Params:        generated.UpdateApplicationParams{IfMatch: `"1"`},
 		Body:          &generated.ApplicationFormPatch{TermMonths: &term},
 	}

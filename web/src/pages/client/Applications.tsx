@@ -11,7 +11,6 @@ import { useProductNames } from "./products";
 import { productName, systemMessage } from "../../lib/presentation";
 
 const settled = new Set(["DRAFT", "DISBURSED", "REJECTED", "CLOSED"]);
-// Statuses where the bank waits for the client: shown first.
 const yourMove = new Set(["NEEDS_INFO", "OFFER_AVAILABLE", "FORMALIZING"]);
 
 export function ApplicationsPage() {

@@ -1,6 +1,5 @@
 import type { Problem } from "./types";
 
-// ApiError carries a message the interface can show as is, plus the machine code.
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -26,7 +25,6 @@ const fallback: Record<number, string> = {
   503: "Сервис временно недоступен. Повторите через минуту.",
 };
 
-// Newer handlers send only a machine code (title equals code, no detail); these are their texts.
 const codeMessages: Record<string, string> = {
   CONTEXT_STALE: "Данные заявки обновились. Повторите запрос — помощник учтёт свежие сведения.",
   UNSUPPORTED_CATALOG_VERSION: "Версия помощника изменилась. Обновите страницу.",
@@ -57,7 +55,6 @@ export function toApiError(error: unknown, response?: Response): ApiError {
   const status = response?.status ?? 0;
   if (isProblem(error)) {
     const codeOnly = !error.detail && error.title === error.code;
-    // Some handlers wrap a domain code into the detail ("decide case: …: CANDIDATE_NOT_FOUND").
     const tail = error.detail?.match(/\b([A-Z][A-Z_]{3,})$/)?.[1];
     const known = tail ? codeMessages[tail] : undefined;
     const message = codeOnly ? (codeMessages[error.code] ?? fallback[error.status] ?? "Ошибка") : known || error.detail || error.title || fallback[error.status] || "Ошибка";
@@ -68,7 +65,6 @@ export function toApiError(error: unknown, response?: Response): ApiError {
 
 type Result<T> = { data?: T; error?: unknown; response: Response };
 
-// call unwraps an openapi-fetch result: data on success, ApiError otherwise.
 export async function call<T>(request: Promise<Result<T>>): Promise<T> {
   let result: Result<T>;
   try {

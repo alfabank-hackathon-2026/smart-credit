@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "vite",
     "dev:mock": "vite --mode mock",
-    "gen": "openapi-typescript ../api/auth.yaml -o src/api/generated/auth.ts && openapi-typescript ../api/client.yaml -o src/api/generated/client.ts && openapi-typescript ../api/bank.yaml -o src/api/generated/bank.ts && openapi-typescript ../api/assessment.yaml -o src/api/generated/assessment.ts",
+    "gen": "openapi-typescript ../api/auth.yaml -o src/api/generated/auth.ts && openapi-typescript ../api/client.yaml -o src/api/generated/client.ts && openapi-typescript ../api/bank.yaml -o src/api/generated/bank.ts && openapi-typescript ../api/assessment.yaml -o src/api/generated/assessment.ts && openapi-typescript ../api/assistance-common.yaml -o src/api/generated/assistance-common.ts && openapi-typescript ../api/agent.yaml -o src/api/generated/agent.ts && openapi-typescript ../api/client-assistance.yaml -o src/api/generated/client-assistance.ts && openapi-typescript ../api/client-assistance-internal.yaml -o src/api/generated/client-assistance-internal.ts && openapi-typescript ../api/client-credit.yaml -o src/api/generated/client-credit.ts && openapi-typescript ../api/bank-credit.yaml -o src/api/generated/bank-credit.ts",
     "typecheck": "tsc -b",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "build": "tsc -b && vite build",

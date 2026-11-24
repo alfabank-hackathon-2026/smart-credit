@@ -42,7 +42,6 @@ const OKVED_MAX_LENGTH = 16;
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-// The last 12 complete calendar months: the window the bank uses for cash-flow assessment.
 function lastFullYear(): { from: string; to: string } {
   const now = new Date();
   const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 0));
@@ -50,7 +49,6 @@ function lastFullYear(): { from: string; to: string } {
   return { from: start.toISOString().slice(0, 10), to: end.toISOString().slice(0, 10) };
 }
 
-// INN length fixes the legal form: 10 digits for a company, 12 for a sole proprietor.
 export function formForInn(inn: string): LegalForm | undefined {
   return inn.length === 10 ? "LLC" : inn.length === 12 ? "IP" : undefined;
 }
@@ -116,7 +114,6 @@ function toProfile(d: Draft): CompanyProfile {
       financial_basis: d.financial_basis,
       obligations_as_of: d.obligations_as_of,
     } : {}),
-    // Unknown amounts stay absent: the bank then uses its sources or asks for documents.
     ...(d.revenue != null ? { revenue_12m: rub(d.revenue) } : {}),
     ...(d.profit != null ? { profit_12m: rub(d.profit) } : {}),
     ...(d.obligations != null ? { obligations: rub(d.obligations) } : {}),
@@ -195,7 +192,6 @@ export function CompanyPage() {
     if (errors[key]) setErrors({ ...errors, [key]: undefined });
   };
 
-  // The INN of a saved profile cannot change, and it decides which legal form is possible.
   const scenario = isMock ? undefined : demoCompany(user?.organization?.inn);
   const innLocked = version !== null;
   const innForm = formForInn(draft.inn);
@@ -209,7 +205,6 @@ export function CompanyPage() {
 
   function toggleRegime(regime: TaxRegime) {
     const has = draft!.regimes.includes(regime);
-    // «Не знаю» excludes concrete regimes and the other way round.
     const next = has ? draft!.regimes.filter((r) => r !== regime) : regime === "UNKNOWN" ? ["UNKNOWN" as TaxRegime] : [...draft!.regimes.filter((r) => r !== "UNKNOWN"), regime];
     set("regimes", next);
   }

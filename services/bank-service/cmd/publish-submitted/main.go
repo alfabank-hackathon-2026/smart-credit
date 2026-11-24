@@ -9,13 +9,16 @@ import (
 	"strings"
 	"time"
 
-	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
-	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
 	"github.com/google/uuid"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
+
+	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
+	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
 )
+
+const currencyRUB = "RUB"
 
 func main() {
 	brokers := flag.String("brokers", "127.0.0.1:9092", "comma-separated Kafka broker addresses")
@@ -71,12 +74,12 @@ func run(brokers, applicationID, eventID, infoRequestID string, aggregateVersion
 			Company: &commonpb.CompanySnapshot{
 				Inn: "7707083893", Name: "ООО «Тестовая пекарня»", Okved: "10.71",
 				RegisteredAt: "2019-04-15",
-				Revenue_12M:  &commonpb.Money{AmountKopecks: 840000000, Currency: "RUB"},
-				Profit_12M:   &commonpb.Money{AmountKopecks: 96000000, Currency: "RUB"},
-				Obligations:  &commonpb.Money{AmountKopecks: 120000000, Currency: "RUB"},
+				Revenue_12M:  &commonpb.Money{AmountKopecks: 840000000, Currency: currencyRUB},
+				Profit_12M:   &commonpb.Money{AmountKopecks: 96000000, Currency: currencyRUB},
+				Obligations:  &commonpb.Money{AmountKopecks: 120000000, Currency: currencyRUB},
 			},
 			Form: &commonpb.ApplicationForm{
-				Amount:     &commonpb.Money{AmountKopecks: 300000000, Currency: "RUB"},
+				Amount:     &commonpb.Money{AmountKopecks: 300000000, Currency: currencyRUB},
 				TermMonths: 18, Purpose: commonpb.PurposeTag_PURPOSE_TAG_WORKING_CAPITAL,
 			},
 			Documents: []*commonpb.DocumentMetadata{{

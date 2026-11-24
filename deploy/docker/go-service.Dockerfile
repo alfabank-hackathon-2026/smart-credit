@@ -45,7 +45,6 @@ EXPOSE 8080
 
 ENTRYPOINT ["/usr/local/bin/service"]
 
-# Keep the generic service as the default target for existing Go services.
 FROM runtime-base AS service
 
 COPY --from=builder /out/service /usr/local/bin/service

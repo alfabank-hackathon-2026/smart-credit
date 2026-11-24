@@ -7,12 +7,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
-	"github.com/google/uuid"
-	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 func cancellationParams(f applicationFixture) model.CancelApplicationParams {
@@ -57,26 +58,7 @@ func TestCancelApplicationIntegration(t *testing.T) {
 			if err := f.db.QueryRow(t.Context(), `SELECT actor_id, event_id::text, status FROM timeline_entries WHERE application_id = $1 AND action = 'CANCEL'`, f.draft.ID).Scan(&actorID, &eventID, &timelineStatus); err != nil || actorID != params.UserID || eventID != event.GetEventId() || timelineStatus != before.Status {
 				t.Fatalf("timeline actor=%s event=%s status=%s err=%v", actorID, eventID, timelineStatus, err)
 			}
-			// A retry must replay even after the bank has confirmed closure.
-			f.project(t, 2, &eventspb.ApplicationPublicStatePublished{Status: eventspb.ClientStatus_CLIENT_STATUS_CLOSED, StageLabel: "Закрыта"})
-			if replay, err := f.repo.CancelApplication(t.Context(), params); err != nil || replay != first {
-				t.Fatalf("replay=%+v, err=%v", replay, err)
-			}
-			params.RequestHash = make([]byte, 32)
-			if _, err := f.repo.CancelApplication(t.Context(), params); !errors.Is(err, domain.ErrIdempotencyConflict) {
-				t.Fatalf("changed body: err=%v", err)
-			}
-			params.IdempotencyID = uuid.New()
-			if _, err := f.repo.CancelApplication(t.Context(), params); !errors.Is(err, domain.ErrApplicationCancelConflict) {
-				t.Fatalf("new cancellation after closure: err=%v", err)
-			}
-			var outboxCount, clientVersion, keyCount int
-			if err := f.db.QueryRow(t.Context(), `SELECT client_event_version,
-			    (SELECT count(*) FROM outbox WHERE event_type = 'ApplicationCancelled'),
-			    (SELECT count(*) FROM idempotency_keys WHERE route LIKE '%/cancel' AND application_id = $1)
-			    FROM applications WHERE id = $1`, f.draft.ID).Scan(&clientVersion, &outboxCount, &keyCount); err != nil || clientVersion != 2 || outboxCount != 1 || keyCount != 1 {
-				t.Fatalf("version=%d outbox=%d keys=%d err=%v", clientVersion, outboxCount, keyCount, err)
-			}
+			assertCancellationReplay(t, f, params, first)
 		})
 	}
 }
@@ -86,9 +68,15 @@ func TestCancelRejectsStateAndPendingConflictsIntegration(t *testing.T) {
 		status  string
 		pending string
 	}{
-		{"DRAFT", ""}, {"DISBURSED", ""}, {"REJECTED", ""}, {"CLOSED", ""},
-		{"SUBMITTED", "INFO_SENT"}, {"SUBMITTED", "ACCEPT_PENDING"},
-		{"SUBMITTED", "DECLINE_PENDING"}, {"SUBMITTED", "SIGN_PENDING"}, {"SUBMITTED", "CANCEL_PENDING"},
+		{"DRAFT", ""},
+		{"DISBURSED", ""},
+		{"REJECTED", ""},
+		{"CLOSED", ""},
+		{"SUBMITTED", "INFO_SENT"},
+		{"SUBMITTED", "ACCEPT_PENDING"},
+		{"SUBMITTED", "DECLINE_PENDING"},
+		{"SUBMITTED", "SIGN_PENDING"},
+		{"SUBMITTED", "CANCEL_PENDING"},
 	} {
 		t.Run(tc.status+"/"+tc.pending, func(t *testing.T) {
 			f := newApplicationFixture(t)
@@ -203,5 +191,28 @@ func TestCancelRollsBackWhenOutboxFailsIntegration(t *testing.T) {
 	    (SELECT count(*) FROM timeline_entries WHERE action = 'CANCEL') +
 	    (SELECT count(*) FROM idempotency_keys WHERE route LIKE '%/cancel')`).Scan(&writes); err != nil || writes != 0 {
 		t.Fatalf("failed cancellation left %d writes, err=%v", writes, err)
+	}
+}
+
+func assertCancellationReplay(t *testing.T, f applicationFixture, params model.CancelApplicationParams, first model.ActionAccepted) {
+	t.Helper()
+	f.project(t, 2, &eventspb.ApplicationPublicStatePublished{Status: eventspb.ClientStatus_CLIENT_STATUS_CLOSED, StageLabel: "Закрыта"})
+	if replay, err := f.repo.CancelApplication(t.Context(), params); err != nil || replay != first {
+		t.Fatalf("replay=%+v, err=%v", replay, err)
+	}
+	params.RequestHash = make([]byte, 32)
+	if _, err := f.repo.CancelApplication(t.Context(), params); !errors.Is(err, domain.ErrIdempotencyConflict) {
+		t.Fatalf("changed body: err=%v", err)
+	}
+	params.IdempotencyID = uuid.New()
+	if _, err := f.repo.CancelApplication(t.Context(), params); !errors.Is(err, domain.ErrApplicationCancelConflict) {
+		t.Fatalf("new cancellation after closure: err=%v", err)
+	}
+	var outboxCount, clientVersion, keyCount int
+	if err := f.db.QueryRow(t.Context(), `SELECT client_event_version,
+	    (SELECT count(*) FROM outbox WHERE event_type = 'ApplicationCancelled'),
+	    (SELECT count(*) FROM idempotency_keys WHERE route LIKE '%/cancel' AND application_id = $1)
+	    FROM applications WHERE id = $1`, f.draft.ID).Scan(&clientVersion, &outboxCount, &keyCount); err != nil || clientVersion != 2 || outboxCount != 1 || keyCount != 1 {
+		t.Fatalf("version=%d outbox=%d keys=%d err=%v", clientVersion, outboxCount, keyCount, err)
 	}
 }

@@ -6,14 +6,18 @@ include $(ENV_FILE)
 export
 endif
 
-COMPOSE := docker compose --env-file $(ENV_FILE) -f deploy/docker-compose.yml
+WITH_OBSERVABILITY ?= 0
+OBSERVABILITY_COMPOSE := -f deploy/compose.observability.yml
+OBSERVABILITY_SERVICES := otel-collector prometheus alertmanager loki jaeger grafana
+COMPOSE := docker compose --env-file $(ENV_FILE) -f deploy/docker-compose.yml $(if $(filter 1,$(WITH_OBSERVABILITY)),$(OBSERVABILITY_COMPOSE))
 POSTGRES_PORT ?= 5432
 SCORING_PORT ?= 50051
 ASSISTANT_PORT ?= 50052
 BUREAU_PORT ?= 50053
 OLLAMA_MODEL ?= qwen2.5:7b
 SWAGGER_PORT ?= 8081
-GATEWAY_PORT ?= 8000
+CLIENT_GATEWAY_PORT ?= $(or $(GATEWAY_PORT),8000)
+BACKOFFICE_GATEWAY_PORT ?= 8001
 AUTH_DATABASE_URL ?= postgres://auth_user:$(AUTH_DB_PASSWORD)@127.0.0.1:$(POSTGRES_PORT)/auth_db?sslmode=disable
 WEB_PORT ?= 3000
 BANK_DATABASE_URL ?= postgres://bank_user:$(BANK_DB_PASSWORD)@127.0.0.1:$(POSTGRES_PORT)/bank_db?sslmode=disable
@@ -23,6 +27,8 @@ AUTH_MIGRATIONS := services/auth/migrations
 BANK_MIGRATIONS := services/bank-service/migrations
 BANK_DEMO_SEED := services/bank-service/seeds/demo.sql
 CLIENT_MIGRATIONS := services/client-service/migrations
+AGENT_DATABASE_URL ?= postgres://agent_user:$(AGENT_DB_PASSWORD)@127.0.0.1:$(POSTGRES_PORT)/agent_db?sslmode=disable
+AGENT_MIGRATIONS := services/agent-service/migrations
 CONTRACT_GO_TOOLCHAIN ?= go1.27.1
 OAPI_CODEGEN := GOTOOLCHAIN=$(CONTRACT_GO_TOOLCHAIN) go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.8.0
 GOLANGCI_LINT := GOTOOLCHAIN=$(CONTRACT_GO_TOOLCHAIN) go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
@@ -30,7 +36,11 @@ OPENAPI_OUTPUT_DIRS := \
 	pkg/api/common \
 	services/auth/internal/generated \
 	services/client-service/internal/generated \
-	services/bank-service/internal/generated
+	services/bank-service/internal/generated \
+	pkg/api/assistance \
+	services/agent-service/internal/generated \
+	services/client-service/internal/generated/assistance \
+	services/client-service/internal/generated/assistanceinternal
 
 .PHONY: help require-env gen gen-openapi lint docs-up docs-down docs-logs gateway-up gateway-down gateway-reload gateway-logs demo-up demo-reset infra-up infra-down infra-ps infra-logs bank-run bank-up bank-down bank-logs bank-db-up bank-db-down bank-db-status bank-demo-seed bank-submitted-smoke bank-info-smoke bank-outbox-test bank-decision-test bank-audit-test bank-catalog-test bank-offer-test bank-cancel-test bank-signing-test bank-offer-expiry-test
 .PHONY: web-install web-gen web-dev web-mock web-build web-up web-down web-logs
@@ -38,8 +48,15 @@ OPENAPI_OUTPUT_DIRS := \
 
 .PHONY: auth-up auth-down auth-logs auth-keygen auth-dev-seed auth-dev-seed-test auth-db-up auth-db-down auth-db-status auth-db-test auth-test auth-smoke-test
 
+.PHONY: agent-db-up agent-db-down agent-db-status agent-db-test agent-test agent-run agent-mocks
+
 help:
 	@echo 'Сначала: cp .env.example .env'
+	@echo 'make WITH_OBSERVABILITY=1 demo-up  Запустить демо с наблюдаемостью'
+	@echo 'make agent-db-up     Применить миграции agent-service'
+	@echo 'make agent-db-test   Проверить схему на отдельной AGENT_TEST_DATABASE_URL'
+	@echo 'make agent-test      Проверить agent-service на отдельной тестовой PostgreSQL'
+	@echo 'make agent-run       Запустить agent-service локально'
 	@echo 'make profile-seed-check Проверить профильные сиды и их связь с моками'
 	@echo 'make gen              Сгенерировать код из всех контрактов'
 	@echo 'make gen-openapi      Сгенерировать Go-код из OpenAPI'
@@ -61,9 +78,10 @@ help:
 	@echo 'make docs-up          Запустить Swagger UI для всех API'
 	@echo 'make docs-down        Остановить и удалить Swagger UI'
 	@echo 'make docs-logs        Показать логи Swagger UI'
-	@echo 'make gateway-up       Запустить nginx gateway и Swagger UI'
+	@echo 'make gateway-up       Запустить Gateway клиента/банка и Swagger UI'
 	@echo 'make demo-up          Запустить полный демо-стенд: web, API, Swagger и сиды'
-	@echo 'make gateway-down     Остановить и удалить gateway и Swagger UI'
+	@echo 'make gateway-down     Остановить Gateway клиента/банка'
+	@echo 'make gateway-smoke-test Проверить nginx и границы Gateway в отдельном стенде'
 	@echo 'make gateway-reload   Проверить и перечитать конфигурацию nginx'
 	@echo 'make gateway-logs     Показать логи gateway'
 	@echo 'make infra-up         Запустить Postgres и Kafka, создать топики'
@@ -222,11 +240,18 @@ scoring-evaluate:
 	PYTHONPATH=proto/gen/python $(SCORING_PY) python scripts/evaluate_scoring.py --target $(SCORING_TARGET) --output /tmp/smart-credit-scoring-evaluation.json
 
 gen-openapi:
+	@mkdir -p services/client-service/internal/generated/credit services/bank-service/internal/generated/credit
 	@mkdir -p $(OPENAPI_OUTPUT_DIRS)
 	$(OAPI_CODEGEN) -config api/codegen/common.yaml api/common.yaml
 	$(OAPI_CODEGEN) -config api/codegen/auth.yaml api/auth.yaml
 	$(OAPI_CODEGEN) -config api/codegen/client.yaml api/client.yaml
 	$(OAPI_CODEGEN) -config api/codegen/bank.yaml api/bank.yaml
+	$(OAPI_CODEGEN) -config api/codegen/client-credit.yaml api/client-credit.yaml
+	$(OAPI_CODEGEN) -config api/codegen/bank-credit.yaml api/bank-credit.yaml
+	$(OAPI_CODEGEN) -config api/codegen/assistance-common.yaml api/assistance-common.yaml
+	$(OAPI_CODEGEN) -config api/codegen/agent.yaml api/agent.yaml
+	$(OAPI_CODEGEN) -config api/codegen/client-assistance.yaml api/client-assistance.yaml
+	$(OAPI_CODEGEN) -config api/codegen/client-assistance-internal.yaml api/client-assistance-internal.yaml
 
 lint:
 	$(GOLANGCI_LINT) run ./...
@@ -242,20 +267,36 @@ docs-logs: require-env
 	$(COMPOSE) logs -f swagger-ui
 
 gateway-up: require-env
-	$(COMPOSE) up -d --wait swagger-ui gateway
-	@echo 'Swagger UI with API gateway: http://localhost:$(GATEWAY_PORT)/docs/'
+	$(COMPOSE) up -d --wait swagger-ui client-gateway backoffice-gateway
+	@echo 'Client Gateway: http://localhost:$(CLIENT_GATEWAY_PORT)/api/client/'
+	@echo 'Backoffice Gateway: http://localhost:$(BACKOFFICE_GATEWAY_PORT)/api/backoffice/'
+	@echo 'Swagger UI: http://localhost:$(SWAGGER_PORT)'
 
 gateway-down: require-env
-	$(COMPOSE) rm -sf gateway swagger-ui
+	$(COMPOSE) rm -sf client-gateway backoffice-gateway
 
 gateway-reload: require-env
-	$(COMPOSE) exec gateway nginx -t
-	$(COMPOSE) exec gateway nginx -s reload
+	$(COMPOSE) exec client-gateway nginx -t
+	$(COMPOSE) exec backoffice-gateway nginx -t
+	$(COMPOSE) exec client-gateway nginx -s reload
+	$(COMPOSE) exec backoffice-gateway nginx -s reload
 
 gateway-logs: require-env
-	$(COMPOSE) logs -f gateway
+	$(COMPOSE) logs -f client-gateway backoffice-gateway
+
+.PHONY: gateway-smoke-test
+gateway-smoke-test:
+	python3 scripts/gateway_docker_smoke.py
+
+.PHONY: observability-config observability-up
+observability-config:
+	docker compose --env-file $(ENV_FILE) -f deploy/docker-compose.yml $(OBSERVABILITY_COMPOSE) config --quiet
+
+observability-up:
+	docker compose --env-file $(ENV_FILE) -f deploy/docker-compose.yml $(OBSERVABILITY_COMPOSE) up -d $(OBSERVABILITY_SERVICES)
 
 demo-up: require-env
+	$(if $(filter 1,$(WITH_OBSERVABILITY)),@$(MAKE) observability-up)
 	@$(MAKE) infra-up
 	@$(MAKE) client-up
 	@$(MAKE) auth-dev-seed
@@ -266,7 +307,7 @@ demo-up: require-env
 	@$(MAKE) bank-demo-seed
 	@$(MAKE) gateway-up
 	@$(MAKE) web-up
-	@echo 'Swagger: http://localhost:$(GATEWAY_PORT)/docs/'
+	@echo 'Swagger: http://localhost:$(SWAGGER_PORT)'
 
 infra-up: require-env
 	$(COMPOSE) up -d --wait postgres kafka
@@ -276,7 +317,6 @@ infra-up: require-env
 infra-down: require-env
 	$(COMPOSE) down
 
-# Удаляет контейнеры и тома этого Compose-проекта: БД, ключ auth, загруженные документы.
 demo-reset: require-env
 	$(COMPOSE) down --volumes --remove-orphans
 
@@ -404,3 +444,26 @@ web-logs: require-env
 .PHONY: profile-seed-check
 profile-seed-check:
 	go test ./seed/profile-requirements ./services/bureau-mocks/internal/persona ./services/bureau-mocks/internal/grpcserver
+
+agent-db-up: require-env
+	$(GOOSE) -dir $(AGENT_MIGRATIONS) postgres "$(AGENT_DATABASE_URL)" up
+
+agent-db-down: require-env
+	$(GOOSE) -dir $(AGENT_MIGRATIONS) postgres "$(AGENT_DATABASE_URL)" down
+
+agent-db-status: require-env
+	$(GOOSE) -dir $(AGENT_MIGRATIONS) postgres "$(AGENT_DATABASE_URL)" status
+
+agent-db-test:
+	@test -n "$$AGENT_TEST_DATABASE_URL" || { echo 'Задайте AGENT_TEST_DATABASE_URL для отдельной тестовой PostgreSQL.' >&2; exit 1; }
+	go test -race -count=1 -timeout=2m ./services/agent-service/migrations
+
+agent-test:
+	@test -n "$$AGENT_TEST_DATABASE_URL" || { echo 'Задайте AGENT_TEST_DATABASE_URL для отдельной тестовой PostgreSQL.' >&2; exit 1; }
+	go test -race -count=1 -timeout=2m ./services/agent-service/...
+
+agent-run: require-env
+	go run ./services/agent-service/cmd/service
+
+agent-mocks:
+	go generate ./services/agent-service/internal/repository/assistance ./services/agent-service/internal/usecase/assistance/receive ./services/agent-service/internal/consumer/clientassistance ./services/agent-service/internal/http/health

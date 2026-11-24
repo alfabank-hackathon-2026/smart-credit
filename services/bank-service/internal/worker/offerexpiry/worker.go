@@ -4,10 +4,14 @@ import (
 	"context"
 	"log/slog"
 	"time"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 )
 
-const pollInterval = time.Second
-const operationTimeout = 5 * time.Second
+const (
+	pollInterval     = time.Second
+	operationTimeout = 5 * time.Second
+)
 
 type Runner interface {
 	RunOnce(context.Context) (bool, error)
@@ -26,11 +30,8 @@ func (w *Worker) Run(ctx context.Context, logger *slog.Logger) {
 	defer ticker.Stop()
 	for {
 		operationCtx, cancel := context.WithTimeout(ctx, operationTimeout)
-		_, err := w.runner.RunOnce(operationCtx)
+		_, _ = telemetry.Work(operationCtx, logger, "offerexpiry", w.runner.RunOnce)
 		cancel()
-		if err != nil && ctx.Err() == nil {
-			logger.Error("offer expiry worker failed", "error", err)
-		}
 		select {
 		case <-ctx.Done():
 			return

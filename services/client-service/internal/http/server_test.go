@@ -3,12 +3,15 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 
 	applicationcancel "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/application/cancel"
 	applicationcreate "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/application/create"
@@ -28,7 +31,6 @@ import (
 	productlist "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/product/list"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	listapplication "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/application/list"
-	"github.com/google/uuid"
 )
 
 type pingerMock struct{}
@@ -70,7 +72,7 @@ func (applicationMock) Execute(_ context.Context, params model.CreateApplication
 
 type applicationGetMock struct{}
 
-func (applicationGetMock) Execute(_ context.Context, _ uuid.UUID, applicationID uuid.UUID) (model.Application, error) {
+func (applicationGetMock) Execute(_ context.Context, _, applicationID uuid.UUID) (model.Application, error) {
 	return model.Application{ID: applicationID, ProductID: uuid.New(), ProductVersion: 1, Company: model.Company{
 		INN: "7707083893", Name: "Demo", OKVED: "62.01",
 		RegisteredAt: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
@@ -165,7 +167,7 @@ func TestRoutes(t *testing.T) {
 		ApplicationOfferAccept:  applicationofferaccept.New(applicationOfferAcceptMock{}),
 		ApplicationOfferDecline: applicationofferdecline.New(applicationOfferDeclineMock{}),
 		ApplicationSign:         applicationsign.New(applicationSignMock{}),
-		ApplicationSubmit:       applicationsubmit.New(applicationSubmitMock{}),
+		ApplicationSubmit:       applicationsubmit.New(applicationSubmitMock{}, slog.New(slog.DiscardHandler)),
 		ApplicationInfo:         applicationinfo.New(applicationInfoMock{}),
 		ApplicationUpdate:       applicationupdate.New(applicationUpdateMock{}),
 		ProductGet:              productget.New(productMock{}),
@@ -175,7 +177,9 @@ func TestRoutes(t *testing.T) {
 		method, path, authorization string
 		status                      int
 	}{
-		{http.MethodGet, "/healthz", "", 204}, {http.MethodGet, "/readyz", "", 204}, {http.MethodGet, "/client/company", "", 401},
+		{http.MethodGet, "/healthz", "", 204},
+		{http.MethodGet, "/readyz", "", 204},
+		{http.MethodGet, "/client/company", "", 401},
 		{http.MethodGet, "/client/company", "Bearer test", 200},
 		{http.MethodGet, "/client/products", "Bearer test", 200},
 		{http.MethodGet, "/client/products/00000000-0000-0000-0000-000000000001", "Bearer test", 200},
@@ -201,7 +205,8 @@ func TestRoutes(t *testing.T) {
 			if tc.method == http.MethodDelete {
 				request.Header.Set("If-Match", `"1"`)
 			}
-			if tc.method == http.MethodPost && strings.HasSuffix(tc.path, "/documents") {
+			switch {
+			case tc.method == http.MethodPost && strings.HasSuffix(tc.path, "/documents"):
 				body := bytes.NewBuffer(nil)
 				writer := multipart.NewWriter(body)
 				if err := writer.WriteField("document_type", "BANK_STATEMENT"); err != nil {
@@ -220,27 +225,27 @@ func TestRoutes(t *testing.T) {
 				request = httptest.NewRequest(http.MethodPost, tc.path, body)
 				request.Header.Set("Content-Type", writer.FormDataContentType())
 				request.Header.Set("Idempotency-Key", "00000000-0000-0000-0000-000000000002")
-			} else if tc.method == http.MethodPost && tc.path == "/client/applications" {
+			case tc.method == http.MethodPost && tc.path == "/client/applications":
 				request = httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(`{"product_id":"00000000-0000-0000-0000-000000000001"}`))
 				request.Header.Set("Content-Type", "application/json")
 				request.Header.Set("Idempotency-Key", "00000000-0000-0000-0000-000000000002")
-			} else if tc.method == http.MethodPost && strings.HasSuffix(tc.path, "/submit") {
+			case tc.method == http.MethodPost && strings.HasSuffix(tc.path, "/submit"):
 				request.Header.Set("Idempotency-Key", "00000000-0000-0000-0000-000000000003")
-			} else if tc.method == http.MethodPost && strings.HasSuffix(tc.path, "/offer/accept") {
+			case tc.method == http.MethodPost && strings.HasSuffix(tc.path, "/offer/accept"):
 				request = httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(`{"offer_id":"00000000-0000-0000-0000-000000000004"}`))
 				request.Header.Set("Content-Type", "application/json")
 				request.Header.Set("Idempotency-Key", "00000000-0000-0000-0000-000000000005")
-			} else if tc.method == http.MethodPost && strings.HasSuffix(tc.path, "/offer/decline") {
+			case tc.method == http.MethodPost && strings.HasSuffix(tc.path, "/offer/decline"):
 				request = httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(`{"offer_id":"00000000-0000-0000-0000-000000000004"}`))
 				request.Header.Set("Content-Type", "application/json")
 				request.Header.Set("Idempotency-Key", "00000000-0000-0000-0000-000000000006")
-			} else if tc.method == http.MethodPost && strings.HasSuffix(tc.path, "/sign") {
+			case tc.method == http.MethodPost && strings.HasSuffix(tc.path, "/sign"):
 				request = httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(`{"offer_id":"00000000-0000-0000-0000-000000000004"}`))
 				request.Header.Set("Content-Type", "application/json")
 				request.Header.Set("Idempotency-Key", "00000000-0000-0000-0000-000000000007")
-			} else if tc.method == http.MethodPost && strings.HasSuffix(tc.path, "/cancel") {
+			case tc.method == http.MethodPost && strings.HasSuffix(tc.path, "/cancel"):
 				request.Header.Set("Idempotency-Key", "00000000-0000-0000-0000-000000000008")
-			} else if tc.method == http.MethodPatch {
+			case tc.method == http.MethodPatch:
 				request = httptest.NewRequest(http.MethodPatch, tc.path, strings.NewReader(`{"amount":{"amount_kopecks":100,"currency":"RUB"}}`))
 				request.Header.Set("Content-Type", "application/merge-patch+json")
 				request.Header.Set("If-Match", `"1"`)

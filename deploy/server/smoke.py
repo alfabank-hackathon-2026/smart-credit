@@ -41,7 +41,6 @@ def run():
         cookies = list(jar)
         assert cookies and all(c.secure and c.has_nonstandard_attr("HttpOnly") for c in cookies)
         assert all(c.get_nonstandard_attr("SameSite", "").lower() in ("lax", "strict") for c in cookies)
-        # A reload loses the in-memory JWT; the refresh cookie must restore the session.
         token = api("POST", "/api/auth/refresh")["access_token"]
         assert api("GET", "/api/auth/me", token=token)["role"] == role
         path = "/api/client/products" if role == "CLIENT" else "/api/backoffice/applications"
@@ -56,6 +55,5 @@ if __name__ == "__main__":
     try:
         run()
     except Exception as error:
-        # Do not print request bodies, tokens, cookies or settings on failure.
         print(f"Authorization smoke: FAIL ({type(error).__name__})", flush=True)
         raise SystemExit(1)

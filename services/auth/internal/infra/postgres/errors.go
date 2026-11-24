@@ -7,12 +7,11 @@ import (
 	"net"
 	"strings"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/domain"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/domain"
 )
 
-// OperationError marks unavailable connections and retryable database failures
-// without exposing driver-specific error types to the HTTP layer.
 func OperationError(operation string, err error) error {
 	var network net.Error
 	var database *pgconn.PgError

@@ -28,13 +28,10 @@ type Props = {
   history: HistoricalCashMonth[] | null | undefined;
   base: CashMonth[] | null | undefined;
   stress?: CashMonth[] | null | undefined;
-  // Show loan payments (existing + new) as a line over the forecast.
   showPayments?: boolean;
   caption: string;
 };
 
-// CashFlowChart shows the monthly operating cash flow the bank relies on: facts, the base forecast,
-// the stress scenario and, for a loan option, the payments it must cover.
 export function CashFlowChart({ history, base, stress, showPayments = true, caption }: Props) {
   const past = history ?? [];
   const future = base ?? [];
@@ -96,7 +93,6 @@ export function CashFlowChart({ history, base, stress, showPayments = true, capt
           </span>
         )}
       </div>
-      {/* On phones the chart keeps its scale and scrolls sideways instead of shrinking its labels. */}
       <div className="chart-scroll">
         <svg viewBox={`0 0 ${W} ${H}`} className="chart" role="img" aria-label={`${caption}: ${months.length} месяцев`}>
           {ticks.map((t) => (
@@ -143,7 +139,6 @@ export function CashFlowChart({ history, base, stress, showPayments = true, capt
   );
 }
 
-// CoverageBar compares a payment coverage ratio with the bank's thresholds (×1.3 base, ×1.1 stress).
 export function CoverageBar({ label, bps, threshold }: { label: string; bps: number; threshold: number }) {
   const ratio = bps / 10000;
   const cap = 3;

@@ -4,10 +4,11 @@ import (
 	"fmt"
 	"time"
 
-	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
-	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
+
+	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
+	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
 )
 
 func ManualReview(eventID, caseID uuid.UUID, version int64, at time.Time, reason string) ([]byte, error) {

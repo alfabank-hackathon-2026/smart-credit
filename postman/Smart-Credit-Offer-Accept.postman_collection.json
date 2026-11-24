@@ -626,7 +626,7 @@
       "request": {
         "method": "GET",
         "header": [],
-        "url": "{{base_url}}/api/backoffice/applications/{{application_id}}",
+        "url": "{{backoffice_base_url}}/api/backoffice/applications/{{application_id}}",
         "auth": {
           "type": "bearer",
           "bearer": [

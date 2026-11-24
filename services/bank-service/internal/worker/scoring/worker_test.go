@@ -6,9 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	scoringpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/scoring"
 	scoringrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/scoring"
-	"github.com/google/uuid"
 )
 
 type queueStub struct {
@@ -22,13 +23,16 @@ type queueStub struct {
 func (q *queueStub) ClaimNext(context.Context) (scoringrepository.Claim, bool, error) {
 	return q.claim, true, nil
 }
+
 func (q *queueStub) CurrentAttempt(context.Context, scoringrepository.Claim) (scoringrepository.CurrentAttempt, error) {
 	return q.current, nil
 }
+
 func (q *queueStub) Finish(_ context.Context, _ scoringrepository.Claim, code string) (bool, error) {
 	q.finished, q.finishCode = true, code
 	return true, nil
 }
+
 func (q *queueStub) Release(context.Context, scoringrepository.Claim) error {
 	q.released = true
 	return nil

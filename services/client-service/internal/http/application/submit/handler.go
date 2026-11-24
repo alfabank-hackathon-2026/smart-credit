@@ -4,13 +4,14 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/generated"
 	applicationget "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/application/get"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/domainerror"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/middleware"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
-	"github.com/google/uuid"
 )
 
 func (h *Handler) Handle(ctx context.Context, request generated.SubmitApplicationRequestObject) (generated.SubmitApplicationResponseObject, error) {
@@ -31,6 +32,7 @@ func (h *Handler) Handle(ctx context.Context, request generated.SubmitApplicatio
 	if err != nil {
 		return problemResponse{domainerror.Map(ctx, err)}, nil
 	}
+	h.logger.InfoContext(ctx, "submission request accepted", "operation", "application.submit", "application_id", request.ApplicationId.String())
 	return generated.SubmitApplication200JSONResponse(applicationget.ToResponse(application)), nil
 }
 

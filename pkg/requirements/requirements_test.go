@@ -10,8 +10,9 @@ import (
 	"testing"
 	"time"
 
-	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	"google.golang.org/protobuf/types/known/timestamppb"
+
+	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 )
 
 type fixture struct {
@@ -72,6 +73,7 @@ func money(m *moneyJSON) *commonpb.Money {
 	}
 	return &commonpb.Money{AmountKopecks: m.Amount, Currency: m.Currency}
 }
+
 func TestProfileRequirementsMatrix(t *testing.T) {
 	b, err := os.ReadFile("testdata/cases.json")
 	if err != nil {

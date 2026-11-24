@@ -6,8 +6,9 @@ import (
 	"testing"
 	"time"
 
-	pb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistant"
 	"google.golang.org/grpc"
+
+	pb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistant"
 )
 
 type deadlineProbe struct {

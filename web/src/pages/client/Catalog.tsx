@@ -72,7 +72,6 @@ export function CatalogPage() {
 
   async function apply(product: Product) {
     const created = await create.run(async () => {
-      // The draft takes a snapshot of the company profile, so the profile must exist first.
       try {
         await call(clientApi.GET("/client/company"));
       } catch (e) {
@@ -87,8 +86,6 @@ export function CatalogPage() {
     if (created) navigate(`/cabinet/applications/${created.id}`);
   }
 
-  // The bank returns the whole catalog with products for the chosen purpose first; products that
-  // do not fit stay visible below with the reason.
   const ranked = products
     ?.map((p) => ({ p, why: misfit(p, prefill.amount, term, purpose ?? undefined), wrongPurpose: !!purpose && !p.purpose_tags.includes(purpose) }))
     .sort((a, b) => Number(!!a.why) - Number(!!b.why));

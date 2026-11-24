@@ -5,8 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
 	"github.com/google/uuid"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
 )
 
 type transactionStub struct {
@@ -37,13 +38,13 @@ func TestTakeTransaction(t *testing.T) {
 	repository := &repositoryStub{result: result}
 	transactions := &transactionStub{}
 	got, err := New(repository, transactions).Execute(t.Context(), Input{})
-	if err != nil || got.ID != result.ID || transactions.calls != 1 || !transactions.committed {
+	if err != nil || got.ID != result.ID || repository.calls != 1 || transactions.calls != 1 || !transactions.committed {
 		t.Fatalf("result=%#v err=%v transaction=%#v", got, err, transactions)
 	}
 
 	repository.err = ErrConflict
 	_, err = New(repository, transactions).Execute(t.Context(), Input{})
-	if !errors.Is(err, ErrConflict) || transactions.committed {
+	if !errors.Is(err, ErrConflict) || repository.calls != 2 || transactions.committed {
 		t.Fatalf("err=%v transaction=%#v; want rollback", err, transactions)
 	}
 }

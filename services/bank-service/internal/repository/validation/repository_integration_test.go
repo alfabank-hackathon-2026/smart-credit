@@ -6,14 +6,15 @@ import (
 	"os"
 	"testing"
 
-	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
-	caserepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/case"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/validation"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/proto"
+
+	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
+	caserepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/case"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/validation"
 )
 
 func TestCompletePersistsValidationAndPublicRequest(t *testing.T) {
@@ -70,6 +71,41 @@ VALUES ($1, $2, $3, $4, 1, 'Validation test', '7707083893', 'Test',
 	if err := repository.Complete(ctx, claim, outcome); err != nil {
 		t.Fatal(err)
 	}
+	assertValidationRequestPublished(t, ctx, tx, caseID)
+	if err := repository.Complete(ctx, claim, outcome); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("replayed Complete error = %v, want no rows", err)
+	}
+
+	readyCaseID := uuid.New()
+	_, err = tx.Exec(ctx, `
+INSERT INTO cases (id, org_id, client_user_id, product_id, product_version, product_name,
+    company_inn, company_name, company_snapshot, application_snapshot, documents_snapshot,
+    requested_amount_kopecks, requested_term_months, purpose_tag, status,
+    next_run_at, client_event_version)
+VALUES ($1, $2, $3, $4, 1, 'Validation test', '7707083893', 'Test',
+    '{"inn":"7707083893","name":"Test","okved":"10.71","registered_at":"2020-01-01"}'::jsonb,
+    '{}'::jsonb, '[]'::jsonb, 1000, 12, 'WORKING_CAPITAL', 'VALIDATION', now(), 1)`,
+		readyCaseID, uuid.New(), uuid.New(), productID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	readyClaim := validation.Claim{CaseID: readyCaseID, Version: 1, ProductID: productID, ProductVersion: 1}
+	if err := repository.Complete(ctx, readyClaim, validation.Outcome{Status: model.CaseStatusEnrichment}); err != nil {
+		t.Fatal(err)
+	}
+	var status string
+	var scheduled bool
+	if err := tx.QueryRow(ctx, `SELECT status, next_run_at IS NOT NULL FROM cases WHERE id=$1`, readyCaseID).
+		Scan(&status, &scheduled); err != nil {
+		t.Fatal(err)
+	}
+	if status != "ENRICHMENT" || !scheduled {
+		t.Fatalf("ready case = status %s, scheduled %v", status, scheduled)
+	}
+}
+
+func assertValidationRequestPublished(t *testing.T, ctx context.Context, tx pgx.Tx, caseID uuid.UUID) {
+	t.Helper()
 	var status, recommendation, reason string
 	var version, auditVersion int64
 	var scheduled bool
@@ -120,33 +156,5 @@ VALUES ($1, $2, $3, $4, 1, 'Validation test', '7707083893', 'Test',
 	if err != nil || !found || caseItem.InfoRequest == nil ||
 		len(caseItem.InfoRequest.RequiredFields) != 1 {
 		t.Fatalf("GetCase with missing money = %+v, found %v, error %v", caseItem, found, err)
-	}
-	if err := repository.Complete(ctx, claim, outcome); !errors.Is(err, pgx.ErrNoRows) {
-		t.Fatalf("replayed Complete error = %v, want no rows", err)
-	}
-
-	readyCaseID := uuid.New()
-	_, err = tx.Exec(ctx, `
-INSERT INTO cases (id, org_id, client_user_id, product_id, product_version, product_name,
-    company_inn, company_name, company_snapshot, application_snapshot, documents_snapshot,
-    requested_amount_kopecks, requested_term_months, purpose_tag, status,
-    next_run_at, client_event_version)
-VALUES ($1, $2, $3, $4, 1, 'Validation test', '7707083893', 'Test',
-    '{"inn":"7707083893","name":"Test","okved":"10.71","registered_at":"2020-01-01"}'::jsonb,
-    '{}'::jsonb, '[]'::jsonb, 1000, 12, 'WORKING_CAPITAL', 'VALIDATION', now(), 1)`,
-		readyCaseID, uuid.New(), uuid.New(), productID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	readyClaim := validation.Claim{CaseID: readyCaseID, Version: 1, ProductID: productID, ProductVersion: 1}
-	if err := repository.Complete(ctx, readyClaim, validation.Outcome{Status: model.CaseStatusEnrichment}); err != nil {
-		t.Fatal(err)
-	}
-	if err := tx.QueryRow(ctx, `SELECT status, next_run_at IS NOT NULL FROM cases WHERE id=$1`, readyCaseID).
-		Scan(&status, &scheduled); err != nil {
-		t.Fatal(err)
-	}
-	if status != "ENRICHMENT" || !scheduled {
-		t.Fatalf("ready case = status %s, scheduled %v", status, scheduled)
 	}
 }

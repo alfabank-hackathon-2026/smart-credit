@@ -4,10 +4,14 @@ import (
 	"context"
 	"log/slog"
 	"time"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 )
 
-const pollInterval = 5 * time.Second
-const operationTimeout = 15 * time.Second
+const (
+	pollInterval     = 5 * time.Second
+	operationTimeout = 15 * time.Second
+)
 
 type Store interface {
 	RunOnce(context.Context) (bool, error)
@@ -24,12 +28,10 @@ func New(store Store) *Worker {
 func (w *Worker) Run(ctx context.Context, logger *slog.Logger) {
 	for ctx.Err() == nil {
 		operationCtx, cancel := context.WithTimeout(ctx, operationTimeout)
-		changed, err := w.store.RunOnce(operationCtx)
+		changed, err := telemetry.Work(operationCtx, logger, "catalog", w.store.RunOnce)
 		cancel()
-		if err != nil && ctx.Err() == nil {
-			logger.Error("bank catalog publication failed", "error", err)
-		} else if changed {
-			logger.Info("bank product catalog queued for publication")
+		if err == nil && changed {
+			logger.InfoContext(ctx, "bank product catalog queued for publication", "component", "worker", "entity", "product_catalog")
 		}
 		timer := time.NewTimer(pollInterval)
 		select {

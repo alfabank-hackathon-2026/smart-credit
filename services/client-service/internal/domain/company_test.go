@@ -5,9 +5,8 @@ import (
 	"testing"
 	"time"
 
-	profileconv "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
-
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
+	profileconv "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
 )
 
 func TestValidateCompany(t *testing.T) {
@@ -32,7 +31,7 @@ func TestValidateCompany(t *testing.T) {
 		func(c *model.Company) { c.Name = "  " },
 		func(c *model.Company) { c.RegisteredAt = time.Time{} },
 		func(c *model.Company) { c.Revenue12mKopecks = profileconv.Ptr(int64(-1)) },
-		func(c *model.Company) { c.Profit12mKopecks = profileconv.Ptr(int64(maxSafeInteger + 1)) },
+		func(c *model.Company) { c.Profit12mKopecks = profileconv.Ptr(maxSafeInteger + 1) },
 	} {
 		invalid := base
 		mutate(&invalid)

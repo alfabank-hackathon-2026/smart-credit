@@ -4,11 +4,12 @@ import (
 	"fmt"
 	"time"
 
-	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
-	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
+
+	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
+	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
 )
 
 func NeedsInfo(eventID, caseID, requestID uuid.UUID, version int64, occurredAt time.Time,
@@ -33,7 +34,7 @@ func NeedsInfo(eventID, caseID, requestID uuid.UUID, version int64, occurredAt t
 		request.RequiredDocumentTypes = append(request.RequiredDocumentTypes, commonpb.DocumentType(value))
 	}
 	event := &eventspb.Event{
-		EventId: eventID.String(), AggregateType: "APPLICATION", AggregateId: caseID.String(),
+		EventId: eventID.String(), AggregateType: aggregateApplication, AggregateId: caseID.String(),
 		AggregateVersion: version, OccurredAt: timestamppb.New(occurredAt),
 		CorrelationId: caseID.String(),
 		Payload: &eventspb.Event_ApplicationPublicStatePublished{ApplicationPublicStatePublished: &eventspb.ApplicationPublicStatePublished{

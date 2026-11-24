@@ -7,13 +7,13 @@ import (
 	"fmt"
 	"time"
 
-	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
-	"google.golang.org/protobuf/encoding/protojson"
-
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/encoding/protojson"
+
+	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 )
 
 func (r *Repository) Get(ctx context.Context, orgID, applicationID uuid.UUID) (model.Application, error) {
@@ -74,7 +74,7 @@ func (r *Repository) Get(ctx context.Context, orgID, applicationID uuid.UUID) (m
 			return model.Application{}, fmt.Errorf("decode bank plan: %w", err)
 		}
 	}
-	if application.Status == "DRAFT" {
+	if application.Status == statusDraft {
 		var product productSnapshotJSON
 		if err := json.Unmarshal(productRaw, &product); err != nil {
 			return model.Application{}, err
@@ -84,7 +84,7 @@ func (r *Repository) Get(ctx context.Context, orgID, applicationID uuid.UUID) (m
 			return model.Application{}, err
 		}
 	}
-	if application.RequirementsPlan != nil && application.Status != "DRAFT" {
+	if application.RequirementsPlan != nil && application.Status != statusDraft {
 		application.RequirementsPlan.CanSubmit = false
 	}
 	application.AllowedActions = allowedActions(application.Status, application.PendingAction, hasSignature)
@@ -151,9 +151,6 @@ func (r *Repository) infoRequest(ctx context.Context, applicationID uuid.UUID) (
 
 func (r *Repository) offer(ctx context.Context, applicationID uuid.UUID, status string) (*model.ApplicationOffer, error) {
 	var offer model.ApplicationOffer
-	// Acceptance deactivates the offer, but signing still needs its ID and terms, and after
-	// disbursement the card shows the issued terms. In FORMALIZING and DISBURSED select the
-	// latest offer, as SignContract does.
 	err := r.db.QueryRow(ctx, `
 		SELECT id, kind, product_id, product_version, product_name,
 		       amount_kopecks, term_months, rate_bps, explanation, expires_at
@@ -180,9 +177,9 @@ func allowedActions(status string, pendingAction *string, hasSignature bool) []s
 	}
 	actions := make([]string, 0)
 	switch status {
-	case "DRAFT":
+	case statusDraft:
 		actions = append(actions, "EDIT_DRAFT", "DELETE_DRAFT", "UPLOAD_DOCUMENT", "SUBMIT")
-	case "NEEDS_INFO":
+	case statusNeedsInfo:
 		actions = append(actions, "PROVIDE_INFO", "UPLOAD_DOCUMENT")
 	case "OFFER_AVAILABLE":
 		actions = append(actions, "ACCEPT_OFFER", "DECLINE_OFFER")

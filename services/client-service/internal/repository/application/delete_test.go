@@ -7,16 +7,18 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	listapplication "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/application/list"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/worker/documentcleanup"
-	"github.com/google/uuid"
 )
 
 func deleteParams(f applicationFixture, version int64) model.DeleteApplicationParams {
 	return model.DeleteApplicationParams{OrgID: f.params.OrgID, ApplicationID: f.draft.ID, ExpectedVersion: version}
 }
+
 func readyDraft(t *testing.T) applicationFixture {
 	t.Helper()
 	f := newApplicationFixture(t)
@@ -26,6 +28,7 @@ func readyDraft(t *testing.T) applicationFixture {
 	}
 	return f
 }
+
 func TestDeleteDraftAndCleanupIntegration(t *testing.T) {
 	f := newApplicationFixture(t)
 	doc, err := f.repo.AddDocument(t.Context(), model.AddApplicationDocumentParams{OrgID: f.params.OrgID, UserID: f.params.UserID, ApplicationID: f.draft.ID, IdempotencyKey: uuid.New(), DocumentType: "BANK_STATEMENT", FileName: "statement.txt", Content: []byte("statement")})
@@ -74,6 +77,7 @@ func TestDeleteDraftAndCleanupIntegration(t *testing.T) {
 		t.Fatalf("second cleanup done=%v err=%v", done, err)
 	}
 }
+
 func TestDeleteDraftGuardsIntegration(t *testing.T) {
 	f := newApplicationFixture(t)
 	for _, tc := range []struct {
@@ -107,6 +111,7 @@ func TestDeleteDraftGuardsIntegration(t *testing.T) {
 		})
 	}
 }
+
 func TestDeleteDraftRacesIntegration(t *testing.T) {
 	for _, action := range []string{"submit", "update", "upload"} {
 		t.Run(action, func(t *testing.T) {
@@ -153,6 +158,7 @@ func TestDeleteDraftRacesIntegration(t *testing.T) {
 		})
 	}
 }
+
 func TestDeleteDraftRollbackAndCleanupRetryIntegration(t *testing.T) {
 	f := newApplicationFixture(t)
 	doc, err := f.repo.AddDocument(t.Context(), model.AddApplicationDocumentParams{OrgID: f.params.OrgID, UserID: f.params.UserID, ApplicationID: f.draft.ID, IdempotencyKey: uuid.New(), DocumentType: "BANK_STATEMENT", FileName: "statement.txt", Content: []byte("statement")})
@@ -163,7 +169,6 @@ func TestDeleteDraftRollbackAndCleanupRetryIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// An unexpected reference must roll the entire deletion back, including tombstones.
 	if _, err = f.db.Exec(t.Context(), `CREATE TABLE deletion_guard (id uuid REFERENCES applications(id)); INSERT INTO deletion_guard SELECT id FROM applications`); err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +192,7 @@ func TestDeleteDraftRollbackAndCleanupRetryIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	invalidRoot := filepath.Join(t.TempDir(), "file")
-	if err = os.WriteFile(invalidRoot, []byte("file"), 0600); err != nil {
+	if err = os.WriteFile(invalidRoot, []byte("file"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = documentcleanup.New(f.db, invalidRoot).CleanOne(t.Context()); err == nil {

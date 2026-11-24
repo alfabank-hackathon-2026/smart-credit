@@ -7,9 +7,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/model"
-	"github.com/google/uuid"
 )
 
 func currentUserRequest(c *Container, token string) *httptest.ResponseRecorder {
@@ -38,9 +39,9 @@ func currentUserResponse(t *testing.T, w *httptest.ResponseRecorder) generated.C
 func TestCurrentUserIntegration(t *testing.T) {
 	db, dsn := sessionDatabase(t)
 	c := sessionContainer(t, dsn)
-	for _, role := range []string{model.RoleClient, model.RoleAnalyst, model.RoleAdmin} {
+	for _, role := range []string{model.RoleClient, model.RoleAnalyst, model.RoleAdmin, model.RoleAgent} {
 		t.Run(role, func(t *testing.T) {
-			p := addUser(t, db, c, role, true)
+			p := addUser(t, db, c, role)
 			cookie, login := loginUser(t, c, p)
 			var access generated.AccessTokenResponse
 			if err := json.Unmarshal(login.Body.Bytes(), &access); err != nil {
@@ -50,6 +51,9 @@ func TestCurrentUserIntegration(t *testing.T) {
 			user := currentUserResponse(t, w)
 			if user.Id != p.UserID || string(user.Email) != p.UserID.String()+"@example.test" || user.FullName != "Тест" || string(user.Role) != role || user.CanSubmit {
 				t.Fatal("current user does not match the database")
+			}
+			if got := accessResponse(t, c, sessionRequest(c, "/auth/refresh", "", cookie)); got != p {
+				t.Fatal("refreshed token does not match the current user")
 			}
 			if role == model.RoleClient {
 				if user.Organization == nil || user.Organization.Id != p.OrgID || user.Organization.Inn != "7707083893" || user.Organization.Name != "Тест" {
@@ -73,10 +77,14 @@ func TestCurrentUserIntegration(t *testing.T) {
 					t.Fatal("current user trusted stale JWT role or organization")
 				}
 			} else if user.Organization != nil {
-				t.Fatal("staff profile contains an organization")
+				t.Fatalf("%s profile contains an organization", role)
 			}
 			checkStatus(t, sessionRequest(c, "/auth/logout", "", cookie), 204)
-			// Logout revokes refresh, while an issued access JWT keeps its own TTL.
+			replay := sessionRequest(c, "/auth/refresh", "", cookie)
+			checkStatus(t, replay, http.StatusUnauthorized)
+			if strings.Contains(replay.Body.String(), `"access_token"`) {
+				t.Fatal("refresh after logout returned an access token")
+			}
 			checkStatus(t, currentUserRequest(c, access.AccessToken), 200)
 			if _, err := db.Exec(t.Context(), `UPDATE users SET is_active=false WHERE id=$1`, p.UserID); err != nil {
 				t.Fatal(err)

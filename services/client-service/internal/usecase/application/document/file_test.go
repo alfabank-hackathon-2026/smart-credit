@@ -99,7 +99,6 @@ func officeArchive(t *testing.T, mainPart string) []byte {
 	return data.Bytes()
 }
 
-// Minimal OLE directory fixture for format identification, not a full document.
 func oleContainer(streamName string) []byte {
 	data := make([]byte, 1536)
 	copy(data, []byte{0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1})
@@ -107,24 +106,27 @@ func oleContainer(streamName string) []byte {
 	binary.LittleEndian.PutUint16(data[28:], 0xfffe)
 	binary.LittleEndian.PutUint16(data[30:], 9)
 	binary.LittleEndian.PutUint16(data[32:], 6)
-	binary.LittleEndian.PutUint32(data[44:], 1)    // FAT sector count.
-	binary.LittleEndian.PutUint32(data[48:], 0)    // Directory sector.
-	binary.LittleEndian.PutUint32(data[56:], 4096) // Mini-stream cutoff.
+	binary.LittleEndian.PutUint32(data[44:], 1)
+	binary.LittleEndian.PutUint32(data[48:], 0)
+	binary.LittleEndian.PutUint32(data[56:], 4096)
 	binary.LittleEndian.PutUint32(data[60:], 0xfffffffe)
 	binary.LittleEndian.PutUint32(data[68:], 0xfffffffe)
 	for offset := 76; offset < 512; offset += 4 {
 		binary.LittleEndian.PutUint32(data[offset:], 0xffffffff)
 	}
-	binary.LittleEndian.PutUint32(data[76:], 1) // FAT lives in sector 1.
+	binary.LittleEndian.PutUint32(data[76:], 1)
 	entry := data[512:640]
 	name := utf16.Encode([]rune(streamName + "\x00"))
+	if len(name) > 32 {
+		panic("test stream name exceeds the OLE directory field")
+	}
 	for i, char := range name {
 		binary.LittleEndian.PutUint16(entry[i*2:], char)
 	}
-	binary.LittleEndian.PutUint16(entry[64:], uint16(len(name)*2))
-	entry[66] = 2 // User stream.
+	binary.LittleEndian.PutUint16(entry[64:], uint16(len(name)*2)) // #nosec G115 -- the OLE name has at most 32 UTF-16 code units.
+	entry[66] = 2
 	binary.LittleEndian.PutUint32(entry[116:], 0xfffffffe)
-	binary.LittleEndian.PutUint32(data[1024:], 0xfffffffe) // End of directory chain.
-	binary.LittleEndian.PutUint32(data[1028:], 0xfffffffd) // FAT sector.
+	binary.LittleEndian.PutUint32(data[1024:], 0xfffffffe)
+	binary.LittleEndian.PutUint32(data[1028:], 0xfffffffd)
 	return data
 }

@@ -6,9 +6,11 @@ import (
 	"github.com/google/uuid"
 )
 
-type userIDContextKey struct{}
-type analystIDContextKey struct{}
-type accessTokenContextKey struct{}
+type (
+	userIDContextKey      struct{}
+	analystIDContextKey   struct{}
+	accessTokenContextKey struct{}
+)
 
 func WithUserID(ctx context.Context, userID uuid.UUID) context.Context {
 	return context.WithValue(ctx, userIDContextKey{}, userID)

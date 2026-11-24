@@ -3,8 +3,9 @@ package product
 import (
 	"testing"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/testutil"
 	"github.com/google/uuid"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/testutil"
 )
 
 func TestPurposeRanksWithoutHidingProductsIntegration(t *testing.T) {

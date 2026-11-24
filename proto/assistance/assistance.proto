@@ -1,0 +1,129 @@
+syntax = "proto3";
+
+package smartcredit.assistance.v1;
+option go_package = "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistance;assistancepb";
+
+import "google/protobuf/timestamp.proto";
+
+message AssistanceEvent {
+  string event_id = 1;
+  string aggregate_type = 2;
+  string aggregate_id = 3;
+  int64 aggregate_version = 4;
+  google.protobuf.Timestamp occurred_at = 5;
+  string correlation_id = 6;
+  string producer = 7;
+  uint32 schema_version = 8;
+  oneof payload {
+    AssistanceRequested assistance_requested = 10;
+    AssistanceRequestCancelled assistance_request_cancelled = 11;
+    AssistanceGrantActivated assistance_grant_activated = 12;
+    AssistanceGrantRevoked assistance_grant_revoked = 13;
+    AssignmentPublicStatePublished assignment_public_state_published = 14;
+  }
+}
+
+message Scope {
+  string need_id = 1;
+  optional string application_id = 2;
+}
+
+message AssistanceSnapshot {
+  string assistance_id = 1;
+  string assistance_request_id = 2;
+  string org_id = 3;
+  Scope scope = 4;
+  int64 request_version = 5;
+  int64 consent_version = 6;
+  AssistanceLifecycle lifecycle = 7;
+  google.protobuf.Timestamp created_at = 8;
+  optional CloseReason close_reason = 9;
+  google.protobuf.Timestamp closed_at = 10;
+}
+
+enum AssistanceLifecycle {
+  ASSISTANCE_LIFECYCLE_UNSPECIFIED = 0;
+  ASSISTANCE_LIFECYCLE_OPEN = 1;
+  ASSISTANCE_LIFECYCLE_CLOSED = 2;
+}
+
+enum CloseReason {
+  CLOSE_REASON_UNSPECIFIED = 0;
+  CLOSE_REASON_CLIENT_CANCELLED = 1;
+  CLOSE_REASON_DRAFT_DELETED = 2;
+  CLOSE_REASON_NEED_COMPLETED = 3;
+  CLOSE_REASON_APPLICATION_TERMINAL = 4;
+}
+
+message GrantSnapshot {
+  string grant_id = 1;
+  int64 grant_version = 2;
+  string assistance_id = 3;
+  string assistance_request_id = 4;
+  string assignment_id = 5;
+  string agent_id = 6;
+  string org_id = 7;
+  Scope scope = 8;
+  GrantStatus status = 9;
+  google.protobuf.Timestamp activated_at = 10;
+}
+
+enum GrantStatus {
+  GRANT_STATUS_UNSPECIFIED = 0;
+  GRANT_STATUS_ACTIVE = 1;
+  GRANT_STATUS_REVOKED = 2;
+}
+
+message AssistanceRequested { AssistanceSnapshot assistance = 1; }
+message AssistanceRequestCancelled {
+  AssistanceSnapshot assistance = 1;
+  GrantSnapshot revoked_grant = 2;
+}
+message AssistanceGrantActivated {
+  AssistanceSnapshot assistance = 1;
+  GrantSnapshot grant = 2;
+}
+message AssistanceGrantRevoked {
+  AssistanceSnapshot assistance = 1;
+  GrantSnapshot grant = 2;
+  CloseReason reason = 3;
+}
+
+message AssignmentPublicStatePublished {
+  string assignment_id = 1;
+  int64 assignment_version = 2;
+  string assistance_id = 3;
+  string assistance_request_id = 4;
+  int64 request_version = 5;
+  string org_id = 6;
+  Scope scope = 7;
+  string agent_id = 8;
+  AssignmentStatus status = 9;
+  google.protobuf.Timestamp offered_at = 10;
+  google.protobuf.Timestamp expires_at = 11;
+  optional string grant_id = 12;
+  optional int64 grant_version = 13;
+  optional AssignmentReason reason = 14;
+}
+
+enum AssignmentStatus {
+  ASSIGNMENT_STATUS_UNSPECIFIED = 0;
+  ASSIGNMENT_STATUS_OFFERED = 1;
+  ASSIGNMENT_STATUS_PENDING_ACTIVATION = 2;
+  ASSIGNMENT_STATUS_ACTIVE = 3;
+  ASSIGNMENT_STATUS_DECLINED = 4;
+  ASSIGNMENT_STATUS_EXPIRED = 5;
+  ASSIGNMENT_STATUS_ACTIVATION_REJECTED = 6;
+  ASSIGNMENT_STATUS_CLOSED = 7;
+}
+
+enum AssignmentReason {
+  ASSIGNMENT_REASON_UNSPECIFIED = 0;
+  ASSIGNMENT_REASON_AGENT_DECLINED = 1;
+  ASSIGNMENT_REASON_OFFER_TIMEOUT = 2;
+  ASSIGNMENT_REASON_REQUEST_CLOSED = 3;
+  ASSIGNMENT_REASON_SCOPE_CHANGED = 4;
+  ASSIGNMENT_REASON_CLIENT_CANCELLED = 5;
+  ASSIGNMENT_REASON_DRAFT_DELETED = 6;
+  ASSIGNMENT_REASON_APPLICATION_TERMINAL = 7;
+}

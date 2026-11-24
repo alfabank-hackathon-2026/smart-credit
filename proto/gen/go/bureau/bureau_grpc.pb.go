@@ -29,9 +29,7 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type BureauServiceClient interface {
 	GetAssessmentSources(ctx context.Context, in *AssessmentSourcesRequest, opts ...grpc.CallOption) (*AssessmentSourcesResponse, error)
-	// Упрощённые ЕГРЮЛ/ЕГРИП и ФНС «Прозрачный бизнес».
 	GetCompanyProfile(ctx context.Context, in *CompanyProfileRequest, opts ...grpc.CallOption) (*CompanyProfileResponse, error)
-	// Упрощённое БКИ.
 	GetCreditHistory(ctx context.Context, in *CreditHistoryRequest, opts ...grpc.CallOption) (*CreditHistoryResponse, error)
 }
 
@@ -78,9 +76,7 @@ func (c *bureauServiceClient) GetCreditHistory(ctx context.Context, in *CreditHi
 // for forward compatibility.
 type BureauServiceServer interface {
 	GetAssessmentSources(context.Context, *AssessmentSourcesRequest) (*AssessmentSourcesResponse, error)
-	// Упрощённые ЕГРЮЛ/ЕГРИП и ФНС «Прозрачный бизнес».
 	GetCompanyProfile(context.Context, *CompanyProfileRequest) (*CompanyProfileResponse, error)
-	// Упрощённое БКИ.
 	GetCreditHistory(context.Context, *CreditHistoryRequest) (*CreditHistoryResponse, error)
 	mustEmbedUnimplementedBureauServiceServer()
 }

@@ -6,6 +6,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/generated"
 	applicationcancel "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/application/cancel"
 	applicationcreate "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/application/create"
@@ -105,7 +108,9 @@ func New(params Params) http.Handler {
 		ResponseErrorHandlerFunc: responseErrorHandler,
 		RequestErrorHandlerFunc:  requestErrorHandler,
 	})
-	handler := generated.HandlerWithOptions(strictHandler, generated.ChiServerOptions{ErrorHandlerFunc: requestErrorHandler})
+	router := chi.NewRouter()
+	router.Use(telemetry.CaptureRoute)
+	handler := generated.HandlerWithOptions(strictHandler, generated.ChiServerOptions{BaseRouter: router, ErrorHandlerFunc: requestErrorHandler})
 	clientHandler := handler
 	if params.Assessment != nil {
 		clientHandler = params.Assessment.Wrap(handler)

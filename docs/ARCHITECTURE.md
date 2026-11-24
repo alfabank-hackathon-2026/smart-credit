@@ -11,7 +11,8 @@ flowchart LR
 
     subgraph compose["Docker Compose: deploy/docker-compose.yml"]
         web["web<br/>nginx + статика<br/>:3000"]
-        gateway["gateway<br/>nginx, dev<br/>:8000"]
+        client_gateway["client-gateway<br/>nginx<br/>:8000"]
+        bank_gateway["backoffice-gateway<br/>nginx<br/>:8001"]
         swagger["swagger-ui<br/>:8081"]
         auth["auth<br/>Go, :8082"]
         client["client-service<br/>Go, :8083"]
@@ -33,15 +34,17 @@ flowchart LR
     browser -->|"/api/auth, /api/.well-known"| web
     browser -->|"/api/client"| web
     browser -->|"/api/backoffice"| web
-    web -->|"/auth/*"| auth
-    web -->|"/client/*"| client
-    web -->|"/backoffice/*"| bank
-
-    swagger_user --> gateway
-    gateway -->|"/docs/"| swagger
-    gateway -->|"/api/auth"| auth
-    gateway -->|"/api/client"| client
-    gateway -->|"/api/backoffice"| bank
+    web -->|"/api/auth, /api/client"| client_gateway
+    web -->|"/api/backoffice"| bank_gateway
+    swagger_user --> swagger
+    swagger_user --> client_gateway
+    swagger_user --> bank_gateway
+    swagger --> client_gateway
+    swagger --> bank_gateway
+    client_gateway -->|"/auth, JWKS"| auth
+    bank_gateway -->|"/auth, JWKS"| auth
+    client_gateway -->|"/client/*"| client
+    bank_gateway -->|"/backoffice/*"| bank
 
     auth --- auth_db
     client --- client_db
@@ -67,7 +70,8 @@ flowchart LR
 | Компонент | Порт на хосте | Ответственность |
 |---|---|---|
 | `web` | 3000 | Единая точка входа: статика React и прокси `/api/auth`, `/api/.well-known`, `/api/client`, `/api/backoffice` внутри compose-сети. Остальные `/api/*` → 404. |
-| `gateway` | 8000 | Dev-шлюз для Swagger и Postman: `/docs/` → swagger-ui, спецификации `/api/{auth,client,bank,common,assessment}.yaml`, `/api/auth`, `/api/client`, `/api/backoffice`, `/internal/{auth,client,bank}/*` внутри compose-сети (`/internal/bank/*` → `bank-service:8080`). |
+| `client-gateway` | 8000 | Только клиентские API, четыре auth-маршрута и JWKS; остальные пути 404. |
+| `backoffice-gateway` | 8001 | Только банковские API, четыре auth-маршрута и JWKS; остальные пути 404. |
 | `swagger-ui` | 8081 | Swagger UI по `api/auth.yaml`, `client.yaml`, `bank.yaml`, `assessment.yaml`. |
 | `auth` | 8082 | Логин, refresh-cookie, `me`, выпуск RS256 JWT, `/.well-known/jwks.json`. Роли `CLIENT`, `ANALYST`, `ADMIN`. БД `auth_db`. |
 | `client-service` | 8083 | Профиль компании, каталог (проекция), черновики, документы, отправка и действия клиента, Help клиента, проекция публичной оценки. Файлы — в volume `client_documents`. БД `client_db`. |
@@ -79,7 +83,7 @@ flowchart LR
 | `kafka` | 9092 (внутри 19092) | Apache Kafka 3.9.2 KRaft, топики `client.events` и `bank.events` по одной партиции (`make infra-up`). |
 | Ollama | 11434 | Локально запускается на хосте и не входит в compose; на публичном сервере — контейнер из `deploy/server/compose.server.yml`. Модель по умолчанию `OLLAMA_MODEL=qwen2.5:7b`. |
 
-Swagger UI открывается через gateway (`http://localhost:8000/docs/`) или напрямую на `http://localhost:8081` (`make docs-up`); gateway раздаёт спецификации `auth`, `client`, `bank`, `common` и `assessment`.
+Swagger UI открывается на `http://localhost:8081` (`make docs-up`). Спецификации раздаёт его nginx, запросы Try it out проходят через соответствующий Gateway. `/internal/*` и backend health/readiness через публичные входы недоступны.
 
 ## Ключевые свойства
 

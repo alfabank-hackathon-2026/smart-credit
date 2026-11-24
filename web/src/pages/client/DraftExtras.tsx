@@ -31,7 +31,6 @@ export function HintsPanel({ hints, onFix }: { hints: Hint[]; onFix: (fix: NonNu
   );
 }
 
-// PreferencesSection: what matters to the client if the bank cannot give exactly what was asked.
 export function PreferencesSection({ prefs, onChange, amountKopecks }: { prefs: AssessmentPreferences; onChange: (p: AssessmentPreferences) => void; amountKopecks: number | undefined }) {
   type Priority = "KEEP_AMOUNT" | "LOW_PAYMENT" | "LOW_TOTAL_COST";
   const priority = (prefs.priority || "KEEP_AMOUNT") as Priority;
@@ -40,7 +39,6 @@ export function PreferencesSection({ prefs, onChange, amountKopecks }: { prefs: 
     for (const key of Object.keys(next) as (keyof AssessmentPreferences)[]) if (next[key] === null || next[key] === undefined) delete next[key];
     onChange(next);
   };
-  // Unparsable text («50 тыс») keeps the saved value and shows why instead of clearing it.
   const [invalid, setInvalid] = useState<{ payment?: boolean; min?: boolean }>({});
   const amountField = (key: "payment" | "min", field: "max_payment_kopecks" | "minimum_useful_amount_kopecks") => (v: number | null | undefined) => {
     setInvalid((prev) => ({ ...prev, [key]: v === null }));
@@ -91,7 +89,6 @@ export function PreferencesSection({ prefs, onChange, amountKopecks }: { prefs: 
 
 const stageOrder = ["SUBMIT", "ASSESSMENT", "ON_REQUEST"] as const;
 
-// RequirementsSection shows the bank's plan for this draft: what is needed now, what later, and why.
 export function RequirementsSection({
   applicationId,
   plan,

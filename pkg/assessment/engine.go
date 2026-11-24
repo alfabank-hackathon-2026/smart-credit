@@ -10,6 +10,14 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/creditcalc"
 )
 
+const (
+	qualityDeclared   = "DECLARED"
+	qualityProvided   = "PROVIDED"
+	statusNeedsInfo   = "NEEDS_INFO"
+	statusAssessed    = "ASSESSED"
+	qualityCalculated = "CALCULATED"
+)
+
 func ValidateSubmission(s Submission, amount int64) error {
 	if s.SchemaVersion != 1 {
 		return errors.New("UNSUPPORTED_ASSESSMENT_SCHEMA")
@@ -22,12 +30,11 @@ func ValidateSubmission(s Submission, amount int64) error {
 		if len(s.Financials.Months) > 12 || len(s.Financials.DebtPayments) > 1200 {
 			return errors.New("INPUT_TOO_LARGE")
 		}
-		// Client transport cannot assert independently verified facts.
-		if s.Financials.Provenance.Quality != "DECLARED" && s.Financials.Provenance.Quality != "PROVIDED" {
+		if s.Financials.Provenance.Quality != qualityDeclared && s.Financials.Provenance.Quality != qualityProvided {
 			return errors.New("CLIENT_CANNOT_VERIFY_DATA")
 		}
 		for _, m := range s.Financials.Months {
-			if m.Provenance.Quality != "DECLARED" && m.Provenance.Quality != "PROVIDED" {
+			if m.Provenance.Quality != qualityDeclared && m.Provenance.Quality != qualityProvided {
 				return errors.New("CLIENT_CANNOT_VERIFY_DATA")
 			}
 		}
@@ -50,20 +57,20 @@ func Evaluate(in Input) Result {
 	}
 	if err := ValidateSubmission(in.Submission, in.RequestedAmount); err != nil {
 		r.Issues = append(r.Issues, issue(err.Error(), "preferences", "Проверьте предпочтения и происхождение данных"))
-		r.Status = "NEEDS_INFO"
+		r.Status = statusNeedsInfo
 		return r
 	}
-	if r.Checks.Conclusion == "BLOCK" {
+	if r.Checks.Conclusion == conclusionBlock {
 		r.Status = "REJECT"
 		return r
 	}
-	if r.Checks.Conclusion != "CLEAR" {
+	if r.Checks.Conclusion != conclusionClear {
 		return r
 	}
 	f, issues := Normalize(in)
 	r.Issues = issues
 	if len(issues) > 0 {
-		r.Status = "NEEDS_INFO"
+		r.Status = statusNeedsInfo
 		for _, i := range issues {
 			if i.Code == "SOURCE_CONFLICT" || i.Code == "DEBT_CONFLICT" {
 				r.Status = "MANUAL_REVIEW"
@@ -73,8 +80,8 @@ func Evaluate(in Input) Result {
 	}
 	r.Financial = &f
 	r.Risk = Score(f, in.Sources.Credit)
-	if r.Risk.Status != "ASSESSED" {
-		r.Status = "NEEDS_INFO"
+	if r.Risk.Status != statusAssessed {
+		r.Status = statusNeedsInfo
 		r.Issues = append(r.Issues, r.Risk.Issues...)
 		return r
 	}
@@ -120,7 +127,7 @@ func Diff(previous, current Result) []Change {
 		if reflect.DeepEqual(old, new) {
 			return
 		}
-		c := Change{PreviousAssessmentID: previous.ID, CurrentAssessmentID: current.ID, Path: path, Previous: old, Current: new, Unit: unit, Quality: "CALCULATED", EvidenceRefs: []string{previous.ID, current.ID}}
+		c := Change{PreviousAssessmentID: previous.ID, CurrentAssessmentID: current.ID, Path: path, Previous: old, Current: new, Unit: unit, Quality: qualityCalculated, EvidenceRefs: []string{previous.ID, current.ID}}
 		if previous.Financial != nil {
 			c.PreviousPeriodFrom = previous.Financial.PeriodFrom
 			c.PreviousPeriodTo = previous.Financial.PeriodTo

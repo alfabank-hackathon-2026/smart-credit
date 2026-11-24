@@ -6,8 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
 	"github.com/google/uuid"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
 )
 
 type repositoryStub struct {
@@ -33,11 +34,13 @@ func (a *assistantStub) Summarize(_ context.Context, facts Facts) (string, strin
 
 func TestSummaryUsesMinimalCaseFacts(t *testing.T) {
 	id := uuid.New()
-	caseItem := model.Case{ID: id, ProductName: "Оборотный кредит", Status: model.CaseStatusManualReview,
+	caseItem := model.Case{
+		ID: id, ProductName: "Оборотный кредит", Status: model.CaseStatusManualReview,
 		Application:    model.SubmittedApplication{Purpose: "WORKING_CAPITAL"},
 		Score:          &model.ScoreResult{AssessmentStatus: "ASSESSED", Grade: "B", Reasons: []model.ScoreReason{{Code: "NO_OVERDUE", Description: "Нет просрочек"}}},
 		TriggeredRules: []string{"REVIEW_REQUIRED"},
-		Company:        model.Company{INN: "7707083893", Name: "Internal company name"}}
+		Company:        model.Company{INN: "7707083893", Name: "Internal company name"},
+	}
 	assistant := &assistantStub{text: "  Краткое резюме.  ", source: "assistant"}
 	result, err := New(repositoryStub{caseItem: caseItem, found: true}, assistant).Execute(context.Background(), id)
 	if err != nil || result.Text != "Краткое резюме." || result.Source != "assistant" {
@@ -56,10 +59,12 @@ func TestSummaryUsesMinimalCaseFacts(t *testing.T) {
 }
 
 func TestSummaryFallsBackWhenAssistantFails(t *testing.T) {
-	caseItem := model.Case{ID: uuid.New(), ProductName: "Оборотный кредит", Status: model.CaseStatusScoring,
+	caseItem := model.Case{
+		ID: uuid.New(), ProductName: "Оборотный кредит", Status: model.CaseStatusScoring,
 		Application: model.SubmittedApplication{Purpose: "WORKING_CAPITAL"},
 		Score:       &model.ScoreResult{AssessmentStatus: "ASSESSED", Grade: "B"},
-		Company:     model.Company{INN: "7707083893"}}
+		Company:     model.Company{INN: "7707083893"},
+	}
 	assistant := &assistantStub{err: errors.New("unavailable")}
 	result, err := New(repositoryStub{caseItem: caseItem, found: true}, assistant).Execute(context.Background(), caseItem.ID)
 	if err != nil || result.Source != "template" || !strings.Contains(result.Text, "Скоринговый грейд — B.") ||
@@ -73,8 +78,10 @@ func TestSummaryFallsBackWhenAssistantFails(t *testing.T) {
 }
 
 func TestUnknownRuleDoesNotLeakCode(t *testing.T) {
-	caseItem := model.Case{ID: uuid.New(), Status: model.CaseStatusManualReview,
-		TriggeredRules: []string{"NEW_RULE"}}
+	caseItem := model.Case{
+		ID: uuid.New(), Status: model.CaseStatusManualReview,
+		TriggeredRules: []string{"NEW_RULE"},
+	}
 	facts := factsFromCase(caseItem)
 	text := template(facts)
 	if len(facts.RuleFacts) != 1 || facts.RuleFacts[0].Description == "" ||

@@ -6,9 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 )
 
 func TestGetMapsProduct(t *testing.T) {

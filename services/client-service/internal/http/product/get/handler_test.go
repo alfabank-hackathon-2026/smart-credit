@@ -8,12 +8,13 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/middleware"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
-	"github.com/google/uuid"
 )
 
 type verifierMock struct{ principal model.Principal }
@@ -29,7 +30,7 @@ func TestHandleReturnsProduct(t *testing.T) {
 		PurposeTags: []string{"WORKING_CAPITAL"}, MinAmountKopecks: 100, MaxAmountKopecks: 200,
 		MinTermMonths: 3, MaxTermMonths: 12, RequiredDocumentTypes: []string{"BANK_STATEMENT"},
 	}}
-	response, err := New(usecase).Handle(withClient(t), generated.GetClientProductRequestObject{ProductId: common.Id(id)})
+	response, err := New(usecase).Handle(withClient(t), generated.GetClientProductRequestObject{ProductId: id})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +42,7 @@ func TestHandleReturnsProduct(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if recorder.Code != http.StatusOK || usecase.id != id || body.Id != common.Id(id) || body.Code != "EXPRESS" ||
+	if recorder.Code != http.StatusOK || usecase.id != id || body.Id != id || body.Code != "EXPRESS" ||
 		body.MinAmount.AmountKopecks != 100 || body.MinAmount.Currency != common.MoneyCurrencyRUB {
 		t.Fatalf("status = %d, id = %s, body = %+v", recorder.Code, usecase.id, body)
 	}
@@ -49,7 +50,7 @@ func TestHandleReturnsProduct(t *testing.T) {
 
 func TestHandleMapsProductNotFound(t *testing.T) {
 	usecase := &usecaseMock{err: domain.ErrProductNotFound}
-	response, err := New(usecase).Handle(withClient(t), generated.GetClientProductRequestObject{ProductId: common.Id(uuid.New())})
+	response, err := New(usecase).Handle(withClient(t), generated.GetClientProductRequestObject{ProductId: uuid.New()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +69,7 @@ func TestHandleMapsProductNotFound(t *testing.T) {
 
 func TestHandleMapsUnexpectedError(t *testing.T) {
 	usecase := &usecaseMock{err: errors.New("database unavailable")}
-	response, err := New(usecase).Handle(withClient(t), generated.GetClientProductRequestObject{ProductId: common.Id(uuid.New())})
+	response, err := New(usecase).Handle(withClient(t), generated.GetClientProductRequestObject{ProductId: uuid.New()})
 	if err != nil {
 		t.Fatal(err)
 	}

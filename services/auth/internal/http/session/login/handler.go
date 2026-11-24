@@ -5,10 +5,11 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/go-playground/validator/v10"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/model"
-	"github.com/go-playground/validator/v10"
 )
 
 type Handler struct {
@@ -30,6 +31,8 @@ func (h *Handler) Login(ctx context.Context, request generated.LoginRequestObjec
 		return nil, err
 	}
 	cookie := h.params.Cookies.Set(result.RefreshToken, result.RefreshExpiresAt)
-	return generated.Login200JSONResponse{Body: generated.AccessTokenResponse{AccessToken: result.AccessToken.Token,
-		TokenType: generated.Bearer, ExpiresIn: result.AccessToken.ExpiresIn}, Headers: generated.Login200ResponseHeaders{SetCookie: &cookie}}, nil
+	return generated.Login200JSONResponse{Body: generated.AccessTokenResponse{
+		AccessToken: result.AccessToken.Token,
+		TokenType:   generated.Bearer, ExpiresIn: result.AccessToken.ExpiresIn,
+	}, Headers: generated.Login200ResponseHeaders{SetCookie: &cookie}}, nil
 }

@@ -5,11 +5,12 @@ import (
 	"errors"
 	"testing"
 
-	bureaupb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/bureau"
-	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+
+	bureaupb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/bureau"
+	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 )
 
 type rpcStub struct {
@@ -62,8 +63,8 @@ func TestInvalidResponseAndKnownZero(t *testing.T) {
 		return &bureaupb.CreditHistoryResponse{TotalDebt: &commonpb.Money{Currency: "USD"}}, nil
 	}
 	_, err = New(rpc).GetCreditHistory(t.Context(), "9876543210")
-	if !errors.Is(err, ErrInvalidResponse) {
-		t.Fatalf("invalid response = %v", err)
+	if !errors.Is(err, ErrInvalidResponse) || rpc.creditCalls != 2 {
+		t.Fatalf("invalid response = %v, calls = %d", err, rpc.creditCalls)
 	}
 }
 

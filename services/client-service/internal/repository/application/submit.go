@@ -7,20 +7,22 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
-
-	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
-	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
+	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
+	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
 )
 
 const submitIdempotencyRoutePrefix = "POST /client/applications/"
@@ -82,7 +84,7 @@ func (r *Repository) Submit(ctx context.Context, params model.SubmitApplicationP
 	if err != nil {
 		return model.Application{}, err
 	}
-	if snapshot.application.Status != "DRAFT" {
+	if snapshot.application.Status != statusDraft {
 		return model.Application{}, domain.ErrApplicationNotDraft
 	}
 	if err := validateSubmitSnapshot(snapshot); err != nil {
@@ -112,7 +114,8 @@ func (r *Repository) Submit(ctx context.Context, params model.SubmitApplicationP
 		WHERE id = $1 AND org_id = $2 AND status = 'DRAFT'
 		RETURNING version, client_event_version, updated_at`,
 		params.ApplicationID, params.OrgID, newVersion, newClientEventVersion).Scan(
-		&application.Version, &newClientEventVersion, &application.UpdatedAt); err != nil {
+		&application.Version, &newClientEventVersion, &application.UpdatedAt,
+	); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return model.Application{}, domain.ErrApplicationNotDraft
 		}
@@ -121,7 +124,7 @@ func (r *Repository) Submit(ctx context.Context, params model.SubmitApplicationP
 
 	event := &eventspb.Event{
 		EventId:          eventID.String(),
-		AggregateType:    "APPLICATION",
+		AggregateType:    aggregateApplication,
 		AggregateId:      params.ApplicationID.String(),
 		AggregateVersion: newClientEventVersion,
 		OccurredAt:       timestamppb.New(application.UpdatedAt),
@@ -155,10 +158,11 @@ func (r *Repository) Submit(ctx context.Context, params model.SubmitApplicationP
 		uuid.New(), params.ApplicationID, params.UserID, eventID, application.UpdatedAt); err != nil {
 		return model.Application{}, fmt.Errorf("create submission timeline: %w", err)
 	}
+	traceparent, tracestate := telemetry.TraceHeaders(ctx)
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO outbox (event_id, aggregate_id, aggregate_version, event_type, payload)
-		VALUES ($1, $2, $3, 'ApplicationSubmitted', $4)`,
-		eventID, params.ApplicationID, newClientEventVersion, payload); err != nil {
+		INSERT INTO outbox (event_id, aggregate_id, aggregate_version, event_type, payload, traceparent, tracestate)
+		VALUES ($1, $2, $3, 'ApplicationSubmitted', $4, $5, $6)`,
+		eventID, params.ApplicationID, newClientEventVersion, payload, traceparent, tracestate); err != nil {
 		return model.Application{}, fmt.Errorf("save application submitted outbox event: %w", err)
 	}
 
@@ -197,7 +201,8 @@ func (r *Repository) loadSubmitSnapshot(ctx context.Context, tx Tx, params model
 		&result.application.ID, &clientUserID, &result.application.ProductID,
 		&result.application.ProductVersion, &companyRaw, &productRaw, &amount,
 		&term, &purpose, &result.application.Status, &result.application.Version,
-		&result.clientEventVersion, &result.application.CreatedAt, &result.application.UpdatedAt, &result.application.RequirementsReferenceDate, &result.application.PurposeDescription)
+		&result.clientEventVersion, &result.application.CreatedAt, &result.application.UpdatedAt, &result.application.RequirementsReferenceDate, &result.application.PurposeDescription,
+	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return submitSnapshot{}, domain.ErrApplicationNotFound
 	}
@@ -212,7 +217,6 @@ func (r *Repository) loadSubmitSnapshot(ctx context.Context, tx Tx, params model
 	if err := json.Unmarshal(productRaw, &result.product); err != nil {
 		return submitSnapshot{}, fmt.Errorf("decode product snapshot for submission: %w", err)
 	}
-	// Preserve the fields that are present so validation can name only what is missing.
 	result.application.Form = &model.ApplicationForm{AmountKopecks: valueOrZero(amount), TermMonths: valueOrZero(term), Purpose: valueOrEmpty(purpose), PurposeDescription: result.application.PurposeDescription}
 	rows, err := tx.Query(ctx, `
 		SELECT id, document_type, file_name, sha256, is_mock, uploaded_at, requirement_id, coverage_from, coverage_to
@@ -238,7 +242,7 @@ func (r *Repository) loadSubmitSnapshot(ctx context.Context, tx Tx, params model
 }
 
 func validateSubmitSnapshot(snapshot submitSnapshot) error {
-	if snapshot.application.Form != nil && snapshot.application.Form.Purpose == "OTHER" && strings.TrimSpace(snapshot.application.Form.PurposeDescription) == "" {
+	if snapshot.application.Form != nil && snapshot.application.Form.Purpose == purposeOther && strings.TrimSpace(snapshot.application.Form.PurposeDescription) == "" {
 		return domain.InvalidFields(domain.ErrInvalidApplication, "Опишите, на что нужны деньги.")
 	}
 	if snapshot.product.RequirementsPolicyVersion != nil {
@@ -302,7 +306,7 @@ func documentLabel(value string) string {
 
 func validPurpose(value string) bool {
 	switch value {
-	case "WORKING_CAPITAL", "EQUIPMENT", "EXPANSION", "OTHER":
+	case "WORKING_CAPITAL", "EQUIPMENT", "EXPANSION", purposeOther:
 		return true
 	default:
 		return false
@@ -318,10 +322,14 @@ func moneyProto(value moneySnapshot) *commonpb.Money {
 }
 
 func formProto(value model.ApplicationForm) *commonpb.ApplicationForm {
+	var term int32
+	if months := value.TermMonths; months >= math.MinInt32 && months <= math.MaxInt32 {
+		term = int32(months)
+	}
 	return &commonpb.ApplicationForm{
-		Amount:             moneyProto(moneySnapshot{AmountKopecks: value.AmountKopecks, Currency: "RUB"}),
+		Amount:             moneyProto(moneySnapshot{AmountKopecks: value.AmountKopecks, Currency: currencyRUB}),
 		PurposeDescription: value.PurposeDescription,
-		TermMonths:         int32(value.TermMonths), Purpose: commonpb.PurposeTag(commonpb.PurposeTag_value["PURPOSE_TAG_"+value.Purpose]),
+		TermMonths:         term, Purpose: commonpb.PurposeTag(commonpb.PurposeTag_value["PURPOSE_TAG_"+value.Purpose]),
 	}
 }
 

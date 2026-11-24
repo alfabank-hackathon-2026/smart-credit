@@ -1,4 +1,3 @@
-// Package documentcleanup removes files only after a draft deletion commits.
 package documentcleanup
 
 import (
@@ -12,6 +11,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 )
 
 type Worker struct {
@@ -20,14 +21,12 @@ type Worker struct {
 }
 
 func New(db *pgxpool.Pool, storageDir string) *Worker { return &Worker{db: db, storageDir: storageDir} }
+
 func (w *Worker) Run(ctx context.Context, logger *slog.Logger) {
 	ticker := time.NewTicker(10 * time.Second)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
-		cleaned, err := w.CleanOne(ctx)
-		if err != nil {
-			logger.Error("draft document cleanup failed", "error", err)
-		}
+		cleaned, err := telemetry.Work(ctx, logger, "documentcleanup", w.CleanOne)
 		if err == nil && cleaned {
 			continue
 		}
@@ -39,7 +38,6 @@ func (w *Worker) Run(ctx context.Context, logger *slog.Logger) {
 	}
 }
 
-// CleanOne is retry-safe even if removing files succeeds but the DB commit fails.
 func (w *Worker) CleanOne(ctx context.Context) (bool, error) {
 	tx, err := w.db.Begin(ctx)
 	if err != nil {

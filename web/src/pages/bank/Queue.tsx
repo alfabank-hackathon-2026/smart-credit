@@ -38,7 +38,6 @@ export function QueuePage() {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
     else next.delete(key);
-    // The «больше суток» selection only makes sense for manual review.
     if (key === "status") next.delete("waiting");
     setParams(next);
   }

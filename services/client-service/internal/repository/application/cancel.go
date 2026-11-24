@@ -8,14 +8,18 @@ import (
 	"fmt"
 	"time"
 
-	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
+	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 )
+
+const aggregateApplication = "APPLICATION"
 
 func (r *Repository) CancelApplication(ctx context.Context, params model.CancelApplicationParams) (model.ActionAccepted, error) {
 	route := "POST /client/applications/" + params.ApplicationID.String() + "/cancel"
@@ -89,7 +93,7 @@ func (r *Repository) CancelApplication(ctx context.Context, params model.CancelA
 	clientEventVersion++
 	event := &eventspb.Event{
 		EventId:          eventID.String(),
-		AggregateType:    "APPLICATION",
+		AggregateType:    aggregateApplication,
 		AggregateId:      params.ApplicationID.String(),
 		AggregateVersion: clientEventVersion,
 		OccurredAt:       timestamppb.New(now),
@@ -124,10 +128,11 @@ func (r *Repository) CancelApplication(ctx context.Context, params model.CancelA
 		uuid.New(), params.ApplicationID, status, params.UserID, eventID, now); err != nil {
 		return model.ActionAccepted{}, fmt.Errorf("create application cancellation timeline: %w", err)
 	}
+	traceparent, tracestate := telemetry.TraceHeaders(ctx)
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO outbox (event_id, aggregate_id, aggregate_version, event_type, payload)
-		VALUES ($1, $2, $3, 'ApplicationCancelled', $4)`,
-		eventID, params.ApplicationID, clientEventVersion, payload); err != nil {
+		INSERT INTO outbox (event_id, aggregate_id, aggregate_version, event_type, payload, traceparent, tracestate)
+		VALUES ($1, $2, $3, 'ApplicationCancelled', $4, $5, $6)`,
+		eventID, params.ApplicationID, clientEventVersion, payload, traceparent, tracestate); err != nil {
 		return model.ActionAccepted{}, fmt.Errorf("save application cancellation outbox event: %w", err)
 	}
 

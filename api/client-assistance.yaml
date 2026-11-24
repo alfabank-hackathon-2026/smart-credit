@@ -1,0 +1,239 @@
+openapi: 3.1.0
+info:
+  title: Smart Credit Client Assistance API — proposal
+  version: 0.1.0-draft
+  description: Дополнение к client.yaml; владелец B1. Все объекты ограничены org_id
+    CLIENT JWT. Проект C0 для согласования, реализации пока нет.
+servers:
+- url: /api
+security:
+- BearerAuth: []
+paths:
+  /client/needs:
+    post:
+      operationId: createCreditNeed
+      summary: Создать потребность без фиктивной заявки
+      x-required-role: CLIENT
+      responses:
+        '201':
+          description: Успешный результат.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+            ETag:
+              description: Версия ресурса (assignment_version/request_version/need_version)
+                в двойных кавычках.
+              schema:
+                type: string
+                pattern: ^"[0-9]+"$
+          content:
+            application/json:
+              schema:
+                $ref: ./assistance-common.yaml#/components/schemas/Need
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ./assistance-common.yaml#/components/schemas/CreateNeed
+      parameters:
+      - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+  /client/assistance-requests:
+    post:
+      operationId: requestCreditAssistance
+      summary: Разрешить помощь для потребности либо существующего черновика
+      x-required-role: CLIENT
+      responses:
+        '201':
+          description: Успешный результат.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+            ETag:
+              description: Версия ресурса (assignment_version/request_version/need_version)
+                в двойных кавычках.
+              schema:
+                type: string
+                pattern: ^"[0-9]+"$
+          content:
+            application/json:
+              schema:
+                $ref: ./assistance-common.yaml#/components/schemas/Assistance
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ./assistance-common.yaml#/components/schemas/AssistanceRequest
+      parameters:
+      - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+  /client/assistances/{assistance_id}:
+    get:
+      operationId: getClientAssistance
+      summary: Получить собственное сопровождение
+      x-required-role: CLIENT
+      responses:
+        '200':
+          description: Успешный результат.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+            ETag:
+              description: Версия ресурса (assignment_version/request_version/need_version)
+                в двойных кавычках.
+              schema:
+                type: string
+                pattern: ^"[0-9]+"$
+          content:
+            application/json:
+              schema:
+                $ref: ./assistance-common.yaml#/components/schemas/Assistance
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '503':
+          $ref: '#/components/responses/Error503'
+      parameters:
+      - $ref: ./assistance-common.yaml#/components/parameters/AssistanceId
+  /client/assistances/{assistance_id}/cancel:
+    post:
+      operationId: cancelClientAssistance
+      summary: Прекратить сопровождение и отозвать доступ одной транзакцией
+      x-required-role: CLIENT
+      responses:
+        '200':
+          description: Успешный результат.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+            ETag:
+              description: Версия ресурса (assignment_version/request_version/need_version)
+                в двойных кавычках.
+              schema:
+                type: string
+                pattern: ^"[0-9]+"$
+          content:
+            application/json:
+              schema:
+                $ref: ./assistance-common.yaml#/components/schemas/Assistance
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '503':
+          $ref: '#/components/responses/Error503'
+      parameters:
+      - $ref: ./assistance-common.yaml#/components/parameters/AssistanceId
+      - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+      - $ref: ./common.yaml#/components/parameters/IfMatch
+      description: If-Match сравнивает request_version. Отмена допускается до и после
+        назначения. Транзакция закрывает assistance/request, отзывает grant и пишет
+        AssistanceRequestCancelled. Повтор с исходным ключом возвращает прежний результат
+        после проверки владения, до проверки старого If-Match.
+components:
+  securitySchemes:
+    BearerAuth:
+      $ref: ./common.yaml#/components/securitySchemes/BearerAuth
+  responses:
+    Error400:
+      description: Некорректный JSON, UUID или обязательный заголовок.
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem
+    Error401:
+      description: Не прошла проверка токена/сервисной идентичности.
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem
+    Error403:
+      description: Роль или действие не разрешены.
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem
+    Error404:
+      description: Объект отсутствует либо недоступен вызывающему.
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem
+    Error409:
+      description: VERSION_CONFLICT, ASSISTANCE_ALREADY_OPEN, IDEMPOTENCY_CONFLICT,
+        ASSIGNMENT_STATE_CONFLICT, OFFER_EXPIRED, REQUEST_CLOSED или SCOPE_CHANGED.
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem
+    Error410:
+      description: 'RESULT_DELETED: известный собственный результат удалён; не воскрешать.'
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem
+    Error422:
+      description: Не выполнены предметные ограничения.
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem
+    Error503:
+      description: Временная недоступность; повторить с тем же ключом.
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem

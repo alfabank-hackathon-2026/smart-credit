@@ -5,9 +5,10 @@ import (
 	"reflect"
 	"testing"
 
+	"google.golang.org/protobuf/encoding/protojson"
+
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	fixtures "github.com/alfabank-hackathon-2026/smart-credit/seed/profile-requirements"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 func TestFixtureRoundTrips(t *testing.T) {

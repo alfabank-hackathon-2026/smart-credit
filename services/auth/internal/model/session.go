@@ -21,7 +21,6 @@ type RefreshSecret struct {
 	Hash  [32]byte
 }
 
-// RefreshSession is the persisted session; it never contains the raw token.
 type RefreshSession struct {
 	Hash                 [32]byte
 	UserID               uuid.UUID

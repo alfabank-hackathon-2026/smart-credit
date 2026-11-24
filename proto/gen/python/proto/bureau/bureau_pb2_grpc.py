@@ -61,15 +61,13 @@ class BureauServiceServicer(object):
         raise NotImplementedError('Method not implemented!')
 
     def GetCompanyProfile(self, request, context):
-        """Упрощённые ЕГРЮЛ/ЕГРИП и ФНС «Прозрачный бизнес».
-        """
+        """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def GetCreditHistory(self, request, context):
-        """Упрощённое БКИ.
-        """
+        """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')

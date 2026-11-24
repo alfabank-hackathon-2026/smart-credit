@@ -6,8 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
 	"github.com/google/uuid"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
 )
 
 func TestValidateDecisionShapes(t *testing.T) {
@@ -84,7 +85,7 @@ func (s *decisionRepositoryStub) PrepareDecision(_ context.Context, _ Input) (Pr
 
 func (s *decisionRepositoryStub) Decide(_ context.Context, input Input) (model.Case, error) {
 	s.input = input
-	return model.Case{}, nil
+	return model.Case{ID: input.CaseID, Version: input.ExpectedVersion + 1}, nil
 }
 
 type decisionTransactionStub struct{ active bool }
@@ -131,9 +132,11 @@ func TestExecuteExplainsOutsideTransactionAndKeepsFallback(t *testing.T) {
 			repo := &decisionRepositoryStub{preview: Preview{RequestedProductName: "Оборотный кредит", OfferedProductName: "Гибкий кредит"}, ready: tt.ready}
 			tx := &decisionTransactionStub{}
 			assistant := &explanationStub{text: tt.text, err: tt.err, inTx: tx}
-			input := Input{CaseID: uuid.New(), AnalystID: uuid.New(), IdempotencyKey: uuid.New(), ExpectedVersion: 1,
+			input := Input{
+				CaseID: uuid.New(), AnalystID: uuid.New(), IdempotencyKey: uuid.New(), ExpectedVersion: 1,
 				Outcome: "COUNTER", Comment: "Внутренний комментарий", PublicReason: "Предлагаем другие условия.",
-				Offer: &Offer{ProductID: uuid.New(), AmountKopecks: 100000000, TermMonths: 12, RateBPS: 1600}}
+				Offer: &Offer{ProductID: uuid.New(), AmountKopecks: 100000000, TermMonths: 12, RateBPS: 1600},
+			}
 			if _, err := New(repo, tx, assistant).Execute(context.Background(), input); err != nil {
 				t.Fatal(err)
 			}
@@ -153,11 +156,14 @@ func TestExecuteExplainsOutsideTransactionAndKeepsFallback(t *testing.T) {
 func TestExecuteApproveHasTextWithoutAssistant(t *testing.T) {
 	repo := &decisionRepositoryStub{}
 	tx := &decisionTransactionStub{}
-	input := Input{CaseID: uuid.New(), AnalystID: uuid.New(), IdempotencyKey: uuid.New(), ExpectedVersion: 1,
+	input := Input{
+		CaseID: uuid.New(), AnalystID: uuid.New(), IdempotencyKey: uuid.New(), ExpectedVersion: 1,
 		Outcome: "APPROVE", Comment: "Внутренний комментарий",
-		Offer: &Offer{ProductID: uuid.New(), AmountKopecks: 100000000, TermMonths: 12, RateBPS: 1600}}
-	if _, err := New(repo, tx, nil).Execute(context.Background(), input); err != nil {
-		t.Fatal(err)
+		Offer: &Offer{ProductID: uuid.New(), AmountKopecks: 100000000, TermMonths: 12, RateBPS: 1600},
+	}
+	got, err := New(repo, tx, nil).Execute(context.Background(), input)
+	if err != nil || got.ID != input.CaseID || got.Version != input.ExpectedVersion+1 {
+		t.Fatalf("case = %+v, err = %v", got, err)
 	}
 	if repo.prepared || repo.input.ClientText != "По вашей заявке принято решение об одобрении." {
 		t.Fatalf("prepared=%t client text=%q", repo.prepared, repo.input.ClientText)

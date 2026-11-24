@@ -14,7 +14,6 @@ export const purposeHint: Record<PurposeTag, string> = {
   OTHER: "Нужно на разное или на то, чего нет в списке — опишите своими словами",
 };
 
-// The four purposes in the order the client chooses from.
 export const purposeOrder: PurposeTag[] = ["WORKING_CAPITAL", "EQUIPMENT", "EXPANSION", "OTHER"];
 
 export const documentLabel: Record<DocumentType, string> = {
@@ -27,6 +26,8 @@ export const documentLabel: Record<DocumentType, string> = {
   INCOME_LEDGER: "Книга учёта доходов и расходов",
   PATENT: "Патент",
   RECEIVABLES_PAYABLES: "Дебиторская и кредиторская задолженность",
+  GUARANTEE_AGREEMENT: "Договор поручительства",
+  COLLATERAL_DOCUMENT: "Документы по залогу",
 };
 
 export const documentHint: Record<DocumentType, string> = {
@@ -39,6 +40,8 @@ export const documentHint: Record<DocumentType, string> = {
   INCOME_LEDGER: "Книга учёта, соответствующая налоговому режиму",
   PATENT: "Выданный патент или комплект действующих патентов",
   RECEIVABLES_PAYABLES: "Расшифровка на указанную дату",
+  GUARANTEE_AGREEMENT: "Оформленный договор с поручителем",
+  COLLATERAL_DOCUMENT: "Документы на имущество и оформление залога",
 };
 
 export const infoFieldLabel: Record<InfoField, string> = {
@@ -154,7 +157,6 @@ export const actorLabel: Record<string, string> = {
   CLIENT: "Клиент",
 };
 
-// User-facing explanations of decision-engine rule codes.
 export const ruleLabel: Record<string, string> = {
   GRADE_REQUIRES_REVIEW: "Категория риска требует ручного разбора",
   STOP_FACTOR_COMPANY_STATUS: "Статус компании не позволяет выдать кредит",
@@ -188,7 +190,6 @@ export const ruleLabel: Record<string, string> = {
   LARGE_REQUEST: "Запрошенная сумма требует дополнительной проверки",
 };
 
-// Audit actions from bank-service; transitions are labelled by their statuses instead.
 export const auditActionLabel: Record<string, string> = {
   APPLICATION_SUBMITTED: "Заявка получена",
   INFO_PROVIDED: "Клиент ответил на запрос",
@@ -213,13 +214,11 @@ export const auditActionLabel: Record<string, string> = {
   CONTRACT_SIGNED: "Договор подписан",
   DEMO_DISBURSED: "Деньги выданы",
   APPLICATION_CANCELLED: "Клиент отозвал заявку",
-  // bank-service records offer responses under the client event names.
   OfferAccepted: "Клиент принял оферту",
   OfferDeclined: "Клиент отказался от оферты",
   OFFER_RESPONSE_EXPIRED: "Ответ клиента пришёл после срока оферты",
 };
 
-// --- Profile v2: legal form, tax regimes, requirements ---
 
 export const legalFormLabel: Record<"IP" | "LLC", string> = {
   IP: "Индивидуальный предприниматель",
@@ -239,7 +238,6 @@ export const taxRegimeLabel: Record<string, string> = {
   UNKNOWN: "Не знаю",
 };
 
-// Regimes available to each legal form: a patent and NPD exist only for sole proprietors.
 export const taxRegimesFor: Record<"IP" | "LLC", string[]> = {
   IP: ["USN_INCOME", "USN_INCOME_EXPENSE", "PSN", "OSNO", "AUSN_INCOME", "AUSN_INCOME_EXPENSE", "ESHN", "NPD", "UNKNOWN"],
   LLC: ["USN_INCOME", "USN_INCOME_EXPENSE", "OSNO", "AUSN_INCOME", "AUSN_INCOME_EXPENSE", "ESHN", "UNKNOWN"],
@@ -264,7 +262,6 @@ export const requiredAtLabel: Record<string, string> = {
   ON_REQUEST: "Банк может запросить",
 };
 
-// Reasons why the requirements engine sends a draft to a manual route.
 export const planReasonLabel: Record<string, string> = {
   DEBT_DATE_STALE: "Сведения о долгах указаны на старую дату",
   FINANCIAL_BASIS_UNSUPPORTED: "Источник финансовых данных требует проверки",
@@ -276,7 +273,6 @@ export const planReasonLabel: Record<string, string> = {
   INVALID_TAX_PERIOD: "Периоды налоговых режимов заполнены с ошибкой",
 };
 
-// --- Assessment v2 ---
 
 export const assessmentStatusLabel: Record<string, string> = {
   READY_FOR_CONFIRMATION: "Банк рассчитал доступные условия",

@@ -5,12 +5,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
-
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
-
+	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
 )
 
 const maxSafeInteger int64 = 9007199254740991

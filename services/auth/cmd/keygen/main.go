@@ -1,4 +1,3 @@
-// Command keygen creates a persistent signing key without replacing existing keys.
 package main
 
 import (

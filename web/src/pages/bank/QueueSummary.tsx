@@ -2,7 +2,6 @@ import type { BankStatus, CaseListItem } from "../../api/types";
 
 type Group = { key: string; label: string; color: string; statuses: BankStatus[] };
 
-// Order and colours were checked with the dataviz palette validator (CVD-safe with labels and gaps).
 const groups: Group[] = [
   { key: "auto", label: "Автоматическая обработка", color: "#2c58b5", statuses: ["SUBMITTED", "VALIDATION", "ENRICHMENT", "SCORING", "DECISION"] },
   { key: "manual", label: "Ручной разбор", color: "#a35700", statuses: ["MANUAL_REVIEW"] },
@@ -14,7 +13,6 @@ const groups: Group[] = [
 
 const DAY = 86_400_000;
 
-// isStale: a manual case received more than a day ago; the tile and the table filter share it.
 export function isStale(c: CaseListItem, now = Date.now()): boolean {
   return c.status === "MANUAL_REVIEW" && now - new Date(c.created_at).getTime() > DAY;
 }
@@ -26,7 +24,6 @@ type Props = {
   onFilter: (filter: { status?: BankStatus; assignee?: string; stale?: boolean }) => void;
 };
 
-// QueueSummary answers «what needs me now» before the analyst reads the table.
 export function QueueSummary({ items, partial, me, onFilter }: Props) {
   const manual = items.filter((c) => c.status === "MANUAL_REVIEW");
   const free = manual.filter((c) => !c.assignee_id).length;

@@ -6,6 +6,9 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/generated"
 	audithandler "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/case/audit"
 	decidehandler "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/case/decide"
@@ -32,6 +35,7 @@ type server struct {
 }
 
 func New(
+	logger *slog.Logger,
 	db health.Pinger,
 	readinessTimeout time.Duration,
 	listCases listhandler.UseCase,
@@ -48,7 +52,7 @@ func New(
 		listCases:       listhandler.New(listCases),
 		getCase:         gethandler.New(getCase),
 		takeCase:        takehandler.New(takeCase),
-		decideCase:      decidehandler.New(decideCase),
+		decideCase:      decidehandler.New(decideCase, logger),
 		auditCase:       audithandler.New(auditCase),
 		summaryCase:     summaryhandler.New(summaryCase),
 		listProducts:    productlisthandler.New(products),
@@ -57,7 +61,10 @@ func New(
 		ResponseErrorHandlerFunc: responseErrorHandler,
 	})
 
+	router := chi.NewRouter()
+	router.Use(telemetry.CaptureRoute)
 	return generated.HandlerWithOptions(strictHandler, generated.ChiServerOptions{
+		BaseRouter:       router,
 		ErrorHandlerFunc: requestParameterErrorHandler,
 	})
 }
@@ -69,7 +76,7 @@ func requestParameterErrorHandler(w http.ResponseWriter, r *http.Request, err er
 func responseErrorHandler(w http.ResponseWriter, r *http.Request, err error) {
 	var domainErr *domainerror.Error
 	if !errors.As(err, &domainErr) || domainErr.Status >= http.StatusInternalServerError {
-		slog.Error("bank request failed", "method", r.Method, "path", r.URL.Path, "error", err)
+		telemetry.RecordHTTPError(r.Context(), err)
 	}
 
 	domainerror.Write(w, r, err)

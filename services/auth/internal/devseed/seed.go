@@ -1,4 +1,3 @@
-// Package devseed creates fixed local demo identities outside auth migrations.
 package devseed
 
 import (
@@ -7,11 +6,12 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/pkg/demodata"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/infra/password"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/demodata"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/infra/password"
 )
 
 const (
@@ -28,20 +28,17 @@ const (
 		VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (id) DO NOTHING`
 	selectUserQuery = `SELECT email, role, org_id, can_submit, is_active, password_hash
 		FROM users WHERE id = $1`
+	// #nosec G101 -- Parameterized SQL statement for a password hash.
 	updatePasswordQuery = `UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1`
 	revokeSessionsQuery = `DELETE FROM refresh_tokens WHERE user_id = $1`
 )
 
-// organization is a synthetic company; its INN selects the bureau-mocks persona.
 type organization struct {
 	id   uuid.UUID
 	inn  string
 	name string
 }
 
-// personaClients are extra CLIENT accounts, one per demo outcome. They share the
-// client password; the INN of a company profile cannot be changed after the first
-// save, so every outcome needs its own organization.
 type personaClient struct {
 	userID, email, name string
 	org                 organization
@@ -52,7 +49,6 @@ var personaClients = demoClients()
 func demoClients() []personaClient {
 	clients := []personaClient{}
 	for _, c := range demodata.Companies() {
-		// The original client keeps its stable identity.
 		if c.Number == 1 {
 			continue
 		}
@@ -109,18 +105,25 @@ func Run(ctx context.Context, db *pgxpool.Pool, credentials Credentials) ([]Acco
 	orgID := uuid.MustParse(organizationID)
 	organizations := []organization{{orgID, organizationINN, "ООО «Северная пекарня»"}}
 	identities := []identity{
-		{Account: Account{ID: uuid.MustParse(analystID), Email: "analyst@smart-credit.test", Role: "ANALYST"},
-			name: "Демо аналитик", secret: credentials.AnalystPassword},
-		{Account: Account{ID: uuid.MustParse(adminID), Email: "admin@smart-credit.test", Role: "ADMIN"},
-			name: "Демо администратор", secret: credentials.AdminPassword},
-		{Account: Account{ID: uuid.MustParse(clientID), Email: "client@smart-credit.test", Role: "CLIENT"},
-			name: "Демо клиент", orgID: orgID, canSubmit: true, secret: credentials.ClientPassword},
+		{
+			Account: Account{ID: uuid.MustParse(analystID), Email: "analyst@smart-credit.test", Role: "ANALYST"},
+			name:    "Демо аналитик", secret: credentials.AnalystPassword,
+		},
+		{
+			Account: Account{ID: uuid.MustParse(adminID), Email: "admin@smart-credit.test", Role: "ADMIN"},
+			name:    "Демо администратор", secret: credentials.AdminPassword,
+		},
+		{
+			Account: Account{ID: uuid.MustParse(clientID), Email: "client@smart-credit.test", Role: "CLIENT"},
+			name:    "Демо клиент", orgID: orgID, canSubmit: true, secret: credentials.ClientPassword,
+		},
 	}
 	for _, persona := range personaClients {
 		organizations = append(organizations, persona.org)
 		identities = append(identities, identity{
 			Account: Account{ID: uuid.MustParse(persona.userID), Email: persona.email, Role: "CLIENT"},
-			name:    persona.name, orgID: persona.org.id, canSubmit: true, secret: credentials.ClientPassword})
+			name:    persona.name, orgID: persona.org.id, canSubmit: true, secret: credentials.ClientPassword,
+		})
 	}
 	tx, err := db.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
@@ -174,7 +177,8 @@ func ensureUser(ctx context.Context, tx pgx.Tx, person identity, resetPassword b
 		hash      string
 	}
 	err := tx.QueryRow(ctx, selectUserQuery, person.ID).Scan(
-		&existing.email, &existing.role, &existing.orgID, &existing.canSubmit, &existing.active, &existing.hash)
+		&existing.email, &existing.role, &existing.orgID, &existing.canSubmit, &existing.active, &existing.hash,
+	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		hash, hashErr := hasher.Hash(person.secret)
 		if hashErr != nil {
@@ -185,7 +189,8 @@ func ensureUser(ctx context.Context, tx pgx.Tx, person identity, resetPassword b
 			return fmt.Errorf("insert demo %s: %w", person.Role, err)
 		}
 		err = tx.QueryRow(ctx, selectUserQuery, person.ID).Scan(
-			&existing.email, &existing.role, &existing.orgID, &existing.canSubmit, &existing.active, &existing.hash)
+			&existing.email, &existing.role, &existing.orgID, &existing.canSubmit, &existing.active, &existing.hash,
+		)
 	}
 	if err != nil {
 		return fmt.Errorf("read demo %s: %w", person.Role, err)

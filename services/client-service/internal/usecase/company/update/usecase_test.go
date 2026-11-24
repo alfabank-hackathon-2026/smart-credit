@@ -6,9 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
-	"github.com/google/uuid"
 )
 
 type repositoryMock struct {
@@ -32,11 +33,11 @@ func validCompany() model.Company {
 func TestExecuteChoosesCreateOrUpdate(t *testing.T) {
 	repository := &repositoryMock{}
 	service := New(repository)
-	if _, err := service.Execute(context.Background(), uuid.New(), validCompany(), nil); err != nil || !repository.created {
-		t.Fatalf("create: err = %v, created = %v", err, repository.created)
+	if got, err := service.Execute(context.Background(), uuid.New(), validCompany(), nil); err != nil || !repository.created || got.Version != 1 {
+		t.Fatalf("create: version = %d, err = %v, created = %v", got.Version, err, repository.created)
 	}
-	if _, err := service.Execute(context.Background(), uuid.New(), validCompany(), ptr(int64(1))); err != nil || !repository.updated {
-		t.Fatalf("update: err = %v, updated = %v", err, repository.updated)
+	if got, err := service.Execute(context.Background(), uuid.New(), validCompany(), ptr(int64(1))); err != nil || !repository.updated || got.Version != 2 {
+		t.Fatalf("update: version = %d, err = %v, updated = %v", got.Version, err, repository.updated)
 	}
 }
 

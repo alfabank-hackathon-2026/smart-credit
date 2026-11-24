@@ -8,8 +8,6 @@ type B = Bank["schemas"];
 
 export type AccessToken = Auth["schemas"]["AccessTokenResponse"];
 export type CurrentUser = Auth["schemas"]["CurrentUser"];
-// The agent account exists in the in-browser demo while the server contract is being agreed.
-export type SessionUser = Omit<CurrentUser, "role"> & { role: CurrentUser["role"] | "AGENT" };
 
 export type Money = C["Money"];
 export type SignedMoney = C["SignedMoney"];

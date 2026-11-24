@@ -3,9 +3,13 @@ package container
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/config"
 	bankevents "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/consumer/bankevents"
 	httpapi "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http"
@@ -53,7 +57,6 @@ import (
 	listproducts "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/product/list"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/worker/documentcleanup"
 	clientoutbox "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/worker/outbox"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Container struct {
@@ -64,7 +67,7 @@ type Container struct {
 	BankEvents      *bankevents.Consumer
 }
 
-func New(ctx context.Context, cfg config.Config) (*Container, error) {
+func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Container, error) {
 	db, err := postgres.New(ctx, cfg.Database)
 	if err != nil {
 		return nil, fmt.Errorf("create postgres dependency: %w", err)
@@ -90,7 +93,7 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 		DocumentCleanup: documentcleanup.New(db, cfg.DocumentStoragePath),
 		Outbox:          outbox,
 		BankEvents:      bankEvents,
-		HTTPHandler: httpapi.New(httpapi.Params{
+		HTTPHandler: telemetry.HTTP(httpapi.New(httpapi.Params{
 			DB:                      db,
 			Assessment:              assessmenthandler.New(db, cfg.AssistantTarget),
 			ReadinessTimeout:        cfg.ReadinessTimeout,
@@ -108,12 +111,12 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 			ApplicationOfferAccept:  applicationofferaccept.New(acceptoffer.New(applicationRepository)),
 			ApplicationOfferDecline: applicationofferdecline.New(declineoffer.New(applicationRepository)),
 			ApplicationSign:         applicationsign.New(signcontract.New(applicationRepository)),
-			ApplicationSubmit:       applicationsubmit.New(submitapplication.New(applicationRepository)),
+			ApplicationSubmit:       applicationsubmit.New(submitapplication.New(applicationRepository), logger),
 			ApplicationInfo:         applicationinfo.New(provideinfo.New(applicationRepository)),
 			ApplicationUpdate:       applicationupdate.New(updateapplication.New(applicationRepository)),
 			ProductGet:              productget.New(getproduct.New(productrepo.New(db))),
 			ProductList:             productlist.New(listproducts.New(productrepo.New(db))),
-		}),
+		}), logger),
 	}, nil
 }
 

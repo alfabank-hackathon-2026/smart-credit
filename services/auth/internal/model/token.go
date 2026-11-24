@@ -6,6 +6,7 @@ const (
 	RoleClient  = "CLIENT"
 	RoleAnalyst = "ANALYST"
 	RoleAdmin   = "ADMIN"
+	RoleAgent   = "AGENT"
 )
 
 type Principal struct {
@@ -20,7 +21,6 @@ type AccessToken struct {
 	ExpiresIn int
 }
 
-// PublicKey contains only the public RSA parameters of a signing key.
 type PublicKey struct {
 	KeyID string
 	N     string

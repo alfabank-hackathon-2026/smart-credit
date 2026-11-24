@@ -1,10 +1,7 @@
-// Package compat keeps legacy handlers explicit while profile-v2 persistence is implemented.
 package compat
 
 import "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 
-// LegacyProfileProblem prevents both nil dereferences and silent loss of v2 fields.
-// Remove this gate only with the profile-v2 storage and requirements implementation.
 func LegacyProfileProblem(profile common.CompanyProfile) (code, detail string) {
 	if profile.ProfileSchemaVersion != nil || profile.LegalForm != nil || profile.TaxPeriods != nil ||
 		profile.FinancialPeriod != nil || profile.FinancialBasis != nil || profile.ObligationsAsOf != nil {

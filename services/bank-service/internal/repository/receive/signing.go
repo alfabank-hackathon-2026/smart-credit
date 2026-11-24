@@ -6,15 +6,18 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/events/publicstate"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/receive"
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 )
 
-const demoDisbursementDelay = 3 * time.Second
-const maxFutureSignatureSkew = 5 * time.Minute
+const (
+	demoDisbursementDelay  = 3 * time.Second
+	maxFutureSignatureSkew = 5 * time.Minute
+)
 
 func (r *Repository) applyContractSigned(ctx context.Context, q transaction.Queryer, input receive.Input) (bool, error) {
 	var status string
@@ -31,7 +34,7 @@ func (r *Repository) applyContractSigned(ctx context.Context, q transaction.Quer
 	if err != nil {
 		return false, fmt.Errorf("lock case for signing: %w", err)
 	}
-	if status != "OFFER_ACCEPTED" || input.AggregateVersion != clientEventVersion+1 {
+	if status != statusOfferAccepted || input.AggregateVersion != clientEventVersion+1 {
 		return false, ErrSigningConflict
 	}
 	var offerID uuid.UUID

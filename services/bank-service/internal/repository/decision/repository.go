@@ -6,16 +6,16 @@ import (
 	"fmt"
 	"time"
 
-	assessmentrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/assessment"
+	"github.com/google/uuid"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/events/publicstate"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
+	assessmentrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/assessment"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/decision"
-	"github.com/google/uuid"
-	"google.golang.org/protobuf/encoding/protojson"
-	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 const offerExplanation = "Заявка соответствует правилам выбранного продукта."
@@ -66,11 +66,13 @@ func complete(ctx context.Context, q transaction.Queryer, caseID, productID uuid
 			result.RateBP, offerExplanation, expires); err != nil {
 			return fmt.Errorf("insert automatic offer: %w", err)
 		}
-		offer := &commonpb.Offer{OfferId: offerID.String(), Kind: commonpb.OfferKind_OFFER_KIND_OFFER,
+		offer := &commonpb.Offer{
+			OfferId: offerID.String(), Kind: commonpb.OfferKind_OFFER_KIND_OFFER,
 			ProductId: productID.String(), ProductVersion: in.Product.Version, ProductName: in.Product.Name,
 			Amount:     &commonpb.Money{AmountKopecks: in.Snapshot.AmountKopecks, Currency: "RUB"},
-			TermMonths: in.Snapshot.TermMonths, RateBps: int32(result.RateBP),
-			ExpiresAt: timestamppb.New(expires), Explanation: offerExplanation}
+			TermMonths: in.Snapshot.TermMonths, RateBps: result.RateBP,
+			ExpiresAt: timestamppb.New(expires), Explanation: offerExplanation,
+		}
 		payload, err = publicstate.Decision(eventID, caseID, version+1, now, "APPROVE", "", offer, nil)
 	case model.CaseStatusNeedsInfo:
 		requestID := uuid.New()
@@ -108,8 +110,10 @@ func complete(ctx context.Context, q transaction.Queryer, caseID, productID uuid
 		result.Rules, publicReason).Scan(&newVersion); err != nil {
 		return fmt.Errorf("finish automatic decision: %w", err)
 	}
-	details, err := json.Marshal(map[string]any{"from_status": "DECISION", "to_status": result.Status,
-		"outcome": result.Outcome, "decision_id": decisionID, "rules": result.Rules, "score_result_id": scoreID})
+	details, err := json.Marshal(map[string]any{
+		"from_status": "DECISION", "to_status": result.Status,
+		"outcome": result.Outcome, "decision_id": decisionID, "rules": result.Rules, "score_result_id": scoreID,
+	})
 	if err != nil {
 		return fmt.Errorf("encode automatic decision audit: %w", err)
 	}

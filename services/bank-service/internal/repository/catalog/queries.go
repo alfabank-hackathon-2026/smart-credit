@@ -21,8 +21,8 @@ WHERE is_active
 ORDER BY code, id`
 
 const insertOutboxQuery = `
-INSERT INTO outbox (event_id, topic, aggregate_id, aggregate_version, event_type, payload)
-VALUES ($1, 'bank.events', 'catalog', $2, 'ProductCatalogPublished', $3)`
+INSERT INTO outbox (event_id, topic, aggregate_id, aggregate_version, event_type, payload, traceparent, tracestate)
+VALUES ($1, 'bank.events', 'catalog', $2, 'ProductCatalogPublished', $3, $4, $5)`
 
 const updateStateQuery = `
 UPDATE catalog_publication

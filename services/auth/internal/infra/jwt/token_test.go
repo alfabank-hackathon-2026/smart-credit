@@ -14,9 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/config"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/model"
-	"github.com/google/uuid"
 )
 
 func newManager(t *testing.T) *Manager {
@@ -25,8 +26,10 @@ func newManager(t *testing.T) *Manager {
 	if err := GenerateKey(path); err != nil {
 		t.Fatal(err)
 	}
-	m, err := New(config.JWTConfig{Issuer: "smart-credit-auth", Audience: "smart-credit", AccessTTL: 15 * time.Minute,
-		KeyID: "auth-v1", PrivateKeyPath: path})
+	m, err := New(config.JWTConfig{
+		Issuer: "smart-credit-auth", Audience: "smart-credit", AccessTTL: 15 * time.Minute,
+		KeyID: "auth-v1", PrivateKeyPath: path,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,6 +44,7 @@ func TestIssueAndVerify(t *testing.T) {
 		{UserID: uuid.New(), OrgID: uuid.New(), Role: model.RoleClient},
 		{UserID: uuid.New(), Role: model.RoleAnalyst},
 		{UserID: uuid.New(), Role: model.RoleAdmin},
+		{UserID: uuid.New(), Role: model.RoleAgent},
 	} {
 		t.Run(p.Role+"/"+p.UserID.String(), func(t *testing.T) {
 			token, err := m.Issue(p)
@@ -61,13 +65,13 @@ func TestIssueAndVerify(t *testing.T) {
 				t.Fatal("invalid token encoding")
 			}
 			if h["alg"] != "RS256" || h["kid"] != "auth-v1" || h["typ"] != "JWT" || c["sub"] != p.UserID.String() ||
-				c["iss"] != m.cfg.Issuer || c["aud"] != m.cfg.Audience || c["exp"] != float64(1800000900) || c["can_submit"] != p.CanSubmit {
+				c["role"] != p.Role || c["can_submit"] != p.CanSubmit || c["iss"] != m.cfg.Issuer ||
+				c["aud"] != m.cfg.Audience || c["exp"] != float64(1800000900) {
 				t.Fatal("access token contract mismatch")
 			}
 			if _, hasOrg := c["org_id"]; hasOrg != (p.Role == model.RoleClient) {
 				t.Fatal("org_id must occur only in CLIENT tokens")
 			}
-			// Verify independently using the public JWKS parameters.
 			jwk := m.PublicKey()
 			n, nErr := base64.RawURLEncoding.DecodeString(jwk.N)
 			e, eErr := base64.RawURLEncoding.DecodeString(jwk.E)
@@ -95,6 +99,8 @@ func TestIssueRejectsInvalidPrincipal(t *testing.T) {
 		{UserID: uuid.New(), Role: "UNKNOWN"},
 		{UserID: uuid.New(), Role: model.RoleAdmin, OrgID: uuid.New()},
 		{UserID: uuid.New(), Role: model.RoleAnalyst, CanSubmit: true},
+		{UserID: uuid.New(), Role: model.RoleAgent, OrgID: uuid.New()},
+		{UserID: uuid.New(), Role: model.RoleAgent, CanSubmit: true},
 	} {
 		if token, err := m.Issue(p); err == nil || token.Token != "" {
 			t.Fatal("invalid principal accepted")
@@ -128,11 +134,15 @@ func TestVerifyRejectsInvalidTokens(t *testing.T) {
 		{"unknown role", func(_ *header, c *claims) { c.Role = "UNKNOWN" }},
 		{"staff org", func(_ *header, c *claims) { c.Role = model.RoleAdmin; c.CanSubmit = false }},
 		{"staff submit", func(_ *header, c *claims) { c.Role = model.RoleAnalyst; c.OrgID = "" }},
+		{"agent org", func(_ *header, c *claims) { c.Role = model.RoleAgent; c.CanSubmit = false }},
+		{"agent submit", func(_ *header, c *claims) { c.Role = model.RoleAgent; c.OrgID = "" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := header{Algorithm: "RS256", Type: "JWT", KeyID: m.cfg.KeyID}
-			c := claims{Subject: uuid.NewString(), OrgID: uuid.NewString(), Role: model.RoleClient, CanSubmit: true,
-				Issuer: m.cfg.Issuer, Audience: m.cfg.Audience, IssuedAt: 1800000000, Expires: 1800000900}
+			c := claims{
+				Subject: uuid.NewString(), OrgID: uuid.NewString(), Role: model.RoleClient, CanSubmit: true,
+				Issuer: m.cfg.Issuer, Audience: m.cfg.Audience, IssuedAt: 1800000000, Expires: 1800000900,
+			}
 			tc.mutate(&h, &c)
 			assertInvalid(t, m, signedToken(t, m.key, h, c))
 		})
@@ -142,15 +152,40 @@ func TestVerifyRejectsInvalidTokens(t *testing.T) {
 		t.Fatal(err)
 	}
 	parts := strings.Split(valid.Token, ".")
-	for _, raw := range []string{"", "not-a-token", "a.b.c", strings.Repeat("x", 16385),
+	for _, raw := range []string{
+		"", "not-a-token", "a.b.c", strings.Repeat("x", 16385),
 		parts[0] + "." + parts[1] + ".", parts[0] + "." + parts[1] + ".AAAA",
-		parts[0] + "." + parts[1] + "A." + parts[2]} {
+		parts[0] + "." + parts[1] + "A." + parts[2],
+	} {
 		assertInvalid(t, m, raw)
 	}
 	other := newManager(t)
 	assertInvalid(t, other, valid.Token)
 	m.now = func() time.Time { return time.Unix(1800000900, 0) }
 	assertInvalid(t, m, valid.Token)
+}
+
+func TestVerifyRequiresAgentClaims(t *testing.T) {
+	m := newManager(t)
+	h := header{Algorithm: "RS256", Type: "JWT", KeyID: m.cfg.KeyID}
+	for _, tc := range []struct {
+		name   string
+		mutate func(map[string]any)
+	}{
+		{"empty org_id", func(c map[string]any) { c["org_id"] = "" }},
+		{"null org_id", func(c map[string]any) { c["org_id"] = nil }},
+		{"missing can_submit", func(c map[string]any) { delete(c, "can_submit") }},
+		{"null can_submit", func(c map[string]any) { c["can_submit"] = nil }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := map[string]any{
+				"sub": uuid.NewString(), "role": model.RoleAgent, "can_submit": false,
+				"iss": m.cfg.Issuer, "aud": m.cfg.Audience, "iat": 1800000000, "exp": 1800000900,
+			}
+			tc.mutate(c)
+			assertInvalid(t, m, signedToken(t, m.key, h, c))
+		})
+	}
 }
 
 func assertInvalid(t *testing.T, m *Manager, token string) {
@@ -160,7 +195,7 @@ func assertInvalid(t *testing.T, m *Manager, token string) {
 	}
 }
 
-func signedToken(t *testing.T, key *rsa.PrivateKey, h header, c claims) string {
+func signedToken(t *testing.T, key *rsa.PrivateKey, h header, c any) string {
 	t.Helper()
 	hData, err := json.Marshal(h)
 	if err != nil {
