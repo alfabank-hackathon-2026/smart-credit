@@ -26,7 +26,7 @@ func Trace(next http.Handler) http.Handler {
 }
 
 func Problem(ctx context.Context, status int, code, detail string) common.Problem {
-	id, _ := ctx.Value(traceKey{}).(string)
+	id := TraceID(ctx)
 	if id == "" {
 		id = uuid.NewString()
 	}
@@ -34,6 +34,11 @@ func Problem(ctx context.Context, status int, code, detail string) common.Proble
 		Type: "about:blank", Title: http.StatusText(status), Status: status,
 		Code: code, Detail: &detail, TraceId: id,
 	}
+}
+
+func TraceID(ctx context.Context) string {
+	id, _ := ctx.Value(traceKey{}).(string)
+	return id
 }
 
 func Map(ctx context.Context, err error) common.Problem {

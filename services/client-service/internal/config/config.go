@@ -20,6 +20,7 @@ type Config struct {
 	DocumentStoragePath string        `env:"CLIENT_DOCUMENT_STORAGE_PATH" env-default:".data/client-documents" validate:"required"`
 	KafkaBrokers        string        `env:"CLIENT_KAFKA_BROKERS" env-default:"127.0.0.1:9092" validate:"required"`
 	KafkaConsumerGroup  string        `env:"CLIENT_KAFKA_CONSUMER_GROUP" env-default:"client-service" validate:"required"`
+	LoanEventsEnabled   bool          `env:"CLIENT_LOAN_EVENTS_ENABLED"`
 	ReadinessTimeout    time.Duration `env:"CLIENT_READINESS_TIMEOUT" env-required:"true" validate:"gt=0,ltcsfield=HTTP.WriteTimeout"`
 	ShutdownTimeout     time.Duration `env:"CLIENT_SHUTDOWN_TIMEOUT" env-required:"true" validate:"gt=0"`
 }

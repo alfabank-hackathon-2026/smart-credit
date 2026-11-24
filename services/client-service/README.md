@@ -172,3 +172,11 @@ CI `.github/workflows/client.yml` выполняет `make client-test` при p
 `PATCH` принимает `purpose_description` (до 1000 Unicode-символов); отсутствие поля сохраняет текст, пустая строка очищает. Черновик может быть неполным, но отправка с `OTHER` требует непустого пояснения. Пояснение возвращается в `form.purpose_description`, а также в верхнем `purpose_description`, доступном даже до заполнения суммы/срока. В ответе на запрос банка используется `fields.purpose_description`. Банк получает текст в protobuf `ApplicationForm` и возвращает в `BankCase.application.purpose_description`.
 
 Перед выпуском применяются client-миграции `00004`, `00005` и bank-миграция `00008`. Сначала обновляются backend/consumers, затем UI с новым enum. Демо-сид публикует версию 2 универсального продукта с явной поддержкой `OTHER`, не меняя снимки старых заявок.
+
+### Запросы транша и погашения
+
+Маршруты `POST /client/loans/{loan_id}/tranche-requests` и `POST /client/loans/{loan_id}/repayments`
+сохраняют `PENDING` и команду в outbox одной транзакцией. Для публикации
+`TrancheRequested` и `RepaymentRequested` задайте `CLIENT_LOAN_EVENTS_ENABLED=true`
+в окружении процесса client-service после развёртывания consumer банка.
+По умолчанию команды по кредитам остаются в outbox до включения публикации.

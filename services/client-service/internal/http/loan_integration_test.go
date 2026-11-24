@@ -35,10 +35,11 @@ func newLoanFixture(t *testing.T) loanFixture {
 	t.Helper()
 	db := testutil.Postgres(t)
 	org := uuid.New()
+	repository := loanrepo.New(db)
 	return loanFixture{
 		db: db, projection: bankevents.NewProjection(db), org: org,
 		handler: New(Params{
-			Loans:    loanhandler.New(loanusecase.New(loanrepo.New(db))),
+			Loans:    loanhandler.New(loanusecase.New(repository), loanusecase.NewWriter(repository)),
 			Verifier: assistanceVerifier{org: org, otherOrg: uuid.New(), actor: uuid.New()},
 		}),
 	}
