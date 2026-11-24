@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -41,4 +42,22 @@ func (a Assignment) Close(closeReason string) (Assignment, error) {
 	}
 
 	return a, nil
+}
+
+var ErrInvalidAssignment = errors.New("invalid assignment offer")
+
+func OfferAssignment(id uuid.UUID, request Assistance, agentID uuid.UUID, now time.Time, ttl time.Duration) (Assignment, error) {
+	if err := request.Validate(); err != nil {
+		return Assignment{}, err
+	}
+
+	if id == uuid.Nil || agentID == uuid.Nil || request.Lifecycle != StatusOpen || now.IsZero() || ttl <= 0 {
+		return Assignment{}, ErrInvalidAssignment
+	}
+
+	return Assignment{
+		ID: id, AssistanceID: request.ID, RequestID: request.RequestID,
+		OrgID: request.OrgID, Scope: request.Scope, RequestVersion: request.RequestVersion,
+		AgentID: agentID, Version: 1, Status: "OFFERED", OfferedAt: now, ExpiresAt: now.Add(ttl),
+	}, nil
 }

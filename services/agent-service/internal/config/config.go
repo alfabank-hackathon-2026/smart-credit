@@ -16,10 +16,19 @@ type Config struct {
 	HTTP               HTTPConfig
 	JWT                JWTConfig
 	Database           DatabaseConfig
+	Dispatch           DispatchConfig
 	KafkaBrokers       string        `env:"AGENT_KAFKA_BROKERS" env-default:"127.0.0.1:9092" validate:"required"`
 	KafkaConsumerGroup string        `env:"AGENT_KAFKA_CONSUMER_GROUP" env-default:"agent-service" validate:"required"`
 	ReadinessTimeout   time.Duration `env:"AGENT_READINESS_TIMEOUT" env-default:"2s" validate:"gt=0,ltcsfield=HTTP.WriteTimeout"`
 	ShutdownTimeout    time.Duration `env:"AGENT_SHUTDOWN_TIMEOUT" env-default:"10s" validate:"gt=0"`
+}
+
+type DispatchConfig struct {
+	Capacity         int           `env:"AGENT_CAPACITY" env-default:"5" validate:"gt=0"`
+	OfferTTL         time.Duration `env:"AGENT_OFFER_TTL" env-default:"5m" validate:"gt=0"`
+	RetryDelay       time.Duration `env:"AGENT_DISPATCH_RETRY_DELAY" env-default:"5s" validate:"gt=0"`
+	PollInterval     time.Duration `env:"AGENT_DISPATCH_POLL_INTERVAL" env-default:"1s" validate:"gt=0"`
+	OperationTimeout time.Duration `env:"AGENT_DISPATCH_OPERATION_TIMEOUT" env-default:"5s" validate:"gt=0"`
 }
 
 type JWTConfig struct {
@@ -58,6 +67,9 @@ func Load() (Config, error) {
 
 	if err := validator.New(validator.WithRequiredStructEnabled()).Struct(cfg); err != nil {
 		return Config{}, errors.New("invalid agent-service configuration limits")
+	}
+	if cfg.Dispatch.OfferTTL < time.Microsecond || cfg.Dispatch.RetryDelay < time.Microsecond {
+		return Config{}, errors.New("agent dispatch offer TTL and retry delay must be at least one microsecond")
 	}
 	parsed, err := url.Parse(cfg.Database.URL)
 

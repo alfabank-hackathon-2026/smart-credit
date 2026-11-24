@@ -31,11 +31,20 @@ func (r *Repository) AssignmentClosed(ctx context.Context, a domain.Assignment, 
 	case "APPLICATION_TERMINAL":
 		reason = assistancepb.AssignmentReason_ASSIGNMENT_REASON_APPLICATION_TERMINAL
 	}
+	return r.saveAssignment(ctx, a, occurredAt, source, assignmentSnapshot(a, assistancepb.AssignmentStatus_ASSIGNMENT_STATUS_CLOSED, &reason))
+}
+
+func (r *Repository) AssignmentOffered(ctx context.Context, a domain.Assignment) error {
+	return r.saveAssignment(ctx, a, a.OfferedAt, model.EventMetadata{CorrelationID: a.ID.String()},
+		assignmentSnapshot(a, assistancepb.AssignmentStatus_ASSIGNMENT_STATUS_OFFERED, nil))
+}
+
+func assignmentSnapshot(a domain.Assignment, status assistancepb.AssignmentStatus, reason *assistancepb.AssignmentReason) *assistancepb.AssignmentPublicStatePublished {
 	snapshot := &assistancepb.AssignmentPublicStatePublished{
 		AssignmentId: a.ID.String(), AssignmentVersion: a.Version, AssistanceId: a.AssistanceID.String(),
 		AssistanceRequestId: a.RequestID.String(), RequestVersion: a.RequestVersion, OrgId: a.OrgID.String(),
 		Scope: &assistancepb.Scope{NeedId: a.Scope.NeedID.String()}, AgentId: a.AgentID.String(),
-		Status: assistancepb.AssignmentStatus_ASSIGNMENT_STATUS_CLOSED, Reason: &reason,
+		Status: status, Reason: reason,
 		OfferedAt: timestamppb.New(a.OfferedAt), ExpiresAt: timestamppb.New(a.ExpiresAt), GrantVersion: a.GrantVersion,
 	}
 
@@ -48,6 +57,10 @@ func (r *Repository) AssignmentClosed(ctx context.Context, a domain.Assignment, 
 		value := a.GrantID.String()
 		snapshot.GrantId = &value
 	}
+	return snapshot
+}
+
+func (r *Repository) saveAssignment(ctx context.Context, a domain.Assignment, occurredAt time.Time, source model.EventMetadata, snapshot *assistancepb.AssignmentPublicStatePublished) error {
 	eventID := uuid.New()
 	event := &assistancepb.AssistanceEvent{
 		EventId: eventID.String(), AggregateType: "ASSIGNMENT", AggregateId: a.ID.String(), AggregateVersion: a.Version,
@@ -56,7 +69,7 @@ func (r *Repository) AssignmentClosed(ctx context.Context, a domain.Assignment, 
 	}
 	payload, err := proto.Marshal(event)
 	if err != nil {
-		return fmt.Errorf("encode closed assignment event: %w", err)
+		return fmt.Errorf("encode assignment event: %w", err)
 	}
 	headers := map[string]string{}
 
@@ -77,13 +90,13 @@ func (r *Repository) AssignmentClosed(ctx context.Context, a domain.Assignment, 
 		PlaceholderFormat(sq.Dollar).
 		ToSql()
 	if err != nil {
-		return fmt.Errorf("build closed assignment outbox insert: %w", err)
+		return fmt.Errorf("build assignment outbox insert: %w", err)
 	}
 
 	q := transaction.QueryerFromContext(ctx, r.db)
 	_, err = q.Exec(ctx, query, args...)
 	if err != nil {
-		return fmt.Errorf("write closed assignment outbox: %w", err)
+		return fmt.Errorf("write assignment outbox: %w", err)
 	}
 
 	return nil
