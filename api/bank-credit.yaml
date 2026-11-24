@@ -1,0 +1,467 @@
+openapi: 3.1.0
+info:
+  title: Smart Credit bank loan servicing API
+  version: credit-lifecycle-v1
+  description: >-
+    Целевой контракт; обработчики добавляются отдельным этапом. Роли: ANALYST, ADMIN. Доступ к чужой
+    организации возвращает 404. Деньги в копейках RUB; время UTC. Все изменения идемпотентны и
+    защищены If-Match версии Loan. Для PENDING возврат 202; итог читается повторным GET.
+servers:
+  - url: /api
+    description: Backoffice Gateway
+security:
+  - BearerAuth: []
+tags:
+  - name: Loans
+paths:
+  /backoffice/loans:
+    get:
+      operationId: bankListLoans
+      tags:
+        - Loans
+      responses:
+        '200':
+          description: Состояние ресурса. GET карточки возвращает ETag версии Loan.
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/LoanPage
+          headers:
+            ETag:
+              schema:
+                type: string
+                pattern: ^"[0-9]+"$
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/Cursor
+        - $ref: ./common.yaml#/components/parameters/Limit
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - ACTIVE
+              - OVERDUE
+              - REPAID
+              - CLOSED
+  /backoffice/loans/{loan_id}:
+    parameters:
+      - name: loan_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    get:
+      operationId: bankGetLoan
+      tags:
+        - Loans
+      responses:
+        '200':
+          description: Состояние ресурса. GET карточки возвращает ETag версии Loan.
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Loan
+          headers:
+            ETag:
+              schema:
+                type: string
+                pattern: ^"[0-9]+"$
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /backoffice/loans/{loan_id}/schedule:
+    parameters:
+      - name: loan_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    get:
+      operationId: bankListSchedule
+      tags:
+        - Loans
+      responses:
+        '200':
+          description: Состояние ресурса. GET карточки возвращает ETag версии Loan.
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/SchedulePage
+          headers:
+            ETag:
+              schema:
+                type: string
+                pattern: ^"[0-9]+"$
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/Cursor
+        - $ref: ./common.yaml#/components/parameters/Limit
+  /backoffice/loans/{loan_id}/tranche-requests:
+    parameters:
+      - name: loan_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    get:
+      operationId: bankListTrancheRequests
+      tags:
+        - Loans
+      responses:
+        '200':
+          description: Состояние ресурса. GET карточки возвращает ETag версии Loan.
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/TrancheRequestPage
+          headers:
+            ETag:
+              schema:
+                type: string
+                pattern: ^"[0-9]+"$
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/Cursor
+        - $ref: ./common.yaml#/components/parameters/Limit
+  /backoffice/loans/{loan_id}/repayments:
+    parameters:
+      - name: loan_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    get:
+      operationId: bankListRepayments
+      tags:
+        - Loans
+      responses:
+        '200':
+          description: Состояние ресурса. GET карточки возвращает ETag версии Loan.
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/RepaymentPage
+          headers:
+            ETag:
+              schema:
+                type: string
+                pattern: ^"[0-9]+"$
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/Cursor
+        - $ref: ./common.yaml#/components/parameters/Limit
+  /backoffice/loans/{loan_id}/tranche-requests/{request_id}/decision:
+    parameters:
+      - name: loan_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+      - name: request_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    post:
+      operationId: decideLoanTranche
+      tags:
+        - Loans
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+        - $ref: ./common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ./common.yaml#/components/schemas/TrancheDecisionRequest
+      responses:
+        '200':
+          description: Демо-выдача проведена либо запрос отклонён. ETag — новая версия Loan.
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/TrancheRequest
+          headers:
+            ETag:
+              schema:
+                type: string
+                pattern: ^"[0-9]+"$
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /backoffice/applications/{application_id}/securities/{security_id}/review:
+    parameters:
+      - name: application_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+      - name: security_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    post:
+      operationId: reviewApplicationSecurity
+      tags:
+        - Loans
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+        - $ref: ./common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ./common.yaml#/components/schemas/SecurityReviewRequest
+      responses:
+        '200':
+          description: Результат проверки обеспечения.
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/SecurityItem
+          headers:
+            ETag:
+              schema:
+                type: string
+                pattern: ^"[0-9]+"$
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      description: Проверка обеспечения до выдачи. If-Match относится к версии BankCase, не Loan.
+  /backoffice/loans/{loan_id}/transactions:
+    parameters:
+      - name: loan_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    get:
+      operationId: bankListLoanTransactions
+      tags:
+        - Loans
+      responses:
+        '200':
+          description: Состояние ресурса. GET карточки возвращает ETag версии Loan.
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/LoanTransactionPage
+          headers:
+            ETag:
+              schema:
+                type: string
+                pattern: ^"[0-9]+"$
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/Cursor
+        - $ref: ./common.yaml#/components/parameters/Limit
+  /backoffice/loans/{loan_id}/repayments/{request_id}/decision:
+    parameters:
+      - name: loan_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+      - name: request_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    post:
+      operationId: decideLoanRepayment
+      tags:
+        - Loans
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+        - $ref: ./common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ./common.yaml#/components/schemas/RepaymentDecisionRequest
+      responses:
+        '200':
+          description: Демо-платёж проведён либо отклонён. Повторное подтверждение не списывает долг повторно.
+          content:
+            application/json:
+              schema:
+                $ref: ./common.yaml#/components/schemas/Repayment
+          headers:
+            ETag:
+              schema:
+                type: string
+                pattern: ^"[0-9]+"$
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    BadRequest:
+      description: Некорректный синтаксис запроса.
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem
+    Unauthorized:
+      description: Нет действительной сессии.
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem
+    Forbidden:
+      description: Недостаточно прав.
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem
+    NotFound:
+      description: Ресурс отсутствует либо не принадлежит организации.
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem
+    Conflict:
+      description: Конфликт версии, перехода состояния или ключа идемпотентности.
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem
+    ValidationError:
+      description: Не выполнено бизнес-правило.
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem
+    ServiceUnavailable:
+      description: Временная недоступность зависимого сервиса или хранилища.
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem
+x-gateway:
+  actor: backoffice
+  public-prefix: /api/backoffice/
+  deny-prefixes:
+    - /internal/
+    - /healthz
+    - /readyz
+  description: Целевая граница ingress; конфигурация развёртывания реализуется отдельно.

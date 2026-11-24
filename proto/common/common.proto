@@ -25,6 +25,8 @@ enum DocumentType {
   DOCUMENT_TYPE_INCOME_LEDGER = 7;
   DOCUMENT_TYPE_PATENT = 8;
   DOCUMENT_TYPE_RECEIVABLES_PAYABLES = 9;
+  DOCUMENT_TYPE_GUARANTEE_AGREEMENT = 10;
+  DOCUMENT_TYPE_COLLATERAL_DOCUMENT = 11;
 }
 
 message Money {
@@ -57,6 +59,8 @@ message DocumentMetadata {
   bool is_mock = 6;
   string requirement_id = 7;
   DatePeriod coverage_period = 8;
+  optional string content_type = 9;
+  optional int64 size_bytes = 10;
 }
 
 message ApplicationForm {
@@ -64,6 +68,7 @@ message ApplicationForm {
   int32 term_months = 2;
   PurposeTag purpose = 3;
   string purpose_description = 4;
+  CreditRequest credit_request = 5;
 }
 
 message Offer {
@@ -77,6 +82,7 @@ message Offer {
   string product_id = 8;
   int64 product_version = 9;
   string product_name = 10;
+  CreditTerms credit_terms = 11;
 }
 
 enum OfferKind {
@@ -118,6 +124,8 @@ message Product {
   repeated DocumentType required_document_types = 11;
   int64 version = 12;
   string requirements_policy_version = 13;
+  repeated FinancingMode financing_modes = 14;
+  repeated SecurityKind security_kinds = 15;
 }
 
 enum LegalForm {
@@ -208,4 +216,166 @@ message RequirementsPlan {
   RequirementsRoute route = 4;
   repeated string reason_codes = 5;
   repeated Requirement items = 6;
+}
+
+enum FinancingMode {
+  FINANCING_MODE_UNSPECIFIED = 0;
+  FINANCING_MODE_SINGLE = 1;
+  FINANCING_MODE_NON_REVOLVING_LINE = 2;
+}
+enum SecurityKind {
+  SECURITY_KIND_UNSPECIFIED = 0;
+  SECURITY_KIND_GUARANTEE = 1;
+  SECURITY_KIND_COLLATERAL = 2;
+}
+enum SecurityStatus {
+  SECURITY_STATUS_UNSPECIFIED = 0;
+  SECURITY_STATUS_PENDING = 1;
+  SECURITY_STATUS_VERIFIED = 2;
+  SECURITY_STATUS_REJECTED = 3;
+}
+message SecurityRequirement {
+  SecurityKind kind = 1;
+  string description = 2;
+  Money coverage_amount = 3;
+}
+message SecuritySubmission {
+  SecurityKind kind = 1;
+  string provider_name = 2;
+  optional string provider_inn = 3;
+  string description = 4;
+  Money coverage_amount = 5;
+  repeated string document_ids = 6;
+}
+message SecurityItem {
+  string id = 1;
+  SecurityKind kind = 2;
+  string provider_name = 3;
+  optional string provider_inn = 4;
+  string description = 5;
+  Money coverage_amount = 6;
+  repeated string document_ids = 7;
+  SecurityStatus status = 8;
+  optional string public_reason = 9;
+}
+message CreditRequest {
+  FinancingMode financing_mode = 1;
+  repeated SecuritySubmission securities = 2;
+}
+enum RepaymentMethod {
+  REPAYMENT_METHOD_UNSPECIFIED = 0;
+  REPAYMENT_METHOD_DIFFERENTIATED = 1;
+}
+enum InterestDayCount {
+  INTEREST_DAY_COUNT_UNSPECIFIED = 0;
+  INTEREST_DAY_COUNT_ACT_365_FIXED = 1;
+}
+message CreditTerms {
+  FinancingMode financing_mode = 1;
+  optional string drawdown_deadline = 2;
+  RepaymentMethod repayment_method = 3;
+  InterestDayCount interest_day_count = 4;
+  repeated SecurityRequirement security_requirements = 5;
+}
+enum LoanStatus {
+  LOAN_STATUS_UNSPECIFIED = 0;
+  LOAN_STATUS_ACTIVE = 1;
+  LOAN_STATUS_OVERDUE = 2;
+  LOAN_STATUS_REPAID = 3;
+  LOAN_STATUS_CLOSED = 4;
+}
+message Loan {
+  string id = 1;
+  string application_id = 2;
+  LoanStatus status = 3;
+  CreditTerms terms = 4;
+  Money limit_amount = 5;
+  int32 rate_bps = 6;
+  Money total_disbursed = 7;
+  Money available_limit = 8;
+  Money principal_outstanding = 9;
+  Money accrued_interest = 10;
+  Money overdue_principal = 11;
+  Money overdue_interest = 12;
+  repeated SecurityItem securities = 13;
+  google.protobuf.Timestamp opened_at = 14;
+  string maturity_date = 15;
+  string as_of_date = 16;
+  int64 version = 17;
+  string org_id = 18;
+  string borrower_name = 19;
+  ScheduleEntry next_payment = 20;
+}
+enum ScheduleStatus {
+  SCHEDULE_STATUS_UNSPECIFIED = 0;
+  SCHEDULE_STATUS_PLANNED = 1;
+  SCHEDULE_STATUS_PARTIALLY_PAID = 2;
+  SCHEDULE_STATUS_PAID = 3;
+  SCHEDULE_STATUS_OVERDUE = 4;
+}
+message ScheduleEntry {
+  string id = 1;
+  string due_date = 2;
+  Money principal_due = 3;
+  Money interest_due = 4;
+  Money principal_paid = 5;
+  Money interest_paid = 6;
+  ScheduleStatus status = 7;
+}
+enum TrancheStatus {
+  TRANCHE_STATUS_UNSPECIFIED = 0;
+  TRANCHE_STATUS_PENDING = 1;
+  TRANCHE_STATUS_DISBURSED = 2;
+  TRANCHE_STATUS_REJECTED = 3;
+}
+message TrancheRequest {
+  string id = 1;
+  string loan_id = 2;
+  Money amount = 3;
+  TrancheStatus status = 4;
+  google.protobuf.Timestamp requested_at = 5;
+  google.protobuf.Timestamp processed_at = 6;
+  optional string public_reason = 7;
+}
+enum RepaymentKind {
+  REPAYMENT_KIND_UNSPECIFIED = 0;
+  REPAYMENT_KIND_SCHEDULED = 1;
+  REPAYMENT_KIND_EARLY_PARTIAL = 2;
+  REPAYMENT_KIND_EARLY_FULL = 3;
+}
+enum RepaymentStatus {
+  REPAYMENT_STATUS_UNSPECIFIED = 0;
+  REPAYMENT_STATUS_PENDING = 1;
+  REPAYMENT_STATUS_POSTED = 2;
+  REPAYMENT_STATUS_REJECTED = 3;
+}
+message Repayment {
+  string id = 1;
+  string loan_id = 2;
+  Money amount = 3;
+  RepaymentKind kind = 4;
+  RepaymentStatus status = 5;
+  google.protobuf.Timestamp requested_at = 6;
+  google.protobuf.Timestamp processed_at = 7;
+  Money principal_applied = 8;
+  Money interest_applied = 9;
+  optional string public_reason = 10;
+}
+
+enum LoanTransactionKind {
+  LOAN_TRANSACTION_KIND_UNSPECIFIED = 0;
+  LOAN_TRANSACTION_KIND_DISBURSEMENT = 1;
+  LOAN_TRANSACTION_KIND_INTEREST_ACCRUAL = 2;
+  LOAN_TRANSACTION_KIND_REPAYMENT = 3;
+}
+message LoanTransaction {
+  string id = 1;
+  string loan_id = 2;
+  LoanTransactionKind kind = 3;
+  Money amount = 4;
+  Money principal_component = 5;
+  Money interest_component = 6;
+  string business_date = 7;
+  google.protobuf.Timestamp posted_at = 8;
+  optional string request_id = 9;
 }

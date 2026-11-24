@@ -372,6 +372,7 @@ type BankCase struct {
 
 	// InfoRequest Legacy uses required_fields/document_types; v2 uses nonempty requirements and both legacy arrays empty. PROVIDED means supplied, never verified.
 	InfoRequest *externalRef0.InfoRequest `json:"info_request,omitempty"`
+	LoanId      *externalRef0.Id          `json:"loan_id,omitempty"`
 	Offer       *externalRef0.Offer       `json:"offer,omitempty"`
 	ProductId   externalRef0.Id           `json:"product_id"`
 
@@ -385,9 +386,10 @@ type BankCase struct {
 	RequirementsPlan *externalRef0.RequirementsPlan `json:"requirements_plan,omitempty"`
 
 	// Score Целевой контракт: последний завершённый доменный ответ scoring для текущих input_revision и attempt_id. При новой попытке прежний результат скрывается; при технической ошибке scoring поле отсутствует, а причина остаётся в аудите. При ASSESSED поле score обязательно, в том числе если score равен 0; grade — A..E, data_issues пуст. При INSUFFICIENT_DATA или UNSUPPORTED_INPUT score отсутствует, grade=UNSPECIFIED, reasons и factor_contributions пусты. UNSPECIFIED assessment_status не является допустимым результатом. Технические gRPC-ошибки не кодируются здесь.
-	Score          *ScoreResult            `json:"score,omitempty"`
-	Status         externalRef0.BankStatus `json:"status"`
-	TriggeredRules *[]string               `json:"triggered_rules,omitempty"`
+	Score          *ScoreResult                 `json:"score,omitempty"`
+	Securities     *[]externalRef0.SecurityItem `json:"securities,omitempty"`
+	Status         externalRef0.BankStatus      `json:"status"`
+	TriggeredRules *[]string                    `json:"triggered_rules,omitempty"`
 
 	// UpdatedAt RFC 3339, UTC.
 	UpdatedAt externalRef0.Timestamp `json:"updated_at"`
@@ -445,6 +447,9 @@ type InfoRequestDraft struct {
 // OfferTerms defines model for OfferTerms.
 type OfferTerms struct {
 	Amount externalRef0.Money `json:"amount"`
+
+	// CreditTerms Для NON_REVOLVING_LINE обязателен drawdown_deadline не позже срока договора. Amount оферты — совокупный лимит выдач. Погашение лимит не восстанавливает. SINGLE выдаётся целиком один раз. Проценты ежемесячно на фактический остаток; без комиссий и капитализации.
+	CreditTerms *externalRef0.CreditTerms `json:"credit_terms,omitempty"`
 
 	// ProductId Продукт оферты; может отличаться от продукта исходной заявки.
 	ProductId  externalRef0.Id `json:"product_id"`
@@ -525,7 +530,10 @@ type ScoreResultGrade string
 
 // SubmittedApplication defines model for SubmittedApplication.
 type SubmittedApplication struct {
-	Amount        externalRef0.Money          `json:"amount"`
+	Amount externalRef0.Money `json:"amount"`
+
+	// CreditRequest Пожелания клиента; окончательные условия фиксирует банк в оферте.
+	CreditRequest *externalRef0.CreditRequest `json:"credit_request,omitempty"`
 	DocumentTypes []externalRef0.DocumentType `json:"document_types"`
 
 	// Purpose WORKING_CAPITAL — goods and current expenses; EQUIPMENT — equipment and transport; EXPANSION — premises, opening a location or expansion project; OTHER — multiple purposes or another purpose, requiring purpose_description. Product purpose_tags are explicit eligibility restrictions, not suggestions.
@@ -547,6 +555,9 @@ type Forbidden = externalRef0.Problem
 
 // NotFound defines model for NotFound.
 type NotFound = externalRef0.Problem
+
+// ServiceUnavailable defines model for ServiceUnavailable.
+type ServiceUnavailable = externalRef0.Problem
 
 // Unauthorized defines model for Unauthorized.
 type Unauthorized = externalRef0.Problem
@@ -1282,6 +1293,8 @@ type ForbiddenApplicationProblemPlusJSONResponse externalRef0.Problem
 
 type NotFoundApplicationProblemPlusJSONResponse externalRef0.Problem
 
+type ServiceUnavailableApplicationProblemPlusJSONResponse externalRef0.Problem
+
 type UnauthorizedApplicationProblemPlusJSONResponse externalRef0.Problem
 
 type ValidationErrorApplicationProblemPlusJSONResponse externalRef0.Problem
@@ -1698,6 +1711,22 @@ func (response GetCaseDocumentContent502ApplicationProblemPlusJSONResponse) Visi
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCaseDocumentContent503ApplicationProblemPlusJSONResponse struct {
+	ServiceUnavailableApplicationProblemPlusJSONResponse
+}
+
+func (response GetCaseDocumentContent503ApplicationProblemPlusJSONResponse) VisitGetCaseDocumentContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }

@@ -238,11 +238,14 @@ scoring-evaluate:
 	PYTHONPATH=proto/gen/python $(SCORING_PY) python scripts/evaluate_scoring.py --target $(SCORING_TARGET) --output /tmp/smart-credit-scoring-evaluation.json
 
 gen-openapi:
+	@mkdir -p services/client-service/internal/generated/credit services/bank-service/internal/generated/credit
 	@mkdir -p $(OPENAPI_OUTPUT_DIRS)
 	$(OAPI_CODEGEN) -config api/codegen/common.yaml api/common.yaml
 	$(OAPI_CODEGEN) -config api/codegen/auth.yaml api/auth.yaml
 	$(OAPI_CODEGEN) -config api/codegen/client.yaml api/client.yaml
 	$(OAPI_CODEGEN) -config api/codegen/bank.yaml api/bank.yaml
+	$(OAPI_CODEGEN) -config api/codegen/client-credit.yaml api/client-credit.yaml
+	$(OAPI_CODEGEN) -config api/codegen/bank-credit.yaml api/bank-credit.yaml
 	$(OAPI_CODEGEN) -config api/codegen/assistance-common.yaml api/assistance-common.yaml
 	$(OAPI_CODEGEN) -config api/codegen/agent.yaml api/agent.yaml
 	$(OAPI_CODEGEN) -config api/codegen/client-assistance.yaml api/client-assistance.yaml

@@ -95,6 +95,9 @@ type ActionAccepted struct {
 type ApplicationForm struct {
 	Amount externalRef0.Money `json:"amount"`
 
+	// CreditRequest Пожелания клиента; окончательные условия фиксирует банк в оферте.
+	CreditRequest *externalRef0.CreditRequest `json:"credit_request,omitempty"`
+
 	// Purpose WORKING_CAPITAL — goods and current expenses; EQUIPMENT — equipment and transport; EXPANSION — premises, opening a location or expansion project; OTHER — multiple purposes or another purpose, requiring purpose_description. Product purpose_tags are explicit eligibility restrictions, not suggestions.
 	Purpose externalRef0.PurposeTag `json:"purpose"`
 
@@ -109,6 +112,9 @@ type ApplicationFormPatch struct {
 
 	// Company Absent profile_schema_version means legacy v1. For v2 submit requirements are validated by sme-profile-v1. Missing money is unknown, not zero. All client-entered facts are declared, not registry-verified.
 	Company *externalRef0.CompanyProfile `json:"company,omitempty"`
+
+	// CreditRequest Пожелания клиента; окончательные условия фиксирует банк в оферте.
+	CreditRequest *externalRef0.CreditRequest `json:"credit_request,omitempty"`
 
 	// Purpose WORKING_CAPITAL — goods and current expenses; EQUIPMENT — equipment and transport; EXPANSION — premises, opening a location or expansion project; OTHER — multiple purposes or another purpose, requiring purpose_description. Product purpose_tags are explicit eligibility restrictions, not suggestions.
 	Purpose *externalRef0.PurposeTag `json:"purpose,omitempty"`
@@ -152,6 +158,7 @@ type ClientApplication struct {
 
 	// InfoRequest Legacy uses required_fields/document_types; v2 uses nonempty requirements and both legacy arrays empty. PROVIDED means supplied, never verified.
 	InfoRequest    *externalRef0.InfoRequest       `json:"info_request,omitempty"`
+	LoanId         *externalRef0.Id                `json:"loan_id,omitempty"`
 	NextAction     string                          `json:"next_action"`
 	Offer          *externalRef0.Offer             `json:"offer,omitempty"`
 	PendingAction  *ClientApplicationPendingAction `json:"pending_action,omitempty"`
@@ -162,6 +169,7 @@ type ClientApplication struct {
 	// PurposeDescription Explain the intended spending. Required and nonblank for OTHER before submit. Optional for other purposes. PATCH omission preserves the value; empty string clears it.
 	PurposeDescription *PurposeDescription            `json:"purpose_description,omitempty"`
 	RequirementsPlan   *externalRef0.RequirementsPlan `json:"requirements_plan,omitempty"`
+	Securities         *[]externalRef0.SecurityItem   `json:"securities,omitempty"`
 
 	// StageLabel Понятное клиенту название текущего этапа.
 	StageLabel string                    `json:"stage_label"`
@@ -181,6 +189,9 @@ type ClientApplicationPendingAction string
 // LoanFieldsPatch defines model for LoanFieldsPatch.
 type LoanFieldsPatch struct {
 	Amount *externalRef0.Money `json:"amount,omitempty"`
+
+	// CreditRequest Пожелания клиента; окончательные условия фиксирует банк в оферте.
+	CreditRequest *externalRef0.CreditRequest `json:"credit_request,omitempty"`
 
 	// Purpose WORKING_CAPITAL — goods and current expenses; EQUIPMENT — equipment and transport; EXPANSION — premises, opening a location or expansion project; OTHER — multiple purposes or another purpose, requiring purpose_description. Product purpose_tags are explicit eligibility restrictions, not suggestions.
 	Purpose *externalRef0.PurposeTag `json:"purpose,omitempty"`
@@ -235,6 +246,9 @@ type Forbidden = externalRef0.Problem
 
 // NotFound defines model for NotFound.
 type NotFound = externalRef0.Problem
+
+// ServiceUnavailable defines model for ServiceUnavailable.
+type ServiceUnavailable = externalRef0.Problem
 
 // Unauthorized defines model for Unauthorized.
 type Unauthorized = externalRef0.Problem
@@ -1568,6 +1582,8 @@ type ForbiddenApplicationProblemPlusJSONResponse externalRef0.Problem
 
 type NotFoundApplicationProblemPlusJSONResponse externalRef0.Problem
 
+type ServiceUnavailableApplicationProblemPlusJSONResponse externalRef0.Problem
+
 type UnauthorizedApplicationProblemPlusJSONResponse externalRef0.Problem
 
 type ValidationErrorApplicationProblemPlusJSONResponse externalRef0.Problem
@@ -2182,6 +2198,22 @@ func (response AddApplicationDocument422ApplicationProblemPlusJSONResponse) Visi
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddApplicationDocument503ApplicationProblemPlusJSONResponse struct {
+	ServiceUnavailableApplicationProblemPlusJSONResponse
+}
+
+func (response AddApplicationDocument503ApplicationProblemPlusJSONResponse) VisitAddApplicationDocumentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -2959,6 +2991,22 @@ func (response GetInternalApplicationDocumentContent500ApplicationProblemPlusJSO
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInternalApplicationDocumentContent503ApplicationProblemPlusJSONResponse struct {
+	ServiceUnavailableApplicationProblemPlusJSONResponse
+}
+
+func (response GetInternalApplicationDocumentContent503ApplicationProblemPlusJSONResponse) VisitGetInternalApplicationDocumentContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
