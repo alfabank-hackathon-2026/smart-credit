@@ -11,7 +11,7 @@ import (
 )
 
 func TestCurrentUserForAllRoles(t *testing.T) {
-	for _, role := range []string{model.RoleClient, model.RoleAnalyst, model.RoleAdmin} {
+	for _, role := range []string{model.RoleClient, model.RoleAnalyst, model.RoleAdmin, model.RoleAgent} {
 		t.Run(role, func(t *testing.T) {
 			user := model.CurrentUser{ID: uuid.New(), Email: "user@example.test", FullName: "Тест", Role: role, Active: true}
 			if role == model.RoleClient {

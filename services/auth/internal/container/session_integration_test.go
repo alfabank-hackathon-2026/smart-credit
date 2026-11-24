@@ -57,16 +57,18 @@ func sessionDatabase(t *testing.T) (*pgxpool.Pool, string) {
 	if _, err := pool.Exec(t.Context(), "CREATE SCHEMA "+pgx.Identifier{schema}.Sanitize()); err != nil {
 		t.Fatal(err)
 	}
-	sql, err := os.ReadFile("../../migrations/00001_auth_init.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	up, _, found := strings.Cut(string(sql), "-- +goose Down")
-	if !found {
-		t.Fatal("missing migration Up")
-	}
-	if _, err := pool.Exec(t.Context(), up); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"00001_auth_init.sql", "00002_auth_agent_role.sql"} {
+		sql, err := os.ReadFile(filepath.Join("../../migrations", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		up, _, found := strings.Cut(string(sql), "-- +goose Down")
+		if !found {
+			t.Fatalf("missing Up section in %s", name)
+		}
+		if _, err := pool.Exec(t.Context(), up); err != nil {
+			t.Fatalf("apply %s: %v", name, err)
+		}
 	}
 	return pool, u.String()
 }
@@ -167,7 +169,7 @@ func loginUser(t *testing.T, c *Container, p model.Principal) (*http.Cookie, *ht
 func TestSessionLifecycleIntegration(t *testing.T) {
 	db, dsn := sessionDatabase(t)
 	c := sessionContainer(t, dsn)
-	for _, role := range []string{model.RoleClient, model.RoleAnalyst, model.RoleAdmin} {
+	for _, role := range []string{model.RoleClient, model.RoleAnalyst, model.RoleAdmin, model.RoleAgent} {
 		t.Run(role, func(t *testing.T) {
 			p := addUser(t, db, c, role)
 			cookie, _ := loginUser(t, c, p)
