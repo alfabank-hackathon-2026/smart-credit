@@ -56,6 +56,8 @@ func (p *Projection) Execute(ctx context.Context, event *eventspb.Event) (bool, 
 		err = applyApplicationState(ctx, tx, event)
 	case event.GetProductCatalogPublished() != nil:
 		err = applyCatalog(ctx, tx, event)
+	case event.GetLoanPublicStatePublished() != nil:
+		applied, err = applyLoanState(ctx, tx, event)
 	default:
 		err = fmt.Errorf("unsupported bank event payload")
 	}
@@ -66,7 +68,7 @@ func (p *Projection) Execute(ctx context.Context, event *eventspb.Event) (bool, 
 	if err := tx.Commit(ctx); err != nil {
 		return false, fmt.Errorf("commit bank event projection: %w", err)
 	}
-	return !orphan, nil
+	return applied && !orphan, nil
 }
 
 func validateEnvelope(event *eventspb.Event) error {
@@ -90,6 +92,13 @@ func validateEnvelope(event *eventspb.Event) error {
 	if event.GetProductCatalogPublished() != nil {
 		if event.GetAggregateType() != "CATALOG" || event.GetAggregateId() != "catalog" {
 			return errors.New("product catalog has invalid aggregate")
+		}
+		return nil
+	}
+	if event.GetLoanPublicStatePublished() != nil {
+		id, err := uuid.Parse(event.GetAggregateId())
+		if (event.GetAggregateType() != "Loan" && event.GetAggregateType() != "LOAN") || err != nil || id == uuid.Nil {
+			return errors.New("loan public state has invalid aggregate")
 		}
 		return nil
 	}
