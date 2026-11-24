@@ -55,6 +55,13 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	go func() {
 		serverErrors <- server.Run()
 	}()
+
+	workers.Add(1)
+	go func() {
+		defer workers.Done()
+		dependencies.Dispatch.Run(workerCtx, logger)
+	}()
+
 	workers.Add(1)
 	go func() {
 		defer workers.Done()

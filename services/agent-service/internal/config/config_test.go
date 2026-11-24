@@ -6,6 +6,11 @@ import (
 )
 
 func TestLoad(t *testing.T) {
+	t.Setenv("AGENT_CAPACITY", "5")
+	t.Setenv("AGENT_OFFER_TTL", "5m")
+	t.Setenv("AGENT_DISPATCH_RETRY_DELAY", "5s")
+	t.Setenv("AGENT_DISPATCH_POLL_INTERVAL", "1s")
+	t.Setenv("AGENT_DISPATCH_OPERATION_TIMEOUT", "5s")
 	t.Setenv("AGENT_DATABASE_URL", "postgres://agent_user:fixture@127.0.0.1:5432/agent_db?sslmode=disable")
 	cfg, err := Load()
 
@@ -15,6 +20,10 @@ func TestLoad(t *testing.T) {
 	if cfg.JWT.JWKSURL != "http://127.0.0.1:8082/.well-known/jwks.json" || cfg.JWT.Issuer != "smart-credit-auth" ||
 		cfg.JWT.Audience != "smart-credit" || cfg.JWT.Timeout != 2*time.Second || cfg.JWT.CacheTTL != 5*time.Minute {
 		t.Fatalf("JWT=%+v", cfg.JWT)
+	}
+	if cfg.Dispatch.Capacity != 5 || cfg.Dispatch.OfferTTL != 5*time.Minute || cfg.Dispatch.RetryDelay != 5*time.Second ||
+		cfg.Dispatch.PollInterval != time.Second || cfg.Dispatch.OperationTimeout != 5*time.Second {
+		t.Fatalf("Dispatch=%+v", cfg.Dispatch)
 	}
 	for _, tc := range []struct{ key, value string }{
 		{"AGENT_DATABASE_URL", "http://localhost/agent_db"},
@@ -33,6 +42,13 @@ func TestLoad(t *testing.T) {
 		{"AGENT_JWT_AUDIENCE", ""},
 		{"AGENT_JWKS_TIMEOUT", "0s"},
 		{"AGENT_JWKS_CACHE_TTL", "-1s"},
+		{"AGENT_CAPACITY", "0"},
+		{"AGENT_OFFER_TTL", "0s"},
+		{"AGENT_OFFER_TTL", "1ns"},
+		{"AGENT_DISPATCH_RETRY_DELAY", "-1s"},
+		{"AGENT_DISPATCH_RETRY_DELAY", "1ns"},
+		{"AGENT_DISPATCH_POLL_INTERVAL", "0s"},
+		{"AGENT_DISPATCH_OPERATION_TIMEOUT", "0s"},
 	} {
 		t.Run(tc.key+"="+tc.value, func(t *testing.T) {
 			t.Setenv(tc.key, tc.value)

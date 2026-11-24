@@ -14,17 +14,21 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/infra/jwt"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/infra/postgres"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/infra/transaction"
+	agentrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/agent"
 	assignmentrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/assignment"
 	assistancerepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/assistance"
 	outboxrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/outbox"
 	processedrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/processed"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/usecase/assignment/dispatch"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/usecase/assistance/receive"
+	dispatchworker "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/worker/dispatch"
 )
 
 type Container struct {
 	DB               *pgxpool.Pool
 	ClientAssistance *clientassistance.Consumer
 	HTTPHandler      http.Handler
+	Dispatch         *dispatchworker.Worker
 }
 
 func New(ctx context.Context, cfg config.Config) (*Container, error) {
@@ -32,8 +36,13 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 	if err != nil {
 		return nil, err
 	}
-	receiver := receive.New(transaction.New(db), processedrepository.New(db), assistancerepository.New(db),
-		assignmentrepository.New(db), outboxrepository.New(db))
+	transactions := transaction.New(db)
+	requests := assistancerepository.New(db)
+	assignments := assignmentrepository.New(db)
+	events := outboxrepository.New(db)
+	receiver := receive.New(transactions, processedrepository.New(db), requests, assignments, events)
+	dispatcher := dispatch.New(transactions, requests, agentrepository.New(db), assignments, events,
+		cfg.Dispatch.Capacity, cfg.Dispatch.OfferTTL, cfg.Dispatch.RetryDelay)
 	brokers := strings.Split(cfg.KafkaBrokers, ",")
 	for i := range brokers {
 		brokers[i] = strings.TrimSpace(brokers[i])
@@ -47,6 +56,7 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 
 	return &Container{
 		DB:               db,
+		Dispatch:         dispatchworker.New(dispatcher, cfg.Dispatch.PollInterval, cfg.Dispatch.OperationTimeout),
 		ClientAssistance: consumer,
 		HTTPHandler:      httpapi.New(db, consumer, cfg.ReadinessTimeout, jwt.New(cfg.JWT)),
 	}, nil
