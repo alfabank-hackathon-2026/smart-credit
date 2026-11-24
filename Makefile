@@ -47,13 +47,15 @@ OPENAPI_OUTPUT_DIRS := \
 
 .PHONY: auth-up auth-down auth-logs auth-keygen auth-dev-seed auth-dev-seed-test auth-db-up auth-db-down auth-db-status auth-db-test auth-test auth-smoke-test
 
-.PHONY: agent-db-up agent-db-down agent-db-status agent-db-test
+.PHONY: agent-db-up agent-db-down agent-db-status agent-db-test agent-test agent-run agent-mocks
 
 help:
 	@echo 'Сначала: cp .env.example .env'
 	@echo 'make WITH_OBSERVABILITY=1 demo-up  Запустить демо с наблюдаемостью'
 	@echo 'make agent-db-up     Применить миграции agent-service'
 	@echo 'make agent-db-test   Проверить схему на отдельной AGENT_TEST_DATABASE_URL'
+	@echo 'make agent-test      Проверить agent-service на отдельной тестовой PostgreSQL'
+	@echo 'make agent-run       Запустить agent-service локально'
 	@echo 'make profile-seed-check Проверить профильные сиды и их связь с моками'
 	@echo 'make gen              Сгенерировать код из всех контрактов'
 	@echo 'make gen-openapi      Сгенерировать Go-код из OpenAPI'
@@ -442,3 +444,13 @@ agent-db-status: require-env
 agent-db-test:
 	@test -n "$$AGENT_TEST_DATABASE_URL" || { echo 'Задайте AGENT_TEST_DATABASE_URL для отдельной тестовой PostgreSQL.' >&2; exit 1; }
 	go test -race -count=1 -timeout=2m ./services/agent-service/migrations
+
+agent-test:
+	@test -n "$$AGENT_TEST_DATABASE_URL" || { echo 'Задайте AGENT_TEST_DATABASE_URL для отдельной тестовой PostgreSQL.' >&2; exit 1; }
+	go test -race -count=1 -timeout=2m ./services/agent-service/...
+
+agent-run: require-env
+	go run ./services/agent-service/cmd/service
+
+agent-mocks:
+	go generate ./services/agent-service/internal/repository/assistance ./services/agent-service/internal/usecase/assistance/receive ./services/agent-service/internal/consumer/clientassistance ./services/agent-service/internal/http/health

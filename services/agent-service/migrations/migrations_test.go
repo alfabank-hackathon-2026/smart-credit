@@ -21,15 +21,27 @@ func migration(t *testing.T) (string, string) {
 		t.Fatal(err)
 	}
 	up, down, ok := strings.Cut(string(contents), "-- +goose Down")
+
 	if !ok {
 		t.Fatal("migration must contain Up and Down sections")
 	}
-	return up, down
+	contents, err = os.ReadFile("00002_inbox_payload_hash.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondUp, secondDown, ok := strings.Cut(string(contents), "-- +goose Down")
+
+	if !ok {
+		t.Fatal("migration must contain Up and Down sections")
+	}
+
+	return up + secondUp, secondDown + down
 }
 
 func database(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	dsn := os.Getenv("AGENT_TEST_DATABASE_URL")
+
 	if dsn == "" {
 		t.Skip("set AGENT_TEST_DATABASE_URL to run PostgreSQL integration tests")
 	}
@@ -47,17 +59,21 @@ func database(t *testing.T) *pgxpool.Pool {
 		defer pool.Close()
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
+
 		if _, err := pool.Exec(ctx, "DROP SCHEMA IF EXISTS "+pgx.Identifier{schema}.Sanitize()+" CASCADE"); err != nil {
 			t.Error(err)
 		}
 	})
+
 	if _, err := pool.Exec(t.Context(), "CREATE SCHEMA "+pgx.Identifier{schema}.Sanitize()); err != nil {
 		t.Fatal(err)
 	}
 	up, _ := migration(t)
+
 	if _, err := pool.Exec(t.Context(), up); err != nil {
 		t.Fatal(err)
 	}
+
 	return pool
 }
 
@@ -66,6 +82,7 @@ func exec(t *testing.T, db interface {
 }, query string, args ...any,
 ) {
 	t.Helper()
+
 	if _, err := db.Exec(t.Context(), query, args...); err != nil {
 		t.Fatal(err)
 	}
@@ -74,6 +91,7 @@ func exec(t *testing.T, db interface {
 func sqlState(t *testing.T, err error, want string) {
 	t.Helper()
 	var pgErr *pgconn.PgError
+
 	if !errors.As(err, &pgErr) || pgErr.Code != want {
 		t.Fatalf("err=%v, want SQLSTATE %s", err, want)
 	}
@@ -84,6 +102,7 @@ func agent(t *testing.T, db *pgxpool.Pool, capacity int) uuid.UUID {
 	id := uuid.New()
 	exec(t, db, `INSERT INTO agents (id, is_active) VALUES ($1, true)`, id)
 	exec(t, db, `INSERT INTO agent_slots (agent_id, slot_no) SELECT $1, generate_series(1, $2::integer)`, id, capacity)
+
 	return id
 }
 
@@ -96,6 +115,7 @@ func request(t *testing.T, db *pgxpool.Pool, org uuid.UUID, application any) uui
 	t.Helper()
 	id := uuid.New()
 	exec(t, db, insertRequest, id, uuid.New(), org, uuid.New(), application)
+
 	return id
 }
 
@@ -112,6 +132,7 @@ func assignment(t *testing.T, db *pgxpool.Pool, agentID, requestID uuid.UUID, sl
 	t.Helper()
 	id := uuid.New()
 	exec(t, db, insertAssignment, id, agentID, slot, status, uuid.New(), requestID)
+
 	return id
 }
 
@@ -122,11 +143,13 @@ func TestMigrationRoundTrip(t *testing.T) {
 	_, down := migration(t)
 	exec(t, db, down)
 	var count int
+
 	if err := db.QueryRow(t.Context(), `SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema()`).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("rollback left %d tables: %v", count, err)
 	}
 	up, _ := migration(t)
 	exec(t, db, up)
+
 	if err := db.QueryRow(t.Context(), `SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema()`).Scan(&count); err != nil || count != 9 {
 		t.Fatalf("reapply created %d tables: %v", count, err)
 	}
@@ -138,6 +161,7 @@ func TestCapacityIncludesOffersPendingAndActive(t *testing.T) {
 	var first uuid.UUID
 	for i, status := range []string{"OFFERED", "PENDING_ACTIVATION", "ACTIVE", "OFFERED", "ACTIVE"} {
 		id := assignment(t, db, agentID, request(t, db, orgID, nil), i+1, status)
+
 		if i == 0 {
 			first = id
 		}
@@ -178,6 +202,7 @@ func TestScopeAndSingleLiveAttempt(t *testing.T) {
 	sqlState(t, err, "23503")
 	exec(t, db, `UPDATE assistance_requests SET application_id = $1, request_version = 2, client_event_version = 2 WHERE assistance_id = $2`, uuid.New(), needOnly)
 	var count int
+
 	if err := db.QueryRow(t.Context(), `SELECT count(*) FROM assignments WHERE assistance_id = $1 AND slot_no IS NOT NULL`, needOnly).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("binding must preserve one reservation: count=%d err=%v", count, err)
 	}
@@ -207,6 +232,7 @@ func TestAssignmentAndLifecycleConstraints(t *testing.T) {
 func TestConcurrentReservation(t *testing.T) {
 	for _, commit := range []bool{true, false} {
 		name := "rollback permits waiting reservation"
+
 		if commit {
 			name = "commit rejects waiting reservation"
 		}
@@ -243,6 +269,7 @@ func TestConcurrentReservation(t *testing.T) {
 				if err := db.QueryRow(ctx, `SELECT COALESCE(wait_event_type = 'Lock', false) FROM pg_stat_activity WHERE pid = $1`, pid).Scan(&waiting); err != nil {
 					t.Fatal(err)
 				}
+
 				if !waiting {
 					select {
 					case err := <-done:
@@ -253,21 +280,25 @@ func TestConcurrentReservation(t *testing.T) {
 					}
 				}
 			}
+
 			if commit {
 				err = tx.Commit(ctx)
 			} else {
 				err = tx.Rollback(ctx)
 			}
+
 			if err != nil {
 				t.Fatal(err)
 			}
 			err = <-done
+
 			if commit {
 				sqlState(t, err, "23505")
 			} else if err != nil {
 				t.Fatal(err)
 			}
 			var count int
+
 			if err := db.QueryRow(ctx, `SELECT count(*) FROM assignments WHERE slot_no IS NOT NULL`).Scan(&count); err != nil || count != 1 {
 				t.Fatalf("occupied slots=%d, err=%v", count, err)
 			}
@@ -324,6 +355,7 @@ func TestAcceptBundleRollbackAndCommit(t *testing.T) {
     (actor_id, route, idempotency_key, request_hash, response_status, response_body, assignment_id, expires_at)
     VALUES ($1, $2, $3, $4, 202, '{"status":"PENDING_ACTIVATION"}', $5, now() + interval '1 day')`,
 				agentID, "/agent/assignments/"+id.String()+"/accept", uuid.New(), make([]byte, 32), id)
+
 			if commit {
 				if err := tx.Commit(t.Context()); err != nil {
 					t.Fatal(err)
@@ -332,17 +364,21 @@ func TestAcceptBundleRollbackAndCommit(t *testing.T) {
 		}()
 		var status string
 		var count int
+
 		if err := db.QueryRow(t.Context(), `SELECT status FROM assignments WHERE id = $1`, id).Scan(&status); err != nil {
 			t.Fatal(err)
 		}
+
 		if err := db.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM activation_jobs) +
    (SELECT count(*) FROM assignment_audit) + (SELECT count(*) FROM outbox) + (SELECT count(*) FROM idempotency_keys)`).Scan(&count); err != nil {
 			t.Fatal(err)
 		}
 		wantStatus, wantCount := "OFFERED", 0
+
 		if commit {
 			wantStatus, wantCount = "PENDING_ACTIVATION", 4
 		}
+
 		if status != wantStatus || count != wantCount {
 			t.Fatalf("commit=%v: status=%s, bundle rows=%d", commit, status, count)
 		}
