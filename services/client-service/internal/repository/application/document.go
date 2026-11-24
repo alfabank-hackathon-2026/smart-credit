@@ -176,6 +176,13 @@ func validateDocumentUpload(ctx context.Context, tx Tx, params model.AddApplicat
 	if err := json.Unmarshal(productRaw, &product); err != nil {
 		return err
 	}
+	if params.RequirementID == nil && params.CoverageFrom == nil && params.CoverageTo == nil {
+		for _, kind := range product.SecurityKinds {
+			if string(domain.SecurityDocumentType(kind)) == params.DocumentType {
+				return nil
+			}
+		}
+	}
 	if product.RequirementsPolicyVersion != nil {
 		if params.RequirementID == nil || params.CoverageFrom == nil || params.CoverageTo == nil || params.CoverageFrom.After(*params.CoverageTo) {
 			return &requirements.RuleError{Code: requirements.InvalidDocumentCoverage}

@@ -16,6 +16,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
@@ -190,18 +191,19 @@ func (r *Repository) loadSubmitSnapshot(ctx context.Context, tx Tx, params model
 	var term *int
 	var purpose *string
 	var clientUserID uuid.UUID
+	var creditRequest *common.CreditRequest
 	err := tx.QueryRow(ctx, `
 		SELECT id, client_user_id, product_id, product_version,
 		       company_snapshot, product_snapshot, requested_amount_kopecks,
 		       requested_term_months, purpose_tag, status, version,
-		       client_event_version, created_at, updated_at, requirements_reference_date, purpose_description
+		       client_event_version, created_at, updated_at, requirements_reference_date, purpose_description, credit_request
 		FROM applications
 		WHERE id = $1 AND org_id = $2
 		FOR UPDATE`, params.ApplicationID, params.OrgID).Scan(
 		&result.application.ID, &clientUserID, &result.application.ProductID,
 		&result.application.ProductVersion, &companyRaw, &productRaw, &amount,
 		&term, &purpose, &result.application.Status, &result.application.Version,
-		&result.clientEventVersion, &result.application.CreatedAt, &result.application.UpdatedAt, &result.application.RequirementsReferenceDate, &result.application.PurposeDescription,
+		&result.clientEventVersion, &result.application.CreatedAt, &result.application.UpdatedAt, &result.application.RequirementsReferenceDate, &result.application.PurposeDescription, &creditRequest,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return submitSnapshot{}, domain.ErrApplicationNotFound
@@ -217,7 +219,7 @@ func (r *Repository) loadSubmitSnapshot(ctx context.Context, tx Tx, params model
 	if err := json.Unmarshal(productRaw, &result.product); err != nil {
 		return submitSnapshot{}, fmt.Errorf("decode product snapshot for submission: %w", err)
 	}
-	result.application.Form = &model.ApplicationForm{AmountKopecks: valueOrZero(amount), TermMonths: valueOrZero(term), Purpose: valueOrEmpty(purpose), PurposeDescription: result.application.PurposeDescription}
+	result.application.Form = &model.ApplicationForm{AmountKopecks: valueOrZero(amount), TermMonths: valueOrZero(term), Purpose: valueOrEmpty(purpose), PurposeDescription: result.application.PurposeDescription, CreditRequest: creditRequest}
 	rows, err := tx.Query(ctx, `
 		SELECT id, document_type, file_name, sha256, is_mock, uploaded_at, requirement_id, coverage_from, coverage_to
 		FROM application_documents
@@ -244,6 +246,11 @@ func (r *Repository) loadSubmitSnapshot(ctx context.Context, tx Tx, params model
 func validateSubmitSnapshot(snapshot submitSnapshot) error {
 	if snapshot.application.Form != nil && snapshot.application.Form.Purpose == purposeOther && strings.TrimSpace(snapshot.application.Form.PurposeDescription) == "" {
 		return domain.InvalidFields(domain.ErrInvalidApplication, "Опишите, на что нужны деньги.")
+	}
+	if snapshot.application.Form != nil {
+		if err := validateCreditRequest(snapshot.application.Form.CreditRequest, snapshot.product, snapshot.documents, true, domain.ErrInvalidApplication); err != nil {
+			return err
+		}
 	}
 	if snapshot.product.RequirementsPolicyVersion != nil {
 		p, err := buildPlan(snapshotCompany(snapshot.company), snapshot.product, snapshot.application.Form, snapshot.documents, snapshot.application.RequirementsReferenceDate)
@@ -299,6 +306,10 @@ func documentLabel(value string) string {
 		return "выписка по расчётному счёту"
 	case "BUSINESS_PLAN":
 		return "бизнес-план"
+	case "GUARANTEE_AGREEMENT":
+		return "договор поручительства"
+	case "COLLATERAL_DOCUMENT":
+		return "документ о залоге"
 	default:
 		return "документ, указанный в запросе"
 	}
@@ -329,6 +340,7 @@ func formProto(value model.ApplicationForm) *commonpb.ApplicationForm {
 	return &commonpb.ApplicationForm{
 		Amount:             moneyProto(moneySnapshot{AmountKopecks: value.AmountKopecks, Currency: currencyRUB}),
 		PurposeDescription: value.PurposeDescription,
+		CreditRequest:      creditRequestProto(value.CreditRequest),
 		TermMonths:         term, Purpose: commonpb.PurposeTag(commonpb.PurposeTag_value["PURPOSE_TAG_"+value.Purpose]),
 	}
 }

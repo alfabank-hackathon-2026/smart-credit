@@ -20,7 +20,7 @@ func CanCancelApplication(status string, pendingAction *string, hasSignature boo
 }
 
 func ValidateApplicationPatch(patch model.ApplicationPatch) error {
-	if patch.AmountKopecks == nil && patch.TermMonths == nil && patch.Purpose == nil && patch.Company == nil && patch.PurposeDescription == nil {
+	if patch.AmountKopecks == nil && patch.TermMonths == nil && patch.Purpose == nil && patch.Company == nil && patch.PurposeDescription == nil && patch.CreditRequest == nil {
 		return ErrInvalidApplicationPatch
 	}
 	if patch.AmountKopecks != nil && (patch.AmountCurrency != "RUB" || *patch.AmountKopecks < 1 || *patch.AmountKopecks > maxSafeInteger) {
@@ -33,6 +33,9 @@ func ValidateApplicationPatch(patch model.ApplicationPatch) error {
 		return ErrInvalidApplicationPatch
 	}
 	if patch.PurposeDescription != nil && (!utf8.ValidString(*patch.PurposeDescription) || utf8.RuneCountInString(*patch.PurposeDescription) > 1000 || strings.ContainsRune(*patch.PurposeDescription, 0)) {
+		return ErrInvalidApplicationPatch
+	}
+	if !validCreditRequest(patch.CreditRequest) {
 		return ErrInvalidApplicationPatch
 	}
 	return nil
