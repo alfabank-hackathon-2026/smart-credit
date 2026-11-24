@@ -63,7 +63,8 @@ func database(t *testing.T) *pgxpool.Pool {
 
 func exec(t *testing.T, db interface {
 	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
-}, query string, args ...any) {
+}, query string, args ...any,
+) {
 	t.Helper()
 	if _, err := db.Exec(t.Context(), query, args...); err != nil {
 		t.Fatal(err)
