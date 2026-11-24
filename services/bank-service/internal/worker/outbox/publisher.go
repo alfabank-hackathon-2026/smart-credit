@@ -7,6 +7,7 @@ import (
 
 	"github.com/twmb/franz-go/pkg/kgo"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	outboxrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/outbox"
 )
 
@@ -26,9 +27,11 @@ func NewKafkaPublisher(brokers []string) (*KafkaPublisher, error) {
 }
 
 func (p *KafkaPublisher) Publish(ctx context.Context, event outboxrepository.Event) error {
-	err := p.client.ProduceSync(ctx, &kgo.Record{
-		Topic: event.Topic, Key: []byte(event.AggregateID), Value: event.Payload,
-	}).FirstErr()
+	ctx = telemetry.WithTraceHeaders(ctx, event.Traceparent, event.Tracestate)
+	record := &kgo.Record{Topic: event.Topic, Key: []byte(event.AggregateID), Value: event.Payload}
+	err := telemetry.KafkaProducer(ctx, record, event.ID.String(), event.Attempts, func(ctx context.Context, record *kgo.Record) error {
+		return p.client.ProduceSync(ctx, record).FirstErr()
+	})
 	if err != nil {
 		return fmt.Errorf("publish bank event: %w", err)
 	}

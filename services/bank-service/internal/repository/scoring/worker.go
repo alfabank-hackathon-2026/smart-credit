@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 )
 
@@ -32,14 +33,16 @@ type CurrentAttempt struct {
 // ClaimNext uses the cases lease so independent service instances cannot
 // process the same scoring case at the same time.
 func (r *Repository) ClaimNext(ctx context.Context) (Claim, bool, error) {
+	var traceparent, tracestate string
 	var claim Claim
-	err := r.db.QueryRow(ctx, claimScoringCaseQuery).Scan(&claim.CaseID, &claim.LeaseUntil)
+	err := r.db.QueryRow(ctx, claimScoringCaseQuery).Scan(&claim.CaseID, &claim.LeaseUntil, &traceparent, &tracestate)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Claim{}, false, nil
 	}
 	if err != nil {
 		return Claim{}, false, fmt.Errorf("claim scoring case: %w", err)
 	}
+	telemetry.LinkCase(ctx, claim.CaseID.String(), traceparent, tracestate)
 	return claim, true, nil
 }
 

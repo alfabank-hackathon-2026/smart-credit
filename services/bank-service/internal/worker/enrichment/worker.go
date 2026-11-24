@@ -9,6 +9,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	bureaupb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/bureau"
 	bureauclient "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/client/bureau"
 	enrichmentrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/enrichment"
@@ -43,7 +44,7 @@ func (w *Worker) Run(ctx context.Context, logger *slog.Logger) {
 	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
 	for {
-		if _, err := w.RunOnce(ctx); err != nil && ctx.Err() == nil {
+		if _, err := telemetry.Work(ctx, "enrichment", w.RunOnce); err != nil && ctx.Err() == nil {
 			logger.Error("enrichment worker failed", "error", err)
 		}
 		select {

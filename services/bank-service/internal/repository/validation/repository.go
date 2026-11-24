@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/encoding/protojson"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/events/publicstate"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
@@ -29,19 +30,19 @@ func New(db transaction.Queryer) *Repository {
 }
 
 func (r *Repository) ClaimNext(ctx context.Context) (validation.Claim, bool, error) {
+	var traceparent, tracestate string
 	var claim validation.Claim
-	err := transaction.QueryerFromContext(ctx, r.db).QueryRow(ctx, claimNextQuery).Scan(
-		&claim.CaseID, &claim.Version, &claim.ProductID, &claim.ProductVersion,
+	err := transaction.QueryerFromContext(ctx, r.db).QueryRow(ctx, claimNextQuery).Scan(&claim.CaseID, &claim.Version, &claim.ProductID, &claim.ProductVersion,
 		&claim.Snapshot.CompanyJSON, &claim.Snapshot.DocumentsJSON,
 		&claim.Snapshot.ReferenceDate,
-		&claim.Snapshot.AmountKopecks, &claim.Snapshot.TermMonths, &claim.Snapshot.PurposeTag, &claim.Snapshot.PurposeDescription,
-	)
+		&claim.Snapshot.AmountKopecks, &claim.Snapshot.TermMonths, &claim.Snapshot.PurposeTag, &claim.Snapshot.PurposeDescription, &traceparent, &tracestate)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return validation.Claim{}, false, nil
 	}
 	if err != nil {
 		return validation.Claim{}, false, fmt.Errorf("claim validation case: %w", err)
 	}
+	telemetry.LinkCase(ctx, claim.CaseID.String(), traceparent, tracestate)
 	return claim, true, nil
 }
 

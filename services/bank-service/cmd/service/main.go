@@ -10,13 +10,14 @@ import (
 	"sync"
 	"syscall"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/config"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/container"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/httpserver"
 )
 
 func main() {
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	logger, stopTelemetry := telemetry.Start("bank-service")
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 
@@ -24,8 +25,10 @@ func main() {
 	stop()
 	if err != nil {
 		logger.Error("bank-service stopped with error", "error", err)
+		stopTelemetry()
 		os.Exit(1)
 	}
+	stopTelemetry()
 }
 
 func run(ctx context.Context, logger *slog.Logger) error {
@@ -39,6 +42,10 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		return fmt.Errorf("create container: %w", err)
 	}
 	defer dependencies.Close()
+	unregisterPool := telemetry.ObservePool(dependencies.DB)
+	defer unregisterPool()
+	unregisterDatabase := telemetry.ObserveDatabase(dependencies.DB, true)
+	defer unregisterDatabase()
 
 	server := httpserver.New(httpserver.Config{
 		Address:           cfg.HTTP.Address,
@@ -47,7 +54,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		WriteTimeout:      cfg.HTTP.WriteTimeout,
 		IdleTimeout:       cfg.HTTP.IdleTimeout,
 		MaxHeaderBytes:    cfg.HTTP.MaxHeaderBytes,
-	}, dependencies.HTTPHandler)
+	}, telemetry.HTTP(dependencies.HTTPHandler, logger))
 	serverErrors := make(chan error, 1)
 	workerCtx, stopWorkers := context.WithCancel(ctx)
 	defer stopWorkers()

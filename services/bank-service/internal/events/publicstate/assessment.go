@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 )
@@ -32,5 +33,6 @@ func Publish(ctx context.Context, q transaction.Queryer, eventID, caseID any, ve
 			return pgconn.CommandTag{}, err
 		}
 	}
-	return q.Exec(ctx, `INSERT INTO outbox(event_id,aggregate_id,aggregate_version,event_type,payload) VALUES($1,$2,$3,'ApplicationPublicStatePublished',$4)`, eventID, caseID, version, payload)
+	traceparent, tracestate := telemetry.TraceHeaders(ctx)
+	return q.Exec(ctx, `INSERT INTO outbox(event_id,aggregate_id,aggregate_version,event_type,payload,traceparent,tracestate) VALUES($1,$2,$3,'ApplicationPublicStatePublished',$4,$5,$6)`, eventID, caseID, version, payload, traceparent, tracestate)
 }

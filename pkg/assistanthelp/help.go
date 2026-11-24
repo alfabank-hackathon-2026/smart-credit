@@ -21,6 +21,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	pb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistant"
 )
 
@@ -704,7 +705,7 @@ func Call(ctx context.Context, target string, r *pb.HelpRequest) (*pb.HelpRespon
 	}
 	reason := pb.FallbackReason_FALLBACK_REASON_MODEL_UNAVAILABLE
 	if target != "" {
-		conn, err := grpc.NewClient(target, grpc.WithTransportCredentials(insecure.NewCredentials()))
+		conn, err := grpc.NewClient(target, grpc.WithTransportCredentials(insecure.NewCredentials()), grpc.WithUnaryInterceptor(telemetry.GRPCClient))
 		if err == nil {
 			defer func() { _ = conn.Close() }()
 			callCtx, cancel := context.WithTimeout(ctx, rpcTimeout())

@@ -11,6 +11,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	scoringpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/scoring"
 )
 
@@ -30,7 +31,7 @@ func Dial(target string) (*Client, error) {
 		return nil, errors.New("scoring target is required")
 	}
 
-	connection, err := grpc.NewClient(target, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	connection, err := grpc.NewClient(target, grpc.WithTransportCredentials(insecure.NewCredentials()), grpc.WithUnaryInterceptor(telemetry.GRPCClient))
 	if err != nil {
 		return nil, fmt.Errorf("create scoring connection: %w", err)
 	}

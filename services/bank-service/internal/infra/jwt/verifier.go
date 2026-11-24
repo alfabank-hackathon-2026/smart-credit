@@ -17,6 +17,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/config"
 )
 
@@ -46,7 +47,7 @@ const unknownKidRefreshInterval = 10 * time.Second
 func New(cfg config.JWTConfig) *Verifier {
 	return &Verifier{
 		url: cfg.JWKSURL, issuer: cfg.Issuer, audience: cfg.Audience,
-		client: &http.Client{Timeout: cfg.Timeout}, ttl: cfg.CacheTTL,
+		client: &http.Client{Timeout: cfg.Timeout, Transport: telemetry.HTTPTransport("auth.jwks")}, ttl: cfg.CacheTTL,
 	}
 }
 

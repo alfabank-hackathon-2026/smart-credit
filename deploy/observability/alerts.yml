@@ -1,0 +1,41 @@
+groups:
+  - name: smart-credit
+    rules:
+      - alert: CollectorUnavailable
+        expr: up{job="smart-credit"} == 0
+        for: 1m
+        annotations:
+          summary: Collector не отдаёт метрики
+
+      - alert: ServiceNotReady
+        expr: httpcheck_status{http_status_class="2xx"} == 0
+        for: 2m
+        annotations:
+          summary: 'Не проходит проверка {{ $labels.http_url }}'
+
+      - alert: HighServerErrorRate
+        expr: |
+          (
+            sum by (service_name) (rate(http_server_requests_total{http_response_status_code=~"5.."}[5m]))
+            /
+            sum by (service_name) (rate(http_server_requests_total[5m]))
+          ) > 0.01
+          and on (service_name)
+          sum by (service_name) (increase(http_server_requests_total[5m])) >= 20
+        for: 5m
+        annotations:
+          summary: 'Доля 5xx выше 1% в {{ $labels.service_name }}'
+
+      - alert: OutboxStuck
+        expr: max by (service_name) (smartcredit_outbox_oldest_age_seconds) > 60
+        for: 2m
+        annotations:
+          summary: 'В {{ $labels.service_name }} есть старые события outbox'
+
+      - alert: DatabasePoolSaturated
+        expr: |
+          smartcredit_db_pool_connections{state="in_use"}
+          / ignoring (state) smartcredit_db_pool_connections{state="limit"} > 0.9
+        for: 5m
+        annotations:
+          summary: 'Пул PostgreSQL занят более чем на 90% в {{ $labels.service_name }}'

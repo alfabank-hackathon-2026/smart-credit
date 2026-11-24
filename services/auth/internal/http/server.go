@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/config"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/http/domainerror"
@@ -48,7 +49,7 @@ var _ generated.StrictServerInterface = (*server)(nil)
 
 func New(params Params) http.Handler {
 	router := chi.NewRouter()
-	router.Use(domainerror.Trace, middleware.Requests(params.Logger), middleware.Recover(params.Logger), middleware.NewSessions(params.Cookie).Wrap)
+	router.Use(telemetry.CaptureRoute, domainerror.Trace, middleware.Requests(params.Logger), middleware.Recover(params.Logger), middleware.NewSessions(params.Cookie).Wrap)
 	router.NotFound(func(w http.ResponseWriter, r *http.Request) {
 		domainerror.Write(w, domainerror.Problem(r.Context(), http.StatusNotFound, "NOT_FOUND", "Ресурс не найден."))
 	})

@@ -6,6 +6,9 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/generated"
 	audithandler "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/case/audit"
 	decidehandler "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/case/decide"
@@ -57,7 +60,10 @@ func New(
 		ResponseErrorHandlerFunc: responseErrorHandler,
 	})
 
+	router := chi.NewRouter()
+	router.Use(telemetry.CaptureRoute)
 	return generated.HandlerWithOptions(strictHandler, generated.ChiServerOptions{
+		BaseRouter:       router,
 		ErrorHandlerFunc: requestParameterErrorHandler,
 	})
 }

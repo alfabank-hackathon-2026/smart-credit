@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/config"
 )
 
@@ -26,6 +27,7 @@ func New(ctx context.Context, cfg config.DatabaseConfig) (*pgxpool.Pool, error) 
 		}
 		return nil, errors.New("invalid CLIENT_DATABASE_URL: check connection parameters")
 	}
+	poolConfig.ConnConfig.Tracer = telemetry.PostgresTracer{}
 	poolConfig.ConnConfig.ConnectTimeout = cfg.ConnectTimeout
 	poolConfig.MaxConns = cfg.MaxConnections
 	poolConfig.MinConns = cfg.MinConnections

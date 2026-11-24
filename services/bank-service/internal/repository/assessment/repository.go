@@ -14,6 +14,7 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assessment"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/creditcalc"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/events/publicstate"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
@@ -80,7 +81,10 @@ func (r *Repository) RunOnce(ctx context.Context) (bool, error) {
 		q := transaction.QueryerFromContext(ctx, r.db)
 		var id uuid.UUID
 		var version int64
-		err := q.QueryRow(ctx, `SELECT id,version FROM cases WHERE status='DECISION' ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 1`).Scan(&id, &version)
+		var traceparent, tracestate string
+		err := q.QueryRow(ctx, `SELECT id,version,pipeline_traceparent,pipeline_tracestate
+		    FROM cases WHERE status='DECISION' ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 1`).
+			Scan(&id, &version, &traceparent, &tracestate)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -88,6 +92,7 @@ func (r *Repository) RunOnce(ctx context.Context) (bool, error) {
 			return err
 		}
 		found = true
+		telemetry.LinkCase(ctx, id.String(), traceparent, tracestate)
 		in, err := LoadInput(ctx, q, id)
 		if err != nil {
 			return err

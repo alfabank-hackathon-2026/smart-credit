@@ -13,6 +13,7 @@ from uuid import UUID
 
 import grpc
 from grpc_health.v1 import health, health_pb2, health_pb2_grpc
+from smart_credit_telemetry import ServerTelemetry, start
 
 from proto.scoring import scoring_pb2, scoring_pb2_grpc
 
@@ -159,6 +160,7 @@ def create_server(
     server = grpc.server(
         ThreadPoolExecutor(max_workers=8, thread_name_prefix="scoring"),
         maximum_concurrent_rpcs=64,
+        interceptors=(ServerTelemetry(),),
         options=(
             ("grpc.max_receive_message_length", MAX_MESSAGE_BYTES),
             ("grpc.max_send_message_length", MAX_MESSAGE_BYTES),
@@ -177,7 +179,7 @@ def create_server(
 
 def serve() -> None:
     """Load the model before opening a port and stop cleanly on SIGTERM/SIGINT."""
-    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    stop_telemetry = start("scoring")
     try:
         configured_path = os.environ.get("SCORING_MODEL_PATH")
         config = load_model(Path(configured_path) if configured_path else None)
@@ -214,6 +216,7 @@ def serve() -> None:
         health_service.enter_graceful_shutdown()
         server.stop(grace=5).wait()
         LOGGER.info('{"event":"scoring_shutdown","outcome":"STOPPED"}')
+        stop_telemetry()
 
 
 if __name__ == "__main__":

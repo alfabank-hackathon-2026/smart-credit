@@ -12,6 +12,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 )
 
 type Worker struct {
@@ -25,7 +27,7 @@ func (w *Worker) Run(ctx context.Context, logger *slog.Logger) {
 	ticker := time.NewTicker(10 * time.Second)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
-		cleaned, err := w.CleanOne(ctx)
+		cleaned, err := telemetry.Work(ctx, "documentcleanup", w.CleanOne)
 		if err != nil {
 			logger.Error("draft document cleanup failed", "error", err)
 		}

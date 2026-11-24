@@ -4,6 +4,8 @@ import (
 	"context"
 	"log/slog"
 	"time"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 )
 
 const (
@@ -26,7 +28,7 @@ func New(store Store) *Worker {
 func (w *Worker) Run(ctx context.Context, logger *slog.Logger) {
 	for ctx.Err() == nil {
 		operationCtx, cancel := context.WithTimeout(ctx, operationTimeout)
-		changed, err := w.store.RunOnce(operationCtx)
+		changed, err := telemetry.Work(operationCtx, "catalog", w.store.RunOnce)
 		cancel()
 		if err != nil && ctx.Err() == nil {
 			logger.Error("bank catalog publication failed", "error", err)
