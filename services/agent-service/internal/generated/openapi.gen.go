@@ -81,6 +81,12 @@ type ServerInterface interface {
 	// DeclineAgentAssignment Отклонить предложение
 	// (POST /agent/assignments/{assignment_id}/decline)
 	DeclineAgentAssignment(w http.ResponseWriter, r *http.Request, assignmentId externalRef0.AssignmentId, params DeclineAgentAssignmentParams)
+	// AgentHealth Liveness процесса
+	// (GET /healthz)
+	AgentHealth(w http.ResponseWriter, r *http.Request)
+	// AgentReady Готовность БД и consumer сопровождения
+	// (GET /readyz)
+	AgentReady(w http.ResponseWriter, r *http.Request)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -108,6 +114,18 @@ func (_ Unimplemented) AcceptAgentAssignment(w http.ResponseWriter, r *http.Requ
 // DeclineAgentAssignment Отклонить предложение
 // (POST /agent/assignments/{assignment_id}/decline)
 func (_ Unimplemented) DeclineAgentAssignment(w http.ResponseWriter, r *http.Request, assignmentId externalRef0.AssignmentId, params DeclineAgentAssignmentParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AgentHealth Liveness процесса
+// (GET /healthz)
+func (_ Unimplemented) AgentHealth(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AgentReady Готовность БД и consumer сопровождения
+// (GET /readyz)
+func (_ Unimplemented) AgentReady(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -359,6 +377,34 @@ func (siw *ServerInterfaceWrapper) DeclineAgentAssignment(w http.ResponseWriter,
 	handler.ServeHTTP(w, r)
 }
 
+// AgentHealth operation middleware
+func (siw *ServerInterfaceWrapper) AgentHealth(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AgentHealth(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AgentReady operation middleware
+func (siw *ServerInterfaceWrapper) AgentReady(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AgentReady(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -472,6 +518,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/healthz", wrapper.AgentHealth)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/readyz", wrapper.AgentReady)
+	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/agent/assignments", wrapper.ListAgentAssignments)
 	})
@@ -1097,6 +1149,44 @@ func (response DeclineAgentAssignment503ApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
+type AgentHealthRequestObject struct {
+}
+
+type AgentHealthResponseObject interface {
+	VisitAgentHealthResponse(w http.ResponseWriter) error
+}
+
+type AgentHealth204Response struct {
+}
+
+func (response AgentHealth204Response) VisitAgentHealthResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type AgentReadyRequestObject struct {
+}
+
+type AgentReadyResponseObject interface {
+	VisitAgentReadyResponse(w http.ResponseWriter) error
+}
+
+type AgentReady204Response struct {
+}
+
+func (response AgentReady204Response) VisitAgentReadyResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type AgentReady503Response struct {
+}
+
+func (response AgentReady503Response) VisitAgentReadyResponse(w http.ResponseWriter) error {
+	w.WriteHeader(503)
+	return nil
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// ListAgentAssignments Список собственных предложений и назначений
@@ -1111,6 +1201,12 @@ type StrictServerInterface interface {
 	// DeclineAgentAssignment Отклонить предложение
 	// (POST /agent/assignments/{assignment_id}/decline)
 	DeclineAgentAssignment(ctx context.Context, request DeclineAgentAssignmentRequestObject) (DeclineAgentAssignmentResponseObject, error)
+	// AgentHealth Liveness процесса
+	// (GET /healthz)
+	AgentHealth(ctx context.Context, request AgentHealthRequestObject) (AgentHealthResponseObject, error)
+	// AgentReady Готовность БД и consumer сопровождения
+	// (GET /readyz)
+	AgentReady(ctx context.Context, request AgentReadyRequestObject) (AgentReadyResponseObject, error)
 }
 
 type StrictHandlerFunc func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error)
@@ -1251,6 +1347,54 @@ func (sh *strictHandler) DeclineAgentAssignment(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeclineAgentAssignmentResponseObject); ok {
 		if err := validResponse.VisitDeclineAgentAssignmentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AgentHealth operation middleware
+func (sh *strictHandler) AgentHealth(w http.ResponseWriter, r *http.Request) {
+	var request AgentHealthRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AgentHealth(ctx, request.(AgentHealthRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AgentHealth")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AgentHealthResponseObject); ok {
+		if err := validResponse.VisitAgentHealthResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AgentReady operation middleware
+func (sh *strictHandler) AgentReady(w http.ResponseWriter, r *http.Request) {
+	var request AgentReadyRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AgentReady(ctx, request.(AgentReadyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AgentReady")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AgentReadyResponseObject); ok {
+		if err := validResponse.VisitAgentReadyResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -9,6 +9,28 @@ servers:
 security:
 - BearerAuth: []
 paths:
+  /healthz:
+    get:
+      operationId: agentHealth
+      summary: Liveness процесса
+      servers:
+      - url: /internal/agent
+      security: []
+      responses:
+        '204':
+          description: Процесс жив.
+  /readyz:
+    get:
+      operationId: agentReady
+      summary: Готовность БД и consumer сопровождения
+      servers:
+      - url: /internal/agent
+      security: []
+      responses:
+        '204':
+          description: Сервис готов.
+        '503':
+          description: Сервис ещё не готов.
   /agent/assignments:
     get:
       operationId: listAgentAssignments
