@@ -6,6 +6,7 @@ const (
 	RoleClient  = "CLIENT"
 	RoleAnalyst = "ANALYST"
 	RoleAdmin   = "ADMIN"
+	RoleAgent   = "AGENT"
 )
 
 type Principal struct {
