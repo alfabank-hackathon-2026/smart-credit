@@ -14,11 +14,20 @@ import (
 
 type Config struct {
 	HTTP               HTTPConfig
+	JWT                JWTConfig
 	Database           DatabaseConfig
 	KafkaBrokers       string        `env:"AGENT_KAFKA_BROKERS" env-default:"127.0.0.1:9092" validate:"required"`
 	KafkaConsumerGroup string        `env:"AGENT_KAFKA_CONSUMER_GROUP" env-default:"agent-service" validate:"required"`
 	ReadinessTimeout   time.Duration `env:"AGENT_READINESS_TIMEOUT" env-default:"2s" validate:"gt=0,ltcsfield=HTTP.WriteTimeout"`
 	ShutdownTimeout    time.Duration `env:"AGENT_SHUTDOWN_TIMEOUT" env-default:"10s" validate:"gt=0"`
+}
+
+type JWTConfig struct {
+	JWKSURL  string        `env:"AGENT_JWKS_URL" env-default:"http://127.0.0.1:8082/.well-known/jwks.json" validate:"required,http_url"`
+	Issuer   string        `env:"AGENT_JWT_ISSUER" env-default:"smart-credit-auth" validate:"required"`
+	Audience string        `env:"AGENT_JWT_AUDIENCE" env-default:"smart-credit" validate:"required"`
+	Timeout  time.Duration `env:"AGENT_JWKS_TIMEOUT" env-default:"2s" validate:"gt=0"`
+	CacheTTL time.Duration `env:"AGENT_JWKS_CACHE_TTL" env-default:"5m" validate:"gt=0"`
 }
 
 type HTTPConfig struct {

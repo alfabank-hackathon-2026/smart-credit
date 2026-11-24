@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestLoad(t *testing.T) {
 	t.Setenv("AGENT_DATABASE_URL", "postgres://agent_user:fixture@127.0.0.1:5432/agent_db?sslmode=disable")
@@ -8,6 +11,10 @@ func TestLoad(t *testing.T) {
 
 	if err != nil || cfg.KafkaConsumerGroup != "agent-service" || cfg.HTTP.Address != ":8084" {
 		t.Fatalf("config=%+v err=%v", cfg, err)
+	}
+	if cfg.JWT.JWKSURL != "http://127.0.0.1:8082/.well-known/jwks.json" || cfg.JWT.Issuer != "smart-credit-auth" ||
+		cfg.JWT.Audience != "smart-credit" || cfg.JWT.Timeout != 2*time.Second || cfg.JWT.CacheTTL != 5*time.Minute {
+		t.Fatalf("JWT=%+v", cfg.JWT)
 	}
 	for _, tc := range []struct{ key, value string }{
 		{"AGENT_DATABASE_URL", "http://localhost/agent_db"},
@@ -20,6 +27,12 @@ func TestLoad(t *testing.T) {
 		{"AGENT_DB_MIN_CONNS", "11"},
 		{"AGENT_READINESS_TIMEOUT", "15s"},
 		{"AGENT_SHUTDOWN_TIMEOUT", "0s"},
+		{"AGENT_JWKS_URL", "invalid"},
+		{"AGENT_JWKS_URL", "file:///tmp/keys"},
+		{"AGENT_JWT_ISSUER", ""},
+		{"AGENT_JWT_AUDIENCE", ""},
+		{"AGENT_JWKS_TIMEOUT", "0s"},
+		{"AGENT_JWKS_CACHE_TTL", "-1s"},
 	} {
 		t.Run(tc.key+"="+tc.value, func(t *testing.T) {
 			t.Setenv(tc.key, tc.value)
@@ -28,5 +41,19 @@ func TestLoad(t *testing.T) {
 				t.Fatal("accepted invalid configuration")
 			}
 		})
+	}
+}
+
+func TestLoadJWT(t *testing.T) {
+	t.Setenv("AGENT_DATABASE_URL", "postgres://localhost/agent_test_db")
+	t.Setenv("AGENT_JWKS_URL", "http://auth:8082/.well-known/jwks.json")
+	t.Setenv("AGENT_JWT_ISSUER", "custom-auth")
+	t.Setenv("AGENT_JWT_AUDIENCE", "custom-audience")
+	t.Setenv("AGENT_JWKS_TIMEOUT", "1s")
+	t.Setenv("AGENT_JWKS_CACHE_TTL", "2m")
+	cfg, err := Load()
+	if err != nil || cfg.JWT.JWKSURL != "http://auth:8082/.well-known/jwks.json" || cfg.JWT.Issuer != "custom-auth" ||
+		cfg.JWT.Audience != "custom-audience" || cfg.JWT.Timeout != time.Second || cfg.JWT.CacheTTL != 2*time.Minute {
+		t.Fatalf("JWT=%+v err=%v", cfg.JWT, err)
 	}
 }

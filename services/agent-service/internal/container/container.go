@@ -11,6 +11,7 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/config"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/consumer/clientassistance"
 	httpapi "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/http"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/infra/jwt"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/infra/postgres"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/infra/transaction"
 	assignmentrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/assignment"
@@ -47,7 +48,7 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 	return &Container{
 		DB:               db,
 		ClientAssistance: consumer,
-		HTTPHandler:      httpapi.New(db, consumer, cfg.ReadinessTimeout),
+		HTTPHandler:      httpapi.New(db, consumer, cfg.ReadinessTimeout, jwt.New(cfg.JWT)),
 	}, nil
 }
 

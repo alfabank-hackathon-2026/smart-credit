@@ -466,4 +466,4 @@ agent-run: require-env
 	go run ./services/agent-service/cmd/service
 
 agent-mocks:
-	go generate ./services/agent-service/internal/repository/assistance ./services/agent-service/internal/usecase/assistance/receive ./services/agent-service/internal/consumer/clientassistance ./services/agent-service/internal/http/health
+	go generate ./services/agent-service/internal/repository/assistance ./services/agent-service/internal/usecase/assistance/receive ./services/agent-service/internal/consumer/clientassistance ./services/agent-service/internal/http/health ./services/agent-service/internal/http ./services/agent-service/internal/http/middleware/auth
