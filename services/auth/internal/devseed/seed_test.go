@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -186,16 +187,18 @@ func isolatedDatabase(t *testing.T) *pgxpool.Pool {
 	if _, err := db.Exec(t.Context(), fmt.Sprintf(createSchemaQuery, pgx.Identifier{schema}.Sanitize())); err != nil {
 		t.Fatal(err)
 	}
-	contents, err := os.ReadFile("../../migrations/00001_auth_init.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	up, _, found := strings.Cut(string(contents), "-- +goose Down")
-	if !found {
-		t.Fatal("auth migration has no Down marker")
-	}
-	if _, err := db.Exec(t.Context(), up); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"00001_auth_init.sql", "00002_auth_agent_role.sql"} {
+		contents, err := os.ReadFile(filepath.Join("../../migrations", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		up, _, found := strings.Cut(string(contents), "-- +goose Down")
+		if !found {
+			t.Fatalf("%s has no Down marker", name)
+		}
+		if _, err := db.Exec(t.Context(), up); err != nil {
+			t.Fatalf("apply %s: %v", name, err)
+		}
 	}
 	var count int
 	if err := db.QueryRow(t.Context(), countSeedUsersQuery).Scan(&count); err != nil || count != 0 {
