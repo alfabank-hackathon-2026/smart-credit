@@ -1,0 +1,249 @@
+openapi: 3.1.0
+info:
+  title: Smart Credit Agent API — proposal
+  version: 0.1.0-draft
+  description: Владелец A1 (Гриша). Только собственные назначения; не предоставляет
+    списка всех заявок компании. Проект C0 для согласования, реализации пока нет.
+servers:
+- url: /api
+security:
+- BearerAuth: []
+paths:
+  /agent/assignments:
+    get:
+      operationId: listAgentAssignments
+      summary: Список собственных предложений и назначений
+      x-required-role: AGENT
+      responses:
+        '200':
+          description: Успешный результат.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: ./assistance-common.yaml#/components/schemas/Assignment
+                  next_cursor:
+                    type: string
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '503':
+          $ref: '#/components/responses/Error503'
+      parameters:
+      - $ref: ./common.yaml#/components/parameters/Cursor
+      - $ref: ./common.yaml#/components/parameters/Limit
+      - name: status
+        in: query
+        schema:
+          $ref: ./assistance-common.yaml#/components/schemas/AssignmentStatus
+      description: 'Стабильная cursor-пагинация по offered_at, assignment_id. OFFERED/PENDING_ACTIVATION:
+        только routing-поля Assignment. ACTIVE: перед выдачей каждой проекции онлайн-проверка
+        client-service; при недоступности 503 без данных. Закрытые: только allowlist
+        api/README.md. org_id/agent_id фильтром не принимаются.'
+  /agent/assignments/{assignment_id}:
+    get:
+      operationId: getAgentAssignment
+      summary: Получить своё назначение
+      x-required-role: AGENT
+      responses:
+        '200':
+          description: Успешный результат.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+            ETag:
+              description: Версия ресурса (assignment_version/request_version/need_version)
+                в двойных кавычках.
+              schema:
+                type: string
+                pattern: ^"[0-9]+"$
+          content:
+            application/json:
+              schema:
+                $ref: ./assistance-common.yaml#/components/schemas/Assignment
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '503':
+          $ref: '#/components/responses/Error503'
+      parameters:
+      - $ref: ./assistance-common.yaml#/components/parameters/AssignmentId
+      description: Только адресат назначения. ACTIVE-проекция требует онлайн check-access
+        в B1; при отказе 404, при недоступности 503 без данных. До ACTIVE только routing
+        metadata, после закрытия минимальный historical allowlist из C0.
+  /agent/assignments/{assignment_id}/accept:
+    post:
+      operationId: acceptAgentAssignment
+      summary: Принять предложение
+      x-required-role: AGENT
+      responses:
+        '202':
+          description: Успешный результат.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+            ETag:
+              description: Версия ресурса (assignment_version/request_version/need_version)
+                в двойных кавычках.
+              schema:
+                type: string
+                pattern: ^"[0-9]+"$
+          content:
+            application/json:
+              schema:
+                $ref: ./assistance-common.yaml#/components/schemas/Assignment
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '503':
+          $ref: '#/components/responses/Error503'
+      parameters:
+      - $ref: ./assistance-common.yaml#/components/parameters/AssignmentId
+      - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+      - $ref: ./common.yaml#/components/parameters/IfMatch
+      description: If-Match сравнивает assignment_version. Время — часы БД; при now
+        >= expires_at предложение истекло. Повтор исходного ключа возвращает сохранённый
+        результат, не меняет резерв повторно. Другому агенту — 404. 202 сохраняет
+        PENDING_ACTIVATION и задание на повторяемую активацию; не обещает ACTIVE.
+  /agent/assignments/{assignment_id}/decline:
+    post:
+      operationId: declineAgentAssignment
+      summary: Отклонить предложение
+      x-required-role: AGENT
+      responses:
+        '200':
+          description: Успешный результат.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+            ETag:
+              description: Версия ресурса (assignment_version/request_version/need_version)
+                в двойных кавычках.
+              schema:
+                type: string
+                pattern: ^"[0-9]+"$
+          content:
+            application/json:
+              schema:
+                $ref: ./assistance-common.yaml#/components/schemas/Assignment
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '503':
+          $ref: '#/components/responses/Error503'
+      parameters:
+      - $ref: ./assistance-common.yaml#/components/parameters/AssignmentId
+      - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+      - $ref: ./common.yaml#/components/parameters/IfMatch
+      description: If-Match сравнивает assignment_version. Время — часы БД; при now
+        >= expires_at предложение истекло. Повтор исходного ключа возвращает сохранённый
+        результат, не меняет резерв повторно. Другому агенту — 404. Освобождение резерва
+        и новое событие выполняются одной транзакцией; следующая попытка с новым assignment_id.
+components:
+  securitySchemes:
+    BearerAuth:
+      $ref: ./common.yaml#/components/securitySchemes/BearerAuth
+  responses:
+    Error400:
+      description: Некорректный JSON, UUID или обязательный заголовок.
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem
+    Error401:
+      description: Не прошла проверка токена/сервисной идентичности.
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem
+    Error403:
+      description: Роль или действие не разрешены.
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem
+    Error404:
+      description: Объект отсутствует либо недоступен вызывающему.
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem
+    Error409:
+      description: VERSION_CONFLICT, ASSISTANCE_ALREADY_OPEN, IDEMPOTENCY_CONFLICT,
+        ASSIGNMENT_STATE_CONFLICT, OFFER_EXPIRED, REQUEST_CLOSED или SCOPE_CHANGED.
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem
+    Error410:
+      description: 'RESULT_DELETED: известный собственный результат удалён; не воскрешать.'
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem
+    Error422:
+      description: Не выполнены предметные ограничения.
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem
+    Error503:
+      description: Временная недоступность; повторить с тем же ключом.
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem

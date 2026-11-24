@@ -1,0 +1,11 @@
+package: assistance
+generate:
+  models: true
+  chi-server: true
+  strict-server: true
+output-options:
+  skip-prune: true
+import-mapping:
+  ./common.yaml: github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common
+  ./assistance-common.yaml: github.com/alfabank-hackathon-2026/smart-credit/pkg/api/assistance
+output: services/client-service/internal/generated/assistance/openapi.gen.go
