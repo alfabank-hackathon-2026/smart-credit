@@ -41,13 +41,13 @@ func TestSubmissionNamesAllMissingInputs(t *testing.T) {
 }
 
 func TestInfoNamesMissingDocumentsAndKeepsAllExistingTypes(t *testing.T) {
-	_, err := selectInfoDocuments(nil, []string{"BANK_STATEMENT", "BUSINESS_PLAN"}, model.ProvideInfoParams{})
+	_, err := selectInfoDocuments(nil, []string{"BANK_STATEMENT", "BUSINESS_PLAN"}, model.ProvideInfoParams{}, nil)
 	var validation *domain.ValidationError
 	if !errors.Is(err, domain.ErrInvalidInfoResponse) || !errors.As(err, &validation) || len(validation.Issues) != 2 {
 		t.Fatal("missing bank-request documents were not named")
 	}
 	documents := []model.ApplicationDocument{{DocumentType: "BANK_STATEMENT"}, {DocumentType: "BUSINESS_PLAN"}}
-	selected, err := selectInfoDocuments(documents, []string{"BANK_STATEMENT"}, model.ProvideInfoParams{})
+	selected, err := selectInfoDocuments(documents, []string{"BANK_STATEMENT"}, model.ProvideInfoParams{}, nil)
 	if err != nil || len(selected) != 2 {
 		t.Fatal("answer dropped previously attached document types")
 	}

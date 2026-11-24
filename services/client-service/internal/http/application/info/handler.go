@@ -47,7 +47,7 @@ func (h *Handler) Handle(ctx context.Context, request generated.ProvideInfoReque
 		params.Company = &company
 	}
 	if request.Body.Fields != nil {
-		patch := model.ApplicationPatch{}
+		patch := model.ApplicationPatch{CreditRequest: request.Body.Fields.CreditRequest}
 		if request.Body.Fields.Amount != nil {
 			amount := request.Body.Fields.Amount.AmountKopecks
 			patch.AmountKopecks = &amount

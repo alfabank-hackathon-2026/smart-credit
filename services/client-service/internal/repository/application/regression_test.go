@@ -158,7 +158,7 @@ func TestCreateReadAndSubmitIntegration(t *testing.T) {
 		t.Fatalf("status = %s", got.Status)
 	}
 	submitted := f.event(t, "ApplicationSubmitted").GetApplicationSubmitted()
-	if submitted.GetCompany().GetInn() != stored.Company.INN || submitted.GetForm().GetPurpose() != commonpb.PurposeTag_PURPOSE_TAG_WORKING_CAPITAL {
+	if submitted.GetCompany().GetInn() != stored.Company.INN || submitted.GetForm().GetPurpose() != commonpb.PurposeTag_PURPOSE_TAG_WORKING_CAPITAL || submitted.GetForm().GetCreditRequest() != nil {
 		t.Fatalf("incorrect submitted snapshot: %v", submitted)
 	}
 	seen := make(map[commonpb.DocumentType]bool)

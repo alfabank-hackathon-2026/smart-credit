@@ -6,7 +6,7 @@ import (
 )
 
 func ToAPI(value model.Product) common.Product {
-	return common.Product{
+	product := common.Product{
 		RequirementsPolicyVersion: policyVersion(value.RequirementsPolicyVersion),
 		Id:                        value.ID,
 		Version:                   value.Version,
@@ -21,6 +21,13 @@ func ToAPI(value model.Product) common.Product {
 		IndicativeRateBps:         value.IndicativeRateBps,
 		RequiredDocumentTypes:     documentTypes(value.RequiredDocumentTypes),
 	}
+	if value.FinancingModes != nil {
+		product.FinancingModes = &value.FinancingModes
+	}
+	if value.SecurityKinds != nil {
+		product.SecurityKinds = &value.SecurityKinds
+	}
+	return product
 }
 
 func purposeTags(values []string) []common.PurposeTag {

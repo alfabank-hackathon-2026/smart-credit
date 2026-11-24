@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
@@ -104,7 +105,10 @@ func (r *Repository) ProvideInfo(ctx context.Context, params model.ProvideInfoPa
 		return model.ActionAccepted{}, fmt.Errorf("encode company snapshot for info response: %w", err)
 	}
 
-	selectedDocuments, err := selectInfoDocuments(snapshot.documents, snapshot.requiredDocuments, params)
+	if err := validateCreditRequest(form.CreditRequest, snapshot.product, snapshot.documents, true, domain.ErrInvalidInfoResponse); err != nil {
+		return model.ActionAccepted{}, err
+	}
+	selectedDocuments, err := selectInfoDocuments(snapshot.documents, snapshot.requiredDocuments, params, form.CreditRequest)
 	if snapshot.product.RequirementsPolicyVersion != nil && err == nil {
 		selectedDocuments = snapshot.documents
 	}
@@ -145,7 +149,7 @@ func (r *Repository) ProvideInfo(ctx context.Context, params model.ProvideInfoPa
 		SET company_snapshot = $3,
 		    requested_amount_kopecks = $4,
 		    requested_term_months = $5,
-		    purpose_tag = $6, purpose_description=$10,
+		    purpose_tag = $6, purpose_description=$10, credit_request=$11,
 		    pending_action = 'INFO_SENT',
 		    pending_since = $7,
 		    version = $8,
@@ -153,7 +157,7 @@ func (r *Repository) ProvideInfo(ctx context.Context, params model.ProvideInfoPa
 		    updated_at = greatest($7, created_at)
 		WHERE id = $1 AND org_id = $2 AND status = 'NEEDS_INFO' AND pending_action IS NULL`,
 		params.ApplicationID, params.OrgID, companyJSON, form.AmountKopecks,
-		form.TermMonths, form.Purpose, now, snapshot.version+1, clientEventVersion, form.PurposeDescription)
+		form.TermMonths, form.Purpose, now, snapshot.version+1, clientEventVersion, form.PurposeDescription, form.CreditRequest)
 	if err != nil {
 		return model.ActionAccepted{}, fmt.Errorf("save info response: %w", err)
 	}
@@ -205,6 +209,9 @@ func prepareInfoResponse(ctx context.Context, tx Tx, snapshot infoSnapshot, para
 	}
 	form := snapshot.form
 	if params.Fields != nil {
+		if params.Fields.CreditRequest != nil {
+			form.CreditRequest = params.Fields.CreditRequest
+		}
 		if params.Fields.AmountKopecks != nil {
 			form.AmountKopecks = *params.Fields.AmountKopecks
 		}
@@ -267,14 +274,15 @@ func (r *Repository) loadInfoSnapshot(ctx context.Context, tx Tx, applicationID,
 	var term *int
 	var purpose *string
 	var purposeDescription string
+	var creditRequest *common.CreditRequest
 	err := tx.QueryRow(ctx, `
 		SELECT status, pending_action, version, client_event_version, company_snapshot,
-		       product_snapshot, requested_amount_kopecks, requested_term_months, purpose_tag, requirements_reference_date, purpose_description
+		       product_snapshot, requested_amount_kopecks, requested_term_months, purpose_tag, requirements_reference_date, purpose_description, credit_request
 		FROM applications
 		WHERE id = $1 AND org_id = $2
 		FOR UPDATE`, applicationID, orgID).Scan(
 		&snapshot.status, &snapshot.pendingAction, &snapshot.version, &snapshot.clientEventVersion, &companyRaw,
-		&productRaw, &amount, &term, &purpose, &snapshot.referenceDate, &purposeDescription,
+		&productRaw, &amount, &term, &purpose, &snapshot.referenceDate, &purposeDescription, &creditRequest,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return infoSnapshot{}, domain.ErrApplicationNotFound
@@ -291,7 +299,7 @@ func (r *Repository) loadInfoSnapshot(ctx context.Context, tx Tx, applicationID,
 	if amount == nil || term == nil || purpose == nil {
 		return infoSnapshot{}, domain.ErrInvalidInfoResponse
 	}
-	snapshot.form = model.ApplicationForm{AmountKopecks: *amount, TermMonths: *term, Purpose: *purpose, PurposeDescription: purposeDescription}
+	snapshot.form = model.ApplicationForm{AmountKopecks: *amount, TermMonths: *term, Purpose: *purpose, PurposeDescription: purposeDescription, CreditRequest: creditRequest}
 	err = tx.QueryRow(ctx, `
 		SELECT id, required_fields, required_document_types, requirements
 		FROM info_requests
@@ -378,7 +386,7 @@ func infoFieldLabel(value string) string {
 	}
 }
 
-func selectInfoDocuments(documents []model.ApplicationDocument, required []string, params model.ProvideInfoParams) ([]model.ApplicationDocument, error) {
+func selectInfoDocuments(documents []model.ApplicationDocument, required []string, params model.ProvideInfoParams, creditRequest *common.CreditRequest) ([]model.ApplicationDocument, error) {
 	if !params.DocumentsSpecified {
 		if !hasRequiredDocuments(documents, required) {
 			return nil, missingInfoDocuments(documents, required)
@@ -404,6 +412,20 @@ func selectInfoDocuments(documents []model.ApplicationDocument, required []strin
 		}
 		seen[id] = struct{}{}
 		selected = append(selected, document)
+	}
+	if creditRequest != nil {
+		for _, security := range creditRequest.Securities {
+			for _, id := range security.DocumentIds {
+				if _, exists := seen[id]; !exists {
+					document, ok := byID[id]
+					if !ok {
+						return nil, domain.ErrInvalidInfoResponse
+					}
+					selected = append(selected, document)
+					seen[id] = struct{}{}
+				}
+			}
+		}
 	}
 	if !hasRequiredDocuments(selected, required) {
 		return nil, missingInfoDocuments(selected, required)

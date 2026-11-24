@@ -23,6 +23,10 @@ func ToResponse(value model.Application) generated.ClientApplication {
 		UpdatedAt:          value.UpdatedAt,
 		Version:            value.Version,
 		PurposeDescription: &value.PurposeDescription,
+		LoanId:             value.LoanID,
+	}
+	if len(value.Securities) > 0 {
+		response.Securities = &value.Securities
 	}
 	if value.Form != nil {
 		response.Form = &generated.ApplicationForm{
@@ -30,6 +34,7 @@ func ToResponse(value model.Application) generated.ClientApplication {
 			TermMonths:         value.Form.TermMonths,
 			Purpose:            common.PurposeTag(value.Form.Purpose),
 			PurposeDescription: &value.Form.PurposeDescription,
+			CreditRequest:      value.Form.CreditRequest,
 		}
 	}
 	if value.PendingAction != nil {
@@ -105,5 +110,6 @@ func offer(value *model.ApplicationOffer) *common.Offer {
 		RateBps:        value.RateBps,
 		Explanation:    value.Explanation,
 		ExpiresAt:      value.ExpiresAt,
+		CreditTerms:    value.CreditTerms,
 	}
 }
