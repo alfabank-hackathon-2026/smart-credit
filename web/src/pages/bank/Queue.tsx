@@ -17,12 +17,10 @@ export function QueuePage() {
   const [params, setParams] = useSearchParams();
   const status = (params.get("status") as BankStatus | null) ?? undefined;
   const assignee = params.get("assignee") ?? undefined;
-  // «Ждут больше суток»: the API has no age filter, so the loaded cases are narrowed here.
   const stale = params.get("waiting") === "day";
   const [items, setItems] = useState<CaseListItem[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
-  // The summary covers the whole queue regardless of the table filters.
   const [all, setAll] = useState<{ items: CaseListItem[]; partial: boolean } | null>(null);
   useTitle("Очередь дел");
 
@@ -66,7 +64,6 @@ export function QueuePage() {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
     else next.delete(key);
-    // The «больше суток» selection only makes sense for manual review.
     if (key === "status") next.delete("waiting");
     setParams(next);
   }

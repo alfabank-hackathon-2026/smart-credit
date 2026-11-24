@@ -39,7 +39,7 @@ func TestRequestLogsExcludeSensitiveData(t *testing.T) {
 		t.Fatal("request failed or lost trace ID")
 	}
 	var event map[string]any
-	if json.Unmarshal(logs.Bytes(), &event) != nil || event["msg"] != "auth request" || event["route"] != "/auth/me" || event["status"] != float64(200) || event["trace_id"] != traceID || event["method"] != "GET" {
+	if json.Unmarshal(logs.Bytes(), &event) != nil || event["msg"] != "HTTP request completed" || event["route"] != "/auth/me" || event["status"] != float64(200) || event["request_id"] != traceID || event["method"] != "GET" {
 		t.Fatal("request log is missing safe diagnostic fields")
 	}
 	for _, secret := range []string{"private-", "7707083893", userID.String()} {
@@ -49,7 +49,7 @@ func TestRequestLogsExcludeSensitiveData(t *testing.T) {
 	}
 	logs.Reset()
 	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/private-unmatched-token?secret=private-query", nil))
-	if strings.Contains(logs.String(), "private-") || !strings.Contains(logs.String(), "<unmatched>") {
+	if strings.Contains(logs.String(), "private-") || !strings.Contains(logs.String(), "unmatched") {
 		t.Fatal("unmatched URL was logged verbatim")
 	}
 }

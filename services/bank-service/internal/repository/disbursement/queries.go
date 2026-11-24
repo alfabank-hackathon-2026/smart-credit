@@ -1,7 +1,7 @@
 package disbursementrepository
 
 const claimDueSigningQuery = `
-SELECT id, version, clock_timestamp()
+SELECT id, version, clock_timestamp(), pipeline_traceparent, pipeline_tracestate
 FROM cases
 WHERE status = 'SIGNING' AND next_run_at <= now()
 ORDER BY next_run_at, id

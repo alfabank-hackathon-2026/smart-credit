@@ -65,7 +65,6 @@ func taxCombination(form commonpb.LegalForm, regimes []commonpb.TaxRegime) bool 
 	return seen[commonpb.TaxRegime_TAX_REGIME_OSNO] || seen[commonpb.TaxRegime_TAX_REGIME_USN_INCOME] || seen[commonpb.TaxRegime_TAX_REGIME_USN_INCOME_EXPENSE]
 }
 
-// ValidateProfile checks contradictions, while leaving optional missing fields for Build.
 func ValidateProfile(company *commonpb.CompanySnapshot, referenceDate time.Time) []Issue {
 	if company == nil {
 		return []Issue{issue("company", InvalidProfile, "Профиль отсутствует")}

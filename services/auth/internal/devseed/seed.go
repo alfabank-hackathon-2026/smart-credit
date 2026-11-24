@@ -1,4 +1,3 @@
-// Package devseed creates fixed local demo identities outside auth migrations.
 package devseed
 
 import (
@@ -34,16 +33,12 @@ const (
 	revokeSessionsQuery = `DELETE FROM refresh_tokens WHERE user_id = $1`
 )
 
-// organization is a synthetic company; its INN selects the bureau-mocks persona.
 type organization struct {
 	id   uuid.UUID
 	inn  string
 	name string
 }
 
-// personaClients are extra CLIENT accounts, one per demo outcome. They share the
-// client password; the INN of a company profile cannot be changed after the first
-// save, so every outcome needs its own organization.
 type personaClient struct {
 	userID, email, name string
 	org                 organization
@@ -54,7 +49,6 @@ var personaClients = demoClients()
 func demoClients() []personaClient {
 	clients := []personaClient{}
 	for _, c := range demodata.Companies() {
-		// The original client keeps its stable identity.
 		if c.Number == 1 {
 			continue
 		}

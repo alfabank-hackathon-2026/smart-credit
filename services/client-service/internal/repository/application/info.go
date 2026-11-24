@@ -15,6 +15,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
@@ -168,10 +169,11 @@ func (r *Repository) ProvideInfo(ctx context.Context, params model.ProvideInfoPa
 		uuid.New(), params.ApplicationID, params.UserID, eventID, now); err != nil {
 		return model.ActionAccepted{}, fmt.Errorf("create info response timeline: %w", err)
 	}
+	traceparent, tracestate := telemetry.TraceHeaders(ctx)
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO outbox (event_id, aggregate_id, aggregate_version, event_type, payload)
-		VALUES ($1, $2, $3, 'InfoProvided', $4)`,
-		eventID, params.ApplicationID, clientEventVersion, payload); err != nil {
+		INSERT INTO outbox (event_id, aggregate_id, aggregate_version, event_type, payload, traceparent, tracestate)
+		VALUES ($1, $2, $3, 'InfoProvided', $4, $5, $6)`,
+		eventID, params.ApplicationID, clientEventVersion, payload, traceparent, tracestate); err != nil {
 		return model.ActionAccepted{}, fmt.Errorf("save info provided outbox event: %w", err)
 	}
 

@@ -9,7 +9,6 @@ import (
 	scoringpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/scoring"
 )
 
-// TestLiveScoringAdapter runs only when a scoring endpoint is explicitly provided.
 func TestLiveScoringAdapter(t *testing.T) {
 	target := os.Getenv("BANK_SCORING_TARGET")
 	if target == "" {

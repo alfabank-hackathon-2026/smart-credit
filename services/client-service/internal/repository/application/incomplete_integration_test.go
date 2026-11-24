@@ -75,7 +75,6 @@ func TestInfoAfterUploadRetainsFullDocumentSnapshotIntegration(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	// Re-read as after a browser reload; document IDs need not be remembered by the UI.
 	current, err = f.repo.Get(t.Context(), f.params.OrgID, f.draft.ID)
 	if err != nil || len(current.Documents) != 3 {
 		t.Fatal("uploaded attachment was not persisted")

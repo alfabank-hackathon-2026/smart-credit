@@ -34,8 +34,6 @@ func New(repository Repository, transactions TransactionManager) *UseCase {
 	return &UseCase{repository: repository, transactions: transactions}
 }
 
-// RunOnce holds one row lock while it evaluates local snapshots and saves the
-// transition. It makes no network calls inside the transaction.
 func (uc *UseCase) RunOnce(ctx context.Context) (bool, error) {
 	var found bool
 	err := uc.transactions.WithinTransaction(ctx, func(txCtx context.Context) error {

@@ -1,10 +1,6 @@
 -- +goose Up
--- Product id/version and company/form/document snapshots already live in cases.
--- Keep the draft's policy date separately so later updates cannot move it.
 ALTER TABLE cases ADD COLUMN requirements_reference_date date;
 
--- The selected definitions, including period and accepted types, are frozen with
--- each request. Legacy requests continue to use their existing arrays.
 ALTER TABLE info_requests
     ADD COLUMN requirements jsonb NOT NULL DEFAULT '[]'::jsonb,
     ADD CONSTRAINT info_requests_requirements_array
@@ -15,8 +11,6 @@ ALTER TABLE info_requests ADD CONSTRAINT info_requests_nonempty
     CHECK (cardinality(required_fields) + cardinality(required_document_types)
            + jsonb_array_length(requirements) > 0);
 
--- Accept the new document vocabulary for future product versions. The seeded
--- v2 product keeps this list empty; its requirements come from the policy.
 ALTER TABLE products DROP CONSTRAINT products_required_document_types_check;
 ALTER TABLE products ADD CONSTRAINT products_required_document_types_check
     CHECK (required_document_types <@ ARRAY[

@@ -12,12 +12,10 @@ type Session = {
 
 const SessionContext = createContext<Session | null>(null);
 
-// Drafts and the accepted offer are kept in this browser; the next user of it must not see them.
 function forgetLocalData() {
   try {
     for (const key of Object.keys(localStorage)) if (key.startsWith("smart-credit:")) localStorage.removeItem(key);
   } catch {
-    // Storage can be unavailable (private window); then there is nothing to clear.
   }
 }
 
@@ -27,7 +25,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     onSessionExpired(() => setUser(null));
-    // A page reload loses the in-memory access token; the refresh cookie restores it.
     refreshAccessToken()
       .then(async (ok) => (ok ? setUser(await call(authApi.GET("/auth/me"))) : setUser(null)))
       .catch(() => setUser(null))
@@ -42,8 +39,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return me;
   }, []);
 
-  // Only a confirmed logout clears the session: if the refresh cookie was not revoked,
-  // reloading the page would silently sign the user back in.
   const logout = useCallback(async () => {
     try {
       await call(authApi.POST("/auth/logout"));

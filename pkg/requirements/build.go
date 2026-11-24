@@ -127,7 +127,6 @@ func historyComplete(company *commonpb.CompanySnapshot, from, to time.Time) bool
 	return true
 }
 
-// Build produces a deterministic plan. Missing submit fields are requirements; contradictory inputs are errors.
 func Build(in Input) (*commonpb.RequirementsPlan, error) {
 	if in.Product == nil || !SupportedPolicy(in.Product.GetRequirementsPolicyVersion()) {
 		return nil, &RuleError{Code: InvalidProfile, Issues: []Issue{issue("product.requirements_policy_version", InvalidProfile, "Неизвестная версия правил")}}
@@ -241,7 +240,6 @@ func determineFinancialPeriod(plan *commonpb.RequirementsPlan, c *commonpb.Compa
 		validFinance = a && b && !to.Before(from)
 	}
 	if sourceFirst {
-		// Source-first assessment always uses the last twelve full calendar months.
 		from = time.Date(ref.Year(), ref.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, -12, 0)
 		to = from.AddDate(1, 0, -1)
 		validFinance = true

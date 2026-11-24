@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/domainerror"
 	authmiddleware "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/middleware/auth"
@@ -36,6 +37,7 @@ type Handler struct {
 func New(cases CaseReader, baseURL string, timeout time.Duration) *Handler {
 	return &Handler{cases: cases, client: &http.Client{
 		Timeout:       timeout,
+		Transport:     telemetry.HTTPTransport("client.document.get"),
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}, baseURL: strings.TrimRight(baseURL, "/")}
 }

@@ -13,6 +13,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
@@ -73,7 +74,8 @@ func (r *Repository) RunOnce(ctx context.Context) (bool, error) {
 		if err != nil {
 			return fmt.Errorf("encode product catalog event: %w", err)
 		}
-		if _, err := q.Exec(ctx, insertOutboxQuery, eventID, version, payload); err != nil {
+		traceparent, tracestate := telemetry.TraceHeaders(ctx)
+		if _, err := q.Exec(ctx, insertOutboxQuery, eventID, version, payload, traceparent, tracestate); err != nil {
 			return fmt.Errorf("write product catalog outbox: %w", err)
 		}
 		if _, err := q.Exec(ctx, updateStateQuery, version, hash[:]); err != nil {

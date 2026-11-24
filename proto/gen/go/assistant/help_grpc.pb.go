@@ -25,21 +25,6 @@ const (
 // AssistantHelpServiceClient is the client API for AssistantHelpService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
-//
-// Smart Credit assistant contract, specification v1.0 (2026-10-26).
-// Intended repository path: proto/assistant/help.proto.
-// Coexists with smartcredit.assistant.AssistantService; legacy wire fields stay intact.
-// Both backends may call Help. The caller authorizes access, filters by audience,
-// builds the context and checks its freshness again after inference.
-// No scoring, financial calculations or workflow mutations are performed here.
-//
-// Validation requirements in comments are application-level invariants, NOT
-// enforced by protobuf. Reject zero/unknown enums, invalid UUIDs/timestamps,
-// invalid references and oversized inputs before inference. Do not silently trim.
-//
-// Enum values use prefixed protobuf names. Short labels in the specification's
-// HTTP/model JSON (e.g. CLIENT, ANSWERED) require explicit adapter mapping;
-// raw ProtoJSON uses AUDIENCE_CLIENT, ANSWER_STATUS_ANSWERED, etc.
 type AssistantHelpServiceClient interface {
 	Help(ctx context.Context, in *HelpRequest, opts ...grpc.CallOption) (*HelpResponse, error)
 }
@@ -65,21 +50,6 @@ func (c *assistantHelpServiceClient) Help(ctx context.Context, in *HelpRequest, 
 // AssistantHelpServiceServer is the server API for AssistantHelpService service.
 // All implementations must embed UnimplementedAssistantHelpServiceServer
 // for forward compatibility.
-//
-// Smart Credit assistant contract, specification v1.0 (2026-10-26).
-// Intended repository path: proto/assistant/help.proto.
-// Coexists with smartcredit.assistant.AssistantService; legacy wire fields stay intact.
-// Both backends may call Help. The caller authorizes access, filters by audience,
-// builds the context and checks its freshness again after inference.
-// No scoring, financial calculations or workflow mutations are performed here.
-//
-// Validation requirements in comments are application-level invariants, NOT
-// enforced by protobuf. Reject zero/unknown enums, invalid UUIDs/timestamps,
-// invalid references and oversized inputs before inference. Do not silently trim.
-//
-// Enum values use prefixed protobuf names. Short labels in the specification's
-// HTTP/model JSON (e.g. CLIENT, ANSWERED) require explicit adapter mapping;
-// raw ProtoJSON uses AUDIENCE_CLIENT, ANSWER_STATUS_ANSWERED, etc.
 type AssistantHelpServiceServer interface {
 	Help(context.Context, *HelpRequest) (*HelpResponse, error)
 	mustEmbedUnimplementedAssistantHelpServiceServer()

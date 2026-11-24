@@ -1,8 +1,5 @@
 package assessment
 
-// Expert choices, never trained coefficients or calibrated default probabilities.
-// Age is admission-only; existing debt is affordability-only; data quality is a
-// separate result. The three groups have no amount/term/rate dependence.
 const scoreConfig = `{"model":"expert-cashflow-scorecard-v2","baseline":0,"payment_discipline":{"weight_bps":4000,"dpd_upper":[0,7,29,59,89],"points":[400,320,200,80,0]},"operating_margin":{"weight_bps":3500,"bps_lower":[2000,1500,1000,500,0],"points":[350,280,210,105,35]},"customer_concentration":{"weight_bps":2500,"bps_upper":[2000,3500,5000,7500,10000],"points":[250,200,125,50,0]},"grades":{"A":800,"B":650,"C":500,"D":350,"E":0}}`
 
 func Score(f FinancialSnapshot, c CreditHistory) RiskResult {

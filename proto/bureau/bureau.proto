@@ -8,9 +8,7 @@ import "proto/common/common.proto";
 
 service BureauService {
   rpc GetAssessmentSources(AssessmentSourcesRequest) returns (AssessmentSourcesResponse);
-  // Упрощённые ЕГРЮЛ/ЕГРИП и ФНС «Прозрачный бизнес».
   rpc GetCompanyProfile(CompanyProfileRequest) returns (CompanyProfileResponse);
-  // Упрощённое БКИ.
   rpc GetCreditHistory(CreditHistoryRequest) returns (CreditHistoryResponse);
 }
 
@@ -18,7 +16,7 @@ message CompanyProfileRequest { string inn = 1; }
 
 message CompanyProfileResponse {
   CompanyStatus status = 1;
-  string registered_at = 2; // YYYY-MM-DD
+  string registered_at = 2;
   string okved = 3;
   string director_name = 4;
   repeated string founder_names = 5;
@@ -38,10 +36,8 @@ message CreditHistoryRequest { string inn = 1; }
 message CreditHistoryResponse {
   smartcredit.common.Money total_debt = 1;
   repeated Obligation obligations = 2;
-  // Same trailing 12-calendar-month window as the financial snapshot.
-  // Explicit zero is known zero; absence is unknown and must remain absent.
   optional int32 overdue_count_12m = 3;
-  optional int32 max_overdue_days = 4; // Maximum DPD reached within the window.
+  optional int32 max_overdue_days = 4;
 }
 
 message Obligation {
@@ -49,6 +45,5 @@ message Obligation {
   smartcredit.common.Money outstanding = 2;
 }
 
-// Versioned typed JSON schema lives in pkg/assessment and api/assessment.yaml.
 message AssessmentSourcesRequest { string inn = 1; string as_of = 2; }
 message AssessmentSourcesResponse { bytes sources_json = 1; }

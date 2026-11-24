@@ -177,15 +177,11 @@ func applyApplicationState(ctx context.Context, tx Tx, event *eventspb.Event) er
 			return fmt.Errorf("check projected application: %w", err)
 		}
 		if !exists {
-			// A bank event can only follow a committed client outbox event. An absent
-			// application is therefore a stale fixture or deleted record; retrying
-			// it would block every later event in the Kafka partition.
 			return fmt.Errorf("%w: %s", errOrphanApplicationEvent, applicationID)
 		}
 		return nil
 	}
 
-	// created_at comes from the bank clock: clamp so a small clock skew cannot violate the CHECK and block the partition.
 	if _, err := tx.Exec(ctx, `UPDATE info_requests SET is_active = false, responded_at = greatest(now(), created_at) WHERE application_id = $1 AND is_active`, applicationID); err != nil {
 		return fmt.Errorf("deactivate info request: %w", err)
 	}
@@ -206,9 +202,6 @@ func applyApplicationState(ctx context.Context, tx Tx, event *eventspb.Event) er
 	if message == "" {
 		message = state.GetNextAction()
 	}
-	// Bank stages inside one client status (validation, sources, scoring) publish the same public
-	// state; the client timeline records it once. Only bank entries are compared: they share the
-	// bank's clock, while client entries use the database clock.
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO timeline_entries (id, application_id, status, action, actor_type, message, event_id, occurred_at)
 		SELECT $1, $2, $3::text, 'BANK_STATE', 'SYSTEM', $4::text, $5, $6

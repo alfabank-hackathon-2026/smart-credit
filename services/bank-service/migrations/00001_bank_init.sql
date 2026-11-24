@@ -1,5 +1,4 @@
 -- +goose Up
--- Bank owns these tables. IDs from auth/client have no cross-database FKs.
 
 CREATE TABLE products (
     id uuid NOT NULL,
@@ -43,10 +42,10 @@ CREATE TABLE product_rules (
 );
 
 CREATE TABLE cases (
-    id uuid PRIMARY KEY, -- Equals the client application ID.
+    id uuid PRIMARY KEY,
     org_id uuid NOT NULL,
     client_user_id uuid NOT NULL,
-    product_id uuid NOT NULL, -- No FK: unknown product must remain reviewable.
+    product_id uuid NOT NULL,
     product_version bigint NOT NULL CHECK (product_version > 0),
     product_name text NOT NULL CHECK (product_name <> ''),
     company_inn text NOT NULL CHECK (company_inn ~ '^[0-9]{10}([0-9]{2})?$'),
@@ -65,7 +64,7 @@ CREATE TABLE cases (
     recommendation text CHECK (recommendation IN (
         'APPROVE', 'COUNTER', 'REQUEST_INFO', 'MANUAL_REVIEW', 'REJECT'
     )),
-    assignee_id uuid, -- Users live in auth_db.
+    assignee_id uuid,
     public_reason text,
     triggered_rules text[] NOT NULL DEFAULT '{}',
     next_run_at timestamptz,
@@ -219,7 +218,6 @@ CREATE TABLE audit_log (
 CREATE INDEX audit_log_case_idx
     ON audit_log (case_id, occurred_at, id);
 
--- Store the complete serialized protobuf Event. The relay publishes it unchanged.
 CREATE TABLE outbox (
     event_id uuid PRIMARY KEY,
     topic text NOT NULL DEFAULT 'bank.events' CHECK (topic = 'bank.events'),
@@ -240,7 +238,6 @@ CREATE INDEX outbox_pending_idx
     ON outbox (created_at, event_id)
 WHERE published_at IS NULL;
 
--- Insert with the case change; acknowledge Kafka only after commit.
 CREATE TABLE processed_events (
     event_id uuid PRIMARY KEY,
     topic text NOT NULL DEFAULT 'client.events' CHECK (topic = 'client.events'),

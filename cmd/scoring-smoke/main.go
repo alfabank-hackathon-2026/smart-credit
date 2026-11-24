@@ -1,4 +1,3 @@
-// Command scoring-smoke checks the real Go-to-Python gRPC contract using shared fixtures.
 package main
 
 import (
@@ -63,7 +62,6 @@ func main() {
 	caseName := flag.String("case", "", "run one fixture by name")
 	flag.Parse()
 	if err := run(*target, *fixturesPath, *configPath, *caseName); err != nil {
-		// No financial inputs or arbitrary server error details are printed.
 		fmt.Fprintf(os.Stderr, "Scoring smoke failed: %v\n", err)
 		os.Exit(1)
 	}

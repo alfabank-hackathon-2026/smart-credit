@@ -10,8 +10,6 @@ import (
 	bureaupb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/bureau"
 )
 
-// Exercise real catalogue -> bureau response -> financial normalization -> bank
-// rules, rather than asserting that the scorecard repeats its own coefficients.
 func TestDemoCompanyDecisionJourneys(t *testing.T) {
 	service := testService(t)
 	now := time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
@@ -20,7 +18,7 @@ func TestDemoCompanyDecisionJourneys(t *testing.T) {
 		grade, status string
 	}{
 		"client@smart-credit.test":    {1000, "A", "READY_FOR_CONFIRMATION"},
-		"ip@smart-credit.test":        {950, "A", "READY_FOR_CONFIRMATION"}, // Patent is checked by the requirements engine.
+		"ip@smart-credit.test":        {950, "A", "READY_FOR_CONFIRMATION"},
 		"closing@smart-credit.test":   {-1, "", "REJECT"},
 		"warehouse@smart-credit.test": {750, "B", "READY_FOR_CONFIRMATION"},
 		"workshop@smart-credit.test":  {950, "A", "READY_FOR_CONFIRMATION"},

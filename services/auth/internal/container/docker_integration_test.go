@@ -30,8 +30,6 @@ type dockerUserFixture struct {
 	role, name string
 }
 
-// This opt-in test only recreates services in an explicitly named smoke project.
-// Fixture identities and companies are removed; no demo seed is installed.
 func TestDockerAuthClientIntegration(t *testing.T) {
 	baseURL := os.Getenv("AUTH_DOCKER_TEST_URL")
 	if baseURL == "" {
@@ -116,18 +114,12 @@ func TestDockerAuthClientIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 		body, headers := request(client, http.MethodPost, "/api/auth/login", "", data, 200)
-		var access generated.AccessTokenResponse
-		if json.Unmarshal(body, &access) != nil || access.AccessToken == "" {
-			t.Fatal("login did not issue an access token")
-		}
+		access := dockerAccessToken(t, body)
 		assertDockerRefreshCookie(t, headers)
-		body, _ = request(client, http.MethodGet, "/api/auth/me", access.AccessToken, nil, 200)
-		var user generated.CurrentUser
-		if json.Unmarshal(body, &user) != nil || user.Id != f.id || string(user.Role) != f.role {
-			t.Fatal("gateway returned the wrong current user")
-		}
+		body, _ = request(client, http.MethodGet, "/api/auth/me", access, nil, 200)
+		assertDockerCurrentUser(t, body, f)
 		if f.role == model.RoleClient {
-			body, _ = request(client, http.MethodGet, "/api/client/company?org_id="+fixtures[1-i].org.String(), access.AccessToken, nil, 200)
+			body, _ = request(client, http.MethodGet, "/api/client/company?org_id="+fixtures[1-i].org.String(), access, nil, 200)
 			var company struct {
 				Profile struct {
 					Name string `json:"name"`
@@ -137,12 +129,16 @@ func TestDockerAuthClientIntegration(t *testing.T) {
 				t.Fatal("client did not enforce the organization from the JWT")
 			}
 		} else {
-			request(client, http.MethodGet, "/api/client/company", access.AccessToken, nil, 403)
+			request(client, http.MethodGet, "/api/client/company", access, nil, 403)
 		}
 		if i == 0 {
-			firstClient, firstAccess = client, access.AccessToken
+			firstClient, firstAccess = client, access
 		} else {
+			body, _ = request(client, http.MethodPost, "/api/auth/refresh", "", nil, 200)
+			body, _ = request(client, http.MethodGet, "/api/auth/me", dockerAccessToken(t, body), nil, 200)
+			assertDockerCurrentUser(t, body, f)
 			request(client, http.MethodPost, "/api/auth/logout", "", nil, 204)
+			request(client, http.MethodPost, "/api/auth/refresh", "", nil, 401)
 		}
 	}
 	before, _ := request(plain, http.MethodGet, "/api/.well-known/jwks.json", "", nil, 200)
@@ -161,9 +157,28 @@ func TestDockerAuthClientIntegration(t *testing.T) {
 	request(firstClient, http.MethodPost, "/api/auth/refresh", "", nil, 401)
 }
 
+func dockerAccessToken(t *testing.T, body []byte) string {
+	t.Helper()
+	var access generated.AccessTokenResponse
+	if json.Unmarshal(body, &access) != nil || access.AccessToken == "" {
+		t.Fatal("expected an access token in the response")
+	}
+	return access.AccessToken
+}
+
+func assertDockerCurrentUser(t *testing.T, body []byte, f dockerUserFixture) {
+	t.Helper()
+	var user generated.CurrentUser
+	if json.Unmarshal(body, &user) != nil || user.Id != f.id || string(user.Role) != f.role ||
+		user.CanSubmit != (f.role == model.RoleClient) || (user.Organization != nil) != (f.org != uuid.Nil) {
+		t.Fatalf("unexpected /auth/me profile for %s", f.role)
+	}
+}
+
 func seedDockerUsers(t *testing.T, ctx context.Context, authDB, clientDB *pgxpool.Pool, hash string) []dockerUserFixture {
 	t.Helper()
-	fixtures := make([]dockerUserFixture, 0, 4)
+	roles := []string{model.RoleClient, model.RoleClient, model.RoleAnalyst, model.RoleAdmin, model.RoleAgent}
+	fixtures := make([]dockerUserFixture, 0, len(roles))
 	t.Cleanup(func() {
 		cleanup, stop := context.WithTimeout(context.Background(), 10*time.Second)
 		defer stop()
@@ -184,7 +199,7 @@ func seedDockerUsers(t *testing.T, ctx context.Context, authDB, clientDB *pgxpoo
 			}
 		}
 	})
-	for i, role := range []string{model.RoleClient, model.RoleClient, model.RoleAnalyst, model.RoleAdmin} {
+	for i, role := range roles {
 		f := dockerUserFixture{id: uuid.New(), role: role, name: "docker-smoke-" + uuid.NewString()}
 		if role == model.RoleClient {
 			f.org = uuid.New()
@@ -229,8 +244,6 @@ func recreateDockerServices(t *testing.T, ctx context.Context, plain *http.Clien
 	}
 }
 
-// Container health does not imply nginx has resolved its upstream yet.
-// Poll at startup and after recreation; business requests are never retried here.
 func waitForDockerGateway(ctx context.Context, client *http.Client, baseURL, service string) error {
 	ctx, cancel := context.WithTimeout(ctx, 35*time.Second)
 	defer cancel()

@@ -9,7 +9,6 @@ const MOCK = import.meta.env.VITE_API_MOCK === "true";
 
 let mockFetch: Promise<(request: Request) => Promise<Response>> | null = null;
 
-// The mock is imported lazily so a production build never contains it.
 function transport(request: Request): Promise<Response> {
   if (MOCK) {
     mockFetch ??= import("../mock/server").then((m) => m.mockFetch);
@@ -18,7 +17,6 @@ function transport(request: Request): Promise<Response> {
   return fetch(request);
 }
 
-// The access token lives only in memory; the refresh token is an HttpOnly cookie.
 let accessToken: string | null = null;
 let refreshing: Promise<boolean> | null = null;
 let onSessionLost: (() => void) | null = null;
@@ -52,7 +50,6 @@ function withToken(request: Request): Request {
   return next;
 }
 
-// One retry after refresh on 401, as required for every API client in the web app.
 async function authFetch(request: Request): Promise<Response> {
   const retry = request.clone();
   const response = await transport(withToken(request));

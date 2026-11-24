@@ -7,6 +7,7 @@ dependencies = [
   "grpcio==1.78.0",
   "grpcio-health-checking==1.78.0",
   "protobuf==6.33.5",
+  "smart-credit-telemetry",
 ]
 
 [project.scripts]
@@ -42,3 +43,6 @@ exclude = ["../../proto/gen"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
+
+[tool.uv.sources]
+smart-credit-telemetry = { path = "../telemetry" }

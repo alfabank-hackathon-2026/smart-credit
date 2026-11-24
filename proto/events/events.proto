@@ -7,15 +7,11 @@ option go_package = "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/g
 import "google/protobuf/timestamp.proto";
 import "proto/common/common.proto";
 
-// Одно Kafka-сообщение = один Event. Ключ партиции равен aggregate_id.
-// application_id является aggregate_id для заявок; каталог имеет aggregate_id="catalog".
-// Доставка at-least-once. Relay публикует события одного aggregate_id в порядке
-// aggregate_version. event_id и aggregate_version используются consumer для идемпотентности.
 message Event {
-  string event_id = 1; // UUID
-  string aggregate_type = 2; // APPLICATION или CATALOG
-  string aggregate_id = 3; // UUID заявки или "catalog"
-  int64 aggregate_version = 4; // Монотонно внутри aggregate_id и producer.
+  string event_id = 1;
+  string aggregate_type = 2;
+  string aggregate_id = 3;
+  int64 aggregate_version = 4;
   google.protobuf.Timestamp occurred_at = 5;
   string correlation_id = 6;
 
@@ -31,27 +27,25 @@ message Event {
   }
 }
 
-// client.events. Банк не обращается к client_db за недостающими полями.
 message ApplicationSubmitted {
-  string org_id = 1; // UUID из проверенного JWT.
-  string client_user_id = 2; // UUID автора действия.
-  string product_id = 3; // UUID
+  string org_id = 1;
+  string client_user_id = 2;
+  string product_id = 3;
   int64 product_version = 4;
   smartcredit.common.CompanySnapshot company = 5;
   smartcredit.common.ApplicationForm form = 6;
   repeated smartcredit.common.DocumentMetadata documents = 7;
-  bytes assessment_input_json = 9; // UTF-8 Submission schema v1; strict DTO validation, max 256 KiB.
-  string requirements_reference_date = 8; // pinned at draft creation, YYYY-MM-DD
+  bytes assessment_input_json = 9;
+  string requirements_reference_date = 8;
 }
 
 message InfoProvided {
   string request_id = 1;
-  // Полный текущий снимок формы: consumer может повторно пройти validation.
   smartcredit.common.ApplicationForm form = 2;
   repeated smartcredit.common.DocumentMetadata documents = 3;
   smartcredit.common.CompanySnapshot company = 4;
-  bytes assessment_input_json = 6; // Complete Submission v1, never a partial merge.
-  repeated string answered_requirement_ids = 5; // explicitly supplied FIELD answers for v2
+  bytes assessment_input_json = 6;
+  repeated string answered_requirement_ids = 5;
 }
 
 message OfferAccepted { string offer_id = 1; }
@@ -62,8 +56,6 @@ message ContractSigned {
 }
 message ApplicationCancelled { string reason = 1; }
 
-// bank.events. Только безопасные для клиента данные. В каждом событии полный
-// публичный снимок; при пропуске старого сообщения новый снимок восстанавливает проекцию.
 message ApplicationPublicStatePublished {
   ClientStatus status = 1;
   string stage_label = 2;
@@ -72,7 +64,7 @@ message ApplicationPublicStatePublished {
   smartcredit.common.Offer active_offer = 5;
   string public_reason = 6;
   smartcredit.common.RequirementsPlan requirements_plan = 7;
-  bytes assessment_json = 9; // PublicResult v1 allowlist. Omission clears previous assessment.
+  bytes assessment_json = 9;
 }
 
 enum ClientStatus {

@@ -23,8 +23,6 @@ const demoClients = [
   { email: "closing@demo.local", who: "Закрытие", outcome: "Кабинет компании" },
 ];
 
-// Accounts created by `make auth-dev-seed`; their passwords live in the .env (AUTH_DEV_*).
-// Each client persona has its own company because a profile INN cannot be changed.
 const seedAccounts = [
   { email: "analyst@smart-credit.test", who: "Кредитный аналитик", outcome: "Очередь компаний, решения и история" },
   { email: "admin@smart-credit.test", who: "Администратор", outcome: "Управление заявками" },
@@ -50,11 +48,9 @@ export function LoginPage() {
     setError(null);
     try {
       const me = await login(address.trim(), secret);
-      // Return to the page that asked for a session, if it belongs to this role.
       const home = homeFor(me);
       navigate(from && from.startsWith(home) ? from : home, { replace: true });
     } catch (err) {
-      // Auth answers every rejected login with the same 401, so the form names the likely cause.
       setError(err instanceof ApiError && err.status === 401 ? "Неверная почта или пароль." : errorMessage(err));
     } finally {
       setBusy(false);

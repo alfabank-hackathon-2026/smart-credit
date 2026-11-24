@@ -18,7 +18,6 @@ from bank_integration import verify_bank_integration
 
 ROOT = Path(__file__).resolve().parents[1]
 PRODUCT_ID = "10000000-0000-4000-8000-000000000022"
-# Persona organizations created by auth-dev-seed; their INN is unique in auth_db.
 DEMO_COMPANIES = json.loads((ROOT / "pkg/demodata/companies.json").read_text())
 SEEDED_PERSONAS = {c["inn"]: c["email"] for c in DEMO_COMPANIES}
 
@@ -63,7 +62,6 @@ def main():
         env_file = temp / "smoke.env"
         env_file.write_text("".join(f"{key}={value}\n" for key, value in settings.items()))
         nginx = temp / "nginx.conf"
-        # The gateway already routes the bank through the Compose network.
         nginx.write_text((ROOT / "deploy/nginx/nginx.conf").read_text())
         override = temp / "override.yml"
         override.write_text("services:\n"
@@ -175,7 +173,6 @@ def main():
                                    obligations={"amount_kopecks": scenario["debt_kopecks"], "currency": "RUB"})
                     profile["tax_periods"] = [{"from": scenario["registered_at"], "regimes": [scenario["tax_regime"]], "vat_status": "EXEMPT"}]
                     if scenario["email"] == "warehouse@smart-credit.test":
-                        # The UI demo preset leaves accounting profit unknown; it is not cash flow.
                         profile.pop("profit_12m", None)
                 if profile["inn"] in SEEDED_PERSONAS:
                     client = login(SEEDED_PERSONAS[profile["inn"]])

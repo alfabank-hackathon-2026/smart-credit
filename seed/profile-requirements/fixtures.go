@@ -1,5 +1,3 @@
-// Package profilefixtures shares deterministic profile examples between services and tools.
-// Expected outcomes describe the next implementation stage; Load does not run scoring or policy.
 package profilefixtures
 
 import (
@@ -11,8 +9,6 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 )
 
-// Files contains contract examples, including deliberately invalid HTTP requests.
-//
 //go:embed *.json *.textproto
 var Files embed.FS
 
@@ -41,7 +37,6 @@ type Expectation struct {
 	AssessmentCodes []string `json:"assessment_codes"`
 }
 
-// Load returns independent typed values on each call; no database or external sources are used.
 func Load() (Dataset, error) {
 	data, err := Files.ReadFile("requirements-cases.json")
 	if err != nil {

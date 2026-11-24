@@ -21,7 +21,6 @@ type AccessToken struct {
 	ExpiresIn int
 }
 
-// PublicKey contains only the public RSA parameters of a signing key.
 type PublicKey struct {
 	KeyID string
 	N     string

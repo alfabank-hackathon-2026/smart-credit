@@ -108,7 +108,6 @@ def load_model(path: Path | None = None) -> ModelConfig:
     elif resource.is_file():
         raw = resource.read_bytes()
     else:
-        # Editable installs retain the source artifact; wheels include it as a resource.
         raw = (Path(__file__).resolve().parents[2] / "models/scorecard-v1.json").read_bytes()
     try:
         document = json.loads(raw, parse_float=Decimal, object_pairs_hook=_unique_object)

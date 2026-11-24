@@ -238,7 +238,6 @@ func TestOtherPurposeReachesBankCaseIntegration(t *testing.T) {
 
 func assertInvalidInfoEventsRejected(t *testing.T, ctx context.Context, tx pgx.Tx, repository *Repository, input receive.Input) {
 	t.Helper()
-	// A failed event reservation is rolled back with its surrounding transaction.
 	expectConflict := func(name string, invalid receive.Input) {
 		t.Helper()
 		if _, err := tx.Exec(ctx, "SAVEPOINT invalid_info"); err != nil {

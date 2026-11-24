@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/events/publicstate"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 )
@@ -29,13 +30,15 @@ func (r *Repository) RunOnce(ctx context.Context) (bool, error) {
 		var caseID uuid.UUID
 		var version int64
 		var now time.Time
-		err := q.QueryRow(ctx, claimDueSigningQuery).Scan(&caseID, &version, &now)
+		var traceparent, tracestate string
+		err := q.QueryRow(ctx, claimDueSigningQuery).Scan(&caseID, &version, &now, &traceparent, &tracestate)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
 		if err != nil {
 			return fmt.Errorf("claim signing case: %w", err)
 		}
+		telemetry.LinkCase(ctx, caseID.String(), traceparent, tracestate)
 		var newVersion int64
 		err = q.QueryRow(ctx, completeDisbursementQuery, caseID, version, now).Scan(&newVersion)
 		if err != nil {

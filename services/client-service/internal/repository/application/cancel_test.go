@@ -196,7 +196,6 @@ func TestCancelRollsBackWhenOutboxFailsIntegration(t *testing.T) {
 
 func assertCancellationReplay(t *testing.T, f applicationFixture, params model.CancelApplicationParams, first model.ActionAccepted) {
 	t.Helper()
-	// A retry must replay even after the bank has confirmed closure.
 	f.project(t, 2, &eventspb.ApplicationPublicStatePublished{Status: eventspb.ClientStatus_CLIENT_STATUS_CLOSED, StageLabel: "Закрыта"})
 	if replay, err := f.repo.CancelApplication(t.Context(), params); err != nil || replay != first {
 		t.Fatalf("replay=%+v, err=%v", replay, err)

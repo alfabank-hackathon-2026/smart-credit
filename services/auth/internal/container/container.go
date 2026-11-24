@@ -3,6 +3,7 @@ package container
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -31,13 +32,12 @@ type Container struct {
 	Tokens      *jwt.Manager
 }
 
-func New(ctx context.Context, cfg config.Config) (*Container, error) {
+func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Container, error) {
 	tokens, err := jwt.New(cfg.JWT)
 	if err != nil {
 		return nil, fmt.Errorf("create JWT dependency: %w", err)
 	}
 	passwords := password.New()
-	// Work-equivalent verification for unknown users; never saved as a credential.
 	dummyHash, err := passwords.Hash(uuid.NewString())
 	if err != nil {
 		return nil, fmt.Errorf("initialize password verifier: %w", err)
@@ -60,7 +60,8 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 	return &Container{
 		DB: db, Passwords: passwords, Tokens: tokens,
 		HTTPHandler: httpapi.New(httpapi.Params{
-			DB: db, ReadinessTimeout: cfg.ReadinessTimeout,
+			Logger: logger,
+			DB:     db, ReadinessTimeout: cfg.ReadinessTimeout,
 			JWKS:  keyget.New(tokens),
 			Login: login, Refresh: refresh, Logout: logout, Cookie: cfg.Cookie,
 			Me: meuc.New(users), Verifier: tokens,

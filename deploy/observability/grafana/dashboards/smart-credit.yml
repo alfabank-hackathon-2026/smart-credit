@@ -1,0 +1,9 @@
+apiVersion: 1
+providers:
+  - name: Smart Credit
+    folder: Smart Credit
+    type: file
+    disableDeletion: true
+    updateIntervalSeconds: 15
+    options:
+      path: /var/lib/smart-credit/dashboards

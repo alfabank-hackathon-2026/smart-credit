@@ -2,6 +2,7 @@ package container
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -36,7 +37,7 @@ func TestJWKSWithoutDatabaseOrAuthorization(t *testing.T) {
 	if err := jwt.GenerateKey(path); err != nil {
 		t.Fatal(err)
 	}
-	c, err := New(t.Context(), testConfig(path))
+	c, err := New(t.Context(), testConfig(path), slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +80,7 @@ func TestJWKSWithoutDatabaseOrAuthorization(t *testing.T) {
 
 func TestStartupRequiresValidKey(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "missing.pem")
-	if c, err := New(t.Context(), testConfig(path)); err == nil || c != nil {
+	if c, err := New(t.Context(), testConfig(path), slog.New(slog.DiscardHandler)); err == nil || c != nil {
 		if c != nil {
 			c.Close()
 		}

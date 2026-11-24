@@ -94,7 +94,6 @@ func TestPublishesFullCatalogOnlyWhenChanged(t *testing.T) {
 	if len(products) != 1 || products[0].GetProductId() != secondID.String() {
 		t.Fatalf("catalog did not remove inactive product: %+v", products)
 	}
-	// A fresh repository instance must keep the stored version and snapshot.
 	repository = New(conn, transaction.New(conn))
 	assertCatalogPublished(t, ctx, conn, repository, false, 3, 3)
 }

@@ -1,6 +1,5 @@
 package persona
 
-// ValidINN accepts Russian 10- and 12-digit INNs with correct check digits.
 func ValidINN(value string) bool {
 	if len(value) != 10 && len(value) != 12 {
 		return false

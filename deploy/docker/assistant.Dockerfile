@@ -10,6 +10,7 @@ ENV UV_PYTHON_DOWNLOADS=never \
     ASSISTANT_ADDR=0.0.0.0:50052
 WORKDIR /app/ml/assistant
 COPY ml/assistant/pyproject.toml ml/assistant/uv.lock ml/assistant/.python-version ./
+COPY ml/telemetry /app/ml/telemetry
 RUN uv sync --locked --no-dev --no-editable --no-cache
 COPY ml/assistant/server.py ./server.py
 COPY ml/assistant/help ./help

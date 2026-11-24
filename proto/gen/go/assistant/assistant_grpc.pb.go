@@ -26,9 +26,6 @@ const (
 // AssistantServiceClient is the client API for AssistantService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
-//
-// Часть MVP: объясняет решение клиенту и резюмирует дело аналитику.
-// Только bank-service вызывает его; ответ не меняет кредитное решение.
 type AssistantServiceClient interface {
 	SummarizeCase(ctx context.Context, in *SummarizeCaseRequest, opts ...grpc.CallOption) (*TextResponse, error)
 	ExplainDecision(ctx context.Context, in *ExplainDecisionRequest, opts ...grpc.CallOption) (*TextResponse, error)
@@ -65,9 +62,6 @@ func (c *assistantServiceClient) ExplainDecision(ctx context.Context, in *Explai
 // AssistantServiceServer is the server API for AssistantService service.
 // All implementations must embed UnimplementedAssistantServiceServer
 // for forward compatibility.
-//
-// Часть MVP: объясняет решение клиенту и резюмирует дело аналитику.
-// Только bank-service вызывает его; ответ не меняет кредитное решение.
 type AssistantServiceServer interface {
 	SummarizeCase(context.Context, *SummarizeCaseRequest) (*TextResponse, error)
 	ExplainDecision(context.Context, *ExplainDecisionRequest) (*TextResponse, error)

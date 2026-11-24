@@ -23,8 +23,6 @@ type SelectionRequest struct {
 	Question       string   `json:"question"`
 }
 
-// ServeHTTP reloads the authorized snapshot after inference. No response based
-// on an obsolete snapshot is delivered, even if the model answered successfully.
 func ServeHTTP(w http.ResponseWriter, r *http.Request, target string, audience pb.Audience, load func(context.Context) (View, error)) {
 	v, err := load(r.Context())
 	if err != nil {

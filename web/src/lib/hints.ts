@@ -1,6 +1,3 @@
-// Early hints for the draft: what in the entered numbers may make the bank lower the amount or
-// send the application to a specialist. They use only the client's own figures and the thresholds
-// published in docs/ASSESSMENT_V2.md. The bank's assessment remains the only decision.
 
 export type Level = "good" | "warn" | "bad" | "info";
 
@@ -9,7 +6,6 @@ export type Hint = {
   level: Level;
   title: string;
   text: string;
-  // Position on a 0..1 scale for the indicator bar, when the hint has a measurable value.
   meter?: { value: number; good: number; label: string };
   fix?: { label: string; amountKopecks?: number; termMonths?: number };
 };
@@ -30,9 +26,8 @@ export type HintInput = {
   today?: Date;
 };
 
-// Preliminary profit comparison only; the bank separately evaluates cash flow, existing debt and stress.
 export const COVERAGE_MIN = 1.3;
-const ROUND_TO = 100_000_00; // round suggestions down to 100 000 ₽
+const ROUND_TO = 100_000_00;
 
 export function annuity(amountKopecks: number, termMonths: number, rateBps: number): number {
   const r = rateBps / 120000;
@@ -40,7 +35,6 @@ export function annuity(amountKopecks: number, termMonths: number, rateBps: numb
   return (amountKopecks * r) / (1 - Math.pow(1 + r, -termMonths));
 }
 
-// The largest amount whose annuity payment fits into `payment`.
 export function principalFor(paymentKopecks: number, termMonths: number, rateBps: number): number {
   const r = rateBps / 120000;
   if (r === 0) return paymentKopecks * termMonths;

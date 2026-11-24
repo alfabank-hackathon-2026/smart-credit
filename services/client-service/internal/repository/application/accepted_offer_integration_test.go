@@ -50,8 +50,6 @@ func TestAcceptedOfferRemainsAvailableForSigningIntegration(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			// The bank confirms acceptance without an active offer. A later snapshot
-			// must preserve access to the accepted terms as well.
 			for _, version := range []int64{3, 4} {
 				f.project(t, version, &eventspb.ApplicationPublicStatePublished{
 					Status: eventspb.ClientStatus_CLIENT_STATUS_FORMALIZING, StageLabel: "Оформление кредита",
@@ -61,7 +59,6 @@ func TestAcceptedOfferRemainsAvailableForSigningIntegration(t *testing.T) {
 			if err := f.db.QueryRow(t.Context(), "SELECT count(*) FROM offers WHERE application_id = $1 AND is_active", f.draft.ID).Scan(&activeOffers); err != nil || activeOffers != 0 {
 				t.Fatalf("active offers=%d, err=%v", activeOffers, err)
 			}
-			// A fresh repository has no browser cache or in-memory offer ID.
 			reloaded := New(Adapt(f.db))
 			got, err := reloaded.Get(t.Context(), f.params.OrgID, f.draft.ID)
 			if err != nil || !reflect.DeepEqual(got.Offer, before.Offer) || !slices.Contains(got.AllowedActions, "SIGN") {
@@ -85,13 +82,11 @@ func TestAcceptedOfferRemainsAvailableForSigningIntegration(t *testing.T) {
 			if err != nil || !reflect.DeepEqual(pending.Offer, before.Offer) || len(pending.AllowedActions) != 0 {
 				t.Fatalf("sign pending application=%+v, err=%v", pending, err)
 			}
-			// The disbursed card keeps the issued terms.
 			f.project(t, 5, &eventspb.ApplicationPublicStatePublished{Status: eventspb.ClientStatus_CLIENT_STATUS_DISBURSED, StageLabel: "Деньги выданы"})
 			disbursed, err := reloaded.Get(t.Context(), f.params.OrgID, f.draft.ID)
 			if err != nil || !reflect.DeepEqual(disbursed.Offer, before.Offer) || len(disbursed.AllowedActions) != 0 {
 				t.Fatalf("disbursed application=%+v, offer=%+v, err=%v", disbursed, disbursed.Offer, err)
 			}
-			// Inactive historical offers remain hidden in other statuses.
 			for i, status := range []eventspb.ClientStatus{
 				eventspb.ClientStatus_CLIENT_STATUS_CLOSED,
 				eventspb.ClientStatus_CLIENT_STATUS_REJECTED,

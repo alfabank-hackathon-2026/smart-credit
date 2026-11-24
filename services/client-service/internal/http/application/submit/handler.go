@@ -32,6 +32,7 @@ func (h *Handler) Handle(ctx context.Context, request generated.SubmitApplicatio
 	if err != nil {
 		return problemResponse{domainerror.Map(ctx, err)}, nil
 	}
+	h.logger.InfoContext(ctx, "submission request accepted", "operation", "application.submit", "application_id", request.ApplicationId.String())
 	return generated.SubmitApplication200JSONResponse(applicationget.ToResponse(application)), nil
 }
 

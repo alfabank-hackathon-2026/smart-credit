@@ -1,4 +1,3 @@
-# Synthetic bureau profiles. Values are fictional and deterministic.
 version: 1
 personas:
   - inn: "7707083893"
@@ -104,7 +103,7 @@ personas:
       status: ACTIVE
       registered_at: "2022-01-10"
       okved: "62.02"
-    credit_history: {} # Missing values stay absent in protobuf.
+    credit_history: {}
 
   - inn: "9900000017"
     profile:

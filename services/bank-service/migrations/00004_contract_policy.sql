@@ -1,5 +1,4 @@
 -- +goose Up
--- Contract foundation only. Activation requires the separate requirements engine.
 ALTER TABLE products ADD COLUMN requirements_policy_version text;
 ALTER TABLE products ADD CONSTRAINT products_requirements_policy_known
     CHECK (requirements_policy_version IS NULL OR requirements_policy_version = 'sme-profile-v1');
@@ -7,7 +6,6 @@ ALTER TABLE products ADD CONSTRAINT products_requirements_policy_not_enabled
     CHECK (requirements_policy_version IS NULL OR NOT is_active);
 
 -- +goose Down
--- Preserve any versioned product rather than silently reverting its policy.
 -- +goose StatementBegin
 DO $$
 BEGIN

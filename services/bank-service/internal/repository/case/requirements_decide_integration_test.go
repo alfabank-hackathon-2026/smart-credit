@@ -97,7 +97,6 @@ func TestV2ManualRequestSelectsFreshRequirementsAndReplays(t *testing.T) {
 			t.Fatalf("unknown ID error=%v", err)
 		}
 	}
-	// The rejected attempt reserved a key in this test transaction; production rolls it back.
 	in := bad
 	in.IdempotencyKey = uuid.New()
 	in.InfoRequest = &decide.InfoRequest{Message: "Добавьте документ", V2: true, RequirementIDs: []string{id}}
@@ -108,7 +107,6 @@ func TestV2ManualRequestSelectsFreshRequirementsAndReplays(t *testing.T) {
 	if result.Status != "NEEDS_INFO" || result.InfoRequest == nil || len(result.InfoRequest.Requirements) != 1 {
 		t.Fatalf("result=%+v", result)
 	}
-	// When the client answers, the case returns to the queue for any analyst.
 	var assignee *uuid.UUID
 	if err = tx.QueryRow(ctx, `SELECT assignee_id FROM cases WHERE id=$1`, caseID).Scan(&assignee); err != nil || assignee != nil {
 		t.Fatalf("assignee after REQUEST_INFO=%v err=%v", assignee, err)
@@ -137,7 +135,6 @@ func TestRejectCaseWithUnknownProduct(t *testing.T) {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	caseID, analystID := uuid.New(), uuid.New()
-	// The receive consumer keeps an application for an unknown product as a manual case.
 	company := []byte(`{"inn":"990000000115","name":"ИП Демо","okved":"47.11","registered_at":"2020-01-01"}`)
 	if _, err = tx.Exec(ctx, testV2DecisionCase, caseID, uuid.New(), uuid.New(), uuid.New(), company, analystID); err != nil {
 		t.Fatal(err)

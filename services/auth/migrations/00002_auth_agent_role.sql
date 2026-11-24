@@ -6,7 +6,6 @@ ALTER TABLE users
     ADD CONSTRAINT users_role_org_check CHECK ((role = 'CLIENT') = (org_id IS NOT NULL));
 
 -- +goose Down
--- Restoring the original constraints fails if any AGENT accounts still exist.
 ALTER TABLE users
     DROP CONSTRAINT users_role_check,
     DROP CONSTRAINT users_role_org_check,

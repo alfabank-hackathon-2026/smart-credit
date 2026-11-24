@@ -25,7 +25,7 @@ const (
 type AssessmentStatus int32
 
 const (
-	AssessmentStatus_ASSESSMENT_STATUS_UNSPECIFIED       AssessmentStatus = 0 // Never a valid v1 service result.
+	AssessmentStatus_ASSESSMENT_STATUS_UNSPECIFIED       AssessmentStatus = 0
 	AssessmentStatus_ASSESSMENT_STATUS_ASSESSED          AssessmentStatus = 1
 	AssessmentStatus_ASSESSMENT_STATUS_INSUFFICIENT_DATA AssessmentStatus = 2
 	AssessmentStatus_ASSESSMENT_STATUS_UNSUPPORTED_INPUT AssessmentStatus = 3
@@ -259,9 +259,9 @@ func (Direction) EnumDescriptor() ([]byte, []int) {
 
 type ScoreRequest struct {
 	state                protoimpl.MessageState `protogen:"open.v1"`
-	ApplicationId        string                 `protobuf:"bytes,1,opt,name=application_id,json=applicationId,proto3" json:"application_id,omitempty"`                        // UUID
-	ProductId            string                 `protobuf:"bytes,2,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`                                    // UUID
-	FeatureSchemaVersion string                 `protobuf:"bytes,3,opt,name=feature_schema_version,json=featureSchemaVersion,proto3" json:"feature_schema_version,omitempty"` // Exactly borrower-features-v1.
+	ApplicationId        string                 `protobuf:"bytes,1,opt,name=application_id,json=applicationId,proto3" json:"application_id,omitempty"`
+	ProductId            string                 `protobuf:"bytes,2,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
+	FeatureSchemaVersion string                 `protobuf:"bytes,3,opt,name=feature_schema_version,json=featureSchemaVersion,proto3" json:"feature_schema_version,omitempty"`
 	Features             *Features              `protobuf:"bytes,4,opt,name=features,proto3" json:"features,omitempty"`
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
@@ -326,22 +326,18 @@ func (x *ScoreRequest) GetFeatures() *Features {
 }
 
 type Features struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Money: integer kopecks, RUB, absolute amount <= 9007199254740991.
-	// Financials and overdue metrics cover the same trailing 12-calendar-month window.
-	// Missing messages/scalars mean unknown; explicit zero means known zero.
-	Revenue_12M      *common.Money `protobuf:"bytes,1,opt,name=revenue_12m,json=revenue12m,proto3" json:"revenue_12m,omitempty"`                            // Nonnegative; zero is unsupported.
-	Profit_12M       *common.Money `protobuf:"bytes,2,opt,name=profit_12m,json=profit12m,proto3" json:"profit_12m,omitempty"`                               // May be negative.
-	Obligations      *common.Money `protobuf:"bytes,3,opt,name=obligations,proto3" json:"obligations,omitempty"`                                            // Legacy, unused by borrower-features-v1.
-	TotalDebt        *common.Money `protobuf:"bytes,4,opt,name=total_debt,json=totalDebt,proto3" json:"total_debt,omitempty"`                               // Nonnegative outstanding balance as of assessment.
-	CompanyAgeMonths *int32        `protobuf:"varint,5,opt,name=company_age_months,json=companyAgeMonths,proto3,oneof" json:"company_age_months,omitempty"` // Full calendar months, nonnegative.
-	OkvedGroup       string        `protobuf:"bytes,6,opt,name=okved_group,json=okvedGroup,proto3" json:"okved_group,omitempty"`                            // Legacy, unused by borrower-features-v1.
-	OverdueCount_12M *int32        `protobuf:"varint,7,opt,name=overdue_count_12m,json=overdueCount12m,proto3,oneof" json:"overdue_count_12m,omitempty"`    // Distinct overdue episodes within the window.
-	MaxOverdueDays   *int32        `protobuf:"varint,8,opt,name=max_overdue_days,json=maxOverdueDays,proto3,oneof" json:"max_overdue_days,omitempty"`       // Maximum DPD reached in that window; may exceed 365.
-	// Application terms below are retained for compatibility, unused by v1.
-	RequestedAmount     *common.Money     `protobuf:"bytes,9,opt,name=requested_amount,json=requestedAmount,proto3" json:"requested_amount,omitempty"`
-	RequestedTermMonths int32             `protobuf:"varint,10,opt,name=requested_term_months,json=requestedTermMonths,proto3" json:"requested_term_months,omitempty"`
-	PurposeTag          common.PurposeTag `protobuf:"varint,11,opt,name=purpose_tag,json=purposeTag,proto3,enum=smartcredit.common.PurposeTag" json:"purpose_tag,omitempty"`
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	Revenue_12M         *common.Money          `protobuf:"bytes,1,opt,name=revenue_12m,json=revenue12m,proto3" json:"revenue_12m,omitempty"`
+	Profit_12M          *common.Money          `protobuf:"bytes,2,opt,name=profit_12m,json=profit12m,proto3" json:"profit_12m,omitempty"`
+	Obligations         *common.Money          `protobuf:"bytes,3,opt,name=obligations,proto3" json:"obligations,omitempty"`
+	TotalDebt           *common.Money          `protobuf:"bytes,4,opt,name=total_debt,json=totalDebt,proto3" json:"total_debt,omitempty"`
+	CompanyAgeMonths    *int32                 `protobuf:"varint,5,opt,name=company_age_months,json=companyAgeMonths,proto3,oneof" json:"company_age_months,omitempty"`
+	OkvedGroup          string                 `protobuf:"bytes,6,opt,name=okved_group,json=okvedGroup,proto3" json:"okved_group,omitempty"`
+	OverdueCount_12M    *int32                 `protobuf:"varint,7,opt,name=overdue_count_12m,json=overdueCount12m,proto3,oneof" json:"overdue_count_12m,omitempty"`
+	MaxOverdueDays      *int32                 `protobuf:"varint,8,opt,name=max_overdue_days,json=maxOverdueDays,proto3,oneof" json:"max_overdue_days,omitempty"`
+	RequestedAmount     *common.Money          `protobuf:"bytes,9,opt,name=requested_amount,json=requestedAmount,proto3" json:"requested_amount,omitempty"`
+	RequestedTermMonths int32                  `protobuf:"varint,10,opt,name=requested_term_months,json=requestedTermMonths,proto3" json:"requested_term_months,omitempty"`
+	PurposeTag          common.PurposeTag      `protobuf:"varint,11,opt,name=purpose_tag,json=purposeTag,proto3,enum=smartcredit.common.PurposeTag" json:"purpose_tag,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -455,7 +451,7 @@ func (x *Features) GetPurposeTag() common.PurposeTag {
 
 type ScoreResponse struct {
 	state                protoimpl.MessageState `protogen:"open.v1"`
-	Score                *int32                 `protobuf:"varint,1,opt,name=score,proto3,oneof" json:"score,omitempty"` // 0..1000, higher means lower risk. Present iff ASSESSED.
+	Score                *int32                 `protobuf:"varint,1,opt,name=score,proto3,oneof" json:"score,omitempty"`
 	Grade                Grade                  `protobuf:"varint,2,opt,name=grade,proto3,enum=smartcredit.scoring.Grade" json:"grade,omitempty"`
 	Reasons              []*Reason              `protobuf:"bytes,3,rep,name=reasons,proto3" json:"reasons,omitempty"`
 	ModelVersion         string                 `protobuf:"bytes,4,opt,name=model_version,json=modelVersion,proto3" json:"model_version,omitempty"`
@@ -463,8 +459,8 @@ type ScoreResponse struct {
 	AssessmentStatus     AssessmentStatus       `protobuf:"varint,6,opt,name=assessment_status,json=assessmentStatus,proto3,enum=smartcredit.scoring.AssessmentStatus" json:"assessment_status,omitempty"`
 	DataIssues           []*DataIssue           `protobuf:"bytes,7,rep,name=data_issues,json=dataIssues,proto3" json:"data_issues,omitempty"`
 	FactorContributions  []*FactorContribution  `protobuf:"bytes,8,rep,name=factor_contributions,json=factorContributions,proto3" json:"factor_contributions,omitempty"`
-	BaselineScore        int32                  `protobuf:"varint,9,opt,name=baseline_score,json=baselineScore,proto3" json:"baseline_score,omitempty"`    // score = baseline + sum(all signed factor points).
-	ConfigChecksum       string                 `protobuf:"bytes,10,opt,name=config_checksum,json=configChecksum,proto3" json:"config_checksum,omitempty"` // Lowercase SHA-256 of the exact model config bytes.
+	BaselineScore        int32                  `protobuf:"varint,9,opt,name=baseline_score,json=baselineScore,proto3" json:"baseline_score,omitempty"`
+	ConfigChecksum       string                 `protobuf:"bytes,10,opt,name=config_checksum,json=configChecksum,proto3" json:"config_checksum,omitempty"`
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
 }
@@ -571,8 +567,8 @@ func (x *ScoreResponse) GetConfigChecksum() string {
 
 type DataIssue struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Code          string                 `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`                            // MISSING_VALUE, ZERO_REVENUE, INCONSISTENT_OVERDUE.
-	FieldPath     string                 `protobuf:"bytes,2,opt,name=field_path,json=fieldPath,proto3" json:"field_path,omitempty"` // Proto field path, e.g. features.total_debt.
+	Code          string                 `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
+	FieldPath     string                 `protobuf:"bytes,2,opt,name=field_path,json=fieldPath,proto3" json:"field_path,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -624,8 +620,8 @@ func (x *DataIssue) GetFieldPath() string {
 type FactorContribution struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	FactorName    string                 `protobuf:"bytes,1,opt,name=factor_name,json=factorName,proto3" json:"factor_name,omitempty"`
-	Points        int32                  `protobuf:"varint,2,opt,name=points,proto3" json:"points,omitempty"`          // Signed score points; all four factors, including zero.
-	Description   string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"` // Internal bank explanation.
+	Points        int32                  `protobuf:"varint,2,opt,name=points,proto3" json:"points,omitempty"`
+	Description   string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -684,9 +680,9 @@ func (x *FactorContribution) GetDescription() string {
 type Reason struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Code          ReasonCode             `protobuf:"varint,1,opt,name=code,proto3,enum=smartcredit.scoring.ReasonCode" json:"code,omitempty"`
-	Description   string                 `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"` // Internal bank explanation only.
+	Description   string                 `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
 	Direction     Direction              `protobuf:"varint,3,opt,name=direction,proto3,enum=smartcredit.scoring.Direction" json:"direction,omitempty"`
-	Contribution  int32                  `protobuf:"varint,4,opt,name=contribution,proto3" json:"contribution,omitempty"` // Absolute nonzero score points; direction carries the sign.
+	Contribution  int32                  `protobuf:"varint,4,opt,name=contribution,proto3" json:"contribution,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }

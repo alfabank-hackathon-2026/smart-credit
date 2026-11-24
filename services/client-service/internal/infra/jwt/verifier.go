@@ -1,4 +1,3 @@
-// Package jwt verifies RS256 access tokens using the auth API's public JWKS.
 package jwt
 
 import (
@@ -18,6 +17,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/config"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 )
@@ -25,16 +25,14 @@ import (
 var errInvalidToken = errors.New("invalid access token")
 
 type Verifier struct {
-	url      string
-	issuer   string
-	audience string
-	client   *http.Client
-	ttl      time.Duration
-	mu       sync.Mutex
-	keys     map[string]*rsa.PublicKey
-	expires  time.Time
-	// lastUnknownRefresh rate-limits refreshes caused by an unknown kid, so forged
-	// tokens cannot make every request wait for a JWKS download.
+	url                string
+	issuer             string
+	audience           string
+	client             *http.Client
+	ttl                time.Duration
+	mu                 sync.Mutex
+	keys               map[string]*rsa.PublicKey
+	expires            time.Time
 	lastUnknownRefresh time.Time
 }
 
@@ -43,7 +41,7 @@ const unknownKidRefreshInterval = 10 * time.Second
 func New(cfg config.JWTConfig) *Verifier {
 	return &Verifier{
 		url: cfg.JWKSURL, issuer: cfg.Issuer, audience: cfg.Audience,
-		client: &http.Client{Timeout: cfg.Timeout}, ttl: cfg.CacheTTL,
+		client: &http.Client{Timeout: cfg.Timeout, Transport: telemetry.HTTPTransport("auth.jwks")}, ttl: cfg.CacheTTL,
 	}
 }
 
@@ -141,7 +139,6 @@ func (v *Verifier) key(ctx context.Context, kid string) (*rsa.PublicKey, error) 
 		}
 		v.lastUnknownRefresh = now
 	}
-	// Refresh on expiration or an unknown kid, allowing auth key rotation.
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, v.url, nil)
 	if err != nil {
 		return nil, errInvalidToken

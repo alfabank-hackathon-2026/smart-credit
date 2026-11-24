@@ -3,6 +3,7 @@ package decidehandler
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"testing"
 
 	"github.com/google/uuid"
@@ -34,7 +35,7 @@ func request() generated.DecideCaseRequestObject {
 
 func TestDecisionRequiresAnalyst(t *testing.T) {
 	stub := &useCaseStub{}
-	_, err := New(stub).Handle(t.Context(), request())
+	_, err := New(stub, slog.New(slog.DiscardHandler)).Handle(t.Context(), request())
 	var de *domainerror.Error
 	if !errors.As(err, &de) || de.Status != 403 || stub.calls != 0 {
 		t.Fatalf("error=%v calls=%d", err, stub.calls)
@@ -45,7 +46,7 @@ func TestDecisionPassesVersionAndMapsConflict(t *testing.T) {
 	stub := &useCaseStub{err: decide.ErrConflict}
 	analyst := uuid.New()
 	req := request()
-	_, err := New(stub).Handle(authmiddleware.WithAnalystID(t.Context(), analyst), req)
+	_, err := New(stub, slog.New(slog.DiscardHandler)).Handle(authmiddleware.WithAnalystID(t.Context(), analyst), req)
 	var de *domainerror.Error
 	if !errors.As(err, &de) || de.Status != 409 || stub.input.ExpectedVersion != 7 || stub.input.AnalystID != analyst || stub.input.PublicReason != *req.Body.PublicReason {
 		t.Fatalf("error=%v input=%+v", err, stub.input)
@@ -56,7 +57,7 @@ func TestDecisionBadETagNeverCallsUseCase(t *testing.T) {
 	stub := &useCaseStub{}
 	req := request()
 	req.Params.IfMatch = "7"
-	_, err := New(stub).Handle(authmiddleware.WithAnalystID(t.Context(), uuid.New()), req)
+	_, err := New(stub, slog.New(slog.DiscardHandler)).Handle(authmiddleware.WithAnalystID(t.Context(), uuid.New()), req)
 	var de *domainerror.Error
 	if !errors.As(err, &de) || de.Status != 400 || stub.calls != 0 {
 		t.Fatalf("error=%v calls=%d", err, stub.calls)
@@ -69,7 +70,7 @@ func TestV2RequirementIDsAndRuleErrorMapping(t *testing.T) {
 	req := request()
 	req.Body.Outcome = "REQUEST_INFO"
 	req.Body.InfoRequest = &generated.InfoRequestDraft{Message: "Добавьте документ", RequirementIds: &ids}
-	_, err := New(stub).Handle(authmiddleware.WithAnalystID(t.Context(), uuid.New()), req)
+	_, err := New(stub, slog.New(slog.DiscardHandler)).Handle(authmiddleware.WithAnalystID(t.Context(), uuid.New()), req)
 	var de *domainerror.Error
 	if !errors.As(err, &de) || de.Status != 422 || de.Code != requirements.UnknownRequirement ||
 		stub.input.InfoRequest == nil || !stub.input.InfoRequest.V2 || len(stub.input.InfoRequest.RequirementIDs) != 1 {

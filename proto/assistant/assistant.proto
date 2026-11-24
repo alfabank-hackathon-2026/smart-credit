@@ -4,8 +4,6 @@ package smartcredit.assistant;
 
 option go_package = "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistant;assistantpb";
 
-// Часть MVP: объясняет решение клиенту и резюмирует дело аналитику.
-// Только bank-service вызывает его; ответ не меняет кредитное решение.
 service AssistantService {
   rpc SummarizeCase(SummarizeCaseRequest) returns (TextResponse);
   rpc ExplainDecision(ExplainDecisionRequest) returns (TextResponse);
@@ -25,7 +23,6 @@ message SummarizeCaseRequest {
   repeated SummaryFact triggered_rule_facts = 11;
 }
 
-// Проверенное банком описание кода. Ассистент не должен угадывать его смысл.
 message SummaryFact {
   string code = 1;
   string description = 2;
@@ -36,8 +33,8 @@ message ExplainDecisionRequest {
   string outcome = 2;
   string product_name = 3;
   repeated string public_reason_codes = 4;
-  string analyst_public_reason = 5; // Безопасное основание; не внутренний comment.
-  DecisionOffer selected_offer = 6; // Уже выбранная и проверенная банком оферта.
+  string analyst_public_reason = 5;
+  DecisionOffer selected_offer = 6;
 }
 
 message DecisionOffer {

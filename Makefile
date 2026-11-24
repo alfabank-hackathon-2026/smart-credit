@@ -6,7 +6,10 @@ include $(ENV_FILE)
 export
 endif
 
-COMPOSE := docker compose --env-file $(ENV_FILE) -f deploy/docker-compose.yml
+WITH_OBSERVABILITY ?= 0
+OBSERVABILITY_COMPOSE := -f deploy/compose.observability.yml
+OBSERVABILITY_SERVICES := otel-collector prometheus alertmanager loki jaeger grafana
+COMPOSE := docker compose --env-file $(ENV_FILE) -f deploy/docker-compose.yml $(if $(filter 1,$(WITH_OBSERVABILITY)),$(OBSERVABILITY_COMPOSE))
 POSTGRES_PORT ?= 5432
 SCORING_PORT ?= 50051
 ASSISTANT_PORT ?= 50052
@@ -48,6 +51,7 @@ OPENAPI_OUTPUT_DIRS := \
 
 help:
 	@echo 'Сначала: cp .env.example .env'
+	@echo 'make WITH_OBSERVABILITY=1 demo-up  Запустить демо с наблюдаемостью'
 	@echo 'make agent-db-up     Применить миграции agent-service'
 	@echo 'make agent-db-test   Проверить схему на отдельной AGENT_TEST_DATABASE_URL'
 	@echo 'make agent-test      Проверить agent-service на отдельной тестовой PostgreSQL'
@@ -271,7 +275,15 @@ gateway-reload: require-env
 gateway-logs: require-env
 	$(COMPOSE) logs -f gateway
 
+.PHONY: observability-config observability-up
+observability-config:
+	docker compose --env-file $(ENV_FILE) -f deploy/docker-compose.yml $(OBSERVABILITY_COMPOSE) config --quiet
+
+observability-up:
+	docker compose --env-file $(ENV_FILE) -f deploy/docker-compose.yml $(OBSERVABILITY_COMPOSE) up -d $(OBSERVABILITY_SERVICES)
+
 demo-up: require-env
+	$(if $(filter 1,$(WITH_OBSERVABILITY)),@$(MAKE) observability-up)
 	@$(MAKE) infra-up
 	@$(MAKE) client-up
 	@$(MAKE) auth-dev-seed
@@ -292,7 +304,6 @@ infra-up: require-env
 infra-down: require-env
 	$(COMPOSE) down
 
-# Удаляет контейнеры и тома этого Compose-проекта: БД, ключ auth, загруженные документы.
 demo-reset: require-env
 	$(COMPOSE) down --volumes --remove-orphans
 

@@ -23,7 +23,6 @@ def test_optional_known_zero_survives_binary_roundtrip(message_type, fields):
 
 
 def test_old_response_bytes_remain_readable_without_faking_assessment():
-    # Legacy score=720, grade=B. New consumers must require explicit assessment status.
     response = scoring_pb2.ScoreResponse.FromString(bytes.fromhex("08d0051002"))
     assert response.HasField("score") and response.score == 720
     assert response.grade == scoring_pb2.GRADE_B

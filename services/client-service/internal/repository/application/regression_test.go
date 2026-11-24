@@ -373,8 +373,6 @@ func assertChildCannotMoveBetweenApplications(t *testing.T, f applicationFixture
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Give the second application a valid submitted state, then ensure an
-	// incoming snapshot cannot steal the first application's child IDs.
 	if _, err := f.db.Exec(t.Context(), `UPDATE applications SET status = 'SUBMITTED', requested_amount_kopecks = 10000,
 	    requested_term_months = 12, purpose_tag = 'WORKING_CAPITAL', submitted_at = now(), client_event_version = 1 WHERE id = $1`, other.ID); err != nil {
 		t.Fatal(err)

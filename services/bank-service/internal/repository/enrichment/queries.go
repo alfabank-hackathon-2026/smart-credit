@@ -14,7 +14,7 @@ UPDATE cases AS c
 SET lease_until = now() + interval '30 seconds'
 FROM candidate
 WHERE c.id = candidate.id
-RETURNING c.id, c.company_inn, c.version, c.scoring_input_revision, c.lease_until, c.assessment_generation, c.assessment_as_of`
+RETURNING c.id, c.company_inn, c.version, c.scoring_input_revision, c.lease_until, c.assessment_generation, c.assessment_as_of, c.pipeline_traceparent, c.pipeline_tracestate`
 
 const finishCaseQuery = `
 UPDATE cases

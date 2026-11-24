@@ -3,7 +3,6 @@ import { money, months } from "../lib/format";
 
 type Row = { label: string; requested: number; offered: number; format: (n: number) => string };
 
-// CompareBars puts what the client asked for next to what the bank offers, one pair of bars per term.
 export function CompareBars({ rows }: { rows: Row[] }) {
   return (
     <figure className="compare">

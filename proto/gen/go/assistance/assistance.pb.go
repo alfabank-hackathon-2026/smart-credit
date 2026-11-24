@@ -303,11 +303,6 @@ func (AssignmentReason) EnumDescriptor() ([]byte, []int) {
 	return file_proto_assistance_assistance_proto_rawDescGZIP(), []int{4}
 }
 
-// C0 0.1.0-draft: proposal for A1/B1/W1 review, not a deployed API.
-// Separate envelope: never publish this type to client.events/bank.events.
-// Kafka key = aggregate_id; client aggregate ASSISTANCE, agent ASSIGNMENT.
-// Versions are monotonic within producer + aggregate_type + aggregate_id.
-// traceparent/tracestate are Kafka headers, never payload fields.
 type AssistanceEvent struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	EventId          string                 `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
@@ -316,8 +311,8 @@ type AssistanceEvent struct {
 	AggregateVersion int64                  `protobuf:"varint,4,opt,name=aggregate_version,json=aggregateVersion,proto3" json:"aggregate_version,omitempty"`
 	OccurredAt       *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=occurred_at,json=occurredAt,proto3" json:"occurred_at,omitempty"`
 	CorrelationId    string                 `protobuf:"bytes,6,opt,name=correlation_id,json=correlationId,proto3" json:"correlation_id,omitempty"`
-	Producer         string                 `protobuf:"bytes,7,opt,name=producer,proto3" json:"producer,omitempty"`                                 // client-service or agent-service, checked against topic
-	SchemaVersion    uint32                 `protobuf:"varint,8,opt,name=schema_version,json=schemaVersion,proto3" json:"schema_version,omitempty"` // 1
+	Producer         string                 `protobuf:"bytes,7,opt,name=producer,proto3" json:"producer,omitempty"`
+	SchemaVersion    uint32                 `protobuf:"varint,8,opt,name=schema_version,json=schemaVersion,proto3" json:"schema_version,omitempty"`
 	// Types that are valid to be assigned to Payload:
 	//
 	//	*AssistanceEvent_AssistanceRequested
@@ -504,8 +499,8 @@ func (*AssistanceEvent_AssignmentPublicStatePublished) isAssistanceEvent_Payload
 
 type Scope struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	NeedId        string                 `protobuf:"bytes,1,opt,name=need_id,json=needId,proto3" json:"need_id,omitempty"`                            // required, nonzero UUID; also populated for draft entry
-	ApplicationId *string                `protobuf:"bytes,2,opt,name=application_id,json=applicationId,proto3,oneof" json:"application_id,omitempty"` // absent before draft creation, never empty
+	NeedId        string                 `protobuf:"bytes,1,opt,name=need_id,json=needId,proto3" json:"need_id,omitempty"`
+	ApplicationId *string                `protobuf:"bytes,2,opt,name=application_id,json=applicationId,proto3,oneof" json:"application_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -554,8 +549,6 @@ func (x *Scope) GetApplicationId() string {
 	return ""
 }
 
-// Complete routing snapshot, deliberately excludes need financial input,
-// company profile/name, document metadata/paths/tokens and bank assessment.
 type AssistanceSnapshot struct {
 	state               protoimpl.MessageState `protogen:"open.v1"`
 	AssistanceId        string                 `protobuf:"bytes,1,opt,name=assistance_id,json=assistanceId,proto3" json:"assistance_id,omitempty"`
@@ -788,7 +781,6 @@ func (x *GrantSnapshot) GetActivatedAt() *timestamppb.Timestamp {
 	return nil
 }
 
-// client.assistance.events; ASSISTANCE aggregate_id = assistance_id.
 type AssistanceRequested struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Assistance    *AssistanceSnapshot    `protobuf:"bytes,1,opt,name=assistance,proto3" json:"assistance,omitempty"`
@@ -833,11 +825,10 @@ func (x *AssistanceRequested) GetAssistance() *AssistanceSnapshot {
 	return nil
 }
 
-// Full CLOSED snapshot; suffices to close/release every local live attempt.
 type AssistanceRequestCancelled struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Assistance    *AssistanceSnapshot    `protobuf:"bytes,1,opt,name=assistance,proto3" json:"assistance,omitempty"`
-	RevokedGrant  *GrantSnapshot         `protobuf:"bytes,2,opt,name=revoked_grant,json=revokedGrant,proto3" json:"revoked_grant,omitempty"` // absent if never activated
+	RevokedGrant  *GrantSnapshot         `protobuf:"bytes,2,opt,name=revoked_grant,json=revokedGrant,proto3" json:"revoked_grant,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -998,8 +989,6 @@ func (x *AssistanceGrantRevoked) GetReason() CloseReason {
 	return CloseReason_CLOSE_REASON_UNSPECIFIED
 }
 
-// agent.events; ASSIGNMENT aggregate_id = assignment_id.
-// State is observational; does not itself authorize data access.
 type AssignmentPublicStatePublished struct {
 	state               protoimpl.MessageState `protogen:"open.v1"`
 	AssignmentId        string                 `protobuf:"bytes,1,opt,name=assignment_id,json=assignmentId,proto3" json:"assignment_id,omitempty"`
@@ -1013,7 +1002,7 @@ type AssignmentPublicStatePublished struct {
 	Status              AssignmentStatus       `protobuf:"varint,9,opt,name=status,proto3,enum=smartcredit.assistance.v1.AssignmentStatus" json:"status,omitempty"`
 	OfferedAt           *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=offered_at,json=offeredAt,proto3" json:"offered_at,omitempty"`
 	ExpiresAt           *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
-	GrantId             *string                `protobuf:"bytes,12,opt,name=grant_id,json=grantId,proto3,oneof" json:"grant_id,omitempty"` // required for ACTIVE
+	GrantId             *string                `protobuf:"bytes,12,opt,name=grant_id,json=grantId,proto3,oneof" json:"grant_id,omitempty"`
 	GrantVersion        *int64                 `protobuf:"varint,13,opt,name=grant_version,json=grantVersion,proto3,oneof" json:"grant_version,omitempty"`
 	Reason              *AssignmentReason      `protobuf:"varint,14,opt,name=reason,proto3,enum=smartcredit.assistance.v1.AssignmentReason,oneof" json:"reason,omitempty"`
 	unknownFields       protoimpl.UnknownFields

@@ -64,7 +64,6 @@ func (r *Runner) Run(ctx context.Context, caseID uuid.UUID) (uuid.UUID, bool, er
 		response = nil
 		errorCode = classifyError(scoreErr)
 	}
-	// Record the outcome even if the caller's context expired during gRPC.
 	completeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	applied, completeErr := r.attempts.Complete(completeCtx, attemptID, response, errorCode)

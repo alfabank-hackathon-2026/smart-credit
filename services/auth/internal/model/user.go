@@ -8,7 +8,6 @@ type Organization struct {
 	Name string
 }
 
-// CurrentUser contains no password hash or session credentials.
 type CurrentUser struct {
 	ID           uuid.UUID
 	Email        string

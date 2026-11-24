@@ -1,6 +1,4 @@
 -- +goose Up
--- Organization/user IDs belong to auth_db; no cross-database foreign keys.
--- Money is stored in RUB kopecks within the exact integer range of the HTTP API.
 CREATE TABLE companies (
     org_id uuid PRIMARY KEY,
     inn text NOT NULL CHECK (inn ~ '^[0-9]{10}([0-9]{2})?$'),
@@ -16,7 +14,6 @@ CREATE TABLE companies (
     CHECK (updated_at >= created_at)
 );
 
--- Current public catalog only. Underwriting rules belong to bank-service.
 CREATE TABLE products (
     id uuid PRIMARY KEY,
     version bigint NOT NULL CHECK (version > 0),
@@ -44,7 +41,6 @@ CREATE TABLE applications (
     id uuid PRIMARY KEY,
     org_id uuid NOT NULL REFERENCES companies (org_id),
     client_user_id uuid NOT NULL,
-    -- No catalog FK: replacing the current catalog must preserve old applications.
     product_id uuid NOT NULL,
     product_version bigint NOT NULL CHECK (product_version > 0),
     product_snapshot jsonb NOT NULL CHECK (jsonb_typeof(product_snapshot) = 'object'),
@@ -59,7 +55,6 @@ CREATE TABLE applications (
     stage_label text NOT NULL DEFAULT 'Черновик',
     next_action text NOT NULL DEFAULT 'Заполните заявку',
     public_reason text,
-    -- Pending commands do not overwrite the last confirmed bank status.
     pending_action text CHECK (pending_action IN (
         'INFO_SENT', 'ACCEPT_PENDING', 'DECLINE_PENDING', 'SIGN_PENDING', 'CANCEL_PENDING'
     )),
@@ -90,7 +85,6 @@ CREATE TABLE application_documents (
     application_id uuid NOT NULL REFERENCES applications (id),
     document_type text NOT NULL CHECK (document_type IN ('BANK_STATEMENT', 'BUSINESS_PLAN')),
     file_name text NOT NULL CHECK (btrim(file_name) <> ''),
-    -- Internal volume key; never include it in HTTP responses or bank events.
     storage_key text NOT NULL UNIQUE CHECK (storage_key <> ''),
     size_bytes bigint NOT NULL CHECK (size_bytes BETWEEN 0 AND 5242880),
     sha256 text NOT NULL CHECK (sha256 ~ '^[0-9a-f]{64}$'),
@@ -102,8 +96,6 @@ CREATE TABLE application_documents (
 CREATE INDEX application_documents_application_idx
     ON application_documents (application_id, uploaded_at, id);
 
--- Public projections. Deactivate previous rows and upsert the active snapshot
--- in the same transaction as applications.bank_event_version and processed_events.
 CREATE TABLE info_requests (
     id uuid PRIMARY KEY,
     application_id uuid NOT NULL REFERENCES applications (id),
@@ -135,7 +127,6 @@ CREATE TABLE offers (
     id uuid PRIMARY KEY,
     application_id uuid NOT NULL REFERENCES applications (id),
     kind text NOT NULL CHECK (kind IN ('OFFER', 'COUNTER_OFFER')),
-    -- Offered product may differ from the requested product and current catalog.
     product_id uuid NOT NULL,
     product_version bigint NOT NULL CHECK (product_version > 0),
     product_name text NOT NULL CHECK (product_name <> ''),
@@ -154,7 +145,6 @@ CREATE UNIQUE INDEX offers_one_active_idx
 CREATE INDEX offers_application_idx
     ON offers (application_id, received_at, id);
 
--- Only client-visible messages; no score, bureau data or analyst comments.
 CREATE TABLE timeline_entries (
     id uuid PRIMARY KEY,
     application_id uuid NOT NULL REFERENCES applications (id),
@@ -175,8 +165,6 @@ CREATE TABLE timeline_entries (
 CREATE INDEX timeline_entries_application_idx
     ON timeline_entries (application_id, occurred_at, id);
 
--- Complete serialized protobuf Event, including correlation_id and occurred_at.
--- Relay must not publish a newer aggregate version before the older one succeeds.
 CREATE TABLE outbox (
     event_id uuid PRIMARY KEY,
     topic text NOT NULL DEFAULT 'client.events' CHECK (topic = 'client.events'),
@@ -200,9 +188,6 @@ CREATE INDEX outbox_pending_idx
 CREATE INDEX outbox_aggregate_pending_idx
     ON outbox (aggregate_id, aggregate_version) WHERE published_at IS NULL;
 
--- aggregate_id is text because catalog events use the literal "catalog".
--- The latest processed catalog version is MAX(aggregate_version) for "catalog".
--- Retain that record during cleanup, even if the published catalog was empty.
 CREATE TABLE processed_events (
     event_id uuid PRIMARY KEY,
     topic text NOT NULL DEFAULT 'bank.events' CHECK (topic = 'bank.events'),
@@ -212,8 +197,6 @@ CREATE TABLE processed_events (
     UNIQUE (topic, aggregate_id, aggregate_version)
 );
 
--- Save the result in the same transaction as the business operation.
--- route includes the resource ID to distinguish actions on different applications.
 CREATE TABLE idempotency_keys (
     actor_id uuid NOT NULL,
     route text NOT NULL CHECK (route <> ''),

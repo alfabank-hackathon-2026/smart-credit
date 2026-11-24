@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/events/publicstate"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/receive"
@@ -65,10 +66,12 @@ func (r *Repository) Apply(ctx context.Context, input receive.Input) (bool, erro
 	if err != nil {
 		return false, fmt.Errorf("reserve event: %w", err)
 	}
+	traceparent, tracestate := telemetry.TraceHeaders(ctx)
 	if input.InfoProvided {
 		applied, err := r.applyInfoProvided(ctx, q, input)
 		if err == nil && applied {
-			_, err = q.Exec(ctx, `UPDATE cases SET assessment_input=$2::jsonb WHERE id=$1`, input.ApplicationID, string(input.AssessmentInputJSON))
+			_, err = q.Exec(ctx, `UPDATE cases SET assessment_input=$2::jsonb,pipeline_traceparent=$3,pipeline_tracestate=$4
+			    WHERE id=$1`, input.ApplicationID, string(input.AssessmentInputJSON), traceparent, tracestate)
 		}
 		return applied, err
 	}
@@ -76,7 +79,12 @@ func (r *Repository) Apply(ctx context.Context, input receive.Input) (bool, erro
 		return r.applyCancellation(ctx, q, input)
 	}
 	if input.OfferAction == "ContractSigned" {
-		return r.applyContractSigned(ctx, q, input)
+		applied, err := r.applyContractSigned(ctx, q, input)
+		if err == nil && applied {
+			_, err = q.Exec(ctx, `UPDATE cases SET pipeline_traceparent=$2,pipeline_tracestate=$3 WHERE id=$1`,
+				input.ApplicationID, traceparent, tracestate)
+		}
+		return applied, err
 	}
 	if input.OfferAction != "" {
 		return r.applyOfferResponse(ctx, q, input)
@@ -127,7 +135,7 @@ func (r *Repository) Apply(ctx context.Context, input receive.Input) (bool, erro
 		input.CompanyINN, input.CompanyName, string(input.CompanyJSON), string(input.FormJSON),
 		string(input.DocumentsJSON), input.AmountKopecks, input.TermMonths,
 		input.PurposeTag, status, recommendation, triggeredRules, scheduleValidation,
-		input.AggregateVersion, input.RequirementsReferenceDate, string(input.AssessmentInputJSON))
+		input.AggregateVersion, input.RequirementsReferenceDate, string(input.AssessmentInputJSON), traceparent, tracestate)
 	if err != nil {
 		return false, fmt.Errorf("create case: %w", err)
 	}
@@ -141,9 +149,6 @@ func (r *Repository) Apply(ctx context.Context, input receive.Input) (bool, erro
 	return true, nil
 }
 
-// Skip records a stale client event as processed without changing the case state.
-// The client event version still advances when it is the next one, so later events
-// from the same client keep passing the +1 check.
 func (r *Repository) Skip(ctx context.Context, input receive.Input, reason string) error {
 	q := transaction.QueryerFromContext(ctx, r.db)
 	var reserved int
