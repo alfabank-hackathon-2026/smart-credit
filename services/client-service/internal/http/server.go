@@ -10,6 +10,7 @@ import (
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/generated"
+	assistanceapi "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/generated/assistance"
 	applicationcancel "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/application/cancel"
 	applicationcreate "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/application/create"
 	applicationdelete "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/application/delete"
@@ -25,6 +26,7 @@ import (
 	applicationtimeline "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/application/timeline"
 	applicationupdate "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/application/update"
 	assessmenthandler "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/assessment"
+	assistancehandler "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/assistance"
 	companyget "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/company/get"
 	companyupdate "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/company/update"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/domainerror"
@@ -60,6 +62,7 @@ var _ generated.StrictServerInterface = (*server)(nil)
 
 type Params struct {
 	Assessment              *assessmenthandler.Handler
+	Assistance              *assistancehandler.Handler
 	DB                      health.Pinger
 	ReadinessTimeout        time.Duration
 	Verifier                middleware.Verifier
@@ -111,6 +114,9 @@ func New(params Params) http.Handler {
 	router := chi.NewRouter()
 	router.Use(telemetry.CaptureRoute)
 	handler := generated.HandlerWithOptions(strictHandler, generated.ChiServerOptions{BaseRouter: router, ErrorHandlerFunc: requestErrorHandler})
+	if params.Assistance != nil {
+		assistanceapi.HandlerWithOptions(params.Assistance, assistanceapi.ChiServerOptions{BaseRouter: router, ErrorHandlerFunc: requestErrorHandler})
+	}
 	clientHandler := handler
 	if params.Assessment != nil {
 		clientHandler = params.Assessment.Wrap(handler)

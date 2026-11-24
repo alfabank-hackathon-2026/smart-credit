@@ -1,0 +1,72 @@
+package assistance
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+
+	api "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/assistance"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
+)
+
+type Usecase struct{ store Store }
+
+func New(store Store) *Usecase { return &Usecase{store: store} }
+
+func (u *Usecase) CreateNeed(ctx context.Context, cmd model.AssistanceCommand, input api.CreateNeed) (api.Need, error) {
+	if issue := validateNeed(input); issue != "" {
+		return api.Need{}, fmt.Errorf("%w: %s", domain.ErrInvalidNeed, issue)
+	}
+	return u.store.CreateNeed(ctx, cmd, input)
+}
+
+func (u *Usecase) Request(ctx context.Context, cmd model.AssistanceCommand, input model.AssistanceRequest) (api.Assistance, error) {
+	if !validRequest(input) {
+		return api.Assistance{}, domain.ErrInvalidAssistanceRequest
+	}
+	return u.store.Request(ctx, cmd, input)
+}
+
+func (u *Usecase) Get(ctx context.Context, org, id uuid.UUID) (api.Assistance, error) {
+	return u.store.Get(ctx, org, id)
+}
+
+func (u *Usecase) Cancel(ctx context.Context, cmd model.AssistanceCommand, id uuid.UUID, version int64) (api.Assistance, error) {
+	return u.store.Cancel(ctx, cmd, id, version)
+}
+
+func validateNeed(input api.CreateNeed) string {
+	if input.Purpose != nil && !input.Purpose.Valid() {
+		return "Укажите допустимую цель кредита."
+	}
+	if input.PurposeDescription != nil && (utf8.RuneCountInString(*input.PurposeDescription) > 1000 || strings.ContainsRune(*input.PurposeDescription, 0)) {
+		return "Описание цели должно содержать не более 1000 символов и не должно содержать нулевые символы."
+	}
+	for _, amount := range []*int64{input.RequestedAmountKopecks, input.MaxPaymentKopecks, input.MinimumUsefulAmountKopecks} {
+		if amount != nil && *amount <= 0 {
+			return "Укажите положительные суммы в копейках."
+		}
+	}
+	if input.RequestedTermMonths != nil && *input.RequestedTermMonths <= 0 {
+		return "Укажите положительный срок в месяцах."
+	}
+	return ""
+}
+
+func validRequest(input model.AssistanceRequest) bool {
+	if input.ConsentVersion <= 0 {
+		return false
+	}
+	if input.NeedID != nil || input.ExpectedNeedVersion != nil {
+		return validTarget(input.NeedID, input.ExpectedNeedVersion) && input.ApplicationID == nil && input.ExpectedApplicationVersion == nil
+	}
+	return validTarget(input.ApplicationID, input.ExpectedApplicationVersion)
+}
+
+func validTarget(id *uuid.UUID, version *int64) bool {
+	return id != nil && *id != uuid.Nil && version != nil && *version > 0
+}

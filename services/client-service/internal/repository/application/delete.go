@@ -9,6 +9,7 @@ import (
 
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/assistance"
 )
 
 const statusDraft = "DRAFT"
@@ -34,6 +35,9 @@ func (r *Repository) Delete(ctx context.Context, params model.DeleteApplicationP
 	}
 	if version != params.ExpectedVersion {
 		return domain.ErrApplicationVersionConflict
+	}
+	if err = assistance.CloseDraft(ctx, tx, params.OrgID, params.ApplicationID); err != nil {
+		return fmt.Errorf("close draft assistance: %w", err)
 	}
 	if _, err = tx.Exec(ctx, `INSERT INTO deleted_drafts(application_id, org_id) VALUES ($1,$2)`, params.ApplicationID, params.OrgID); err != nil {
 		return fmt.Errorf("record draft deletion: %w", err)

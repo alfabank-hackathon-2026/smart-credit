@@ -87,6 +87,8 @@ paths:
           $ref: '#/components/responses/Error404'
         '409':
           $ref: '#/components/responses/Error409'
+        '410':
+          $ref: '#/components/responses/Error410'
         '422':
           $ref: '#/components/responses/Error422'
         '503':

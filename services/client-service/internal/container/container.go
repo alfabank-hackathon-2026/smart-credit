@@ -28,6 +28,7 @@ import (
 	applicationtimeline "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/application/timeline"
 	applicationupdate "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/application/update"
 	assessmenthandler "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/assessment"
+	assistancehandler "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/assistance"
 	companyget "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/company/get"
 	companyupdate "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/company/update"
 	productget "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/product/get"
@@ -35,6 +36,7 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/infra/jwt"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/infra/postgres"
 	applicationrepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/application"
+	assistancerepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/assistance"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/company"
 	productrepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/product"
 	cancelapplication "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/application/cancel"
@@ -51,6 +53,7 @@ import (
 	submitapplication "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/application/submit"
 	gettimeline "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/application/timeline"
 	updateapplication "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/application/update"
+	useassistance "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/assistance"
 	getcompany "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/company/get"
 	updatecompany "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/company/update"
 	getproduct "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/product/get"
@@ -96,6 +99,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 		HTTPHandler: telemetry.HTTP(httpapi.New(httpapi.Params{
 			DB:                      db,
 			Assessment:              assessmenthandler.New(db, cfg.AssistantTarget),
+			Assistance:              assistancehandler.New(useassistance.New(assistancerepo.New(db))),
 			ReadinessTimeout:        cfg.ReadinessTimeout,
 			Verifier:                jwt.New(cfg.JWT),
 			CompanyGet:              companyget.New(getcompany.New(company.New(db))),
