@@ -1,0 +1,54 @@
+package authmiddleware
+
+import (
+	"context"
+	"net/http"
+	"strings"
+
+	"github.com/google/uuid"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/httpjson"
+)
+
+type agentIDContextKey struct{}
+
+func AgentID(ctx context.Context) (uuid.UUID, bool) {
+	id, ok := ctx.Value(agentIDContextKey{}).(uuid.UUID)
+
+	return id, ok && id != uuid.Nil
+}
+
+func RequireAgent(verifier Verifier, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/healthz" || r.URL.Path == "/readyz" {
+			next.ServeHTTP(w, r)
+
+			return
+		}
+		authorization := strings.Fields(r.Header.Get("Authorization"))
+		if len(authorization) != 2 || !strings.EqualFold(authorization[0], "Bearer") || verifier == nil {
+			unauthorized(w)
+
+			return
+		}
+		principal, err := verifier.Verify(r.Context(), authorization[1])
+		if err != nil || principal.UserID == uuid.Nil {
+			unauthorized(w)
+
+			return
+		}
+
+		if principal.Role != "AGENT" {
+			httpjson.Problem(w, http.StatusForbidden, "FORBIDDEN")
+
+			return
+		}
+		ctx := context.WithValue(r.Context(), agentIDContextKey{}, principal.UserID)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func unauthorized(w http.ResponseWriter) {
+	w.Header().Set("WWW-Authenticate", "Bearer")
+	httpjson.Problem(w, http.StatusUnauthorized, "UNAUTHORIZED")
+}
