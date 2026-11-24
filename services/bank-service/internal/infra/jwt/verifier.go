@@ -29,16 +29,14 @@ type Principal struct {
 }
 
 type Verifier struct {
-	url      string
-	issuer   string
-	audience string
-	client   *http.Client
-	ttl      time.Duration
-	mu       sync.Mutex
-	keys     map[string]*rsa.PublicKey
-	expires  time.Time
-	// lastUnknownRefresh rate-limits refreshes caused by an unknown kid, so forged
-	// tokens cannot make every request wait for a JWKS download.
+	url                string
+	issuer             string
+	audience           string
+	client             *http.Client
+	ttl                time.Duration
+	mu                 sync.Mutex
+	keys               map[string]*rsa.PublicKey
+	expires            time.Time
 	lastUnknownRefresh time.Time
 }
 

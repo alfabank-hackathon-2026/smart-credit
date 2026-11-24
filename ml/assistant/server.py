@@ -15,8 +15,6 @@ import grpc
 
 from smart_credit_telemetry import ServerTelemetry, observe_model, start
 
-# Локальный сгенерированный пакет лежит в proto/gen/python.
-# noinspection PyPackageRequirements
 from proto.assistant import assistant_pb2, assistant_pb2_grpc, help_pb2
 
 
@@ -124,8 +122,6 @@ def generate_json(system_prompt: str, facts: dict, output_format: dict, timeout:
 
 
 def response(text: str, model_version: str):
-    # Protobuf создаёт класс TextResponse динамически при импорте.
-    # noinspection PyUnresolvedReferences
     return assistant_pb2.TextResponse(text=text, model_version=model_version)
 
 
@@ -374,7 +370,6 @@ def explanation_template(outcome: str, product_name: str, public_reason: str, st
 
 
 class AssistantService(assistant_pb2_grpc.AssistantServiceServicer):
-    # noinspection PyPep8Naming
     def SummarizeCase(self, request, context):
         facts = summary_facts(request)
         fallback = summary_template(facts)
@@ -394,7 +389,6 @@ class AssistantService(assistant_pb2_grpc.AssistantServiceServicer):
             return response(fallback, TEMPLATE_VERSION)
         return response(polish_summary(text), model_version)
 
-    # noinspection PyPep8Naming
     def ExplainDecision(self, request, context):
         outcome = clean(request.outcome).upper()
         if outcome not in DECISION_SENTENCES:

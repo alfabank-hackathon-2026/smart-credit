@@ -292,7 +292,6 @@ func (r *Repository) Recheck(ctx context.Context, id, actor, key uuid.UUID, vers
 		if err = q.QueryRow(ctx, `SELECT version,status,assignee_id FROM cases WHERE id=$1 FOR UPDATE`, id).Scan(&current, &state, &assignee); err != nil {
 			return err
 		}
-		// Re-read after acquiring the aggregate lock to handle concurrent retries.
 		err = q.QueryRow(ctx, `SELECT actor_id,expected_version,generation FROM assessment_commands WHERE case_id=$1 AND idempotency_key=$2`, id, key).Scan(&oldActor, &oldVersion, &generation)
 		if err == nil {
 			if oldActor != actor || oldVersion != version {

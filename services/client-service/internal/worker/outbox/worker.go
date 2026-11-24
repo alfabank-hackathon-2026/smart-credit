@@ -58,11 +58,8 @@ func (w *Worker) Close() {
 }
 
 func (w *Worker) Run(ctx context.Context, logger *slog.Logger) {
-	if logger == nil {
-		logger = slog.Default()
-	}
 	for ctx.Err() == nil {
-		published, err := w.publishOne(ctx)
+		published, err := w.publishOne(ctx, logger)
 		if err != nil {
 			logger.Error("client outbox relay failed", "topic", topic, "error", err)
 			if !wait(ctx, pollInterval) {
@@ -79,7 +76,7 @@ func (w *Worker) Run(ctx context.Context, logger *slog.Logger) {
 	}
 }
 
-func (w *Worker) publishOne(ctx context.Context) (bool, error) {
+func (w *Worker) publishOne(ctx context.Context, logger *slog.Logger) (bool, error) {
 	var item record
 	err := w.db.QueryRow(ctx, `
 		WITH candidate AS (
@@ -113,7 +110,7 @@ func (w *Worker) publishOne(ctx context.Context) (bool, error) {
 
 	ctx = telemetry.WithTraceHeaders(ctx, item.traceparent, item.tracestate)
 	record := &kgo.Record{Topic: topic, Key: []byte(item.aggregateID.String()), Value: item.payload}
-	err = telemetry.KafkaProducer(ctx, record, item.eventID.String(), item.attempts, func(ctx context.Context, record *kgo.Record) error {
+	err = telemetry.KafkaProducer(ctx, logger, record, item.eventID.String(), item.attempts, func(ctx context.Context, record *kgo.Record) error {
 		return w.client.ProduceSync(ctx, record).FirstErr()
 	})
 	if err != nil {

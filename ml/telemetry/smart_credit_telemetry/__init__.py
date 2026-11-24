@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import socket
+import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -107,14 +108,20 @@ class _JSONFormatter(logging.Formatter):
 
 def start(service):
     """Keep stdout available and start bounded OTLP processors when configured."""
+    name = os.getenv("LOG_LEVEL", "").strip().upper() or "INFO"
+    levels = {"DEBUG": logging.DEBUG, "INFO": logging.INFO, "WARN": logging.WARNING, "ERROR": logging.ERROR}
+    if name not in levels:
+        raise SystemExit(f"LOG_LEVEL must be DEBUG, INFO, WARN or ERROR; got {name!r}")
+    level = levels[name]
     labels = {
         "service.name": service,
         "service.version": os.getenv("APP_VERSION", "dev"),
         "environment": os.getenv("APP_ENVIRONMENT", "local"),
     }
-    handler = logging.StreamHandler()
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setLevel(level)
     handler.setFormatter(_JSONFormatter(labels))
-    logging.basicConfig(level=logging.INFO, handlers=[handler])
+    logging.basicConfig(level=level, handlers=[handler])
 
     if not os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT"):
         return lambda: None
@@ -144,9 +151,7 @@ def start(service):
     logs.add_log_record_processor(
         BatchLogRecordProcessor(OTLPLogExporter(timeout=2), max_queue_size=1024)
     )
-    otlp_logs = LoggingHandler(logger_provider=logs)
-    # Export the structured instrumentation events, not third-party logs,
-    # model output, nor any raw request or exception.
+    otlp_logs = LoggingHandler(level=level, logger_provider=logs)
     _LOG.addHandler(otlp_logs)
 
     def stop():

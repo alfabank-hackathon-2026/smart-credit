@@ -1,5 +1,4 @@
 -- +goose Up
--- Tombstones also serve as a durable queue for document cleanup after commit.
 CREATE TABLE deleted_drafts (
     application_id uuid PRIMARY KEY,
     org_id uuid NOT NULL,

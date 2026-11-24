@@ -273,7 +273,6 @@ gateway-reload: require-env
 gateway-logs: require-env
 	$(COMPOSE) logs -f gateway
 
-# Run against the same Compose project as demo-up.
 .PHONY: observability-config observability-up
 observability-config:
 	docker compose --env-file $(ENV_FILE) -f deploy/docker-compose.yml $(OBSERVABILITY_COMPOSE) config --quiet
@@ -303,7 +302,6 @@ infra-up: require-env
 infra-down: require-env
 	$(COMPOSE) down
 
-# Удаляет контейнеры и тома этого Compose-проекта: БД, ключ auth, загруженные документы.
 demo-reset: require-env
 	$(COMPOSE) down --volumes --remove-orphans
 

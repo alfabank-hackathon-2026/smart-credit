@@ -34,9 +34,13 @@ func main() {
 		}
 		return
 	}
-	logger, stopTelemetry := telemetry.Start("bureau-mocks")
+	logger, stopTelemetry, err := telemetry.Start("bureau-mocks")
+	if err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	err := run(ctx, logger)
+	err = run(ctx, logger)
 	stop()
 	if err != nil {
 		logger.Error("bureau-mocks stopped with error", "error", err)

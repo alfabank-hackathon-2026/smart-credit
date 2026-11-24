@@ -1,4 +1,3 @@
-// Command dev-seed installs local demo accounts after auth migrations.
 package main
 
 import (

@@ -27,8 +27,6 @@ func (r *Repository) Save(ctx context.Context, session model.RefreshSession) err
 	return nil
 }
 
-// Lock serializes token issuance with logout and user changes. Check the expiry
-// in the usecase after acquiring the lock, rather than before a possible wait.
 func (r *Repository) Lock(ctx context.Context, hash [32]byte) (model.SessionState, error) {
 	var session model.SessionState
 	var orgID *uuid.UUID

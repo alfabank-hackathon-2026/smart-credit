@@ -7,9 +7,6 @@ import (
 	"google.golang.org/protobuf/encoding/protowire"
 )
 
-// UnderReview serializes proto/events/events.proto Event with a complete
-// ApplicationPublicStatePublished snapshot. The fields below use the proto
-// field numbers directly until generated protobuf types are added to the repo.
 func UnderReview(eventID, caseID, correlationID uuid.UUID, version int64, occurredAt time.Time) []byte {
 	var timestamp []byte
 	timestamp = appendSignedVarint(timestamp, 1, occurredAt.Unix())
@@ -18,7 +15,7 @@ func UnderReview(eventID, caseID, correlationID uuid.UUID, version int64, occurr
 	}
 
 	var state []byte
-	state = appendVarint(state, 1, 2) // CLIENT_STATUS_UNDER_REVIEW
+	state = appendVarint(state, 1, 2)
 	state = appendString(state, 2, "Заявка на рассмотрении")
 	state = appendString(state, 3, "Ожидайте решения банка")
 
@@ -41,7 +38,6 @@ func appendVarint(dst []byte, field protowire.Number, value uint64) []byte {
 	return protowire.AppendVarint(protowire.AppendTag(dst, field, protowire.VarintType), value)
 }
 
-// Protobuf int64 varints encode the signed value's two's-complement bits.
 func appendSignedVarint(dst []byte, field protowire.Number, value int64) []byte {
 	return appendVarint(dst, field, uint64(value)) // #nosec G115 -- required by the protobuf int64 wire format.
 }

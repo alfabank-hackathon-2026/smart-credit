@@ -217,7 +217,6 @@ func (r *Repository) loadSubmitSnapshot(ctx context.Context, tx Tx, params model
 	if err := json.Unmarshal(productRaw, &result.product); err != nil {
 		return submitSnapshot{}, fmt.Errorf("decode product snapshot for submission: %w", err)
 	}
-	// Preserve the fields that are present so validation can name only what is missing.
 	result.application.Form = &model.ApplicationForm{AmountKopecks: valueOrZero(amount), TermMonths: valueOrZero(term), Purpose: valueOrEmpty(purpose), PurposeDescription: result.application.PurposeDescription}
 	rows, err := tx.Query(ctx, `
 		SELECT id, document_type, file_name, sha256, is_mock, uploaded_at, requirement_id, coverage_from, coverage_to

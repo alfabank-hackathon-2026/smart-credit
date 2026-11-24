@@ -1,5 +1,4 @@
 -- +goose Up
--- Auth owns identities only; financial profiles and applications live in client_db.
 CREATE TABLE organizations (
     id uuid PRIMARY KEY,
     inn text NOT NULL UNIQUE CHECK (inn ~ '^[0-9]{10}([0-9]{2})?$'),
@@ -16,7 +15,6 @@ CREATE TABLE users (
         email ~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$'
     ),
     full_name text NOT NULL CHECK (char_length(btrim(full_name)) BETWEEN 1 AND 256),
-    -- PHC string: Argon2id v19, cost parameters, 16-byte salt, 32-byte result.
     password_hash text NOT NULL CHECK (
         password_hash ~ '^\$argon2id\$v=19\$m=[1-9][0-9]*,t=[1-9][0-9]*,p=[1-9][0-9]*\$[A-Za-z0-9+/]{22}\$[A-Za-z0-9+/]{43}$'
     ),
@@ -35,8 +33,6 @@ CREATE TABLE users (
 CREATE UNIQUE INDEX users_email_ci_idx ON users (lower(email));
 CREATE INDEX users_org_idx ON users (org_id) WHERE org_id IS NOT NULL;
 
--- Store SHA-256 of a cryptographically random refresh token, never the token.
--- Refresh does not rotate the token or extend its original lifetime.
 CREATE TABLE refresh_tokens (
     token_hash bytea PRIMARY KEY CHECK (octet_length(token_hash) = 32),
     user_id uuid NOT NULL REFERENCES users (id),

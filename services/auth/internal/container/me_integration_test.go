@@ -85,7 +85,6 @@ func TestCurrentUserIntegration(t *testing.T) {
 			if strings.Contains(replay.Body.String(), `"access_token"`) {
 				t.Fatal("refresh after logout returned an access token")
 			}
-			// Logout revokes refresh, while an issued access JWT keeps its own TTL.
 			checkStatus(t, currentUserRequest(c, access.AccessToken), 200)
 			if _, err := db.Exec(t.Context(), `UPDATE users SET is_active=false WHERE id=$1`, p.UserID); err != nil {
 				t.Fatal(err)

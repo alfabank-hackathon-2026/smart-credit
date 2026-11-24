@@ -52,7 +52,6 @@ def main() -> int:
             check_health(channel)
             results = run_cases(channel, cases, checksum)
             stub = scoring_pb2_grpc.ScoringServiceStub(channel)
-            # Warm up transport, server, and workers before timing.
             for _ in range(10):
                 verify_response(case, stub.Score(make_request(case), timeout=2), checksum)
 

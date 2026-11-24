@@ -1,4 +1,3 @@
-// Package telemetry contains the shared instrumentation for Smart Credit services.
 package telemetry
 
 import (
@@ -33,14 +32,16 @@ const (
 
 var traceContext propagation.TraceContext
 
-// Start enables OTLP only when an endpoint is configured. Export failures
-// are reported locally and never become service startup or request failures.
-func Start(service string) (*slog.Logger, func()) {
+func Start(service string) (*slog.Logger, func(), error) {
+	level, err := ParseLogLevel(os.Getenv("LOG_LEVEL"))
+	if err != nil {
+		return nil, nil, err
+	}
 	version := env("APP_VERSION", "dev")
 	environment := env("APP_ENVIRONMENT", "local")
-	stdout := slog.NewJSONHandler(os.Stdout, nil)
-	local := slog.New(NewLogHandler(stdout))
-	logger := NewLogHandler(stdout)
+	stdout := slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelDebug})
+	logger := logHandler{next: stdout, level: level}
+	local := slog.New(logger).With("service.name", service, "component", "telemetry")
 	stop := func() {}
 	if os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") != "" {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -87,7 +88,7 @@ func Start(service string) (*slog.Logger, func()) {
 				sdklog.WithResource(res),
 				sdklog.WithProcessor(sdklog.NewBatchProcessor(logExporter, sdklog.WithMaxQueueSize(1024), sdklog.WithExportTimeout(2*time.Second))),
 			)
-			logger = NewLogHandler(slog.NewMultiHandler(stdout, otelslog.NewHandler(scope, otelslog.WithLoggerProvider(provider))))
+			logger.next = slog.NewMultiHandler(stdout, otelslog.NewHandler(scope, otelslog.WithLoggerProvider(provider)))
 			shutdown = append(shutdown, provider.Shutdown)
 		} else {
 			local.Warn("log exporter could not start")
@@ -105,8 +106,8 @@ func Start(service string) (*slog.Logger, func()) {
 		}
 	}
 	result := slog.New(logger).With("service.name", service, "service.version", version, "environment", environment)
-	slog.SetDefault(result)
-	return result, stop
+	result.Debug("service logging initialized", "component", "telemetry")
+	return result, stop, nil
 }
 
 func env(key, fallback string) string {

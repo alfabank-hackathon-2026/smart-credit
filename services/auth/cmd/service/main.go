@@ -15,9 +15,13 @@ import (
 )
 
 func main() {
-	logger, stopTelemetry := telemetry.Start("auth")
+	logger, stopTelemetry, err := telemetry.Start("auth")
+	if err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	err := run(ctx, logger)
+	err = run(ctx, logger)
 	stop()
 	if err != nil {
 		logger.Error("auth stopped with error", "error", err)
@@ -32,7 +36,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
 	}
-	dependencies, err := container.New(ctx, cfg)
+	dependencies, err := container.New(ctx, cfg, logger)
 	if err != nil {
 		return fmt.Errorf("create container: %w", err)
 	}
@@ -40,7 +44,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	unregisterPool := telemetry.ObservePool(dependencies.DB)
 	defer unregisterPool()
 
-	server := httpserver.New(cfg.HTTP, telemetry.HTTP(dependencies.HTTPHandler, logger))
+	server := httpserver.New(cfg.HTTP, dependencies.HTTPHandler)
 	serverErrors := make(chan error, 1)
 	go func() { serverErrors <- server.Run() }()
 	logger.Info("auth started", "address", cfg.HTTP.Address)

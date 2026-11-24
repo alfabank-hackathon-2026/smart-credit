@@ -31,8 +31,6 @@ func (r *Repository) GetDocumentContent(ctx context.Context, params model.GetDoc
 	if err != nil {
 		return model.DocumentContent{}, fmt.Errorf("fetch document content metadata: %w", err)
 	}
-	// Uploads always use application_id/document_id. Do not accept an arbitrary
-	// filesystem path from a damaged metadata record.
 	expectedKey := filepath.ToSlash(filepath.Join(params.ApplicationID.String(), params.DocumentID.String()))
 	if storageKey != expectedKey {
 		return model.DocumentContent{}, domain.ErrDocumentNotFound
@@ -53,7 +51,6 @@ func (r *Repository) GetDocumentContent(ctx context.Context, params model.GetDoc
 	if err != nil {
 		return model.DocumentContent{}, fmt.Errorf("stat document content: %w", err)
 	}
-	// OpenRoot prevents escaping the volume through symlinks in parent paths.
 	file, err := root.Open(name)
 	if errors.Is(err, os.ErrNotExist) {
 		return model.DocumentContent{}, domain.ErrDocumentNotFound

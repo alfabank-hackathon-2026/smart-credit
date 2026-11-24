@@ -149,9 +149,6 @@ func (r *Repository) Apply(ctx context.Context, input receive.Input) (bool, erro
 	return true, nil
 }
 
-// Skip records a stale client event as processed without changing the case state.
-// The client event version still advances when it is the next one, so later events
-// from the same client keep passing the +1 check.
 func (r *Repository) Skip(ctx context.Context, input receive.Input, reason string) error {
 	q := transaction.QueryerFromContext(ctx, r.db)
 	var reserved int

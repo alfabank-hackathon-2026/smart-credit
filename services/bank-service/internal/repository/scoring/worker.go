@@ -30,8 +30,6 @@ type CurrentAttempt struct {
 	Recoverable bool
 }
 
-// ClaimNext uses the cases lease so independent service instances cannot
-// process the same scoring case at the same time.
 func (r *Repository) ClaimNext(ctx context.Context) (Claim, bool, error) {
 	var traceparent, tracestate string
 	var claim Claim
@@ -63,8 +61,6 @@ func (r *Repository) CurrentAttempt(ctx context.Context, claim Claim) (CurrentAt
 	return current, nil
 }
 
-// Finish advances only the still leased SCORING case. A completed assessment
-// records the baseline outcome before handing off to DECISION.
 func (r *Repository) Finish(ctx context.Context, claim Claim, inputErrorCode string) (bool, error) {
 	var finished bool
 	err := r.transactions.WithinTransaction(ctx, func(ctx context.Context) error {
@@ -115,8 +111,6 @@ func (r *Repository) Finish(ctx context.Context, claim Claim, inputErrorCode str
 	return finished, err
 }
 
-// The legacy score is a comparison baseline. Its absence cannot replace or
-// prevent the independent v2 assessment; all errors remain stored in the attempt.
 func scoringAuditReason(status, storedError *string, inputErrorCode string) string {
 	if inputErrorCode != "" {
 		return inputErrorCode

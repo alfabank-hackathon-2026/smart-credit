@@ -52,6 +52,52 @@ func TestHTTPUsesMatchedRouteAndCorrelatesLogs(t *testing.T) {
 	}
 }
 
+func TestHTTPLogsOneCompletionAtTheResponseLevel(t *testing.T) {
+	for _, test := range []struct {
+		status int
+		level  string
+	}{
+		{http.StatusBadRequest, "INFO"},
+		{http.StatusInternalServerError, "ERROR"},
+	} {
+		t.Run(http.StatusText(test.status), func(t *testing.T) {
+			var output bytes.Buffer
+			logger := slog.New(NewLogHandler(slog.NewJSONHandler(&output, nil)))
+			handler := HTTP(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(test.status)
+			}), logger)
+			handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/", nil))
+
+			if got := strings.Count(output.String(), "\n"); got != 1 {
+				t.Fatalf("got %d records, want one completion: %s", got, &output)
+			}
+			if !strings.Contains(output.String(), `"level":"`+test.level+`"`) {
+				t.Errorf("completion level should be %s: %s", test.level, &output)
+			}
+		})
+	}
+}
+
+func TestHTTPRecoversWithoutLoggingPanicValue(t *testing.T) {
+	var output bytes.Buffer
+	logger := slog.New(NewLogHandler(slog.NewJSONHandler(&output, nil)))
+	handler := HTTP(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		panic("private-panic-value")
+	}), logger)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest("GET", "/", nil))
+
+	if response.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d", response.Code)
+	}
+	if strings.Contains(output.String()+response.Body.String(), "private-panic-value") {
+		t.Fatal("panic value was disclosed")
+	}
+	if !strings.Contains(output.String(), `"stack":`) {
+		t.Errorf("recovery log missing stack: %s", &output)
+	}
+}
+
 func TestTraceHeadersRoundTripWithoutBaggage(t *testing.T) {
 	parent := trace.NewSpanContext(trace.SpanContextConfig{
 		TraceID: [16]byte{1}, SpanID: [8]byte{2}, TraceFlags: trace.FlagsSampled,

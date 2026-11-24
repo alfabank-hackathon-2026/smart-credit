@@ -44,9 +44,7 @@ func (w *Worker) Run(ctx context.Context, logger *slog.Logger) {
 	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
 	for {
-		if _, err := telemetry.Work(ctx, "enrichment", w.RunOnce); err != nil && ctx.Err() == nil {
-			logger.Error("enrichment worker failed", "error", err)
-		}
+		_, _ = telemetry.Work(ctx, logger, "enrichment", w.RunOnce)
 		select {
 		case <-ctx.Done():
 			return

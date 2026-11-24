@@ -150,12 +150,10 @@ func TestCapacityIncludesOffersPendingAndActive(t *testing.T) {
 		_, err := db.Exec(t.Context(), insertAssignment, uuid.New(), agentID, tc.slot, "OFFERED", uuid.New(), sixth)
 		sqlState(t, err, tc.code)
 	}
-	// A terminal attempt cannot keep a slot. Release and transition are one write.
 	_, err := db.Exec(t.Context(), `UPDATE assignments SET status = 'DECLINED' WHERE id = $1`, first)
 	sqlState(t, err, "23514")
 	exec(t, db, `UPDATE assignments SET status = 'DECLINED', reason = 'AGENT_DECLINED', slot_no = NULL WHERE id = $1`, first)
 	assignment(t, db, agentID, sixth, 1, "OFFERED")
-	// Capacity is data, not a hardcoded maximum of five.
 	exec(t, db, `INSERT INTO agent_slots (agent_id, slot_no) VALUES ($1, 6)`, agentID)
 	assignment(t, db, agentID, request(t, db, orgID, nil), 6, "OFFERED")
 	_, err = db.Exec(t.Context(), `DELETE FROM agent_slots WHERE agent_id = $1 AND slot_no = 6`, agentID)
@@ -178,7 +176,6 @@ func TestScopeAndSingleLiveAttempt(t *testing.T) {
 	sqlState(t, err, "23502")
 	_, err = db.Exec(t.Context(), `UPDATE assignments SET org_id = $1 WHERE id = $2`, uuid.New(), first)
 	sqlState(t, err, "23503")
-	// Need-to-application binding keeps the same assistance and the same place.
 	exec(t, db, `UPDATE assistance_requests SET application_id = $1, request_version = 2, client_event_version = 2 WHERE assistance_id = $2`, uuid.New(), needOnly)
 	var count int
 	if err := db.QueryRow(t.Context(), `SELECT count(*) FROM assignments WHERE assistance_id = $1 AND slot_no IS NOT NULL`, needOnly).Scan(&count); err != nil || count != 1 {
@@ -239,7 +236,6 @@ func TestConcurrentReservation(t *testing.T) {
 				_, err := conn.Exec(ctx, insertAssignment, uuid.New(), agentID, 1, "OFFERED", uuid.New(), secondRequest)
 				done <- err
 			}()
-			// Observe an actual database lock wait before releasing the first transaction.
 			ticker := time.NewTicker(10 * time.Millisecond)
 			defer ticker.Stop()
 			waiting := false
@@ -316,7 +312,6 @@ func TestAcceptBundleRollbackAndCommit(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		// Always release the connection even if a fixture write fails.
 		func() {
 			defer func() { _ = tx.Rollback(context.Background()) }()
 			exec(t, tx, `UPDATE assignments SET status = 'PENDING_ACTIVATION', version = 2 WHERE id = $1`, id)

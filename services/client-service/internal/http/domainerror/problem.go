@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log/slog"
 	"net/http"
 	"strings"
 
@@ -12,6 +11,7 @@ import (
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 )
 
@@ -118,12 +118,9 @@ func mapDomainError(ctx context.Context, err error) common.Problem {
 	return internal(ctx, err)
 }
 
-// internal logs the unmapped error under the response trace_id, so a 500 seen in the
-// browser can be found in the service log.
-
 func internal(ctx context.Context, err error) common.Problem {
 	p := Problem(ctx, http.StatusInternalServerError, "INTERNAL_ERROR", "Не удалось обработать запрос.")
-	slog.ErrorContext(ctx, "request failed", "trace_id", p.TraceId, "error", err)
+	telemetry.RecordHTTPError(ctx, err)
 	return p
 }
 

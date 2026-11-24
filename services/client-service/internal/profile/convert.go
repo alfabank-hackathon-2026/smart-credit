@@ -1,4 +1,3 @@
-// Package profile converts client profiles without replacing absent values with zero.
 package profile
 
 import (
@@ -26,7 +25,6 @@ func FromHTTP(v common.CompanyProfile) model.Company {
 		c.ObligationsKopecks = Ptr(v.Obligations.AmountKopecks)
 	}
 	if v.ProfileSchemaVersion != nil {
-		// Keep out-of-range versions present so profile validation rejects them.
 		version := *v.ProfileSchemaVersion
 		if version < math.MinInt32 || version > math.MaxInt32 {
 			version = 0

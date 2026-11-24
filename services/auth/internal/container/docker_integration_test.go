@@ -30,8 +30,6 @@ type dockerUserFixture struct {
 	role, name string
 }
 
-// This opt-in test only recreates services in an explicitly named smoke project.
-// Fixture identities and companies are removed; no demo seed is installed.
 func TestDockerAuthClientIntegration(t *testing.T) {
 	baseURL := os.Getenv("AUTH_DOCKER_TEST_URL")
 	if baseURL == "" {
@@ -229,8 +227,6 @@ func recreateDockerServices(t *testing.T, ctx context.Context, plain *http.Clien
 	}
 }
 
-// Container health does not imply nginx has resolved its upstream yet.
-// Poll at startup and after recreation; business requests are never retried here.
 func waitForDockerGateway(ctx context.Context, client *http.Client, baseURL, service string) error {
 	ctx, cancel := context.WithTimeout(ctx, 35*time.Second)
 	defer cancel()

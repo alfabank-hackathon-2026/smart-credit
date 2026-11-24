@@ -21,8 +21,6 @@ var (
 	processStart   = time.Now()
 )
 
-// ObserveKafkaLag reports the last observed difference between the fetched
-// high watermark and the successfully committed offset for a partition.
 func ObserveKafkaLag(ctx context.Context, topic string, partition int32, lag int64) {
 	kafkaLag.Record(ctx, max(0, lag),
 		metric.WithAttributes(attribute.String("topic", topic), attribute.Int64("partition", int64(partition))))

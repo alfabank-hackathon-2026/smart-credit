@@ -1,6 +1,5 @@
 import type { BankAssessment, Candidate } from "../api/types";
 
-// null identifies the legacy flow; a pending/expired v2 assessment stays blocked.
 export type OfferBasis = { candidates: Candidate[]; stale: boolean; status?: string } | null;
 
 export function offerBasis(data: BankAssessment | null, now = Date.now()): OfferBasis {

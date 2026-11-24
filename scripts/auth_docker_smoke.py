@@ -13,7 +13,6 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def main():
     project = f"smart-credit-auth-smoke-{uuid.uuid4().hex[:12]}"
-    # Use only demonstration settings; a caller's .env must not override them.
     example = (ROOT / ".env.example").read_text(encoding="utf-8")
     settings = dict(
         line.split("=", 1)
@@ -40,7 +39,6 @@ def main():
             encoding="utf-8",
         )
         override = temporary / "compose.override.yml"
-        # Dynamic host ports keep the smoke test independent of running stacks.
         override.write_text(
             "services:\n"
             "  postgres:\n    ports: !override [\"127.0.0.1::5432\"]\n"

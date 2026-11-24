@@ -16,11 +16,10 @@ import (
 )
 
 const (
-	loginWindow   = time.Minute
-	loginAttempts = 10
-	maxLoginPeers = 4096
-	maxLoginBytes = 64 << 10
-	// loginQueueWait bounds how long a login waits for one of the Argon2id slots.
+	loginWindow    = time.Minute
+	loginAttempts  = 10
+	maxLoginPeers  = 4096
+	maxLoginBytes  = 64 << 10
 	loginQueueWait = time.Second
 )
 
@@ -52,7 +51,6 @@ func (s *Sessions) Wrap(next http.Handler) http.Handler {
 				rateLimited(w, r)
 				return
 			}
-			// A short wait absorbs a burst of simultaneous logins instead of failing them.
 			select {
 			case s.active <- struct{}{}:
 				defer func() { <-s.active }()
@@ -73,9 +71,6 @@ func (s *Sessions) Wrap(next http.Handler) http.Handler {
 	})
 }
 
-// loginPeer identifies the browser for the login limit. Behind the bundled nginx every
-// request comes from the proxy's private address, so the proxy-set X-Real-IP is used;
-// a client connecting from a public address cannot override its own address.
 func loginPeer(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {

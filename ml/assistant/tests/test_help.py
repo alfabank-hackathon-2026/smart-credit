@@ -87,7 +87,6 @@ class HelpTests(unittest.TestCase):
         item.context.targets.add(id="factor-1", kind=help_pb2.TARGET_KIND_FACTOR, label="Risk factor")
         item.context.evidence.add(id="ev-score", kind=help_pb2.EVIDENCE_KIND_CALCULATION, label="Unrelated score")
         item.context.statements.add(id="st-score", topic=help_pb2.STATEMENT_TOPIC_SCORE, target_id="factor-1", evidence_ids=["ev-score"], variants=[help_pb2.StatementVariant(id="concise", text="Unrelated score")])
-        # A companion remains available even when its own topic is outside this mode.
         item.context.statements[1].topic = help_pb2.STATEMENT_TOPIC_DECISION
         original = item.SerializeToString()
         _, facts = build_prompt(item)

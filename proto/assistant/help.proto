@@ -6,20 +6,6 @@ option go_package = "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/g
 
 import "google/protobuf/timestamp.proto";
 
-// Smart Credit assistant contract, specification v1.0 (2026-10-26).
-// Intended repository path: proto/assistant/help.proto.
-// Coexists with smartcredit.assistant.AssistantService; legacy wire fields stay intact.
-// Both backends may call Help. The caller authorizes access, filters by audience,
-// builds the context and checks its freshness again after inference.
-// No scoring, financial calculations or workflow mutations are performed here.
-//
-// Validation requirements in comments are application-level invariants, NOT
-// enforced by protobuf. Reject zero/unknown enums, invalid UUIDs/timestamps,
-// invalid references and oversized inputs before inference. Do not silently trim.
-//
-// Enum values use prefixed protobuf names. Short labels in the specification's
-// HTTP/model JSON (e.g. CLIENT, ANSWERED) require explicit adapter mapping;
-// raw ProtoJSON uses AUDIENCE_CLIENT, ANSWER_STATUS_ANSWERED, etc.
 service AssistantHelpService {
   rpc Help(HelpRequest) returns (HelpResponse);
 }
@@ -50,7 +36,6 @@ enum Detail {
 
 enum Freshness {
   FRESHNESS_UNSPECIFIED = 0;
-  // Consistent available snapshot, not a guarantee of zero Kafka lag.
   FRESHNESS_CURRENT = 1;
   FRESHNESS_PENDING = 2;
   FRESHNESS_STALE = 3;
@@ -105,7 +90,6 @@ enum StatementTopic {
   STATEMENT_TOPIC_NEXT_STEP = 10;
 }
 
-// Navigation only. These values never authorize or execute business commands.
 enum ActionKind {
   ACTION_KIND_UNSPECIFIED = 0;
   ACTION_KIND_OPEN_PROFILE = 1;
@@ -143,7 +127,6 @@ enum ResponseSource {
 
 enum FallbackReason {
   FALLBACK_REASON_UNSPECIFIED = 0;
-  // Explicit NONE is distinct from an omitted/unspecified reason.
   FALLBACK_REASON_NONE = 1;
   FALLBACK_REASON_MODEL_UNAVAILABLE = 2;
   FALLBACK_REASON_MODEL_TIMEOUT = 3;
@@ -162,11 +145,9 @@ message Target {
 message Evidence {
   string id = 1;
   EvidenceKind kind = 2;
-  // Internal source identifier, never a model-supplied URL.
   string source_ref = 3;
   string label = 4;
   google.protobuf.Timestamp observed_at = 5;
-  // Calendar dates, YYYY-MM-DD. Absence is not an empty/unknown date.
   optional string period_from = 6;
   optional string period_to = 7;
   EvidenceState state = 8;
@@ -174,24 +155,18 @@ message Evidence {
 }
 
 message StatementVariant {
-  // Exactly "concise" or "detailed"; unique within the parent statement.
   string id = 1;
-  // Upstream-approved plain text with preformatted values, not model output.
   string text = 2;
 }
 
 message Statement {
   string id = 1;
   StatementTopic topic = 2;
-  // May be empty only for a general caveat.
   string target_id = 3;
-  uint32 priority = 4; // 0..100, inclusive.
+  uint32 priority = 4;
   bool required = 5;
   repeated StatementVariant variants = 6;
-  // Application-specific statements require at least one evidence reference.
   repeated string evidence_ids = 7;
-  // Must resolve to statements in the same context and form an acyclic graph.
-  // The renderer adds companions transitively even if the model omitted them.
   repeated string companion_ids = 8;
 }
 
@@ -202,25 +177,18 @@ message Action {
   string label = 4;
 }
 
-// Backend-owned, audience-filtered context. No arbitrary map/Struct/raw documents.
-// ID collections have unique IDs and all references resolve within this context.
-// Limits: 80 statements, 120 evidence, 120 targets; serialized JSON input <=48 KiB.
-// Selection must preserve required statements and the full companion closure.
 message HelpContext {
-  uint32 schema_version = 1; // Exactly 1, independently of the v2 namespace.
-  string application_id = 2; // UUID, including a persisted draft.
+  uint32 schema_version = 1;
+  string application_id = 2;
   Audience audience = 3;
-  // 64 lowercase hexadecimal SHA-256 characters from the backend canonicalizer.
-  // Covers semantic data and access scope, excluding request/read timestamps.
   string context_id = 4;
-  string source_revision = 5; // Nonempty opaque upstream revision.
-  optional int64 input_revision = 6; // Missing is not zero.
-  optional string assessment_id = 7; // Full assessment cycle, not scoring attempt.
+  string source_revision = 5;
+  optional int64 input_revision = 6;
+  optional string assessment_id = 7;
   optional string calculation_id = 8;
   string policy_version = 9;
   string catalog_version = 10;
   google.protobuf.Timestamp generated_at = 11;
-  // min(source validity, generated_at + 60s). Required and later than generated_at.
   google.protobuf.Timestamp valid_until = 12;
   Freshness freshness = 13;
   repeated Target targets = 14;
@@ -230,23 +198,18 @@ message HelpContext {
 }
 
 message HelpRequest {
-  string request_id = 1; // UUID for tracing, not a workflow idempotency key.
+  string request_id = 1;
   HelpContext context = 2;
   HelpMode mode = 3;
-  // 0..3 selected objects, not the size of the context's target catalogue.
-  // REQUIREMENT: one REQUIREMENT. COMPARE_OPTIONS: 2..3 OPTION targets from
-  // one calculation_id. CHANGES: one CHANGE containing an upstream snapshot diff.
-  // ASSESSMENT: zero or one FACTOR. CASE_SUMMARY: ANALYST only.
   repeated string target_ids = 4;
-  // QUESTION only: 1..1000 Unicode code points. Empty for all other modes.
   string question = 5;
   Detail detail = 6;
-  string locale = 7; // Exactly "ru-RU".
+  string locale = 7;
 }
 
 message Selection {
   string statement_id = 1;
-  string variant_id = 2; // An existing "concise" or "detailed" variant.
+  string variant_id = 2;
 }
 
 message PlanBlock {
@@ -254,16 +217,11 @@ message PlanBlock {
   repeated Selection selections = 2;
 }
 
-// The only permitted model output shape. No free text, numbers, URLs or commands.
-// Parse model JSON strictly: unknown keys, enum values and unresolved IDs fail.
-// Maximum 6 blocks, 18 selections total and 3 actions BEFORE companion expansion.
-// Empty ANSWERED is invalid; PARTIAL must retain applicable limitations.
-// Required statements and companions are enforced independently of model choice.
 message AnswerPlan {
   AnswerStatus status = 1;
   repeated PlanBlock blocks = 2;
   repeated string action_ids = 3;
-  repeated string clarify_target_ids = 4; // Nonempty only for CLARIFY.
+  repeated string clarify_target_ids = 4;
 }
 
 message BlockItem {
@@ -277,21 +235,14 @@ message Block {
   repeated BlockItem items = 2;
 }
 
-// Rendered statement text is an output convenience, not a new trusted fact.
-// Backend validates plan and rebuilds blocks/actions/evidence from its context.
-// Fixed service phrases for CLARIFY/INSUFFICIENT_DATA/OUT_OF_SCOPE come from
-// the renderer's versioned dictionary; they are never supplied by the model.
-// Limits after rendering: CLIENT 1800 text characters, ANALYST 5000.
-// Required caveats cannot be truncated to meet the limit: use a limited fallback.
 message HelpResponse {
   string request_id = 1;
   string context_id = 2;
   string source_revision = 3;
   google.protobuf.Timestamp generated_at = 4;
-  // Must not exceed request.context.valid_until; rendering cannot renew a lease.
   google.protobuf.Timestamp valid_until = 5;
-  AnswerStatus status = 6; // Must equal plan.status.
-  ResponseSource source = 7; // Independent of answer completeness/status.
+  AnswerStatus status = 6;
+  ResponseSource source = 7;
   string model_version = 8;
   string prompt_version = 9;
   string catalog_version = 10;
@@ -300,12 +251,9 @@ message HelpResponse {
   repeated Action actions = 13;
   repeated Target clarify_targets = 14;
   repeated Evidence evidence = 15;
-  AnswerPlan plan = 16; // Required for MODEL and TEMPLATE responses alike.
+  AnswerPlan plan = 16;
 }
 
-// Safe GET descriptor; never contains statements, private raw facts or a prompt.
-// GET has no mode/question and describes the available snapshot, not one answer.
-// This is a DTO, not an additional assistant RPC or an authorization mechanism.
 message Descriptor {
   string application_id = 1;
   Audience audience = 2;
@@ -319,20 +267,9 @@ message Descriptor {
   repeated Evidence evidence = 10;
 }
 
-// Durable, complete CLIENT-only source snapshot published by bank-service.
-// No request context_id, generated_at or 60-second view TTL is stored here.
-// Limits: 500 statements, 500 evidence, 500 targets, serialized JSON <=256 KiB.
-// Overflow requires an explicit workflow-only snapshot with a data-quality
-// statement; silent truncation is forbidden. No request-specific selection here.
-//
-// Integration by the backend owner (not defined by this standalone file):
-// import "proto/assistant/help.proto" in proto/events/events.proto, then add
-// smartcredit.assistant.v2.PublicAssistantSnapshot assistant_context = 8;
-// to ApplicationPublicStatePublished. Omission in an accepted newer full event
-// clears the previous snapshot; old/duplicate events must not roll it back.
 message PublicAssistantSnapshot {
   string application_id = 1;
-  Audience audience = 2; // Must be AUDIENCE_CLIENT, including on event ingestion.
+  Audience audience = 2;
   string source_revision = 3;
   optional int64 input_revision = 4;
   optional string assessment_id = 5;
@@ -340,7 +277,6 @@ message PublicAssistantSnapshot {
   string policy_version = 7;
   string catalog_version = 8;
   google.protobuf.Timestamp observed_at = 9;
-  // Message presence distinguishes no source deadline from an expired deadline.
   google.protobuf.Timestamp source_valid_until = 10;
   repeated Target targets = 11;
   repeated Evidence evidence = 12;

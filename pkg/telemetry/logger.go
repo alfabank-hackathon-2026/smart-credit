@@ -4,14 +4,16 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"go.opentelemetry.io/otel/trace"
 )
 
-// Only identifiers and bounded operational attributes are emitted. In
-// particular, wrapped errors can contain SQL parameters or upstream payloads.
+const logMethod = "method"
+
 type logHandler struct {
-	next slog.Handler
+	next  slog.Handler
+	level slog.Level
 }
 
 func NewLogHandler(next slog.Handler) slog.Handler {
@@ -19,7 +21,7 @@ func NewLogHandler(next slog.Handler) slog.Handler {
 }
 
 func (h logHandler) Enabled(ctx context.Context, level slog.Level) bool {
-	return h.next.Enabled(ctx, level)
+	return level >= h.level && h.next.Enabled(ctx, level)
 }
 
 func (h logHandler) Handle(ctx context.Context, record slog.Record) error {
@@ -28,8 +30,8 @@ func (h logHandler) Handle(ctx context.Context, record slog.Record) error {
 		switch {
 		case attr.Key == "error":
 			clean.AddAttrs(slog.String("error_type", fmt.Sprintf("%T", attr.Value.Any())))
-		case attr.Key == "method":
-			clean.AddAttrs(slog.String("method", httpMethod(attr.Value.String())))
+		case attr.Key == logMethod:
+			clean.AddAttrs(slog.String(logMethod, httpMethod(attr.Value.String())))
 		case allowedLogAttribute(attr.Key):
 			clean.AddAttrs(attr)
 		}
@@ -48,20 +50,35 @@ func (h logHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
 			safe = append(safe, attr)
 		}
 	}
-	return logHandler{next: h.next.WithAttrs(safe)}
+	return logHandler{next: h.next.WithAttrs(safe), level: h.level}
 }
 
 func (h logHandler) WithGroup(name string) slog.Handler {
-	return logHandler{next: h.next.WithGroup(name)}
+	return logHandler{next: h.next.WithGroup(name), level: h.level}
 }
 
 func allowedLogAttribute(key string) bool {
 	switch key {
 	case "service.name", "service.version", "environment", "operation", "outcome",
-		"method", "route", "status", "duration", "duration_ms", "application_id", "case_id",
+		"component", "entity", "request_id", "stack", logMethod, "route", "status", "duration", "duration_ms", "application_id", "case_id",
 		"event_id", "aggregate_id", "assignment_id", "change_set_id", "topic", "partition", "offset", "attempt", "code":
 		return true
 	default:
 		return false
+	}
+}
+
+func ParseLogLevel(value string) (slog.Level, error) {
+	switch strings.ToUpper(strings.TrimSpace(value)) {
+	case "", "INFO":
+		return slog.LevelInfo, nil
+	case "DEBUG":
+		return slog.LevelDebug, nil
+	case "WARN":
+		return slog.LevelWarn, nil
+	case "ERROR":
+		return slog.LevelError, nil
+	default:
+		return slog.LevelInfo, fmt.Errorf("LOG_LEVEL must be DEBUG, INFO, WARN or ERROR; got %q", value)
 	}
 }

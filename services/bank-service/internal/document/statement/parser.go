@@ -1,5 +1,3 @@
-// Package statement parses the versioned Smart Credit demo TXT statement format.
-// It does not interpret account turnover as revenue, profit, or obligations.
 package statement
 
 import (

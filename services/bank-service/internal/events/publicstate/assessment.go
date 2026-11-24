@@ -13,9 +13,6 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 )
 
-// Publish composes a complete public snapshot inside the business transaction.
-// Status-only transitions preserve the current assessment; a changed input or
-// generation clears it. The relay never reconstructs historical events later.
 func Publish(ctx context.Context, q transaction.Queryer, eventID, caseID any, version int64, payload []byte) (pgconn.CommandTag, error) {
 	event := new(eventspb.Event)
 	if err := proto.Unmarshal(payload, event); err != nil {

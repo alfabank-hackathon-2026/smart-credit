@@ -22,7 +22,6 @@ func (r *Repository) FindByEmail(ctx context.Context, email string) (model.User,
 	SELECT id, org_id, role, can_submit, password_hash, is_active FROM users WHERE lower(email) = lower($1)`, email))
 }
 
-// LockByID keeps credentials and permissions stable until login commits.
 func (r *Repository) LockByID(ctx context.Context, id uuid.UUID) (model.User, error) {
 	return scanUser(transaction.ExecutorFor(ctx, r.db).QueryRow(ctx, `
 	SELECT id, org_id, role, can_submit, password_hash, is_active FROM users WHERE id = $1 FOR SHARE`, id))

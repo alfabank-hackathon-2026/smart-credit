@@ -11,7 +11,6 @@ import (
 	"time"
 )
 
-// Keep sums and serialized money within JavaScript's exact integer range.
 const maxComponent int64 = 1_000_000_000_000
 
 func hash(v any) string {
@@ -25,7 +24,6 @@ func ratio(n, d int64) int {
 		return 0
 	}
 	v := new(big.Int).Quo(new(big.Int).Mul(big.NewInt(n), big.NewInt(10000)), big.NewInt(d))
-	// Saturate pathological ratios while preserving all decision thresholds.
 	const limit int64 = 1_000_000_000
 	if v.Cmp(big.NewInt(limit)) > 0 {
 		return int(limit)
@@ -71,9 +69,6 @@ func comparable(f *FinancialInput) *FinancialInput {
 	return &v
 }
 
-// Normalize never substitutes accounting profit for cash flow. The monthly input
-// is already classified operating cash (net of refunds); loans, own transfers and
-// capital contributions must not be included in operating_receipts_kopecks.
 func Normalize(in Input) (FinancialSnapshot, []Issue) {
 	issues := []Issue{}
 	f := in.Sources.Financials
@@ -150,8 +145,6 @@ func Normalize(in Input) (FinancialSnapshot, []Issue) {
 			}
 		}
 		base := *m.Receipts - *m.VariableCosts - *m.FixedCosts - *m.Taxes - *m.Maintenance - *m.OwnerDrawings
-		// Stress: receipts -20%, variable costs -10%; 20% of stressed
-		// receipts arrive one month late. No opening delayed receivables assumed.
 		gross := scale(*m.Receipts, 8000)
 		nextDelayed := scale(gross, 2000)
 		stressedReceipts := gross - nextDelayed + delayed

@@ -10,8 +10,6 @@ const currencyRUB = "RUB"
 
 func ptr[T any](v T) *T { return &v }
 
-// DemoSources creates synthetic cash data, never evidence of a real business.
-// The caller must first resolve the INN in the explicit demonstration catalogue.
 func DemoSources(inn, registered, status string, credit CreditHistory, asOf time.Time) Sources {
 	p := Provenance{SourceRef: "demo-bank-ledger:" + inn, ObservedAt: asOf, Quality: "VERIFIED", IsMock: true}
 	s := Sources{SchemaVersion: 1, INN: inn, RegisteredAt: registered, CompanyStatus: status, Credit: credit, Checks: []Source{}, SuppliedRequirements: []SuppliedRequirement{}}
@@ -33,8 +31,6 @@ func DemoSources(inn, registered, status string, credit CreditHistory, asOf time
 	receipts, variable := int64(100_000_000), int64(40_000_000)
 	if company, ok := demodata.Lookup(inn); ok {
 		receipts = company.MonthlyReceiptsKopecks
-		// The other cash outflows below total 250,000 RUB per month. Construct
-		// actual cash components; Score still derives margin from all 12 months.
 		variable = receipts - scale(receipts, company.MarginBPS) - 25_000_000
 		f.InitialCashKopecks = ptr(company.InitialCashKopecks)
 		f.LargestCustomerShareBPS = ptr(company.LargestCustomerShareBPS)
@@ -45,8 +41,6 @@ func DemoSources(inn, registered, status string, credit CreditHistory, asOf time
 	}
 	if credit.TotalDebtKopecks != nil && *credit.TotalDebtKopecks > 0 {
 		balance := *credit.TotalDebtKopecks
-		// Step from the first day: AddDate on the 29th–31st skips short months and
-		// would put two payments into one period.
 		month := time.Date(asOf.Year(), asOf.Month(), 1, 0, 0, 0, 0, time.UTC)
 		for i := 1; i <= 24; i++ {
 			principal := balance / int64(25-i)

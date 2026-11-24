@@ -1,4 +1,3 @@
-// Package assistanthelp validates selection plans and renders only backend-owned text.
 package assistanthelp
 
 import (

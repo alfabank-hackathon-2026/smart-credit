@@ -151,9 +151,6 @@ func (r *Repository) infoRequest(ctx context.Context, applicationID uuid.UUID) (
 
 func (r *Repository) offer(ctx context.Context, applicationID uuid.UUID, status string) (*model.ApplicationOffer, error) {
 	var offer model.ApplicationOffer
-	// Acceptance deactivates the offer, but signing still needs its ID and terms, and after
-	// disbursement the card shows the issued terms. In FORMALIZING and DISBURSED select the
-	// latest offer, as SignContract does.
 	err := r.db.QueryRow(ctx, `
 		SELECT id, kind, product_id, product_version, product_name,
 		       amount_kopecks, term_months, rate_bps, explanation, expires_at

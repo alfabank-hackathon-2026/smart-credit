@@ -24,7 +24,6 @@ type Config struct {
 	ShutdownTimeout     time.Duration `env:"CLIENT_SHUTDOWN_TIMEOUT" env-required:"true" validate:"gt=0"`
 }
 
-// JWTConfig must match the access token issuer and audience configured in auth.
 type JWTConfig struct {
 	JWKSURL  string        `env:"CLIENT_JWKS_URL" env-default:"http://127.0.0.1:8082/.well-known/jwks.json" validate:"required,http_url"`
 	Issuer   string        `env:"CLIENT_JWT_ISSUER" env-default:"smart-credit-auth" validate:"required"`

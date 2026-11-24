@@ -59,7 +59,7 @@ func TestV2RequestRoundTripAndChangedMatrix(t *testing.T) {
 	if len(missing) != 1 || missing[0].Id != doc.Id {
 		t.Fatalf("missing after field answer: %v", missing)
 	}
-	plan.Items = []*commonpb.Requirement{field} // A valid profile correction removed the old document rule.
+	plan.Items = []*commonpb.Requirement{field}
 	if missing = unmetRequest(request, plan, []string{field.Id}); len(missing) != 0 {
 		t.Fatalf("obsolete requirement remained: %v", missing)
 	}

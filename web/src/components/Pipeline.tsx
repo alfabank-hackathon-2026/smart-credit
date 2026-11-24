@@ -6,15 +6,12 @@ type Props = {
   current: number;
   currentLabel?: string;
   tone: Tone;
-  // The bank is working on the application: the current station pulses.
   waiting?: boolean;
-  // Terminal outcome before the end of the line: later stations are unreachable.
   stopped?: boolean;
 };
 
 const stateText = { done: ", пройден", current: ", текущий этап", todo: ", впереди", skipped: ", не будет пройден" };
 
-// Pipeline draws the credit conveyor as a line of stations with the application's position on it.
 export function Pipeline({ stations, current, currentLabel, tone, waiting, stopped }: Props) {
   return (
     <ol className={`track track-${tone}`} aria-label="Этапы заявки">
@@ -124,7 +121,6 @@ export function BankPipeline({ status }: { status: BankStatus }) {
   );
 }
 
-// MiniTrack is the compact line for lists; the status text next to it carries the meaning.
 export function MiniTrack({ status }: { status: ClientStatus }) {
   const current = clientIndex[status];
   const stopped = status === "REJECTED" || status === "CLOSED";

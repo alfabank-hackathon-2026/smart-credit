@@ -23,7 +23,6 @@ export function latestDocuments(documents: readonly DocumentMetadata[]): Documen
 
 export const PURPOSE_DESCRIPTION_MAX = 1000;
 
-// validatePurposeDescription: OTHER needs a nonblank explanation before submit; any purpose caps it at 1000 characters.
 export function validatePurposeDescription(purpose: string | undefined, description: string | undefined): string | null {
   const text = description ?? "";
   if ([...text].length > PURPOSE_DESCRIPTION_MAX) return `Не больше ${PURPOSE_DESCRIPTION_MAX} символов.`;

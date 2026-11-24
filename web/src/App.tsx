@@ -6,7 +6,6 @@ import { Layout } from "./components/Layout";
 import { ErrorBoundary, Loading } from "./components/ui";
 import { LoginPage } from "./pages/Login";
 
-// Each role downloads only its own screens.
 const QueuePage = lazy(() => import("./pages/bank/Queue").then((m) => ({ default: m.QueuePage })));
 const CasePage = lazy(() => import("./pages/bank/Case").then((m) => ({ default: m.CasePage })));
 const ApplicationsPage = lazy(() => import("./pages/client/Applications").then((m) => ({ default: m.ApplicationsPage })));
@@ -14,7 +13,6 @@ const ApplicationPage = lazy(() => import("./pages/client/Application").then((m)
 const CatalogPage = lazy(() => import("./pages/client/Catalog").then((m) => ({ default: m.CatalogPage })));
 const CompanyPage = lazy(() => import("./pages/client/Company").then((m) => ({ default: m.CompanyPage })));
 
-// The role only chooses the visible section; the backend enforces access on every request.
 function RequireRole({ roles, children }: { roles: CurrentUser["role"][]; children: ReactNode }) {
   const { user, loading } = useSession();
   const location = useLocation();

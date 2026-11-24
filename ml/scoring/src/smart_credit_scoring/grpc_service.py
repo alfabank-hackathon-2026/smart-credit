@@ -132,7 +132,6 @@ class ScoringService(scoring_pb2_grpc.ScoringServiceServicer):
             outcome = "INVALID_ARGUMENT"
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(error))
         except Exception:
-            # context.abort raises internally; retain the deliberate public error.
             if outcome in ("INVALID_ARGUMENT", "FAILED_PRECONDITION"):
                 raise
             context.abort(grpc.StatusCode.INTERNAL, "scoring failed")

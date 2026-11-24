@@ -141,11 +141,8 @@ function OptionRow({ c, selected, onSelect, onUse, canUse, requested }: { c: Can
   );
 }
 
-// The assessment is still being calculated only while the case is in the automatic pipeline.
 const inPipeline = new Set<string>(["SUBMITTED", "VALIDATION", "ENRICHMENT", "SCORING", "DECISION"]);
 
-// BankAssessmentPanel shows the cash-flow assessment v2 to the analyst: admission checks, scorecard
-// factors, the cash-flow forecast and the calculated options that can be confirmed as an offer.
 export function BankAssessmentPanel({ kase, onUse, onChanged, onBasis }: { kase: BankCase; onUse: (c: Candidate) => void; onChanged: () => void; onBasis: (b: OfferBasis) => void }) {
   const [data, setData] = useState<BankAssessment | null>(null);
   const [missing, setMissing] = useState(false);

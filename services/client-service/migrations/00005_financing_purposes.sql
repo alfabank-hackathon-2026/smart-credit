@@ -15,7 +15,6 @@ DO $$ BEGIN
  END IF;
 END $$;
 -- +goose StatementEnd
--- These checks intentionally refuse rollback while OTHER data exists.
 ALTER TABLE products DROP CONSTRAINT products_purpose_tags_check;
 ALTER TABLE products ADD CONSTRAINT products_purpose_tags_check CHECK (
  cardinality(purpose_tags)>0 AND purpose_tags <@ ARRAY['WORKING_CAPITAL','EQUIPMENT','EXPANSION']::text[]

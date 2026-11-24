@@ -1,4 +1,3 @@
-// Package testutil provides isolated PostgreSQL schemas for integration tests.
 package testutil
 
 import (
@@ -15,8 +14,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Postgres skips the test unless CLIENT_TEST_DATABASE_URL is set. Each test
-// uses a new schema, so tests never replace existing application tables.
 func Postgres(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	dsn := os.Getenv("CLIENT_TEST_DATABASE_URL")

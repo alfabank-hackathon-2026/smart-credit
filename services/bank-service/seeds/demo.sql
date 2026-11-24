@@ -1,6 +1,3 @@
--- Demo data for bank_db. Run after all bank migrations, never as a migration.
--- Fixed UUIDs make list/detail examples repeatable. Re-running keeps existing cases;
--- the demo offer expiry is renewed so it remains visible in case detail.
 BEGIN;
 
 INSERT INTO products (
@@ -19,7 +16,6 @@ INSERT INTO products (
 ON CONFLICT (id, version) DO NOTHING;
 
 
--- Profile-v2 demo fixture. Published after migration 00006 enables the policy.
 INSERT INTO products (
  id, version, code, name, description, purpose_tags, required_document_types,
  min_amount_kopecks, max_amount_kopecks, min_term_months, max_term_months,
@@ -255,13 +251,11 @@ ON CONFLICT (id) DO NOTHING;
 
 COMMIT;
 
--- Source-first cash-flow product; historical product/policy versions stay intact.
 INSERT INTO products(id,version,code,name,description,purpose_tags,required_document_types,min_amount_kopecks,max_amount_kopecks,min_term_months,max_term_months,indicative_rate_bps,is_active,requirements_policy_version)
 VALUES ('10000000-0000-4000-8000-000000000022',1,'SME_CASHFLOW_V2','Демо: денежный поток','Синтетическая оценка; подтверждение менеджером',ARRAY['WORKING_CAPITAL','EQUIPMENT','EXPANSION'],ARRAY[]::text[],10000000,500000000,6,36,1600,true,'sme-profile-v2') ON CONFLICT(id,version) DO NOTHING;
 INSERT INTO product_rules(product_id,product_version,min_company_age_months,max_amount_to_revenue_bps,max_overdue_days,rate_grade_a_bps,rate_grade_b_bps,offer_ttl_hours)
 VALUES ('10000000-0000-4000-8000-000000000022',1,12,5000,90,1600,1800,72) ON CONFLICT(product_id,product_version) DO NOTHING;
 
--- Universal demo financing supports a described mixed/other purpose explicitly.
 BEGIN;
 UPDATE products SET is_active=false WHERE id='10000000-0000-4000-8000-000000000022' AND version=1;
 INSERT INTO products(id,version,code,name,description,purpose_tags,required_document_types,min_amount_kopecks,max_amount_kopecks,min_term_months,max_term_months,indicative_rate_bps,is_active,requirements_policy_version)

@@ -30,11 +30,8 @@ func (w *Worker) Run(ctx context.Context, logger *slog.Logger) {
 	defer ticker.Stop()
 	for {
 		operationCtx, cancel := context.WithTimeout(ctx, operationTimeout)
-		_, err := telemetry.Work(operationCtx, "disbursement", w.runner.RunOnce)
+		_, _ = telemetry.Work(operationCtx, logger, "disbursement", w.runner.RunOnce)
 		cancel()
-		if err != nil && ctx.Err() == nil {
-			logger.Error("demo disbursement worker failed", "error", err)
-		}
 		select {
 		case <-ctx.Done():
 			return

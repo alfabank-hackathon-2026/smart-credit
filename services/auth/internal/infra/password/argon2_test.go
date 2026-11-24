@@ -19,7 +19,6 @@ func TestHashAndVerify(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Same PHC shape as the users.password_hash constraint in the migration.
 	pattern := regexp.MustCompile(`^\$argon2id\$v=19\$m=65536,t=3,p=4\$[A-Za-z0-9+/]{22}\$[A-Za-z0-9+/]{43}$`)
 	if first == second || !pattern.MatchString(first) || !pattern.MatchString(second) {
 		t.Fatal("hashes must use independent salts and the supported PHC format")

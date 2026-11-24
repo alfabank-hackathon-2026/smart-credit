@@ -42,7 +42,6 @@ def main():
         env_file = temp / "smoke.env"
         env_file.write_text("".join(f"{key}={value}\n" for key, value in settings.items()))
         nginx = temp / "nginx.conf"
-        # The gateway already routes the bank through the Compose network.
         nginx.write_text((ROOT / "deploy/nginx/nginx.conf").read_text())
         override = temp / "override.yml"
         override.write_text("services:\n"

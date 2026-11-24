@@ -46,11 +46,8 @@ function OptionCard({ c, selected, onSelect, requested }: { c: Candidate; select
   );
 }
 
-// Statuses before the bank's decision: only then the calculated options are still a forecast of
-// what the manager may confirm. After an offer, a refusal or a cancellation they would mislead.
 const underReview = new Set<ClientApplication["status"]>(["SUBMITTED", "UNDER_REVIEW", "NEEDS_INFO"]);
 
-// AssessmentView explains the bank's cash-flow assessment to the client after submission.
 export function AssessmentView({ app }: { app: ClientApplication }) {
   const [data, setData] = useState<ClientAssessment | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -65,7 +62,6 @@ export function AssessmentView({ app }: { app: ClientApplication }) {
         setError(null);
       })
       .catch((e) => {
-        // Products without the cash-flow assessment have no such resource.
         if (e instanceof ApiError && (e.status === 404 || e.status === 501)) setData(null);
         else setError(e);
       });
@@ -89,7 +85,6 @@ export function AssessmentView({ app }: { app: ClientApplication }) {
   }
 
   const f = result.financial;
-  // An outdated calculation keeps the charts for context, but its options are no longer valid.
   const stale = data.freshness !== "CURRENT" || Date.parse(result.valid_until) <= now;
   const help = (
     <HelpPanel
@@ -100,8 +95,6 @@ export function AssessmentView({ app }: { app: ClientApplication }) {
     />
   );
 
-  // After the decision the offer or the refusal above is what counts; the calculation stays as a
-  // collapsed reference without the options and the pre-decision status.
   if (decided) {
     return (
       <>

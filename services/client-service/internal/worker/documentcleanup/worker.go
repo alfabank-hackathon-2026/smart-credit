@@ -1,4 +1,3 @@
-// Package documentcleanup removes files only after a draft deletion commits.
 package documentcleanup
 
 import (
@@ -27,10 +26,7 @@ func (w *Worker) Run(ctx context.Context, logger *slog.Logger) {
 	ticker := time.NewTicker(10 * time.Second)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
-		cleaned, err := telemetry.Work(ctx, "documentcleanup", w.CleanOne)
-		if err != nil {
-			logger.Error("draft document cleanup failed", "error", err)
-		}
+		cleaned, err := telemetry.Work(ctx, logger, "documentcleanup", w.CleanOne)
 		if err == nil && cleaned {
 			continue
 		}
@@ -42,7 +38,6 @@ func (w *Worker) Run(ctx context.Context, logger *slog.Logger) {
 	}
 }
 
-// CleanOne is retry-safe even if removing files succeeds but the DB commit fails.
 func (w *Worker) CleanOne(ctx context.Context) (bool, error) {
 	tx, err := w.db.Begin(ctx)
 	if err != nil {

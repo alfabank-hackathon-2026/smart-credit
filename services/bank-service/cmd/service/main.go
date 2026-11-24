@@ -17,11 +17,15 @@ import (
 )
 
 func main() {
-	logger, stopTelemetry := telemetry.Start("bank-service")
+	logger, stopTelemetry, err := telemetry.Start("bank-service")
+	if err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 
-	err := run(ctx, logger)
+	err = run(ctx, logger)
 	stop()
 	if err != nil {
 		logger.Error("bank-service stopped with error", "error", err)
@@ -37,7 +41,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		return fmt.Errorf("load config: %w", err)
 	}
 
-	dependencies, err := container.New(ctx, cfg)
+	dependencies, err := container.New(ctx, cfg, logger)
 	if err != nil {
 		return fmt.Errorf("create container: %w", err)
 	}
@@ -54,7 +58,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		WriteTimeout:      cfg.HTTP.WriteTimeout,
 		IdleTimeout:       cfg.HTTP.IdleTimeout,
 		MaxHeaderBytes:    cfg.HTTP.MaxHeaderBytes,
-	}, telemetry.HTTP(dependencies.HTTPHandler, logger))
+	}, dependencies.HTTPHandler)
 	serverErrors := make(chan error, 1)
 	workerCtx, stopWorkers := context.WithCancel(ctx)
 	defer stopWorkers()

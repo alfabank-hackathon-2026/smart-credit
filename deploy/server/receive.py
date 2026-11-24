@@ -27,8 +27,6 @@ with tempfile.NamedTemporaryFile(prefix=sha + "-", suffix=".tar", dir=incoming, 
         archive.write(chunk)
 archive_path = Path(archive.name)
 try:
-    # Keep the source on disk and log to the journal, not the SSH pipe. This lets
-    # the service finish even if the runner disconnects while deployment runs.
     result = subprocess.run([
         "systemd-run", "--quiet", "--wait", "--collect",
         "--unit=smart-credit-deploy-" + sha[:12] + "-" + str(os.getpid()),

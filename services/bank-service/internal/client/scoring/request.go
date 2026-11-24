@@ -17,9 +17,6 @@ const FeatureSchemaVersion = "borrower-features-v1"
 
 const maxMoneyKopecks int64 = 9_007_199_254_740_991
 
-// Input contains the saved application snapshot and successful enrichment
-// responses for one assessment attempt. The caller owns attempt/revision checks.
-// AsOfDate is fixed when the attempt starts and reused on retries.
 type Input struct {
 	ApplicationID uuid.UUID
 	ProductID     uuid.UUID

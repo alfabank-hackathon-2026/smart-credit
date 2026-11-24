@@ -1,6 +1,5 @@
 import type { PurposeTag } from "../api/types";
 
-// Line icons for the four purposes; decorative, the text next to them carries the meaning.
 export function PurposeIcon({ purpose }: { purpose: PurposeTag }) {
   return (
     <svg className="purpose-icon" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

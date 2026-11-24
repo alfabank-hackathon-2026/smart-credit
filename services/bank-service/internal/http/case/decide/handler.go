@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"regexp"
 	"strconv"
 	"strings"
@@ -20,11 +21,8 @@ import (
 	getcase "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/get"
 )
 
-// ruleCodePattern finds the domain code inside a wrapped validation error such as
-// "decision violates a business rule: ASSESSMENT_REQUIRED: no rows in result set".
 var ruleCodePattern = regexp.MustCompile(`\b[A-Z][A-Z_]{3,}\b`)
 
-// ruleCode keeps only the domain code, so storage details stay out of the response.
 func ruleCode(err error) string {
 	if code := ruleCodePattern.FindString(err.Error()); code != "" {
 		return code
@@ -35,9 +33,15 @@ func ruleCode(err error) string {
 type UseCase interface {
 	Execute(context.Context, decide.Input) (model.Case, error)
 }
-type Handler struct{ useCase UseCase }
+type Handler struct {
+	useCase UseCase
+	logger  *slog.Logger
+}
 
-func New(u UseCase) *Handler { return &Handler{u} }
+func New(u UseCase, logger *slog.Logger) *Handler {
+	return &Handler{useCase: u, logger: logger.With("component", "handler", "entity", "case")}
+}
+
 func (h *Handler) Handle(ctx context.Context, r generated.DecideCaseRequestObject) (generated.DecideCaseResponseObject, error) {
 	analystID, ok := authmiddleware.AnalystID(ctx)
 	if !ok {
@@ -103,5 +107,6 @@ func (h *Handler) Handle(ctx context.Context, r generated.DecideCaseRequestObjec
 			return nil, fmt.Errorf("execute decision: %w", err)
 		}
 	}
+	h.logger.InfoContext(ctx, "decision request accepted", "operation", "case.decide", "case_id", r.ApplicationId.String())
 	return generated.DecideCase200JSONResponse(gethandler.ToBankCase(getcase.Output{Case: result, AllowedActions: []model.CaseAction{model.CaseActionView}})), nil
 }

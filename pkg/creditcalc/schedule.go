@@ -1,4 +1,3 @@
-// Package creditcalc implements fixed-rate RUB annuities in integer kopecks.
 package creditcalc
 
 import (
@@ -34,7 +33,6 @@ type Schedule struct {
 	Payments             []Payment `json:"payments"`
 }
 
-// Round rounds a nonnegative rational to kopecks, with ties away from zero.
 func Round(v *big.Rat) int64 {
 	n := new(big.Int).Mul(v.Num(), big.NewInt(2))
 	n.Add(n, v.Denom())

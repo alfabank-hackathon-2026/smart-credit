@@ -52,9 +52,6 @@ func (c *Consumer) Close() {
 }
 
 func (c *Consumer) Run(ctx context.Context, logger *slog.Logger) {
-	if logger == nil {
-		logger = slog.Default()
-	}
 	for ctx.Err() == nil {
 		fetches := c.client.PollRecords(ctx, 1)
 		if ctx.Err() != nil || fetches.IsClientClosed() {
