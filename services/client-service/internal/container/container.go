@@ -31,6 +31,7 @@ import (
 	assistancehandler "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/assistance"
 	companyget "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/company/get"
 	companyupdate "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/company/update"
+	loanhandler "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/loan"
 	productget "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/product/get"
 	productlist "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/product/list"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/infra/jwt"
@@ -38,6 +39,7 @@ import (
 	applicationrepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/application"
 	assistancerepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/assistance"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/company"
+	loanrepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/loan"
 	productrepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/product"
 	cancelapplication "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/application/cancel"
 	createapplication "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/application/create"
@@ -56,6 +58,7 @@ import (
 	useassistance "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/assistance"
 	getcompany "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/company/get"
 	updatecompany "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/company/update"
+	loanusecase "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/loan"
 	getproduct "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/product/get"
 	listproducts "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/product/list"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/worker/documentcleanup"
@@ -98,6 +101,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 		BankEvents:      bankEvents,
 		HTTPHandler: telemetry.HTTP(httpapi.New(httpapi.Params{
 			DB:                      db,
+			Loans:                   loanhandler.New(loanusecase.New(loanrepo.New(db))),
 			Assessment:              assessmenthandler.New(db, cfg.AssistantTarget),
 			Assistance:              assistancehandler.New(useassistance.New(assistancerepo.New(db))),
 			ReadinessTimeout:        cfg.ReadinessTimeout,

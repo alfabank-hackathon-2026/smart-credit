@@ -31,6 +31,7 @@ import (
 	companyupdate "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/company/update"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/domainerror"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/health"
+	loanhandler "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/loan"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/middleware"
 	productget "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/product/get"
 	productlist "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/product/list"
@@ -61,6 +62,7 @@ type server struct {
 var _ generated.StrictServerInterface = (*server)(nil)
 
 type Params struct {
+	Loans                   *loanhandler.Handler
 	Assessment              *assessmenthandler.Handler
 	Assistance              *assistancehandler.Handler
 	DB                      health.Pinger
@@ -116,6 +118,9 @@ func New(params Params) http.Handler {
 	handler := generated.HandlerWithOptions(strictHandler, generated.ChiServerOptions{BaseRouter: router, ErrorHandlerFunc: requestErrorHandler})
 	if params.Assistance != nil {
 		assistanceapi.HandlerWithOptions(params.Assistance, assistanceapi.ChiServerOptions{BaseRouter: router, ErrorHandlerFunc: requestErrorHandler})
+	}
+	if params.Loans != nil {
+		params.Loans.Register(router)
 	}
 	clientHandler := handler
 	if params.Assessment != nil {
