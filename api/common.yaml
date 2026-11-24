@@ -148,6 +148,7 @@ components:
       - CLIENT
       - ANALYST
       - ADMIN
+      - AGENT
     PurposeTag:
       description: >-
         WORKING_CAPITAL — goods and current expenses; EQUIPMENT — equipment and transport;
