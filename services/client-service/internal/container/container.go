@@ -79,11 +79,12 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 		return nil, fmt.Errorf("create postgres dependency: %w", err)
 	}
 	applicationRepository := applicationrepo.New(applicationrepo.Adapt(db), cfg.DocumentStoragePath)
+	loanRepository := loanrepo.New(db)
 	brokers := strings.Split(cfg.KafkaBrokers, ",")
 	for index := range brokers {
 		brokers[index] = strings.TrimSpace(brokers[index])
 	}
-	outbox, err := clientoutbox.New(db, brokers)
+	outbox, err := clientoutbox.New(db, brokers, cfg.LoanEventsEnabled)
 	if err != nil {
 		db.Close()
 		return nil, fmt.Errorf("create client outbox relay: %w", err)
@@ -101,7 +102,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 		BankEvents:      bankEvents,
 		HTTPHandler: telemetry.HTTP(httpapi.New(httpapi.Params{
 			DB:                      db,
-			Loans:                   loanhandler.New(loanusecase.New(loanrepo.New(db))),
+			Loans:                   loanhandler.New(loanusecase.New(loanRepository), loanusecase.NewWriter(loanRepository)),
 			Assessment:              assessmenthandler.New(db, cfg.AssistantTarget),
 			Assistance:              assistancehandler.New(useassistance.New(assistancerepo.New(db))),
 			ReadinessTimeout:        cfg.ReadinessTimeout,

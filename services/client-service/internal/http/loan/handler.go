@@ -18,22 +18,22 @@ import (
 )
 
 type Handler struct {
-	credit.Unimplemented
 	reader *loanusecase.Reader
+	writer *loanusecase.Writer
 }
 
-func New(reader *loanusecase.Reader) *Handler { return &Handler{reader: reader} }
+func New(reader *loanusecase.Reader, writer *loanusecase.Writer) *Handler {
+	return &Handler{reader: reader, writer: writer}
+}
 
 func (h *Handler) Register(router chi.Router) {
-	wrapper := credit.ServerInterfaceWrapper{Handler: h, ErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, _ error) {
+	credit.HandlerWithOptions(h, credit.ChiServerOptions{BaseRouter: router, ErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, _ error) {
+		if r.Method == http.MethodPost {
+			writeError(w, r, loanusecase.ErrInvalidCommand)
+			return
+		}
 		writeError(w, r, loanusecase.ErrInvalidPage)
-	}}
-	router.Get("/client/loans", wrapper.ClientListLoans)
-	router.Get("/client/loans/{loan_id}", wrapper.ClientGetLoan)
-	router.Get("/client/loans/{loan_id}/schedule", wrapper.ClientListSchedule)
-	router.Get("/client/loans/{loan_id}/tranche-requests", wrapper.ClientListTrancheRequests)
-	router.Get("/client/loans/{loan_id}/repayments", wrapper.ClientListRepayments)
-	router.Get("/client/loans/{loan_id}/transactions", wrapper.ClientListLoanTransactions)
+	}})
 }
 
 func (h *Handler) ClientListLoans(w http.ResponseWriter, r *http.Request, params credit.ClientListLoansParams) {
@@ -50,13 +50,13 @@ func (h *Handler) ClientListLoans(w http.ResponseWriter, r *http.Request, params
 		writeError(w, r, err)
 		return
 	}
-	write(w, version, page)
+	write(w, http.StatusOK, version, page)
 }
 
 func (h *Handler) ClientGetLoan(w http.ResponseWriter, r *http.Request, id uuid.UUID) {
 	snapshot, ok := h.load(w, r, id)
 	if ok {
-		write(w, snapshot.Loan.Version, snapshot.Loan)
+		write(w, http.StatusOK, snapshot.Loan.Version, snapshot.Loan)
 	}
 }
 
@@ -103,7 +103,7 @@ func readHistory[T any](h *Handler, w http.ResponseWriter, r *http.Request, id u
 		writeError(w, r, err)
 		return
 	}
-	write(w, snapshot.Loan.Version, struct {
+	write(w, http.StatusOK, snapshot.Loan.Version, struct {
 		Items      []T     `json:"items"`
 		NextCursor *string `json:"next_cursor,omitempty"`
 	}{Items: items, NextCursor: next})
@@ -130,9 +130,10 @@ func client(w http.ResponseWriter, r *http.Request) (model.Principal, bool) {
 	return principal, ok
 }
 
-func write(w http.ResponseWriter, version int64, body any) {
+func write(w http.ResponseWriter, status int, version int64, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("ETag", strconv.Quote(strconv.FormatInt(version, 10)))
+	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(body)
 }
 
@@ -145,6 +146,20 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		domainerror.Write(w, domainerror.Problem(ctx, http.StatusConflict, "LOAN_SNAPSHOT_CHANGED", "Данные обновились. Начните просмотр с первой страницы."))
 	case errors.Is(err, loanusecase.ErrInvalidPage):
 		domainerror.Write(w, domainerror.Problem(ctx, http.StatusBadRequest, "BAD_REQUEST", "Некорректный идентификатор, фильтр или параметры страницы."))
+	case errors.Is(err, loanusecase.ErrInvalidCommand):
+		domainerror.Write(w, domainerror.Problem(ctx, http.StatusBadRequest, "INVALID_LOAN_COMMAND", "Проверьте тело запроса, идентификаторы и заголовки Idempotency-Key и If-Match."))
+	case errors.Is(err, loanusecase.ErrVersionConflict):
+		domainerror.Write(w, domainerror.Problem(ctx, http.StatusConflict, "LOAN_VERSION_CONFLICT", "Кредит уже изменился. Обновите карточку и повторите запрос."))
+	case errors.Is(err, loanusecase.ErrStateConflict):
+		domainerror.Write(w, domainerror.Problem(ctx, http.StatusConflict, "LOAN_STATE_CONFLICT", "Операция недоступна в текущем состоянии кредита."))
+	case errors.Is(err, loanusecase.ErrInvalidAmount):
+		domainerror.Write(w, domainerror.Problem(ctx, http.StatusUnprocessableEntity, "INVALID_LOAN_AMOUNT", "Укажите положительную сумму в копейках RUB."))
+	case errors.Is(err, loanusecase.ErrRepaymentKind):
+		domainerror.Write(w, domainerror.Problem(ctx, http.StatusUnprocessableEntity, "INVALID_REPAYMENT_KIND", "Выберите вид погашения."))
+	case errors.Is(err, loanusecase.ErrDrawdownExpired):
+		domainerror.Write(w, domainerror.Problem(ctx, http.StatusUnprocessableEntity, "DRAWDOWN_EXPIRED", "Срок выборки по кредитной линии истёк."))
+	case errors.Is(err, loanusecase.ErrAvailableLimit):
+		domainerror.Write(w, domainerror.Problem(ctx, http.StatusUnprocessableEntity, "TRANCHE_LIMIT_EXCEEDED", "Сумма транша превышает доступный лимит."))
 	default:
 		domainerror.Write(w, domainerror.Map(ctx, err))
 	}

@@ -16,6 +16,7 @@ import (
 
 type DB interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
+	Begin(context.Context) (pgx.Tx, error)
 }
 
 type Repository struct{ db DB }

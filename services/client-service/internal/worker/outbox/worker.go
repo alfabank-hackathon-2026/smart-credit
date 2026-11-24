@@ -36,11 +36,12 @@ type record struct {
 }
 
 type Worker struct {
-	db     DB
-	client *kgo.Client
+	db                DB
+	client            *kgo.Client
+	loanEventsEnabled bool
 }
 
-func New(db DB, brokers []string) (*Worker, error) {
+func New(db DB, brokers []string, loanEventsEnabled bool) (*Worker, error) {
 	if db == nil || len(brokers) == 0 {
 		return nil, errors.New("outbox database and Kafka brokers are required")
 	}
@@ -48,7 +49,7 @@ func New(db DB, brokers []string) (*Worker, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create outbox Kafka producer: %w", err)
 	}
-	return &Worker{db: db, client: client}, nil
+	return &Worker{db: db, client: client, loanEventsEnabled: loanEventsEnabled}, nil
 }
 
 func (w *Worker) Close() {
@@ -77,30 +78,7 @@ func (w *Worker) Run(ctx context.Context, logger *slog.Logger) {
 }
 
 func (w *Worker) publishOne(ctx context.Context, logger *slog.Logger) (bool, error) {
-	var item record
-	err := w.db.QueryRow(ctx, `
-		WITH candidate AS (
-			SELECT o.event_id
-			FROM outbox o
-			WHERE o.published_at IS NULL
-			  AND (o.lease_until IS NULL OR o.lease_until < now())
-			  AND NOT EXISTS (
-				  SELECT 1
-				  FROM outbox previous
-				  WHERE previous.aggregate_id = o.aggregate_id
-				    AND previous.published_at IS NULL
-				    AND previous.aggregate_version < o.aggregate_version
-			  )
-			ORDER BY o.created_at, o.event_id
-			LIMIT 1
-			FOR UPDATE SKIP LOCKED
-		)
-		UPDATE outbox o
-		SET lease_until = now() + $1::interval, attempts = o.attempts + 1
-		FROM candidate
-		WHERE o.event_id = candidate.event_id
-		RETURNING o.event_id, o.aggregate_id, o.aggregate_version, o.payload, o.traceparent, o.tracestate, o.attempts`,
-		leasePeriod.String()).Scan(&item.eventID, &item.aggregateID, &item.aggregateVersion, &item.payload, &item.traceparent, &item.tracestate, &item.attempts)
+	item, err := w.claim(ctx)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -123,6 +101,37 @@ func (w *Worker) publishOne(ctx context.Context, logger *slog.Logger) (bool, err
 		return false, fmt.Errorf("mark outbox event %s published: %w", item.eventID, err)
 	}
 	return true, nil
+}
+
+func (w *Worker) claim(ctx context.Context) (record, error) {
+	var item record
+	err := w.db.QueryRow(ctx, `
+		WITH candidate AS (
+			SELECT o.event_id
+			FROM outbox o
+			WHERE o.published_at IS NULL
+			  AND ($2::boolean OR o.aggregate_type = 'APPLICATION')
+			  AND (o.lease_until IS NULL OR o.lease_until < now())
+			  AND NOT EXISTS (
+				  SELECT 1
+				  FROM outbox previous
+				  WHERE previous.aggregate_type = o.aggregate_type
+				    AND previous.aggregate_id = o.aggregate_id
+				    AND previous.published_at IS NULL
+				    AND previous.aggregate_version < o.aggregate_version
+			  )
+			ORDER BY o.created_at, o.event_id
+			LIMIT 1
+			FOR UPDATE SKIP LOCKED
+		)
+		UPDATE outbox o
+		SET lease_until = now() + $1::interval, attempts = o.attempts + 1
+		FROM candidate
+		WHERE o.event_id = candidate.event_id
+		RETURNING o.event_id, o.aggregate_id, o.aggregate_version, o.payload, o.traceparent, o.tracestate, o.attempts`,
+		leasePeriod.String(), w.loanEventsEnabled).
+		Scan(&item.eventID, &item.aggregateID, &item.aggregateVersion, &item.payload, &item.traceparent, &item.tracestate, &item.attempts)
+	return item, err
 }
 
 func wait(ctx context.Context, duration time.Duration) bool {
