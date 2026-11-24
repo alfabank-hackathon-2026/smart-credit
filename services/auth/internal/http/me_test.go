@@ -16,7 +16,7 @@ import (
 )
 
 func TestCurrentUserResponse(t *testing.T) {
-	for _, role := range []string{model.RoleClient, model.RoleAnalyst, model.RoleAdmin} {
+	for _, role := range []string{model.RoleClient, model.RoleAnalyst, model.RoleAdmin, model.RoleAgent} {
 		t.Run(role, func(t *testing.T) {
 			id := uuid.New()
 			user := model.CurrentUser{ID: id, Email: "user@example.test", FullName: "Иван Тестов", Role: role, Active: true}
@@ -47,11 +47,11 @@ func TestCurrentUserResponse(t *testing.T) {
 				t.Fatal("current user request failed")
 			}
 			var actualID, email, fullName, actualRole string
-			var canSubmit bool
+			var canSubmit *bool
 			if json.Unmarshal(body["id"], &actualID) != nil || json.Unmarshal(body["email"], &email) != nil || json.Unmarshal(body["full_name"], &fullName) != nil || json.Unmarshal(body["role"], &actualRole) != nil || json.Unmarshal(body["can_submit"], &canSubmit) != nil {
 				t.Fatal("invalid response fields")
 			}
-			if actualID != id.String() || email != user.Email || fullName != user.FullName || actualRole != role || canSubmit != user.CanSubmit {
+			if actualID != id.String() || email != user.Email || fullName != user.FullName || actualRole != role || canSubmit == nil || *canSubmit != user.CanSubmit {
 				t.Fatal("current user response mismatch")
 			}
 			if role == model.RoleClient {
@@ -64,7 +64,7 @@ func TestCurrentUserResponse(t *testing.T) {
 					t.Fatal("organization contract mismatch")
 				}
 			} else if len(body) != 5 || body["organization"] != nil {
-				t.Fatal("staff response leaked an organization or extra fields")
+				t.Fatalf("%s response included an organization or extra fields", role)
 			}
 			if w.Header().Get("Content-Type") != "application/json" || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Set-Cookie") != "" {
 				t.Fatal("incorrect current user response headers")
