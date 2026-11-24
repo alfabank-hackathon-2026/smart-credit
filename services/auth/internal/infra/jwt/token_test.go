@@ -44,6 +44,7 @@ func TestIssueAndVerify(t *testing.T) {
 		{UserID: uuid.New(), OrgID: uuid.New(), Role: model.RoleClient},
 		{UserID: uuid.New(), Role: model.RoleAnalyst},
 		{UserID: uuid.New(), Role: model.RoleAdmin},
+		{UserID: uuid.New(), Role: model.RoleAgent},
 	} {
 		t.Run(p.Role+"/"+p.UserID.String(), func(t *testing.T) {
 			token, err := m.Issue(p)
@@ -64,7 +65,8 @@ func TestIssueAndVerify(t *testing.T) {
 				t.Fatal("invalid token encoding")
 			}
 			if h["alg"] != "RS256" || h["kid"] != "auth-v1" || h["typ"] != "JWT" || c["sub"] != p.UserID.String() ||
-				c["iss"] != m.cfg.Issuer || c["aud"] != m.cfg.Audience || c["exp"] != float64(1800000900) || c["can_submit"] != p.CanSubmit {
+				c["role"] != p.Role || c["can_submit"] != p.CanSubmit || c["iss"] != m.cfg.Issuer ||
+				c["aud"] != m.cfg.Audience || c["exp"] != float64(1800000900) {
 				t.Fatal("access token contract mismatch")
 			}
 			if _, hasOrg := c["org_id"]; hasOrg != (p.Role == model.RoleClient) {
@@ -98,6 +100,8 @@ func TestIssueRejectsInvalidPrincipal(t *testing.T) {
 		{UserID: uuid.New(), Role: "UNKNOWN"},
 		{UserID: uuid.New(), Role: model.RoleAdmin, OrgID: uuid.New()},
 		{UserID: uuid.New(), Role: model.RoleAnalyst, CanSubmit: true},
+		{UserID: uuid.New(), Role: model.RoleAgent, OrgID: uuid.New()},
+		{UserID: uuid.New(), Role: model.RoleAgent, CanSubmit: true},
 	} {
 		if token, err := m.Issue(p); err == nil || token.Token != "" {
 			t.Fatal("invalid principal accepted")
@@ -131,6 +135,8 @@ func TestVerifyRejectsInvalidTokens(t *testing.T) {
 		{"unknown role", func(_ *header, c *claims) { c.Role = "UNKNOWN" }},
 		{"staff org", func(_ *header, c *claims) { c.Role = model.RoleAdmin; c.CanSubmit = false }},
 		{"staff submit", func(_ *header, c *claims) { c.Role = model.RoleAnalyst; c.OrgID = "" }},
+		{"agent org", func(_ *header, c *claims) { c.Role = model.RoleAgent; c.CanSubmit = false }},
+		{"agent submit", func(_ *header, c *claims) { c.Role = model.RoleAgent; c.OrgID = "" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := header{Algorithm: "RS256", Type: "JWT", KeyID: m.cfg.KeyID}
@@ -160,6 +166,29 @@ func TestVerifyRejectsInvalidTokens(t *testing.T) {
 	assertInvalid(t, m, valid.Token)
 }
 
+func TestVerifyRequiresAgentClaims(t *testing.T) {
+	m := newManager(t)
+	h := header{Algorithm: "RS256", Type: "JWT", KeyID: m.cfg.KeyID}
+	for _, tc := range []struct {
+		name   string
+		mutate func(map[string]any)
+	}{
+		{"empty org_id", func(c map[string]any) { c["org_id"] = "" }},
+		{"null org_id", func(c map[string]any) { c["org_id"] = nil }},
+		{"missing can_submit", func(c map[string]any) { delete(c, "can_submit") }},
+		{"null can_submit", func(c map[string]any) { c["can_submit"] = nil }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := map[string]any{
+				"sub": uuid.NewString(), "role": model.RoleAgent, "can_submit": false,
+				"iss": m.cfg.Issuer, "aud": m.cfg.Audience, "iat": 1800000000, "exp": 1800000900,
+			}
+			tc.mutate(c)
+			assertInvalid(t, m, signedToken(t, m.key, h, c))
+		})
+	}
+}
+
 func assertInvalid(t *testing.T, m *Manager, token string) {
 	t.Helper()
 	if p, err := m.Verify(t.Context(), token); !errors.Is(err, ErrInvalidToken) || p != (model.Principal{}) {
@@ -167,7 +196,7 @@ func assertInvalid(t *testing.T, m *Manager, token string) {
 	}
 }
 
-func signedToken(t *testing.T, key *rsa.PrivateKey, h header, c claims) string {
+func signedToken(t *testing.T, key *rsa.PrivateKey, h header, c any) string {
 	t.Helper()
 	hData, err := json.Marshal(h)
 	if err != nil {
