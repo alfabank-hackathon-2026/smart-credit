@@ -11,7 +11,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Liveness процесса */
+        /** Check process liveness */
         get: operations["authHealth"];
         put?: never;
         post?: never;
@@ -28,7 +28,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Готовность обслуживать запросы, включая auth_db */
+        /** Check service readiness, including connectivity to auth_db */
         get: operations["authReady"];
         put?: never;
         post?: never;
@@ -47,7 +47,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Начать сессию пользователя */
+        /** Start a user session */
         post: operations["login"];
         delete?: never;
         options?: never;
@@ -65,7 +65,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Выпустить новый access JWT по действующему refresh cookie
+         * Issue a new access JWT using a valid refresh cookie
          * @description В MVP refresh token не ротируется при каждом обращении. В БД хранится только его хеш; logout отзывает токен. Срок refresh ограничен 7 днями.
          */
         post: operations["refreshSession"];
@@ -85,7 +85,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Отозвать refresh token и очистить cookie
+         * Revoke the refresh token and clear its cookie
          * @description Не требует действующего access JWT; сервис отзывает токен из refresh cookie.
          */
         post: operations["logout"];
@@ -102,7 +102,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Получить роль и организацию текущего пользователя */
+        /**
+         * Get the current user's profile
+         * @description По sub из access JWT сервис находит учётную запись и возвращает её текущие данные. Для агента ответ содержит role=AGENT и can_submit=false. Поле organization присутствует только у CLIENT.
+         */
         get: operations["getCurrentUser"];
         put?: never;
         post?: never;
@@ -120,8 +123,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Получить публичные ключи проверки JWT
-         * @description Вызывают client-service и bank-service напрямую во внутренней сети. Nginx при необходимости проксирует публичный /api/.well-known/jwks.json.
+         * Get the public keys used to verify user access tokens
+         * @description По kid из заголовка токена потребитель выбирает ключ auth для проверки подписи RS256. Внутри сети client-service и bank-service получают JWKS напрямую. В агентском канале agent-service и client-service проверяют этим же ключом пользовательский JWT агента. Служебный JWT agent-service подписывается отдельным ключом. Через nginx JWKS доступен по /api/.well-known/jwks.json.
          */
         get: operations["getJwks"];
         put?: never;
@@ -145,7 +148,7 @@ export interface components {
             access_token: string;
             /** @constant */
             token_type: "Bearer";
-            /** @description Секунды до истечения. */
+            /** @description Seconds until the access token expires. */
             expires_in: number;
         };
         CurrentUser: {
@@ -154,7 +157,9 @@ export interface components {
             email: string;
             full_name: string;
             role: components["schemas"]["Role"];
+            /** @description Whether the user can submit an application. Always false for AGENT. */
             can_submit: boolean;
+            /** @description The user's organization. Present only for CLIENT. */
             organization?: {
                 id: components["schemas"]["Id"];
                 inn: string;
@@ -190,7 +195,7 @@ export interface components {
         /** Format: uuid */
         Id: string;
         /** @enum {string} */
-        Role: "CLIENT" | "ANALYST" | "ADMIN";
+        Role: "CLIENT" | "ANALYST" | "ADMIN" | "AGENT";
     };
     responses: {
         /** @description Некорректный запрос. */

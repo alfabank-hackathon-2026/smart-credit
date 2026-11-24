@@ -79,7 +79,7 @@ func (e JwksKeysUse) Valid() bool {
 type AccessTokenResponse struct {
 	AccessToken string `json:"access_token"`
 
-	// ExpiresIn Секунды до истечения.
+	// ExpiresIn Seconds until the access token expires.
 	ExpiresIn int                          `json:"expires_in"`
 	TokenType AccessTokenResponseTokenType `json:"token_type"`
 }
@@ -89,10 +89,13 @@ type AccessTokenResponseTokenType string
 
 // CurrentUser defines model for CurrentUser.
 type CurrentUser struct {
-	CanSubmit    bool                `json:"can_submit"`
-	Email        openapi_types.Email `json:"email"`
-	FullName     string              `json:"full_name"`
-	Id           externalRef0.Id     `json:"id"`
+	// CanSubmit Whether the user can submit an application. Always false for AGENT.
+	CanSubmit bool                `json:"can_submit"`
+	Email     openapi_types.Email `json:"email"`
+	FullName  string              `json:"full_name"`
+	Id        externalRef0.Id     `json:"id"`
+
+	// Organization The user's organization. Present only for CLIENT.
 	Organization *struct {
 		Id   externalRef0.Id `json:"id"`
 		Inn  string          `json:"inn"`
@@ -151,25 +154,25 @@ type LoginJSONRequestBody = LoginRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// GetJwks Получить публичные ключи проверки JWT
+	// GetJwks Get the public keys used to verify user access tokens
 	// (GET /.well-known/jwks.json)
 	GetJwks(w http.ResponseWriter, r *http.Request)
-	// Login Начать сессию пользователя
+	// Login Start a user session
 	// (POST /auth/login)
 	Login(w http.ResponseWriter, r *http.Request)
-	// Logout Отозвать refresh token и очистить cookie
+	// Logout Revoke the refresh token and clear its cookie
 	// (POST /auth/logout)
 	Logout(w http.ResponseWriter, r *http.Request)
-	// GetCurrentUser Получить роль и организацию текущего пользователя
+	// GetCurrentUser Get the current user's profile
 	// (GET /auth/me)
 	GetCurrentUser(w http.ResponseWriter, r *http.Request)
-	// RefreshSession Выпустить новый access JWT по действующему refresh cookie
+	// RefreshSession Issue a new access JWT using a valid refresh cookie
 	// (POST /auth/refresh)
 	RefreshSession(w http.ResponseWriter, r *http.Request)
-	// AuthHealth Liveness процесса
+	// AuthHealth Check process liveness
 	// (GET /healthz)
 	AuthHealth(w http.ResponseWriter, r *http.Request)
-	// AuthReady Готовность обслуживать запросы, включая auth_db
+	// AuthReady Check service readiness, including connectivity to auth_db
 	// (GET /readyz)
 	AuthReady(w http.ResponseWriter, r *http.Request)
 }
@@ -178,43 +181,43 @@ type ServerInterface interface {
 
 type Unimplemented struct{}
 
-// GetJwks Получить публичные ключи проверки JWT
+// GetJwks Get the public keys used to verify user access tokens
 // (GET /.well-known/jwks.json)
 func (_ Unimplemented) GetJwks(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// Login Начать сессию пользователя
+// Login Start a user session
 // (POST /auth/login)
 func (_ Unimplemented) Login(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// Logout Отозвать refresh token и очистить cookie
+// Logout Revoke the refresh token and clear its cookie
 // (POST /auth/logout)
 func (_ Unimplemented) Logout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// GetCurrentUser Получить роль и организацию текущего пользователя
+// GetCurrentUser Get the current user's profile
 // (GET /auth/me)
 func (_ Unimplemented) GetCurrentUser(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// RefreshSession Выпустить новый access JWT по действующему refresh cookie
+// RefreshSession Issue a new access JWT using a valid refresh cookie
 // (POST /auth/refresh)
 func (_ Unimplemented) RefreshSession(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// AuthHealth Liveness процесса
+// AuthHealth Check process liveness
 // (GET /healthz)
 func (_ Unimplemented) AuthHealth(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// AuthReady Готовность обслуживать запросы, включая auth_db
+// AuthReady Check service readiness, including connectivity to auth_db
 // (GET /readyz)
 func (_ Unimplemented) AuthReady(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -723,25 +726,25 @@ func (response AuthReady503Response) VisitAuthReadyResponse(w http.ResponseWrite
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// GetJwks Получить публичные ключи проверки JWT
+	// GetJwks Get the public keys used to verify user access tokens
 	// (GET /.well-known/jwks.json)
 	GetJwks(ctx context.Context, request GetJwksRequestObject) (GetJwksResponseObject, error)
-	// Login Начать сессию пользователя
+	// Login Start a user session
 	// (POST /auth/login)
 	Login(ctx context.Context, request LoginRequestObject) (LoginResponseObject, error)
-	// Logout Отозвать refresh token и очистить cookie
+	// Logout Revoke the refresh token and clear its cookie
 	// (POST /auth/logout)
 	Logout(ctx context.Context, request LogoutRequestObject) (LogoutResponseObject, error)
-	// GetCurrentUser Получить роль и организацию текущего пользователя
+	// GetCurrentUser Get the current user's profile
 	// (GET /auth/me)
 	GetCurrentUser(ctx context.Context, request GetCurrentUserRequestObject) (GetCurrentUserResponseObject, error)
-	// RefreshSession Выпустить новый access JWT по действующему refresh cookie
+	// RefreshSession Issue a new access JWT using a valid refresh cookie
 	// (POST /auth/refresh)
 	RefreshSession(ctx context.Context, request RefreshSessionRequestObject) (RefreshSessionResponseObject, error)
-	// AuthHealth Liveness процесса
+	// AuthHealth Check process liveness
 	// (GET /healthz)
 	AuthHealth(ctx context.Context, request AuthHealthRequestObject) (AuthHealthResponseObject, error)
-	// AuthReady Готовность обслуживать запросы, включая auth_db
+	// AuthReady Check service readiness, including connectivity to auth_db
 	// (GET /readyz)
 	AuthReady(ctx context.Context, request AuthReadyRequestObject) (AuthReadyResponseObject, error)
 }

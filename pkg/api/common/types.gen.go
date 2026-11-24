@@ -396,6 +396,7 @@ func (e RequirementsPlanRoute) Valid() bool {
 // Defines values for Role.
 const (
 	ADMIN   Role = "ADMIN"
+	AGENT   Role = "AGENT"
 	ANALYST Role = "ANALYST"
 	CLIENT  Role = "CLIENT"
 )
@@ -404,6 +405,8 @@ const (
 func (e Role) Valid() bool {
 	switch e {
 	case ADMIN:
+		return true
+	case AGENT:
 		return true
 	case ANALYST:
 		return true
