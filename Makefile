@@ -23,6 +23,8 @@ AUTH_MIGRATIONS := services/auth/migrations
 BANK_MIGRATIONS := services/bank-service/migrations
 BANK_DEMO_SEED := services/bank-service/seeds/demo.sql
 CLIENT_MIGRATIONS := services/client-service/migrations
+AGENT_DATABASE_URL ?= postgres://agent_user:$(AGENT_DB_PASSWORD)@127.0.0.1:$(POSTGRES_PORT)/agent_db?sslmode=disable
+AGENT_MIGRATIONS := services/agent-service/migrations
 CONTRACT_GO_TOOLCHAIN ?= go1.27.1
 OAPI_CODEGEN := GOTOOLCHAIN=$(CONTRACT_GO_TOOLCHAIN) go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.8.0
 GOLANGCI_LINT := GOTOOLCHAIN=$(CONTRACT_GO_TOOLCHAIN) go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
@@ -42,8 +44,12 @@ OPENAPI_OUTPUT_DIRS := \
 
 .PHONY: auth-up auth-down auth-logs auth-keygen auth-dev-seed auth-dev-seed-test auth-db-up auth-db-down auth-db-status auth-db-test auth-test auth-smoke-test
 
+.PHONY: agent-db-up agent-db-down agent-db-status agent-db-test
+
 help:
 	@echo 'Сначала: cp .env.example .env'
+	@echo 'make agent-db-up     Применить миграции agent-service'
+	@echo 'make agent-db-test   Проверить схему на отдельной AGENT_TEST_DATABASE_URL'
 	@echo 'make profile-seed-check Проверить профильные сиды и их связь с моками'
 	@echo 'make gen              Сгенерировать код из всех контрактов'
 	@echo 'make gen-openapi      Сгенерировать Go-код из OpenAPI'
@@ -412,3 +418,16 @@ web-logs: require-env
 .PHONY: profile-seed-check
 profile-seed-check:
 	go test ./seed/profile-requirements ./services/bureau-mocks/internal/persona ./services/bureau-mocks/internal/grpcserver
+
+agent-db-up: require-env
+	$(GOOSE) -dir $(AGENT_MIGRATIONS) postgres "$(AGENT_DATABASE_URL)" up
+
+agent-db-down: require-env
+	$(GOOSE) -dir $(AGENT_MIGRATIONS) postgres "$(AGENT_DATABASE_URL)" down
+
+agent-db-status: require-env
+	$(GOOSE) -dir $(AGENT_MIGRATIONS) postgres "$(AGENT_DATABASE_URL)" status
+
+agent-db-test:
+	@test -n "$$AGENT_TEST_DATABASE_URL" || { echo 'Задайте AGENT_TEST_DATABASE_URL для отдельной тестовой PostgreSQL.' >&2; exit 1; }
+	go test -race -count=1 -timeout=2m ./services/agent-service/migrations
