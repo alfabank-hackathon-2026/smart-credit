@@ -1,0 +1,498 @@
+openapi: 3.1.0
+info:
+  title: Smart Credit assistance C0 shared schemas — proposal
+  version: 0.1.0-draft
+  description: Первый участок. Проект для ревью A1/B1/W1; не означает наличие runtime
+    API.
+paths: {}
+components:
+  schemas:
+    Id:
+      type: string
+      format: uuid
+      not:
+        const: 00000000-0000-0000-0000-000000000000
+    Version:
+      type: integer
+      format: int64
+      minimum: 1
+    Scope:
+      type: object
+      additionalProperties: false
+      required:
+      - need_id
+      properties:
+        need_id:
+          type: string
+          format: uuid
+          not:
+            const: 00000000-0000-0000-0000-000000000000
+        application_id:
+          type: string
+          format: uuid
+          not:
+            const: 00000000-0000-0000-0000-000000000000
+      description: need_id обязателен в обоих входах. application_id отсутствует до
+        заявки. Scope выбирает client-service. Запрещены null/пустые UUID. При входе
+        из черновика B1 создаёт/возвращает связанную потребность.
+    AssignmentStatus:
+      type: string
+      enum:
+      - OFFERED
+      - PENDING_ACTIVATION
+      - ACTIVE
+      - DECLINED
+      - EXPIRED
+      - ACTIVATION_REJECTED
+      - CLOSED
+    Need:
+      type: object
+      additionalProperties: false
+      required:
+      - need_id
+      - need_version
+      properties:
+        need_id:
+          type: string
+          format: uuid
+          not:
+            const: 00000000-0000-0000-0000-000000000000
+        need_version:
+          type: integer
+          format: int64
+          minimum: 1
+        purpose:
+          $ref: ./common.yaml#/components/schemas/PurposeTag
+        purpose_description:
+          type: string
+          maxLength: 1000
+        requested_amount_kopecks:
+          type: integer
+          format: int64
+          minimum: 1
+        requested_term_months:
+          type: integer
+          minimum: 1
+        max_payment_kopecks:
+          type: integer
+          format: int64
+          minimum: 1
+        minimum_useful_amount_kopecks:
+          type: integer
+          format: int64
+          minimum: 1
+      description: Неполная потребность допустима. Отсутствующее поле опускается,
+        нулём не заменяется. Денежные значения — RUB. Финансовые поля не входят в
+        события первого участка.
+    CreateNeed:
+      type: object
+      additionalProperties: false
+      required: []
+      properties:
+        purpose:
+          $ref: ./common.yaml#/components/schemas/PurposeTag
+        purpose_description:
+          type: string
+          maxLength: 1000
+        requested_amount_kopecks:
+          type: integer
+          format: int64
+          minimum: 1
+        requested_term_months:
+          type: integer
+          minimum: 1
+        max_payment_kopecks:
+          type: integer
+          format: int64
+          minimum: 1
+        minimum_useful_amount_kopecks:
+          type: integer
+          format: int64
+          minimum: 1
+      description: 'Пустой объект допустим: потребность можно уточнить позже.'
+    AssistanceRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - consent_version
+      properties:
+        need_id:
+          type: string
+          format: uuid
+          not:
+            const: 00000000-0000-0000-0000-000000000000
+        application_id:
+          type: string
+          format: uuid
+          not:
+            const: 00000000-0000-0000-0000-000000000000
+        expected_need_version:
+          type: integer
+          format: int64
+          minimum: 1
+        expected_application_version:
+          type: integer
+          format: int64
+          minimum: 1
+        consent_version:
+          type: integer
+          format: int64
+          minimum: 1
+      oneOf:
+      - required:
+        - need_id
+        - expected_need_version
+        not:
+          anyOf:
+          - required:
+            - application_id
+          - required:
+            - expected_application_version
+      - required:
+        - application_id
+        - expected_application_version
+        not:
+          anyOf:
+          - required:
+            - need_id
+          - required:
+            - expected_need_version
+      description: Один из двух входов. org_id/agent_id не принимаются от клиента.
+        consent_version — версия опубликованного текста согласия, а не grant_version.
+    Assistance:
+      type: object
+      additionalProperties: false
+      required:
+      - assistance_id
+      - assistance_request_id
+      - org_id
+      - scope
+      - request_version
+      - consent_version
+      - lifecycle
+      - created_at
+      properties:
+        assistance_id:
+          type: string
+          format: uuid
+          not:
+            const: 00000000-0000-0000-0000-000000000000
+        assistance_request_id:
+          type: string
+          format: uuid
+          not:
+            const: 00000000-0000-0000-0000-000000000000
+        org_id:
+          type: string
+          format: uuid
+          not:
+            const: 00000000-0000-0000-0000-000000000000
+        scope:
+          $ref: '#/components/schemas/Scope'
+        request_version:
+          type: integer
+          format: int64
+          minimum: 1
+        consent_version:
+          type: integer
+          format: int64
+          minimum: 1
+        lifecycle:
+          type: string
+          enum:
+          - OPEN
+          - CLOSED
+        created_at:
+          type: string
+          format: date-time
+        closed_at:
+          type: string
+          format: date-time
+        close_reason:
+          type: string
+          enum:
+          - CLIENT_CANCELLED
+          - DRAFT_DELETED
+          - NEED_COMPLETED
+          - APPLICATION_TERMINAL
+        assignment:
+          $ref: '#/components/schemas/Assignment'
+        assignment_projection_updated_at:
+          type: string
+          format: date-time
+      description: Авторитетный lifecycle client-service. OPEN не означает назначение
+        или доступ агента. Очередь и assignment принадлежат A1. Optional assignment
+        — собственная проекция agent.events, может отставать; её ACTIVE не заменяет
+        grant. После CLOSED новые назначения не показываются.
+      allOf:
+      - if:
+          properties:
+            lifecycle:
+              const: CLOSED
+          required:
+          - lifecycle
+        then:
+          required:
+          - closed_at
+          - close_reason
+    Assignment:
+      type: object
+      additionalProperties: false
+      required:
+      - assignment_id
+      - assignment_version
+      - assistance_id
+      - assistance_request_id
+      - request_version
+      - org_id
+      - scope
+      - agent_id
+      - status
+      - offered_at
+      - expires_at
+      properties:
+        assignment_id:
+          type: string
+          format: uuid
+          not:
+            const: 00000000-0000-0000-0000-000000000000
+        assignment_version:
+          type: integer
+          format: int64
+          minimum: 1
+        assistance_id:
+          type: string
+          format: uuid
+          not:
+            const: 00000000-0000-0000-0000-000000000000
+        assistance_request_id:
+          type: string
+          format: uuid
+          not:
+            const: 00000000-0000-0000-0000-000000000000
+        request_version:
+          type: integer
+          format: int64
+          minimum: 1
+        org_id:
+          type: string
+          format: uuid
+          not:
+            const: 00000000-0000-0000-0000-000000000000
+        scope:
+          $ref: '#/components/schemas/Scope'
+        agent_id:
+          type: string
+          format: uuid
+          not:
+            const: 00000000-0000-0000-0000-000000000000
+        status:
+          $ref: '#/components/schemas/AssignmentStatus'
+        offered_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        grant_id:
+          type: string
+          format: uuid
+          not:
+            const: 00000000-0000-0000-0000-000000000000
+        grant_version:
+          type: integer
+          format: int64
+          minimum: 1
+        reason:
+          type: string
+          enum:
+          - AGENT_DECLINED
+          - OFFER_TIMEOUT
+          - REQUEST_CLOSED
+          - SCOPE_CHANGED
+          - CLIENT_CANCELLED
+          - DRAFT_DELETED
+          - APPLICATION_TERMINAL
+      description: Без финансов, документов и имени компании до активации. expires_at
+        ограничивает только OFFERED; PENDING_ACTIVATION не истекает по этому таймеру.
+        ACTIVE требует grant_id/grant_version.
+      allOf:
+      - if:
+          properties:
+            status:
+              const: ACTIVE
+          required:
+          - status
+        then:
+          required:
+          - grant_id
+          - grant_version
+      - if:
+          properties:
+            status:
+              enum:
+              - OFFERED
+              - PENDING_ACTIVATION
+          required:
+          - status
+        then:
+          not:
+            anyOf:
+            - required:
+              - grant_id
+            - required:
+              - grant_version
+    Grant:
+      type: object
+      additionalProperties: false
+      required:
+      - grant_id
+      - grant_version
+      - assistance_id
+      - assistance_request_id
+      - assignment_id
+      - agent_id
+      - org_id
+      - scope
+      - status
+      - activated_at
+      properties:
+        grant_id:
+          type: string
+          format: uuid
+          not:
+            const: 00000000-0000-0000-0000-000000000000
+        grant_version:
+          type: integer
+          format: int64
+          minimum: 1
+        assistance_id:
+          type: string
+          format: uuid
+          not:
+            const: 00000000-0000-0000-0000-000000000000
+        assistance_request_id:
+          type: string
+          format: uuid
+          not:
+            const: 00000000-0000-0000-0000-000000000000
+        assignment_id:
+          type: string
+          format: uuid
+          not:
+            const: 00000000-0000-0000-0000-000000000000
+        agent_id:
+          type: string
+          format: uuid
+          not:
+            const: 00000000-0000-0000-0000-000000000000
+        org_id:
+          type: string
+          format: uuid
+          not:
+            const: 00000000-0000-0000-0000-000000000000
+        scope:
+          $ref: '#/components/schemas/Scope'
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - REVOKED
+        activated_at:
+          type: string
+          format: date-time
+      description: Авторитетен только client-service. grant_id/version из кеша не
+        заменяют онлайн-проверку.
+    ActivationCommand:
+      type: object
+      additionalProperties: false
+      required:
+      - assistance_request_id
+      - request_version
+      - assignment_id
+      - agent_id
+      - org_id
+      - scope
+      properties:
+        assistance_request_id:
+          type: string
+          format: uuid
+          not:
+            const: 00000000-0000-0000-0000-000000000000
+        request_version:
+          type: integer
+          format: int64
+          minimum: 1
+        assignment_id:
+          type: string
+          format: uuid
+          not:
+            const: 00000000-0000-0000-0000-000000000000
+        agent_id:
+          type: string
+          format: uuid
+          not:
+            const: 00000000-0000-0000-0000-000000000000
+        org_id:
+          type: string
+          format: uuid
+          not:
+            const: 00000000-0000-0000-0000-000000000000
+        scope:
+          $ref: '#/components/schemas/Scope'
+      description: Trusted service command после принятия агентом. A1 берёт agent_id
+        из принятого назначения, не из пользовательского тела. B1 сверяет каждый ID/scope
+        с авторитетным открытым запросом.
+    AccessCheck:
+      type: object
+      additionalProperties: false
+      required:
+      - assignment_id
+      - grant_id
+      - scope
+      properties:
+        assignment_id:
+          type: string
+          format: uuid
+          not:
+            const: 00000000-0000-0000-0000-000000000000
+        grant_id:
+          type: string
+          format: uuid
+          not:
+            const: 00000000-0000-0000-0000-000000000000
+        scope:
+          $ref: '#/components/schemas/Scope'
+    AccessDecision:
+      type: object
+      additionalProperties: false
+      required:
+      - grant
+      - checked_at
+      properties:
+        grant:
+          $ref: '#/components/schemas/Grant'
+        checked_at:
+          type: string
+          format: date-time
+      description: 200 только при актуальном ACTIVE grant, совпадении scope и JWT
+        sub=agent_id. Результат не является кешируемым capability.
+  parameters:
+    AssignmentId:
+      name: assignment_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+        not:
+          const: 00000000-0000-0000-0000-000000000000
+    AssistanceId:
+      name: assistance_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+        not:
+          const: 00000000-0000-0000-0000-000000000000

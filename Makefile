@@ -30,7 +30,11 @@ OPENAPI_OUTPUT_DIRS := \
 	pkg/api/common \
 	services/auth/internal/generated \
 	services/client-service/internal/generated \
-	services/bank-service/internal/generated
+	services/bank-service/internal/generated \
+	pkg/api/assistance \
+	services/agent-service/internal/generated \
+	services/client-service/internal/generated/assistance \
+	services/client-service/internal/generated/assistanceinternal
 
 .PHONY: help require-env gen gen-openapi lint docs-up docs-down docs-logs gateway-up gateway-down gateway-reload gateway-logs demo-up demo-reset infra-up infra-down infra-ps infra-logs bank-run bank-up bank-down bank-logs bank-db-up bank-db-down bank-db-status bank-demo-seed bank-submitted-smoke bank-info-smoke bank-outbox-test bank-decision-test bank-audit-test bank-catalog-test bank-offer-test bank-cancel-test bank-signing-test bank-offer-expiry-test
 .PHONY: web-install web-gen web-dev web-mock web-build web-up web-down web-logs
@@ -227,6 +231,10 @@ gen-openapi:
 	$(OAPI_CODEGEN) -config api/codegen/auth.yaml api/auth.yaml
 	$(OAPI_CODEGEN) -config api/codegen/client.yaml api/client.yaml
 	$(OAPI_CODEGEN) -config api/codegen/bank.yaml api/bank.yaml
+	$(OAPI_CODEGEN) -config api/codegen/assistance-common.yaml api/assistance-common.yaml
+	$(OAPI_CODEGEN) -config api/codegen/agent.yaml api/agent.yaml
+	$(OAPI_CODEGEN) -config api/codegen/client-assistance.yaml api/client-assistance.yaml
+	$(OAPI_CODEGEN) -config api/codegen/client-assistance-internal.yaml api/client-assistance-internal.yaml
 
 lint:
 	$(GOLANGCI_LINT) run ./...

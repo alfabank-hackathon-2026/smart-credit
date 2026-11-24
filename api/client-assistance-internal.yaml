@@ -1,0 +1,170 @@
+openapi: 3.1.0
+info:
+  title: Smart Credit Internal Assistance API — proposal
+  version: 0.1.0-draft
+  description: Владелец B1, потребитель A1. Не публиковать через внешний nginx. Подробности
+    доверия в api/README.md. Проект C0 для согласования, реализации пока нет.
+servers:
+- url: /
+security:
+- ServiceAuth: []
+paths:
+  /internal/client/assistances/{assistance_id}/activate-grant:
+    post:
+      operationId: activateAssistanceGrant
+      summary: Активировать grant принятого назначения
+      x-required-role: agent-service
+      responses:
+        '200':
+          description: Успешный результат.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: ./assistance-common.yaml#/components/schemas/Grant
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '410':
+          $ref: '#/components/responses/Error410'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ./assistance-common.yaml#/components/schemas/ActivationCommand
+      parameters:
+      - $ref: ./assistance-common.yaml#/components/parameters/AssistanceId
+      - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+      description: 'Background service command без JWT пользователя; доверенный A1
+        удостоверяет принятие. B1 блокирует request/assistance и grant, проверяет
+        OPEN, request_version, org_id и точный scope; создаёт один grant на assignment_id
+        и AssistanceGrantActivated в своей транзакции. Отмена/удаление выигрывает
+        по состоянию B1. Другой активный assignment → 409. Повтор не активирует отозванный
+        grant: REQUEST_CLOSED/RESULT_DELETED проверяются перед возвратом сохранённого
+        результата.'
+  /internal/client/assistances/{assistance_id}/check-access:
+    post:
+      operationId: checkAssistanceAccess
+      summary: Проверить текущий доступ конкретного агента
+      x-required-role: AGENT via agent-service
+      responses:
+        '200':
+          description: Успешный результат.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: ./assistance-common.yaml#/components/schemas/AccessDecision
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ./assistance-common.yaml#/components/schemas/AccessCheck
+      parameters:
+      - $ref: ./assistance-common.yaml#/components/parameters/AssistanceId
+      security:
+      - ServiceAuth: []
+        AgentIdentity: []
+      description: Read-only. Обе идентичности обязательны; JWT sub должен совпасть
+        с grant.agent_id. Сервер сверяет assignment_id, grant_id, assistance_id, org_id
+        из своих связей и точный scope. Отозванный/чужой grant → 404. Не кешировать
+        положительный ответ; реальные чтения/команды B1 повторяют проверку в своей
+        транзакции. check-access не разрешает последующую запись сам по себе.
+components:
+  securitySchemes:
+    ServiceAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 'Отдельный подписанный service JWT agent-service: pin issuer, audience=client-service,
+        sub=agent-service, RS256, kid, короткий exp. Отдельные ключи от пользовательского
+        auth.'
+    AgentIdentity:
+      type: apiKey
+      in: header
+      name: X-Agent-Authorization
+      description: Bearer <исходный access JWT AGENT>; B1 сам проверяет подпись auth
+        JWKS, issuer/audience/expiry/role и sub. Это не свободный actor_id.
+  responses:
+    Error400:
+      description: Некорректный JSON, UUID или обязательный заголовок.
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem
+    Error401:
+      description: Не прошла проверка токена/сервисной идентичности.
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem
+    Error403:
+      description: Роль или действие не разрешены.
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem
+    Error404:
+      description: Объект отсутствует либо недоступен вызывающему.
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem
+    Error409:
+      description: VERSION_CONFLICT, ASSISTANCE_ALREADY_OPEN, IDEMPOTENCY_CONFLICT,
+        ASSIGNMENT_STATE_CONFLICT, OFFER_EXPIRED, REQUEST_CLOSED или SCOPE_CHANGED.
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem
+    Error410:
+      description: 'RESULT_DELETED: известный собственный результат удалён; не воскрешать.'
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem
+    Error422:
+      description: Не выполнены предметные ограничения.
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem
+    Error503:
+      description: Временная недоступность; повторить с тем же ключом.
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem
