@@ -8,7 +8,7 @@
 
 - Установите и запустите **Docker** с плагином **Docker Compose v2** (Docker Desktop на macOS/Windows, Docker Engine с Compose на Linux). Выделите Docker не меньше 4 CPU и 8 ГБ памяти. На Windows команды ниже выполняйте в WSL2. Если Ollama работает на том же компьютере, ориентируйтесь на 16 ГБ общей памяти и более.
 - Установите **`make`** и **Go** с поддержкой toolchain `1.27.1` из [go.mod](go.mod). Makefile использует Go для миграций и создания демо-учёток. При первом запуске понадобятся интернет и время на образы, модули Go и сборку контейнеров. Node.js и Python отдельно устанавливать не нужно.
-- Проверьте `docker compose version`, `go version` и `make --version`. Убедитесь, что доступны порты стенда: `3000` (web), `8000` (Swagger/API), `8080`, `8081`, `8082`, `8083`, `5432`, `9092`, `50051`–`50053`. Их публикация задана в [Compose](deploy/docker-compose.yml); если порт занят, освободите его или измените соответствующую настройку.
+- Проверьте `docker compose version`, `go version` и `make --version`. Убедитесь, что доступны порты стенда: `3000` (web), `8000` (Client Gateway), `8001` (Backoffice Gateway), `8080`, `8081`, `8082`, `8083`, `5432`, `9092`, `50051`–`50053`. Их публикация задана в [Compose](deploy/docker-compose.yml); если порт занят, освободите его или измените соответствующую настройку.
 
 ### 2. Создайте локальный `.env`
 
@@ -75,7 +75,7 @@ AUTH_DEV_ANALYST_PASSWORD=analyst
 make demo-up
 ```
 
-Команда поднимает инфраструктуру, сервисы, `web` и Swagger, применяет миграции и загружает демо-учётки и данные банка. Откройте [кабинет клиента](http://localhost:3000/cabinet), [рабочее место банка](http://localhost:3000/bank) или [Swagger](http://localhost:8000/docs/). Адреса соответствуют портам по умолчанию из `.env.example`.
+Команда поднимает инфраструктуру, сервисы, `web` и Swagger, применяет миграции и загружает демо-учётки и данные банка. Откройте [кабинет клиента](http://localhost:3000/cabinet), [рабочее место банка](http://localhost:3000/bank) или [Swagger](http://localhost:8081). Адреса соответствуют портам по умолчанию из `.env.example`.
 
 **Показать полный путь** (так же он проходит на публичном стенде):
 
@@ -149,7 +149,7 @@ Ollama остаётся отдельным процессом: `make infra-down`
 | Компонент | Кратко | Подробный README |
 |---|---|---|
 | `web` | Кабинет клиента и рабочее место банка. | [web](web/README.md) |
-| `gateway` / Swagger | Единый API-адрес и просмотр контрактов. | [deploy](deploy/README.md) |
+| `client-gateway` / `backoffice-gateway` / Swagger | Отдельные входы клиента и банка; просмотр контрактов. | [deploy](deploy/README.md) |
 | `auth` | Учётки, роли и токены. | [auth](services/auth/README.md) |
 | `client-service` | Клиентская заявка и её публичное состояние. | [client-service](services/client-service/README.md) |
 | `bank-service` | Банковское дело, правила и решение. | [bank-service](services/bank-service/README.md) |

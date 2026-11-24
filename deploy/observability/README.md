@@ -69,3 +69,5 @@ python3 scripts/observability_smoke.py
 ```
 
 Smoke создаёт заявку и обновляет профиль тестовой учётной записи. Используйте его только на демо с синтетическими данными. Если указали свои пароли, передайте переменные `AUTH_DEV_CLIENT_PASSWORD`, `AUTH_DEV_ANALYST_PASSWORD`, `OBS_GRAFANA_USER` и `OBS_GRAFANA_PASSWORD` в окружении процесса.
+
+При отдельных Gateway у observability_smoke.py задавайте --api для клиентского входа и --backoffice-api для банковского (по умолчанию 8000/8001). При проверке через web-origin задайте обеим опциям один адрес web.

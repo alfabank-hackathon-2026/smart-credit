@@ -5,12 +5,18 @@ import react from "@vitejs/plugin-react";
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   const root = loadEnv(mode, fileURLToPath(new URL("..", import.meta.url)), "");
-  const target = env.WEB_API_PROXY ?? `http://127.0.0.1:${root.GATEWAY_PORT || "8000"}`;
+  const clientTarget = env.WEB_CLIENT_API_PROXY ?? env.WEB_API_PROXY
+    ?? `http://127.0.0.1:${root.CLIENT_GATEWAY_PORT || root.GATEWAY_PORT || "8000"}`;
+  const backofficeTarget = env.WEB_BACKOFFICE_API_PROXY ?? env.WEB_API_PROXY
+    ?? `http://127.0.0.1:${root.BACKOFFICE_GATEWAY_PORT || "8001"}`;
   return {
     plugins: [react()],
     server: {
       port: 5173,
-      proxy: env.VITE_API_MOCK === "true" ? undefined : { "/api": { target, changeOrigin: false } },
+      proxy: env.VITE_API_MOCK === "true" ? undefined : {
+        "/api/backoffice": { target: backofficeTarget, changeOrigin: false },
+        "/api": { target: clientTarget, changeOrigin: false },
+      },
     },
   };
 });

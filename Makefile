@@ -16,7 +16,8 @@ ASSISTANT_PORT ?= 50052
 BUREAU_PORT ?= 50053
 OLLAMA_MODEL ?= qwen2.5:7b
 SWAGGER_PORT ?= 8081
-GATEWAY_PORT ?= 8000
+CLIENT_GATEWAY_PORT ?= $(or $(GATEWAY_PORT),8000)
+BACKOFFICE_GATEWAY_PORT ?= 8001
 AUTH_DATABASE_URL ?= postgres://auth_user:$(AUTH_DB_PASSWORD)@127.0.0.1:$(POSTGRES_PORT)/auth_db?sslmode=disable
 WEB_PORT ?= 3000
 BANK_DATABASE_URL ?= postgres://bank_user:$(BANK_DB_PASSWORD)@127.0.0.1:$(POSTGRES_PORT)/bank_db?sslmode=disable
@@ -77,9 +78,10 @@ help:
 	@echo 'make docs-up          Запустить Swagger UI для всех API'
 	@echo 'make docs-down        Остановить и удалить Swagger UI'
 	@echo 'make docs-logs        Показать логи Swagger UI'
-	@echo 'make gateway-up       Запустить nginx gateway и Swagger UI'
+	@echo 'make gateway-up       Запустить Gateway клиента/банка и Swagger UI'
 	@echo 'make demo-up          Запустить полный демо-стенд: web, API, Swagger и сиды'
-	@echo 'make gateway-down     Остановить и удалить gateway и Swagger UI'
+	@echo 'make gateway-down     Остановить Gateway клиента/банка'
+	@echo 'make gateway-smoke-test Проверить nginx и границы Gateway в отдельном стенде'
 	@echo 'make gateway-reload   Проверить и перечитать конфигурацию nginx'
 	@echo 'make gateway-logs     Показать логи gateway'
 	@echo 'make infra-up         Запустить Postgres и Kafka, создать топики'
@@ -265,18 +267,26 @@ docs-logs: require-env
 	$(COMPOSE) logs -f swagger-ui
 
 gateway-up: require-env
-	$(COMPOSE) up -d --wait swagger-ui gateway
-	@echo 'Swagger UI with API gateway: http://localhost:$(GATEWAY_PORT)/docs/'
+	$(COMPOSE) up -d --wait swagger-ui client-gateway backoffice-gateway
+	@echo 'Client Gateway: http://localhost:$(CLIENT_GATEWAY_PORT)/api/client/'
+	@echo 'Backoffice Gateway: http://localhost:$(BACKOFFICE_GATEWAY_PORT)/api/backoffice/'
+	@echo 'Swagger UI: http://localhost:$(SWAGGER_PORT)'
 
 gateway-down: require-env
-	$(COMPOSE) rm -sf gateway swagger-ui
+	$(COMPOSE) rm -sf client-gateway backoffice-gateway
 
 gateway-reload: require-env
-	$(COMPOSE) exec gateway nginx -t
-	$(COMPOSE) exec gateway nginx -s reload
+	$(COMPOSE) exec client-gateway nginx -t
+	$(COMPOSE) exec backoffice-gateway nginx -t
+	$(COMPOSE) exec client-gateway nginx -s reload
+	$(COMPOSE) exec backoffice-gateway nginx -s reload
 
 gateway-logs: require-env
-	$(COMPOSE) logs -f gateway
+	$(COMPOSE) logs -f client-gateway backoffice-gateway
+
+.PHONY: gateway-smoke-test
+gateway-smoke-test:
+	python3 scripts/gateway_docker_smoke.py
 
 .PHONY: observability-config observability-up
 observability-config:
@@ -297,7 +307,7 @@ demo-up: require-env
 	@$(MAKE) bank-demo-seed
 	@$(MAKE) gateway-up
 	@$(MAKE) web-up
-	@echo 'Swagger: http://localhost:$(GATEWAY_PORT)/docs/'
+	@echo 'Swagger: http://localhost:$(SWAGGER_PORT)'
 
 infra-up: require-env
 	$(COMPOSE) up -d --wait postgres kafka

@@ -48,6 +48,7 @@ def wait_for(check, label, timeout=75):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--api", default="http://127.0.0.1:8000")
+    parser.add_argument("--backoffice-api", default="http://127.0.0.1:8001")
     parser.add_argument("--jaeger", default="http://127.0.0.1:16686")
     parser.add_argument("--prometheus", default="http://127.0.0.1:9090")
     parser.add_argument("--grafana", default="http://127.0.0.1:3001")
@@ -59,7 +60,8 @@ def main():
     args = parser.parse_args()
 
     def api(path, **kwargs):
-        return request(args.api + "/api" + path, **kwargs)
+        base = args.backoffice_api if path.startswith("/backoffice/") else args.api
+        return request(base + "/api" + path, **kwargs)
 
     def authenticate(role):
         password = os.environ.get(f"AUTH_DEV_{role.upper()}_PASSWORD", f"demo-{role}")
