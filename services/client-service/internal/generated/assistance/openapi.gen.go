@@ -575,6 +575,22 @@ func (response RequestCreditAssistance409ApplicationProblemPlusJSONResponse) Vis
 	return err
 }
 
+type RequestCreditAssistance410ApplicationProblemPlusJSONResponse struct {
+	Error410ApplicationProblemPlusJSONResponse
+}
+
+func (response RequestCreditAssistance410ApplicationProblemPlusJSONResponse) VisitRequestCreditAssistanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(410)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RequestCreditAssistance422ApplicationProblemPlusJSONResponse struct {
 	Error422ApplicationProblemPlusJSONResponse
 }
