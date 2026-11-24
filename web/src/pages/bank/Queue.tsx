@@ -4,10 +4,10 @@ import { bankApi } from "../../api/http";
 import { call } from "../../api/problem";
 import type { BankStatus, CaseListItem } from "../../api/types";
 import { useSession } from "../../auth/session";
-import { Badge, ErrorNote, Loading, useAction, useTitle } from "../../components/ui";
+import { Select, Badge, ErrorNote, Loading, useAction, useTitle } from "../../components/ui";
 import { age, money, caseNumber, shortId } from "../../lib/format";
 import { bankStatusLabel, bankStatusTone } from "../../lib/labels";
-import { appendPage, mergeFirstPage, usePolling } from "../../lib/util";
+import { appendPage, isUuid, mergeFirstPage, usePolling } from "../../lib/util";
 import { QueueSummary, isStale } from "./QueueSummary";
 
 const statuses = Object.keys(bankStatusLabel) as BankStatus[];
@@ -15,50 +15,24 @@ const statuses = Object.keys(bankStatusLabel) as BankStatus[];
 export function QueuePage() {
   const { user } = useSession();
   const [params, setParams] = useSearchParams();
-  const status = (params.get("status") as BankStatus | null) ?? undefined;
-  const assignee = params.get("assignee") ?? undefined;
-  const stale = params.get("waiting") === "day";
-  const [items, setItems] = useState<CaseListItem[] | null>(null);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [error, setError] = useState<unknown>(null);
+  const status = statuses.find((value) => value === params.get("status"));
+  const assigneeParam = params.get("assignee") ?? "";
+  const assignedToAnalyst = isUuid(assigneeParam);
+  const assignee = assignedToAnalyst || assigneeParam === "me" || assigneeParam === "unassigned" ? assigneeParam : undefined;
+  const stale = status === "MANUAL_REVIEW" && params.get("waiting") === "day";
   const [all, setAll] = useState<{ items: CaseListItem[]; partial: boolean } | null>(null);
   useTitle("Очередь дел");
 
-  const extended = useRef(false);
-  const pager = useAction();
-  const query = { limit: 50, ...(status ? { status } : {}), ...(assignee ? { assignee } : {}) };
-
-  const load = useCallback(async () => {
+  const loadOverview = useCallback(async () => {
     try {
-      const [page, overview] = await Promise.all([
-        call(bankApi.GET("/backoffice/applications", { params: { query } })),
-        call(bankApi.GET("/backoffice/applications", { params: { query: { limit: 100 } } })),
-      ]);
-      setItems((prev) => (extended.current ? mergeFirstPage(prev, page.items) : page.items));
-      if (!extended.current) setCursor(page.next_cursor ?? null);
+      const overview = await call(bankApi.GET("/backoffice/applications", { params: { query: { limit: 100 } } }));
       setAll({ items: overview.items, partial: !!overview.next_cursor });
-      setError(null);
-    } catch (e) {
-      setError(e);
+    } catch {
+      // The list remains usable while an overview request fails.
     }
-  }, [status, assignee]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    extended.current = false;
-    setItems(null);
-    void load();
-  }, [load]);
-  usePolling(load, 8000, true);
-
-  function more() {
-    if (!cursor || pager.busy) return;
-    void pager.run(async () => {
-      const page = await call(bankApi.GET("/backoffice/applications", { params: { query: { ...query, cursor } } }));
-      extended.current = true;
-      setItems((prev) => appendPage(prev, page.items));
-      setCursor(page.next_cursor ?? null);
-    });
-  }
+  }, []);
+  useEffect(() => void loadOverview(), [loadOverview]);
+  usePolling(loadOverview, 8000, true);
 
   function filter(key: string, value: string) {
     const next = new URLSearchParams(params);
@@ -67,8 +41,6 @@ export function QueuePage() {
     if (key === "status") next.delete("waiting");
     setParams(next);
   }
-
-  const rows = items && stale ? items.filter((c) => isStale(c)).sort((a, b) => a.created_at.localeCompare(b.created_at)) : items;
 
   return (
     <>
@@ -86,22 +58,23 @@ export function QueuePage() {
       <div className="filters">
         <label>
           Статус
-          <select value={status ?? ""} onChange={(e) => filter("status", e.target.value)}>
+          <Select value={status ?? ""} onChange={(e) => filter("status", e.target.value)}>
             <option value="">Все</option>
             {statuses.map((s) => (
               <option key={s} value={s}>
                 {bankStatusLabel[s]}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label>
           Исполнитель
-          <select value={assignee ?? ""} onChange={(e) => filter("assignee", e.target.value)}>
+          <Select value={assignee ?? ""} onChange={(e) => filter("assignee", e.target.value)}>
             <option value="">Все</option>
             <option value="me">Мои</option>
             <option value="unassigned">Свободные</option>
-          </select>
+            {assignedToAnalyst && <option value={assigneeParam}>Выбранный аналитик</option>}
+          </Select>
         </label>
       </div>
       {stale && (
@@ -112,6 +85,45 @@ export function QueuePage() {
           </button>
         </p>
       )}
+      <QueueResults key={JSON.stringify([status, assignee])} status={status} assignee={assignee} stale={stale} me={user?.id} />
+    </>
+  );
+}
+
+function QueueResults({ status, assignee, stale, me }: { status?: BankStatus; assignee?: string; stale: boolean; me?: string }) {
+  const [items, setItems] = useState<CaseListItem[] | null>(null);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const extended = useRef(false);
+  const pager = useAction();
+
+  const load = useCallback(async () => {
+    try {
+      const page = await call(bankApi.GET("/backoffice/applications", { params: { query: { limit: 50, status, assignee } } }));
+      setItems((prev) => (extended.current ? mergeFirstPage(prev, page.items) : page.items));
+      if (!extended.current) setCursor(page.next_cursor ?? null);
+      setError(null);
+    } catch (e) {
+      setError(e);
+    }
+  }, [status, assignee]);
+
+  useEffect(() => void load(), [load]);
+  usePolling(load, 8000, true);
+
+  function more() {
+    if (!cursor || pager.busy) return;
+    void pager.run(async () => {
+      const page = await call(bankApi.GET("/backoffice/applications", { params: { query: { limit: 50, status, assignee, cursor } } }));
+      extended.current = true;
+      setItems((prev) => appendPage(prev, page.items));
+      setCursor(page.next_cursor ?? null);
+    });
+  }
+
+  const rows = items && stale ? items.filter((c) => isStale(c)).sort((a, b) => a.created_at.localeCompare(b.created_at)) : items;
+  return (
+    <>
       <ErrorNote error={error} onRetry={load} />
       <ErrorNote error={pager.error} onRetry={more} />
       {!items && !error && <Loading />}
@@ -139,7 +151,7 @@ export function QueuePage() {
                   <td>
                     <Badge tone={bankStatusTone[c.status]}>{bankStatusLabel[c.status]}</Badge>
                   </td>
-                  <td>{!c.assignee_id ? <span className="muted">свободно</span> : c.assignee_id === user?.id ? "вы" : "другой аналитик"}</td>
+                  <td>{!c.assignee_id ? <span className="muted">свободно</span> : c.assignee_id === me ? "вы" : "другой аналитик"}</td>
                   <td className="num">{age(c.created_at)}</td>
                 </tr>
               ))}

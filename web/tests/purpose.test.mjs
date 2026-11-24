@@ -4,7 +4,7 @@ import { validateInfoValue, validatePurposeDescription } from "../src/lib/applic
 
 test("OTHER is a valid purpose and requires a nonblank explanation", () => {
   assert.equal(validateInfoValue("APPLICATION_PURPOSE", "OTHER"), null);
-  assert.match(validatePurposeDescription("OTHER", "   "), /опишите/);
+  assert.match(validatePurposeDescription("OTHER", "   "), /опишите/i);
   assert.equal(validatePurposeDescription("OTHER", "Ремонт помещения и закупка сырья"), null);
 });
 

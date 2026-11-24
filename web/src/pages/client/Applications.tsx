@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import { clientApi } from "../../api/http";
 import { call } from "../../api/problem";
 import type { ApplicationListItem } from "../../api/types";
-import { MiniTrack } from "../../components/Pipeline";
 import { Badge, ErrorNote, Loading, useAction, useTitle } from "../../components/ui";
 import { date, moneyShort } from "../../lib/format";
 import { clientStatusLabel, clientStatusTone } from "../../lib/labels";
@@ -85,11 +84,10 @@ export function ApplicationsPage() {
                         <span className="app-row-amount">{moneyShort(item.amount)}</span>
                         <span className="app-row-main">
                           <strong>{productName(products[item.product_id]?.name ?? "Кредит")}</strong>
-                          <span>{systemMessage(item.next_action)}</span>
+                          <span>{item.status === "DRAFT" ? "Продолжить заполнение" : systemMessage(item.next_action)}</span>
                         </span>
                         <span className="app-row-status">
                           <Badge tone={clientStatusTone[item.status]}>{clientStatusLabel[item.status]}</Badge>
-                          <MiniTrack status={item.status} />
                         </span>
                         <span className="app-row-date">{date(item.created_at)}</span>
                       </Link>

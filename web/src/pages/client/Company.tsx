@@ -5,7 +5,8 @@ import { ApiError, call } from "../../api/problem";
 import type { CompanyProfile, LegalForm, TaxRegime } from "../../api/types";
 import { useSession } from "../../auth/session";
 import { MoneyInput } from "../../components/inputs";
-import { Choices, ErrorNote, Field, Loading, useAction, useTitle } from "../../components/ui";
+import { Select, Choices, ErrorNote, Field, Loading, useAction, useTitle } from "../../components/ui";
+import { limitCodePoints } from "../../lib/applicationValidation";
 import { demoCompany, demoProfile } from "../../lib/demoCompanies";
 import { rub } from "../../lib/format";
 import { registryLinks } from "../../lib/external";
@@ -35,6 +36,9 @@ type Draft = {
 };
 
 type Errors = Partial<Record<keyof Draft, string>>;
+
+const COMPANY_NAME_MAX_LENGTH = 256;
+const OKVED_MAX_LENGTH = 16;
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -78,17 +82,21 @@ function validate(d: Draft): Errors {
     e.inn = d.legal_form === "IP" ? "У предпринимателя ИНН из 12 цифр." : "У ООО ИНН из 10 цифр.";
   if (!d.legal_form) e.legal_form = "Выберите форму бизнеса.";
   if (!d.name.trim()) e.name = d.legal_form === "IP" ? "Укажите ФИО предпринимателя, как в ЕГРИП." : "Укажите название, как в ЕГРЮЛ.";
+  else if ([...d.name.trim()].length > COMPANY_NAME_MAX_LENGTH) e.name = `Не больше ${COMPANY_NAME_MAX_LENGTH} символов.`;
   if (!/^\d{2}(\.\d{1,2}){0,2}$/.test(d.okved.trim())) e.okved = "Код вида деятельности в формате 10.71 или 47.";
   if (!d.registered_at) e.registered_at = "Укажите дату регистрации.";
   else if (d.registered_at > today()) e.registered_at = "Дата регистрации не может быть в будущем.";
-  if (!d.regimes.length) e.regimes = "Отметьте хотя бы один налоговый режим или «Не знаю».";
-  if (!d.regime_since) e.regime_since = "Укажите, с какой даты действует режим.";
-  else if (d.regime_since > today()) e.regime_since = "Дата не может быть в будущем.";
-  if (!d.period_from || !d.period_to || d.period_from >= d.period_to) e.period_to = "Конец периода должен быть позже начала.";
-  if (!d.obligations_as_of || d.obligations_as_of > today()) e.obligations_as_of = "Укажите дату не позже сегодняшней.";
-  if (d.revenue === null) e.revenue = "Введите сумму числом или оставьте поле пустым.";
-  if (d.profit === null) e.profit = "Введите сумму числом или оставьте поле пустым.";
-  if (d.obligations === null) e.obligations = "Введите сумму числом или оставьте поле пустым.";
+  if (!isMock) {
+    if (!d.regimes.length) e.regimes = "Отметьте хотя бы один налоговый режим или «Не знаю».";
+    if (!d.regime_since) e.regime_since = "Укажите, с какой даты действует режим.";
+    else if (d.regime_since > today()) e.regime_since = "Дата не может быть в будущем.";
+    if (!d.period_from || !d.period_to || d.period_from >= d.period_to) e.period_to = "Конец периода должен быть позже начала.";
+    if (!d.obligations_as_of || d.obligations_as_of > today()) e.obligations_as_of = "Укажите дату не позже сегодняшней.";
+  }
+  for (const field of ["revenue", "profit", "obligations"] as const) {
+    if (isMock && d[field] == null) e[field] = "Укажите сумму числом.";
+    else if (d[field] === null) e[field] = "Введите сумму числом или оставьте поле пустым.";
+  }
   return e;
 }
 
@@ -98,12 +106,14 @@ function toProfile(d: Draft): CompanyProfile {
     name: d.name.trim(),
     okved: d.okved.trim(),
     registered_at: d.registered_at,
-    profile_schema_version: 2,
-    legal_form: d.legal_form,
-    tax_periods: [{ from: d.regime_since, regimes: d.regimes, vat_status: d.vat_status }],
-    financial_period: { from: d.period_from, to: d.period_to },
-    financial_basis: d.financial_basis,
-    obligations_as_of: d.obligations_as_of,
+    ...(!isMock ? {
+      profile_schema_version: 2,
+      legal_form: d.legal_form,
+      tax_periods: [{ from: d.regime_since, regimes: d.regimes, vat_status: d.vat_status }],
+      financial_period: { from: d.period_from, to: d.period_to },
+      financial_basis: d.financial_basis,
+      obligations_as_of: d.obligations_as_of,
+    } : {}),
     ...(d.revenue != null ? { revenue_12m: rub(d.revenue) } : {}),
     ...(d.profit != null ? { profit_12m: rub(d.profit) } : {}),
     ...(d.obligations != null ? { obligations: rub(d.obligations) } : {}),
@@ -112,18 +122,18 @@ function toProfile(d: Draft): CompanyProfile {
 
 const formCopy: Record<LegalForm, { hint: string; namePlaceholder: string; nameLabel: string; registered: string; note: string }> = {
   IP: {
-    hint: "ИНН из 12 цифр, учёт по налоговому режиму, баланс не нужен",
+    hint: "ИНН из 12 цифр",
     namePlaceholder: "ИП Иванов Иван Иванович",
     nameLabel: "ФИО предпринимателя",
     registered: "Дата регистрации ИП",
-    note: "Для ИП банк смотрит на налоговый режим: при патенте попросит патент, при УСН — декларацию или книгу учёта доходов.",
+    note: "Документы для ИП зависят от налогового режима.",
   },
   LLC: {
-    hint: "ИНН из 10 цифр, бухгалтерская отчётность, проверка руководителя и учредителей",
+    hint: "ИНН из 10 цифр",
     namePlaceholder: "ООО «Северная пекарня»",
     nameLabel: "Название компании",
     registered: "Дата регистрации компании",
-    note: "Для ООО банк дополнительно проверяет руководителя и владельцев, а годовую отчётность может взять из ГИР БО.",
+    note: "Банк проверит компанию, руководителя и владельцев.",
   },
 };
 
@@ -225,7 +235,7 @@ export function CompanyPage() {
         <h1>Сведения о бизнесе</h1>
       </div>
       <p className="lead">
-        Заполните один раз — данные подставятся в каждую новую заявку. От формы бизнеса зависит, какие документы попросит банк.
+        Данные из профиля подставляются в новые заявки.
       </p>
 
       {scenario && version === null && (
@@ -252,9 +262,12 @@ export function CompanyPage() {
           options={(["IP", "LLC"] as LegalForm[]).map((f) => ({
             value: f,
             label: legalFormLabel[f],
-            hint: innForm && innForm !== f ? "Не подходит к ИНН вашей организации" : formCopy[f].hint,
+            hint: innForm && innForm !== f
+              ? innLocked ? "Не подходит к сохранённому ИНН" : "Понадобится ИНН другой формы"
+              : formCopy[f].hint,
+            disabled: innLocked && !!innForm && innForm !== f,
           }))}
-          optionClassName={(v, on) => `form-option${on ? " on" : ""}${innForm && innForm !== v ? " form-option-off" : ""}`}
+          optionClassName={(v, on) => `form-option${on ? " on" : ""}${innLocked && innForm && innForm !== v ? " form-option-off" : ""}`}
         />
         {errors.legal_form && <p className="field-error">{errors.legal_form}</p>}
         {copy && <p className="field-hint form-note">{copy.note}</p>}
@@ -275,11 +288,11 @@ export function CompanyPage() {
                 aria-invalid={!!errors.inn}
               />
             </Field>
-            <Field label={copy.nameLabel} htmlFor="name" error={errors.name}>
-              <input id="name" placeholder={copy.namePlaceholder} value={draft.name} onChange={(e) => set("name", e.target.value)} aria-invalid={!!errors.name} />
+            <Field label={copy.nameLabel} htmlFor="name" error={errors.name} hint={`До ${COMPANY_NAME_MAX_LENGTH} символов`}>
+              <input id="name" placeholder={copy.namePlaceholder} maxLength={2 * COMPANY_NAME_MAX_LENGTH} value={draft.name} onChange={(e) => set("name", limitCodePoints(e.target.value, COMPANY_NAME_MAX_LENGTH))} aria-invalid={!!errors.name} />
             </Field>
-            <Field label="Основной ОКВЭД" htmlFor="okved" error={errors.okved} hint="Например, 10.71 — производство хлеба">
-              <input id="okved" value={draft.okved} onChange={(e) => set("okved", e.target.value)} aria-invalid={!!errors.okved} />
+            <Field label="Код деятельности (ОКВЭД)" htmlFor="okved" error={errors.okved} hint="Например, 10.71 — производство хлеба">
+              <input id="okved" maxLength={OKVED_MAX_LENGTH} value={draft.okved} onChange={(e) => set("okved", e.target.value)} aria-invalid={!!errors.okved} />
             </Field>
             <Field label={copy.registered} htmlFor="registered_at" error={errors.registered_at}>
               <input id="registered_at" type="date" max={today()} value={draft.registered_at} onChange={(e) => set("registered_at", e.target.value)} aria-invalid={!!errors.registered_at} />
@@ -297,53 +310,60 @@ export function CompanyPage() {
             </p>
           </fieldset>
 
-          <fieldset className="panel form-grid">
-            <legend>Налоги</legend>
-            <Field label="Налоговый режим сейчас" group error={errors.regimes} hint={form === "IP" ? "Можно отметить несколько, например УСН и патент" : undefined}>
-              <div className="regimes">
-                {taxRegimesFor[form].map((r) => (
-                  <label key={r} className={`check regime${draft.regimes.includes(r as TaxRegime) ? " on" : ""}`}>
-                    <input type="checkbox" checked={draft.regimes.includes(r as TaxRegime)} onChange={() => toggleRegime(r as TaxRegime)} />
-                    {taxRegimeLabel[r]}
-                  </label>
-                ))}
-              </div>
-            </Field>
-            <Field label="Режим действует с" htmlFor="regime_since" error={errors.regime_since}>
-              <input id="regime_since" type="date" max={today()} value={draft.regime_since} onChange={(e) => set("regime_since", e.target.value)} aria-invalid={!!errors.regime_since} />
-            </Field>
-            <Field label="НДС" htmlFor="vat">
-              <select id="vat" value={draft.vat_status} onChange={(e) => set("vat_status", e.target.value as Vat)}>
-                {Object.entries(vatStatusLabel).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </fieldset>
+          {!isMock && (
+            <fieldset className="panel form-grid">
+              <legend>Налоги</legend>
+              <Field label="Налоговый режим сейчас" group error={errors.regimes} hint={form === "IP" ? "Можно отметить несколько, например УСН и патент" : undefined}>
+                <div className="regimes">
+                  {taxRegimesFor[form].map((r) => (
+                    <label key={r} className={`check regime${draft.regimes.includes(r as TaxRegime) ? " on" : ""}`}>
+                      <input type="checkbox" checked={draft.regimes.includes(r as TaxRegime)} onChange={() => toggleRegime(r as TaxRegime)} />
+                      {taxRegimeLabel[r]}
+                    </label>
+                  ))}
+                </div>
+              </Field>
+              <Field label="Режим действует с" htmlFor="regime_since" error={errors.regime_since}>
+                <input id="regime_since" type="date" max={today()} value={draft.regime_since} onChange={(e) => set("regime_since", e.target.value)} aria-invalid={!!errors.regime_since} />
+              </Field>
+              <Field label="НДС" htmlFor="vat">
+                <Select id="vat" value={draft.vat_status} onChange={(e) => set("vat_status", e.target.value as Vat)}>
+                  {Object.entries(vatStatusLabel).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </fieldset>
+          )}
 
           <fieldset className="panel form-grid">
             <legend>Финансы</legend>
             <p className="field-hint form-grid-wide">
-              Укажите, если знаете. Пустое поле не считается нулём: банк возьмёт данные из выписки или попросит документ. По этим цифрам кабинет заранее
-              подскажет, какая сумма будет комфортной.
+              {isMock
+                ? "Укажите выручку и прибыль за последние 12 месяцев и текущий остаток долга."
+                : "Укажите, если знаете. Пустые значения банк возьмёт из выписки или запросит документ. По этим цифрам кабинет подскажет комфортную сумму."}
             </p>
-            <Field label="Период данных: с" htmlFor="period_from">
-              <input id="period_from" type="date" value={draft.period_from} onChange={(e) => set("period_from", e.target.value)} />
-            </Field>
-            <Field label="по" htmlFor="period_to" error={errors.period_to}>
-              <input id="period_to" type="date" value={draft.period_to} onChange={(e) => set("period_to", e.target.value)} aria-invalid={!!errors.period_to} />
-            </Field>
-            <Field label="Откуда цифры" htmlFor="basis">
-              <select id="basis" value={draft.financial_basis} onChange={(e) => set("financial_basis", e.target.value as Basis)}>
-                {Object.entries(financialBasisLabel).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-            </Field>
+            {!isMock && (
+              <>
+                <Field label="Период данных: с" htmlFor="period_from">
+                  <input id="period_from" type="date" value={draft.period_from} onChange={(e) => set("period_from", e.target.value)} />
+                </Field>
+                <Field label="по" htmlFor="period_to" error={errors.period_to}>
+                  <input id="period_to" type="date" value={draft.period_to} onChange={(e) => set("period_to", e.target.value)} aria-invalid={!!errors.period_to} />
+                </Field>
+                <Field label="Откуда цифры" htmlFor="basis">
+                  <Select id="basis" value={draft.financial_basis} onChange={(e) => set("financial_basis", e.target.value as Basis)}>
+                    {Object.entries(financialBasisLabel).map(([k, v]) => (
+                      <option key={k} value={k}>
+                        {v}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              </>
+            )}
             <Field label="Выручка за период" htmlFor="revenue" error={errors.revenue}>
               <MoneyInput id="revenue" value={draft.revenue ?? undefined} onChange={(v) => set("revenue", v)} invalid={!!errors.revenue} />
             </Field>
@@ -353,9 +373,11 @@ export function CompanyPage() {
             <Field label="Кредиты и займы сейчас" htmlFor="obligations" error={errors.obligations} hint="Остаток долга по всем банкам">
               <MoneyInput id="obligations" value={draft.obligations ?? undefined} onChange={(v) => set("obligations", v)} invalid={!!errors.obligations} />
             </Field>
-            <Field label="Долг указан на дату" htmlFor="obligations_as_of" error={errors.obligations_as_of}>
-              <input id="obligations_as_of" type="date" max={today()} value={draft.obligations_as_of} onChange={(e) => set("obligations_as_of", e.target.value)} aria-invalid={!!errors.obligations_as_of} />
-            </Field>
+            {!isMock && (
+              <Field label="Долг указан на дату" htmlFor="obligations_as_of" error={errors.obligations_as_of}>
+                <input id="obligations_as_of" type="date" max={today()} value={draft.obligations_as_of} onChange={(e) => set("obligations_as_of", e.target.value)} aria-invalid={!!errors.obligations_as_of} />
+              </Field>
+            )}
           </fieldset>
         </>
       )}

@@ -1,4 +1,4 @@
-import { cloneElement, Component, isValidElement, useEffect, useState, type ReactNode } from "react";
+import { cloneElement, Component, isValidElement, useEffect, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { errorMessage } from "../api/problem";
 import type { Tone } from "../lib/labels";
 
@@ -27,6 +27,10 @@ export function Loading({ label = "Загружаем…" }: { label?: string })
       {label}
     </div>
   );
+}
+
+export function Select(props: ComponentPropsWithoutRef<"select">) {
+  return <span className="select-control"><select {...props} /></span>;
 }
 
 export function Field({
@@ -78,7 +82,7 @@ export function Field({
 
 type ChoiceProps<T extends string> = {
   name: string;
-  options: { value: T; label: ReactNode; hint?: ReactNode }[];
+  options: { value: T; label: ReactNode; hint?: ReactNode; disabled?: boolean }[];
   value: T | null | undefined;
   onChange: (value: T) => void;
   className: string;
@@ -90,7 +94,7 @@ export function Choices<T extends string>({ name, options, value, onChange, clas
     <div className={className}>
       {options.map((o) => (
         <label key={o.value} className={`choice ${optionClassName(o.value, value === o.value)}`}>
-          <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} />
+          <input type="radio" name={name} value={o.value} checked={value === o.value} disabled={o.disabled} onChange={() => onChange(o.value)} />
           {typeof o.label === "string" ? <strong>{o.label}</strong> : o.label}
           {o.hint && <span>{o.hint}</span>}
         </label>

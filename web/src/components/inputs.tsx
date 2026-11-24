@@ -6,7 +6,7 @@ import { date, dateTime, parseRubles, rublesInput } from "../lib/format";
 import { documentSource } from "../lib/external";
 import { documentHint, documentLabel } from "../lib/labels";
 import { uuid } from "../lib/util";
-import { ErrorNote, useAction } from "./ui";
+import { ErrorNote, Select, useAction } from "./ui";
 
 type MoneyInputProps = {
   id: string;
@@ -77,8 +77,8 @@ export function DocumentSlot({ applicationId, type, requirement, legalForm, docu
   const input = useRef<HTMLInputElement>(null);
   const upload = useAction();
   const types = requirement ? requirement.accepted_document_types : type ? [type] : [];
-  const [chosen, setChosen] = useState<DocumentType | undefined>(types[0]);
-  const docType = chosen ?? types[0];
+  const [chosen, setChosen] = useState<DocumentType>();
+  const docType = types.find((type) => type === chosen) ?? types[0];
   const attached = requirement
     ? documents.filter((d) => d.requirement_id === requirement.id || requirement.document_ids.includes(d.id))
     : documents.filter((d) => d.document_type === type);
@@ -128,14 +128,14 @@ export function DocumentSlot({ applicationId, type, requirement, legalForm, docu
         </span>
         {types.length > 1 && enabled && (
           <label className="doc-type">
-            Подойдёт:
-            <select value={docType} onChange={(e) => setChosen(e.target.value as DocumentType)}>
+            Тип документа
+            <Select value={docType} disabled={upload.busy} onChange={(e) => setChosen(e.target.value as DocumentType)}>
               {types.map((t) => (
                 <option key={t} value={t}>
                   {documentLabel[t]}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
         )}
         {types.length === 1 && requirement && documentLabel[types[0]] !== requirement.label && <span>Подойдёт: {documentLabel[types[0]]}</span>}
@@ -152,15 +152,13 @@ export function DocumentSlot({ applicationId, type, requirement, legalForm, docu
             )}
           </span>
         )}
-        {enabled && !done && (
-          <span className="doc-demo">Приложите документ в соответствующий раздел. Суммы и реквизиты укажите в форме — они не заполняются из файла автоматически.</span>
-        )}
-        {attached.map((d) => (
-          <span key={d.id} className="doc-file">
-            {d.file_name}, загружен {dateTime(d.uploaded_at)}
-          </span>
-        ))}
-        {attached.length > 0 && <span role="status">Файл сохранён. Данные из него не извлекаются — заполните поля формы вручную.</span>}
+        <div className="doc-files" role="status">
+          {attached.map((d) => (
+            <span key={d.id} className="doc-file">
+              {d.file_name} · {dateTime(d.uploaded_at)}
+            </span>
+          ))}
+        </div>
         {upload.error ? <ErrorNote error={upload.error} /> : null}
       </div>
       {enabled && docType && (

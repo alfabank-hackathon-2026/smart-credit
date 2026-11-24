@@ -6,15 +6,16 @@ import type {
   ClientApplication,
   ClientStatus,
   CompanyProfile,
-  CurrentUser,
   DocumentMetadata,
   DocumentType,
   Offer,
   Product,
   ScoreResult,
+  CurrentUser,
   TimelineEntry,
 } from "../api/types";
 import { clientStatusLabel } from "../lib/labels";
+import { INFO_REQUEST_MESSAGE_MAX } from "../lib/applicationValidation";
 import { uuid } from "../lib/util";
 import { hasLegacyFinancials, hasProfileV2Fields, type FinancialCompany } from "../lib/profileCompatibility";
 
@@ -42,6 +43,7 @@ const users: User[] = [
   client("30000000-0000-4000-8000-0000000000a4", "workshop@demo.local", "Павел Тестовый", ORG.workshop, "6671160003", "ООО «Уральская мастерская»"),
   client("30000000-0000-4000-8000-0000000000a5", "closing@demo.local", "Олег Тестовый", ORG.closing, "1111111117", "ООО «Закрытие»"),
   { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", email: "analyst@demo.local", full_name: "Анна Аналитик", role: "ANALYST", can_submit: false, password: "demo", organization: null },
+  { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab", email: "agent@demo.local", full_name: "Елена Агент", role: "AGENT", can_submit: false, password: "demo", organization: null },
 ];
 
 const rub = (rubles: number) => ({ amount_kopecks: Math.round(rubles * 100), currency: "RUB" as const });
@@ -589,7 +591,7 @@ function requireClient(request: Request): User {
 
 function requireAnalyst(request: Request): User {
   const u = principal(request);
-  if (u.role === "CLIENT") fail(403, "FORBIDDEN", "Требуется роль ANALYST или ADMIN.");
+  if (u.role !== "ANALYST" && u.role !== "ADMIN") fail(403, "FORBIDDEN", "Требуется роль ANALYST или ADMIN.");
   return u;
 }
 
@@ -853,6 +855,14 @@ const routes: [string, RegExp, Handler][] = [
 
   [
     "GET",
+    /^\/api\/backoffice\/products$/,
+    (r) => {
+      requireAnalyst(r);
+      return json(200, { items: PRODUCTS.map(publicProduct) });
+    },
+  ],
+  [
+    "GET",
     /^\/api\/backoffice\/applications$/,
     (r) => {
       const me = requireAnalyst(r);
@@ -911,6 +921,12 @@ const routes: [string, RegExp, Handler][] = [
       if (b.status !== "MANUAL_REVIEW" || b.assignee !== me.id) return problem(409, "NOT_ASSIGNED", "Решение может принять только назначенный аналитик.");
       const d = (await r.json()) as AnalystDecisionRequest;
       if (d.info_request?.requirement_ids !== undefined) return problem(422, "PROFILE_V2_NOT_ENABLED", "Этап 1 ещё не подключён.");
+      if (d.outcome === "REQUEST_INFO") {
+        const message = d.info_request?.message ?? "";
+        if (!message.trim() || [...message].length > INFO_REQUEST_MESSAGE_MAX) {
+          return problem(422, "INVALID_DECISION", `Сообщение должно содержать от 1 до ${INFO_REQUEST_MESSAGE_MAX} символов.`);
+        }
+      }
       if ((d.outcome === "REJECT" || d.outcome === "COUNTER") && !d.public_reason) return problem(422, "PUBLIC_REASON_REQUIRED", "Нужна причина для клиента.");
       if (d.outcome === "APPROVE" || d.outcome === "COUNTER") {
         const product = PRODUCTS.find((p) => p.id === d.offer?.product_id);

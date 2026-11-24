@@ -158,8 +158,8 @@ func Validate(in Input) error {
 
 func validateInfoRequest(request *InfoRequest) error {
 	bad := func(message string) error { return fmt.Errorf("%w: %s", ErrValidation, message) }
-	if strings.TrimSpace(request.Message) == "" {
-		return bad("info_request requires message and missing items")
+	if strings.TrimSpace(request.Message) == "" || utf8.RuneCountInString(request.Message) > 1000 {
+		return bad("info_request.message must contain 1–1000 characters")
 	}
 	if request.V2 {
 		if len(request.RequiredFields)+len(request.RequiredDocumentTypes) != 0 || len(request.RequirementIDs) == 0 {

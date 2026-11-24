@@ -32,11 +32,21 @@ func TestValidateDecisionShapes(t *testing.T) {
 			i.Offer = nil
 			i.InfoRequest = &InfoRequest{Message: "Дополните заявку", RequiredDocumentTypes: []string{"BANK_STATEMENT"}}
 		}, true},
+		{"request info message exceeds limit", func(i *Input) {
+			i.Outcome = "REQUEST_INFO"
+			i.Offer = nil
+			i.InfoRequest = &InfoRequest{Message: strings.Repeat("Ж", 1001), RequiredDocumentTypes: []string{"BANK_STATEMENT"}}
+		}, false},
 		{"v2 request", func(i *Input) {
 			i.Outcome = "REQUEST_INFO"
 			i.Offer = nil
-			i.InfoRequest = &InfoRequest{Message: "Дополните заявку", V2: true, RequirementIDs: []string{"id"}}
+			i.InfoRequest = &InfoRequest{Message: strings.Repeat("Ж", 1000), V2: true, RequirementIDs: []string{"id"}}
 		}, true},
+		{"v2 request message exceeds limit", func(i *Input) {
+			i.Outcome = "REQUEST_INFO"
+			i.Offer = nil
+			i.InfoRequest = &InfoRequest{Message: strings.Repeat("Ж", 1001), V2: true, RequirementIDs: []string{"id"}}
+		}, false},
 		{"v2 mixed request", func(i *Input) {
 			i.Outcome = "REQUEST_INFO"
 			i.Offer = nil

@@ -114,7 +114,7 @@ func (r *Repository) AddDocument(ctx context.Context, params model.AddApplicatio
 	}
 	if _, err := tx.Exec(ctx, `
 		UPDATE applications
-		SET version = version + 1, updated_at = now()
+		SET version = version + 1, updated_at = greatest(now(), updated_at)
 		WHERE id = $1 AND org_id = $2`, params.ApplicationID, params.OrgID); err != nil {
 		return model.ApplicationDocument{}, fmt.Errorf("update application after document upload: %w", err)
 	}

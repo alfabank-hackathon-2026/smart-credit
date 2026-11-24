@@ -22,10 +22,15 @@ export function latestDocuments(documents: readonly DocumentMetadata[]): Documen
 }
 
 export const PURPOSE_DESCRIPTION_MAX = 1000;
+export const INFO_REQUEST_MESSAGE_MAX = 1000;
+
+export function limitCodePoints(text: string, max: number): string {
+  return text.length <= max ? text : [...text].slice(0, max).join("");
+}
 
 export function validatePurposeDescription(purpose: string | undefined, description: string | undefined): string | null {
   const text = description ?? "";
   if ([...text].length > PURPOSE_DESCRIPTION_MAX) return `Не больше ${PURPOSE_DESCRIPTION_MAX} символов.`;
-  if (purpose === "OTHER" && text.trim() === "") return "Для цели «Несколько целей или другая цель» опишите, на что пойдут деньги.";
+  if (purpose === "OTHER" && text.trim() === "") return "Опишите, на что пойдут деньги.";
   return null;
 }

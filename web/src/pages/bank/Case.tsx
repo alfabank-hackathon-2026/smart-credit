@@ -8,7 +8,8 @@ import { MoneyInput } from "../../components/inputs";
 import { HelpPanel, analystModes } from "../../components/HelpPanel";
 import { BankAssessmentPanel, type OfferBasis } from "./AssessmentPanel";
 import { BankPipeline } from "../../components/Pipeline";
-import { Badge, Choices, Dl, ErrorNote, Field, Loading, useAction, useTitle } from "../../components/ui";
+import { Select, Badge, Choices, Dl, ErrorNote, Field, Loading, useAction, useTitle } from "../../components/ui";
+import { INFO_REQUEST_MESSAGE_MAX, limitCodePoints } from "../../lib/applicationValidation";
 import { date, dateTime, money, months, rate, rub, caseNumber } from "../../lib/format";
 import {
   actorLabel,
@@ -22,33 +23,34 @@ import {
   recommendationLabel,
   ruleLabel,
 } from "../../lib/labels";
-import { appendPage, etag, useIntent, usePolling } from "../../lib/util";
+import { appendPage, etag, isUuid, useIntent, usePolling } from "../../lib/util";
 import { ScorePanel } from "./Score";
 import { productName, systemMessage } from "../../lib/presentation";
 
 const automatic = new Set(["SUBMITTED", "VALIDATION", "ENRICHMENT", "SCORING", "DECISION", "OFFER_ACCEPTED", "SIGNING"]);
+const settled = new Set(["DISBURSED", "REJECTED", "CANCELLED", "EXPIRED"]);
 
 export function CasePage() {
   const { id = "" } = useParams();
   const [kase, setCase] = useState<BankCase | null>(null);
   const [error, setError] = useState<unknown>(null);
-  const [auditKey, setAuditKey] = useState(0);
   const [prefill, setPrefill] = useState<Prefill | null>(null);
   const [basis, setBasis] = useState<OfferBasis>(null);
+
+  const apply = useCallback((next: BankCase) => {
+    // A slow poll answer must not roll back a newer case, e.g. the one a decision just returned.
+    setCase((prev) => prev && prev.version > next.version ? prev : next);
+  }, []);
 
   const load = useCallback(async () => {
     try {
       const next = await call(bankApi.GET("/backoffice/applications/{application_id}", { params: { path: { application_id: id } } }));
-      setCase((prev) => {
-        if (prev && prev.id === next.id && prev.version > next.version) return prev;
-        if (prev && prev.audit_version !== next.audit_version) setAuditKey((k) => k + 1);
-        return next;
-      });
+      apply(next);
       setError(null);
     } catch (e) {
       setError(e);
     }
-  }, [id]);
+  }, [apply, id]);
 
   useEffect(() => {
     setCase(null);
@@ -56,16 +58,12 @@ export function CasePage() {
     setBasis(null);
     void load();
   }, [load]);
-  usePolling(load, 4000, !!kase && automatic.has(kase.status));
+  usePolling(load, 4000, !!kase && !settled.has(kase.status));
   useTitle(kase ? kase.company.name : "Дело");
 
   if (error && !kase) return <ErrorNote error={error} onRetry={load} />;
   if (!kase) return <Loading />;
 
-  const updated = (next: BankCase) => {
-    setCase(next);
-    setAuditKey((k) => k + 1);
-  };
   const amountToRevenue = kase.company.revenue_12m && kase.company.revenue_12m.amount_kopecks > 0 ? (kase.application.amount.amount_kopecks / kase.company.revenue_12m.amount_kopecks) * 100 : null;
 
   return (
@@ -84,51 +82,58 @@ export function CasePage() {
           <Badge tone={bankStatusTone[kase.status]}>{bankStatusLabel[kase.status]}</Badge>
         </span>
       </section>
-      <BankPipeline status={kase.status} />
+      <details className="panel summary application-progress">
+        <summary>Этапы заявки</summary>
+        <BankPipeline status={kase.status} />
+      </details>
       <ErrorNote error={error} />
 
       <div className="case-grid">
-        <div className="case-main">
-          <section className="panel">
-            <h2>Запрос</h2>
-            <div className="request-line">
-              <strong className="amount">{money(kase.application.amount)}</strong>
-              <span>
-                на {months(kase.application.term_months)}, {purposeLabel[kase.application.purpose].toLowerCase()}
-              </span>
-            </div>
-            {kase.application.purpose_description && (
-              <blockquote className="purpose-note">
-                <strong>На что клиент потратит деньги:</strong> {kase.application.purpose_description}
-              </blockquote>
-            )}
-            <Dl
-              items={[
-                ["Продукт", productName(kase.product_name)],
-                ["Документы", kase.application.document_types.length ? kase.application.document_types.map((d) => documentLabel[d]).join(", ") : "не приложены"],
-                ["Сумма к выручке", amountToRevenue === null ? "выручка не указана" : `${amountToRevenue.toFixed(1)}%`],
-              ]}
-            />
-          </section>
+        <section className="panel case-request">
+          <h2>Запрос</h2>
+          <div className="request-line">
+            <strong className="amount">{money(kase.application.amount)}</strong>
+            <span>
+              на {months(kase.application.term_months)}, {purposeLabel[kase.application.purpose].toLowerCase()}
+            </span>
+          </div>
+          {kase.application.purpose_description && (
+            <blockquote className="purpose-note">
+              <strong>На что клиент потратит деньги:</strong> {kase.application.purpose_description}
+            </blockquote>
+          )}
+          <Dl
+            items={[
+              ["Продукт", productName(kase.product_name)],
+              ["Документы", kase.application.document_types.length ? kase.application.document_types.map((d) => documentLabel[d]).join(", ") : "не приложены"],
+              ["Сумма к выручке", amountToRevenue === null ? "выручка не указана" : `${amountToRevenue.toFixed(1)}%`],
+            ]}
+          />
+        </section>
 
+        <aside className="case-side">
+          <Actions kase={kase} onUpdated={apply} reload={load} prefill={prefill} basis={basis} />
+        </aside>
+
+        <div className="case-main">
           <BankAssessmentPanel kase={kase} onUse={(c) => setPrefill({ candidate: c, nonce: Date.now() })} onChanged={() => void load()} onBasis={setBasis} />
 
           <AssistantSummary id={kase.id} />
           {!isMock && <HelpPanel applicationId={kase.id} audience="analyst" modes={analystModes} />}
 
           <section className="panel">
-            <h2>Скоринг</h2>
+            <h2>Оценка риска</h2>
             <ScorePanel score={kase.score} />
             {(kase.recommendation || (kase.triggered_rules && kase.triggered_rules.length > 0)) && (
               <div className="rules">
                 {kase.recommendation && (
                   <p>
-                    Рекомендация правил: <strong>{recommendationLabel[kase.recommendation]}</strong>
+                    Результат проверки: <strong>{recommendationLabel[kase.recommendation]}</strong>
                   </p>
                 )}
                 {kase.triggered_rules && kase.triggered_rules.length > 0 && (
                   <p>
-                    Сработали правила:{" "}
+                    Что повлияло:{" "}
                     {kase.triggered_rules.map((r) => (
                       <span key={r} className="rule">
                         {ruleLabel[r] ?? "Требуется дополнительная проверка"}
@@ -177,12 +182,8 @@ export function CasePage() {
 
           <ClientCommunication kase={kase} />
 
-          <Audit id={kase.id} refreshKey={auditKey} />
+          <Audit id={kase.id} refreshKey={kase.audit_version} />
         </div>
-
-        <aside className="case-side">
-          <Actions kase={kase} onUpdated={updated} reload={load} prefill={prefill} basis={basis} />
-        </aside>
       </div>
     </>
   );
@@ -342,7 +343,7 @@ function Actions({ kase, onUpdated, reload, prefill, basis }: FormProps) {
       ) : automatic.has(kase.status) ? (
         <p className="pending">
           <span className="spinner" aria-hidden />
-          Конвейер обрабатывает дело автоматически.
+          Банк проверяет заявку.
         </p>
       ) : (
         <p className="muted">Ручных действий на этом этапе нет.</p>
@@ -354,10 +355,10 @@ function Actions({ kase, onUpdated, reload, prefill, basis }: FormProps) {
 type Outcome = AnalystDecisionRequest["outcome"];
 
 const outcomes: { value: Outcome; label: string; hint: string }[] = [
-  { value: "APPROVE", label: "Одобрить", hint: "Оферта на запрошенных или близких условиях" },
-  { value: "COUNTER", label: "Контрпредложение", hint: "Другие сумма, срок или продукт" },
+  { value: "APPROVE", label: "Одобрить", hint: "Предложить запрошенные условия" },
+  { value: "COUNTER", label: "Другие условия", hint: "Изменить сумму, срок или продукт" },
   { value: "REQUEST_INFO", label: "Запросить данные", hint: "Клиент дополнит заявку" },
-  { value: "REJECT", label: "Отказать", hint: "С безопасной причиной для клиента" },
+  { value: "REJECT", label: "Отказать", hint: "Объяснить причину клиенту" },
 ];
 
 const infoFields = Object.keys(infoFieldLabel) as InfoField[];
@@ -419,7 +420,8 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
 
   const withOffer = outcome === "APPROVE" || outcome === "COUNTER";
   const needsReason = outcome === "REJECT" || outcome === "COUNTER";
-  const finalProduct = productId === "other" ? otherProduct.trim() : productId;
+  const selectedProduct = !products || products.some((product) => product.id === productId) ? productId : "";
+  const finalProduct = selectedProduct === "other" ? otherProduct.trim() : selectedProduct;
   const rateBps = parsePercent(ratePct);
   const termN = Number(term);
 
@@ -429,7 +431,7 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
     if (!candidates.length) problems.push("Предложить можно только рассчитанный вариант, а его сейчас нет: запросите данные или откажите.");
     else if (!picked) problems.push("Выберите расчётный вариант.");
   } else if (withOffer) {
-    if (!/^[0-9a-f-]{36}$/i.test(finalProduct)) problems.push("Укажите продукт оферты.");
+    if (!isUuid(finalProduct)) problems.push("Выберите продукт для предложения.");
     if (amount === null || amount <= 0) problems.push("Укажите сумму оферты.");
     if (!Number.isInteger(termN) || termN < 1) problems.push("Укажите срок в месяцах.");
     if (rateBps === null) problems.push("Укажите ставку, например 19 или 18,5.");
@@ -539,8 +541,9 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
       {withOffer && !basis && (
         <fieldset className="sub-form">
           <legend>Условия оферты</legend>
-          <Field label="Продукт" htmlFor="d-product">
-            <select id="d-product" value={productId} onChange={(e) => setProductId(e.target.value)}>
+          <Field label="Продукт" htmlFor="d-product" hint={selectedProduct ? undefined : "Продукт из заявки сейчас недоступен. Выберите другой из списка."}>
+            <Select id="d-product" value={selectedProduct} onChange={(e) => setProductId(e.target.value)}>
+              <option value="" disabled>{products?.length === 0 ? "Нет доступных продуктов" : "Выберите продукт"}</option>
               {products ? (
                 products.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -555,9 +558,9 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
                   <option value="other">Другой продукт…</option>
                 </>
               )}
-            </select>
+            </Select>
           </Field>
-          {productId === "other" && (
+          {selectedProduct === "other" && (
             <Field label="ID продукта" htmlFor="d-other" hint="UUID продукта из каталога банка">
               <input id="d-other" value={otherProduct} onChange={(e) => setOtherProduct(e.target.value)} />
             </Field>
@@ -579,8 +582,15 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
       {outcome === "REQUEST_INFO" && (
         <fieldset className="sub-form">
           <legend>Что запросить</legend>
-          <Field label="Сообщение клиенту" htmlFor="d-msg">
-            <textarea id="d-msg" rows={3} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Пришлите, пожалуйста, выписку за последние 12 месяцев" />
+          <Field label="Сообщение клиенту" htmlFor="d-msg" hint={`${[...message].length} из ${INFO_REQUEST_MESSAGE_MAX} символов`}>
+            <textarea
+              id="d-msg"
+              rows={3}
+              maxLength={2 * INFO_REQUEST_MESSAGE_MAX}
+              value={message}
+              onChange={(e) => setMessage(limitCodePoints(e.target.value, INFO_REQUEST_MESSAGE_MAX))}
+              placeholder="Пришлите, пожалуйста, выписку за последние 12 месяцев"
+            />
           </Field>
           {plan ? (
             <div className="checks">

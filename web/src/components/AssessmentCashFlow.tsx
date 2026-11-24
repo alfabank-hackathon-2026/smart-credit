@@ -3,6 +3,7 @@ import type { Candidate, CashMonth, FinancialSnapshot } from "../api/types";
 import { cashFlowPoints, cashFlowScale, cashFlowSegments, firstCashShortfall, historicalCashFlowPoints, type CashFlowPoint } from "../lib/cashflow";
 import { money, rub } from "../lib/format";
 import { CoverageBar } from "./CashFlowChart";
+import { Select } from "./ui";
 
 const periodFormat = new Intl.DateTimeFormat("ru-RU", { month: "short", year: "2-digit", timeZone: "UTC" });
 const fullPeriodFormat = new Intl.DateTimeFormat("ru-RU", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -72,7 +73,7 @@ function CashFlowTimeline({ points, historical = false }: { points: CashFlowPoin
         {points.map((point, index) => labelIndexes.has(index) ? <text key={point.period} x={x(index)} y={height - 9} textAnchor={points.length === 1 ? "middle" : index === 0 ? "start" : index === points.length - 1 ? "end" : "middle"} className="monthly-tick">{periodLabel(point.period)}</text> : null)}
       </svg>
       <div className="monthly-inspect">
-        <label>Месяц<select value={selected.period} onChange={(event) => setSelectedPeriod(event.target.value)}>{points.map((point) => <option key={point.period} value={point.period}>{fullPeriod(point.period)}</option>)}</select></label>
+        <label>Месяц<Select value={selected.period} onChange={(event) => setSelectedPeriod(event.target.value)}>{points.map((point) => <option key={point.period} value={point.period}>{fullPeriod(point.period)}</option>)}</Select></label>
         <dl>{series.map((s) => <div key={s.key}><dt>{s.label}</dt><dd>{amount(selected[s.key])}</dd></div>)}</dl>
       </div>
       <details className="cashflow-details">

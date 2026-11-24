@@ -120,15 +120,3 @@ export function BankPipeline({ status }: { status: BankStatus }) {
     />
   );
 }
-
-export function MiniTrack({ status }: { status: ClientStatus }) {
-  const current = clientIndex[status];
-  const stopped = status === "REJECTED" || status === "CLOSED";
-  return (
-    <span className={`mini-track track-${clientTone[status]}`} aria-hidden="true">
-      {clientStations.map((label, i) => (
-        <span key={label} className={i < current ? "done" : i === current ? "current" : stopped ? "skipped" : ""} />
-      ))}
-    </span>
-  );
-}

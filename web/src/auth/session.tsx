@@ -62,5 +62,7 @@ export function useSession(): Session {
 }
 
 export function homeFor(user: CurrentUser): string {
-  return user.role === "CLIENT" ? "/cabinet" : "/bank";
+  if (user.role === "AGENT") return "/agent";
+  if (user.role === "CLIENT") return "/cabinet";
+  return "/bank";
 }

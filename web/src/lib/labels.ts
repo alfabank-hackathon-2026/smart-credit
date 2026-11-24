@@ -3,8 +3,8 @@ import type { BankStatus, ClientStatus, DocumentType, InfoField, PurposeTag, Sco
 export const purposeLabel: Record<PurposeTag, string> = {
   WORKING_CAPITAL: "Товар и текущие расходы",
   EQUIPMENT: "Оборудование и транспорт",
-  EXPANSION: "Помещение и открытие новой точки",
-  OTHER: "Несколько целей или другая цель",
+  EXPANSION: "Помещение или новая точка",
+  OTHER: "Другая цель или несколько",
 };
 
 export const purposeHint: Record<PurposeTag, string> = {
@@ -279,13 +279,13 @@ export const assessmentStatusLabel: Record<string, string> = {
   NO_AFFORDABLE_OPTION: "Подходящих условий не нашлось",
   NEEDS_INFO: "Для оценки нужны данные",
   MANUAL_REVIEW: "Нужна проверка специалиста",
-  REJECT: "Кредит недоступен по политике банка",
+  REJECT: "Банк не сможет выдать кредит",
 };
 
 export const priorityLabel: Record<string, { title: string; hint: string }> = {
   KEEP_AMOUNT: { title: "Получить всю сумму", hint: "Срок и платёж подберём под запрошенную сумму" },
-  LOW_PAYMENT: { title: "Меньший платёж", hint: "Важно, чтобы ежемесячная нагрузка была ниже" },
-  LOW_TOTAL_COST: { title: "Меньше переплата", hint: "Короче срок — меньше процентов в сумме" },
+  LOW_PAYMENT: { title: "Меньший платёж", hint: "Платить меньше каждый месяц" },
+  LOW_TOTAL_COST: { title: "Меньше процентов", hint: "Меньше переплатить за весь срок" },
 };
 
 export const v2FactorLabel: Record<string, string> = {
