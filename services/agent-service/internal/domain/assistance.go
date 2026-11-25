@@ -52,7 +52,7 @@ func (a Assistance) Validate() error {
 			return ErrInvalidEvent
 		}
 		switch *a.CloseReason {
-		case "CLIENT_CANCELLED", "DRAFT_DELETED", "NEED_COMPLETED", "APPLICATION_TERMINAL":
+		case "CLIENT_CANCELLED", ReasonDraftDeleted, "NEED_COMPLETED", "APPLICATION_TERMINAL":
 		default:
 			return ErrInvalidEvent
 		}

@@ -15,6 +15,12 @@ import (
 )
 
 func (r *Repository) LockNext(ctx context.Context) (*model.QueuedAssistance, error) {
+	// Do not redispatch the same stale projection after an authoritative refusal.
+	// SCOPE_CHANGED can become eligible again when B1 publishes a newer request version.
+	rejected := sq.Select("1").From("assignments rejected").
+		Where("rejected.assistance_id = r.assistance_id").
+		Where(sq.Eq{"rejected.status": "ACTIVATION_REJECTED"}).
+		Where("rejected.request_version >= r.request_version")
 	query, args, err := sq.Select(
 		"r.assistance_id",
 		"r.assistance_request_id",
@@ -31,6 +37,7 @@ func (r *Repository) LockNext(ctx context.Context) (*model.QueuedAssistance, err
 		From("assistance_requests r").
 		Where(sq.Eq{"r.lifecycle": "OPEN"}).
 		Where("r.next_attempt_at <= statement_timestamp()").
+		Where(sq.Expr("NOT EXISTS (?)", rejected)).
 		Where("NOT EXISTS (SELECT 1 FROM assignments a WHERE a.assistance_id = "+
 			"r.assistance_id AND a.slot_no IS NOT NULL)").
 		OrderBy("r.next_attempt_at", "r.queued_at", "r.assistance_id").

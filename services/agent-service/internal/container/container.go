@@ -17,17 +17,20 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/infra/postgres"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/infra/servicejwt"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/infra/transaction"
+	activationrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/activation"
 	agentrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/agent"
 	assignmentrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/assignment"
 	assistancerepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/assistance"
 	idempotencyrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/idempotency"
 	outboxrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/outbox"
 	processedrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/processed"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/usecase/assignment/activate"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/usecase/assignment/dispatch"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/usecase/assignment/expire"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/usecase/assignment/read"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/usecase/assignment/respond"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/usecase/assistance/receive"
+	activationworker "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/worker/activation"
 	dispatchworker "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/worker/dispatch"
 	expirationworker "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/worker/expiration"
 	outboxworker "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/worker/outbox"
@@ -38,6 +41,7 @@ type Container struct {
 	ClientAssistance *clientassistance.Consumer
 	HTTPHandler      http.Handler
 	Dispatch         *dispatchworker.Worker
+	Activation       *activationworker.Worker
 	Expiration       *expirationworker.Worker
 	Outbox           *outboxworker.Worker
 	publisher        *kafkapublisher.Publisher
@@ -87,6 +91,11 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 			expire.New(transactions, requests, assignments, events),
 			cfg.Expiration.PollInterval,
 			cfg.Expiration.OperationTimeout,
+		),
+		Activation: activationworker.New(
+			activate.New(transactions, activationrepository.New(db), requests, assignments, access, events,
+				cfg.Activation.LeaseDuration, cfg.Activation.RetryDelay),
+			cfg.Activation.PollInterval, cfg.Activation.OperationTimeout,
 		),
 		Outbox:           outboxworker.New(events, publisher, cfg.Outbox),
 		publisher:        publisher,
