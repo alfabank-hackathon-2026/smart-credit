@@ -17,6 +17,7 @@ type Config struct {
 	JWT                JWTConfig
 	Database           DatabaseConfig
 	Outbox             OutboxConfig
+	Activation         ActivationConfig
 	Expiration         ExpirationConfig
 	Dispatch           DispatchConfig
 	ClientAccess       ClientAccessConfig
@@ -41,6 +42,13 @@ type DispatchConfig struct {
 	RetryDelay       time.Duration `env:"AGENT_DISPATCH_RETRY_DELAY" env-default:"5s" validate:"gt=0"`
 	PollInterval     time.Duration `env:"AGENT_DISPATCH_POLL_INTERVAL" env-default:"1s" validate:"gt=0"`
 	OperationTimeout time.Duration `env:"AGENT_DISPATCH_OPERATION_TIMEOUT" env-default:"5s" validate:"gt=0"`
+}
+
+type ActivationConfig struct {
+	PollInterval     time.Duration `env:"AGENT_ACTIVATION_POLL_INTERVAL" env-default:"1s" validate:"gt=0"`
+	OperationTimeout time.Duration `env:"AGENT_ACTIVATION_OPERATION_TIMEOUT" env-default:"10s" validate:"gt=0"`
+	LeaseDuration    time.Duration `env:"AGENT_ACTIVATION_LEASE_DURATION" env-default:"30s" validate:"gt=0"`
+	RetryDelay       time.Duration `env:"AGENT_ACTIVATION_RETRY_DELAY" env-default:"2s" validate:"gt=0"`
 }
 
 type ExpirationConfig struct {
@@ -101,6 +109,10 @@ func Load() (Config, error) {
 	}
 	if err := validateOutbox(cfg.Outbox, cfg.ShutdownTimeout); err != nil {
 		return Config{}, err
+	}
+	if cfg.Activation.RetryDelay < time.Microsecond ||
+		cfg.Activation.LeaseDuration-cfg.Activation.OperationTimeout <= time.Second {
+		return Config{}, errors.New("activation retry must be at least one microsecond and lease must cover the operation timeout with overhead")
 	}
 	accessURL, err := url.Parse(cfg.ClientAccess.BaseURL)
 	if err != nil || accessURL.User != nil || accessURL.RawQuery != "" || accessURL.Fragment != "" ||

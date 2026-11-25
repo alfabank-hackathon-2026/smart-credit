@@ -47,9 +47,9 @@ func (r *Repository) Now(ctx context.Context) (time.Time, error) {
 func (r *Repository) SaveResponse(ctx context.Context, a domain.Assignment, metadata model.EventMetadata) (time.Time, error) {
 	builder := sq.Update("assignments").
 		Set("status", a.Status).
-		Set("version", a.Version).
+		Set(versionColumn, a.Version).
 		Set("updated_at", sq.Expr("greatest(clock_timestamp(), offered_at)")).
-		Where(sq.Eq{"id": a.ID, "agent_id": a.AgentID, "version": a.Version - 1, statusColumn: domain.StatusOffered})
+		Where(sq.Eq{"id": a.ID, "agent_id": a.AgentID, versionColumn: a.Version - 1, statusColumn: domain.StatusOffered})
 	if a.Status == domain.StatusDeclined {
 		builder = builder.Set("reason", a.Reason).Set("slot_no", nil)
 	}

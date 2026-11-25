@@ -67,6 +67,23 @@ func (r *Repository) AssignmentExpired(ctx context.Context, a domain.Assignment,
 		assignmentSnapshot(a, assistancepb.AssignmentStatus_ASSIGNMENT_STATUS_EXPIRED, &reason))
 }
 
+func (r *Repository) AssignmentActivationFinished(ctx context.Context, a domain.Assignment, occurredAt time.Time, source model.EventMetadata) error {
+	status := assistancepb.AssignmentStatus_ASSIGNMENT_STATUS_ACTIVE
+	var reason *assistancepb.AssignmentReason
+	if a.Status == domain.StatusActivationRejected {
+		status = assistancepb.AssignmentStatus_ASSIGNMENT_STATUS_ACTIVATION_REJECTED
+		value := assistancepb.AssignmentReason_ASSIGNMENT_REASON_REQUEST_CLOSED
+		switch a.Reason {
+		case domain.ReasonScopeChanged:
+			value = assistancepb.AssignmentReason_ASSIGNMENT_REASON_SCOPE_CHANGED
+		case "DRAFT_DELETED":
+			value = assistancepb.AssignmentReason_ASSIGNMENT_REASON_DRAFT_DELETED
+		}
+		reason = &value
+	}
+	return r.saveAssignment(ctx, a, occurredAt, source, assignmentSnapshot(a, status, reason))
+}
+
 func assignmentSnapshot(a domain.Assignment, status assistancepb.AssignmentStatus, reason *assistancepb.AssignmentReason) *assistancepb.AssignmentPublicStatePublished {
 	snapshot := &assistancepb.AssignmentPublicStatePublished{
 		AssignmentId: a.ID.String(), AssignmentVersion: a.Version, AssistanceId: a.AssistanceID.String(),

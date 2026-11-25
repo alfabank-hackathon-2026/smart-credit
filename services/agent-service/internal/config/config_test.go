@@ -11,6 +11,10 @@ func TestLoad(t *testing.T) {
 	t.Setenv("AGENT_DISPATCH_RETRY_DELAY", "5s")
 	t.Setenv("AGENT_DISPATCH_POLL_INTERVAL", "1s")
 	t.Setenv("AGENT_DISPATCH_OPERATION_TIMEOUT", "5s")
+	t.Setenv("AGENT_ACTIVATION_POLL_INTERVAL", "1s")
+	t.Setenv("AGENT_ACTIVATION_OPERATION_TIMEOUT", "10s")
+	t.Setenv("AGENT_ACTIVATION_LEASE_DURATION", "30s")
+	t.Setenv("AGENT_ACTIVATION_RETRY_DELAY", "2s")
 	t.Setenv("AGENT_EXPIRATION_POLL_INTERVAL", "1s")
 	t.Setenv("AGENT_EXPIRATION_OPERATION_TIMEOUT", "5s")
 	t.Setenv("AGENT_OUTBOX_POLL_INTERVAL", "500ms")
@@ -42,7 +46,16 @@ func TestLoad(t *testing.T) {
 		cfg.Outbox.FinishTimeout != 5*time.Second || cfg.Outbox.LeaseDuration != 30*time.Second || cfg.Outbox.RetryDelay != 2*time.Second {
 		t.Fatalf("Outbox=%+v", cfg.Outbox)
 	}
+	if cfg.Activation.PollInterval != time.Second || cfg.Activation.OperationTimeout != 10*time.Second ||
+		cfg.Activation.LeaseDuration != 30*time.Second || cfg.Activation.RetryDelay != 2*time.Second {
+		t.Fatalf("Activation=%+v", cfg.Activation)
+	}
 	for _, tc := range []struct{ key, value string }{
+		{"AGENT_ACTIVATION_POLL_INTERVAL", "0s"},
+		{"AGENT_ACTIVATION_OPERATION_TIMEOUT", "0s"},
+		{"AGENT_ACTIVATION_LEASE_DURATION", "10s"},
+		{"AGENT_ACTIVATION_LEASE_DURATION", "11s"},
+		{"AGENT_ACTIVATION_RETRY_DELAY", "1ns"},
 		{"AGENT_DATABASE_URL", "http://localhost/agent_db"},
 		{"AGENT_DATABASE_URL", "postgres://localhost/"},
 		{"AGENT_KAFKA_BROKERS", "localhost:0"},

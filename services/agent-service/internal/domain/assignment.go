@@ -33,7 +33,7 @@ func (a Assignment) Close(closeReason string) (Assignment, error) {
 	a.Status = StatusClosed
 	a.Version++
 	switch closeReason {
-	case "CLIENT_CANCELLED", "DRAFT_DELETED", "APPLICATION_TERMINAL":
+	case "CLIENT_CANCELLED", ReasonDraftDeleted, "APPLICATION_TERMINAL":
 		a.Reason = closeReason
 	case "NEED_COMPLETED":
 		a.Reason = "REQUEST_CLOSED"

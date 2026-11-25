@@ -12,6 +12,8 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/infra/transaction"
 )
 
+const versionColumn = "version"
+
 const statusColumn = "status"
 
 type Repository struct {
@@ -32,7 +34,7 @@ func (r *Repository) LockLive(ctx context.Context, assistanceID uuid.UUID) ([]do
 		"application_id",
 		"request_version",
 		"agent_id",
-		"version",
+		versionColumn,
 		"status",
 		"offered_at",
 		"expires_at",
@@ -83,11 +85,11 @@ func (r *Repository) SaveClosed(ctx context.Context, a domain.Assignment) (time.
 func (r *Repository) saveTerminal(ctx context.Context, a domain.Assignment, expectedStatuses []string) (time.Time, error) {
 	query, args, err := sq.Update("assignments").
 		Set("status", a.Status).
-		Set("version", a.Version).
+		Set(versionColumn, a.Version).
 		Set("reason", a.Reason).
 		Set("slot_no", nil).
 		Set("updated_at", sq.Expr("greatest(clock_timestamp(), offered_at)")).
-		Where(sq.Eq{"id": a.ID, "version": a.Version - 1, statusColumn: expectedStatuses}).
+		Where(sq.Eq{"id": a.ID, versionColumn: a.Version - 1, statusColumn: expectedStatuses}).
 		Suffix("RETURNING updated_at").
 		PlaceholderFormat(sq.Dollar).
 		ToSql()

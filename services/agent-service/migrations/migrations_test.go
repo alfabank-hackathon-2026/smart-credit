@@ -16,26 +16,27 @@ import (
 
 func migration(t *testing.T) (string, string) {
 	t.Helper()
-	contents, err := os.ReadFile("00001_agent_init.sql")
+	files, err := os.ReadDir(".")
 	if err != nil {
 		t.Fatal(err)
 	}
-	up, down, ok := strings.Cut(string(contents), "-- +goose Down")
-
-	if !ok {
-		t.Fatal("migration must contain Up and Down sections")
+	var up, down string
+	for _, file := range files {
+		if !strings.HasSuffix(file.Name(), ".sql") {
+			continue
+		}
+		contents, err := os.ReadFile(file.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		migrationUp, migrationDown, ok := strings.Cut(string(contents), "-- +goose Down")
+		if !ok {
+			t.Fatal("migration must contain Up and Down sections")
+		}
+		up += migrationUp
+		down = migrationDown + down
 	}
-	contents, err = os.ReadFile("00002_inbox_payload_hash.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	secondUp, secondDown, ok := strings.Cut(string(contents), "-- +goose Down")
-
-	if !ok {
-		t.Fatal("migration must contain Up and Down sections")
-	}
-
-	return up + secondUp, secondDown + down
+	return up, down
 }
 
 func database(t *testing.T) *pgxpool.Pool {
