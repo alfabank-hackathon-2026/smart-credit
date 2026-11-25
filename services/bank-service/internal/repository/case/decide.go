@@ -19,6 +19,8 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/creditcalc"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
+	domain "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/domain/loan"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/events/loanstate"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/events/publicstate"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
@@ -259,6 +261,54 @@ func (r *Repository) insertDecisionOffer(ctx context.Context, q transaction.Quer
 		return nil, "", fmt.Errorf("insert offer: %w", err)
 	}
 	offer := &commonpb.Offer{OfferId: offerID.String(), Kind: offerKind, Amount: &commonpb.Money{AmountKopecks: in.Offer.AmountKopecks, Currency: "RUB"}, TermMonths: int32(term), RateBps: int32(rate), ExpiresAt: timestamppb.New(expires), Explanation: explanation, ProductId: in.Offer.ProductID.String(), ProductVersion: p.version, ProductName: p.name}
+	terms := domain.SingleTerms()
+	if in.Offer.CreditTerms != nil {
+		terms = *in.Offer.CreditTerms
+	}
+	var requestedMode string
+	if err = q.QueryRow(ctx, "SELECT COALESCE(application_snapshot->'credit_request'->>'financing_mode','FINANCING_MODE_SINGLE') FROM cases WHERE id=$1", in.CaseID).Scan(&requestedMode); err != nil {
+		return nil, "", err
+	}
+	if in.Offer.CreditTerms == nil && requestedMode != "FINANCING_MODE_SINGLE" {
+		return nil, "", fmt.Errorf("%w: credit_terms обязательны для нового режима", decide.ErrValidation)
+	}
+	if err = terms.Validate(now, in.Offer.TermMonths); err != nil {
+		return nil, "", fmt.Errorf("%w: %w", decide.ErrValidation, err)
+	}
+	var modes, kinds []string
+	if err = q.QueryRow(ctx, "SELECT financing_modes,security_kinds FROM products WHERE id=$1 AND version=$2", in.Offer.ProductID, p.version).Scan(&modes, &kinds); err != nil {
+		return nil, "", err
+	}
+	if modes == nil {
+		modes = []string{"SINGLE"}
+	}
+	supports := func(values []string, want string) bool {
+		for _, v := range values {
+			if v == want {
+				return true
+			}
+		}
+		return false
+	}
+	if !supports(modes, terms.Mode) {
+		return nil, "", fmt.Errorf("%w: режим недоступен для продукта", decide.ErrValidation)
+	}
+	for _, security := range terms.SecurityRequirements {
+		if !supports(kinds, security.Kind) {
+			return nil, "", fmt.Errorf("%w: обеспечение недоступно для продукта", decide.ErrValidation)
+		}
+	}
+	raw, encodeErr := json.Marshal(terms)
+	if encodeErr != nil {
+		return nil, "", encodeErr
+	}
+	if _, err = q.Exec(ctx, "UPDATE offers SET credit_terms=$2 WHERE id=$1", offerID, raw); err != nil {
+		return nil, "", err
+	}
+	offer.CreditTerms, err = loanstate.Terms(terms)
+	if err != nil {
+		return nil, "", err
+	}
 	return offer, kind, nil
 }
 

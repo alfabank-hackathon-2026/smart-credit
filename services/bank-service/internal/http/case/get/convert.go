@@ -47,6 +47,7 @@ func ToBankCase(output getcase.Output) generated.BankCase {
 
 	result := generated.BankCase{
 		Id:             caseItem.ID,
+		LoanId:         caseItem.LoanID,
 		Status:         common.BankStatus(caseItem.Status),
 		ProductId:      caseItem.ProductID,
 		ProductName:    caseItem.ProductName,
@@ -69,6 +70,12 @@ func ToBankCase(output getcase.Output) generated.BankCase {
 		UpdatedAt:      caseItem.UpdatedAt,
 		Version:        caseItem.Version,
 	}
+	result.Application.CreditRequest = toCreditRequest(caseItem.CreditRequest)
+	securities := make([]common.SecurityItem, 0, len(caseItem.Securities))
+	for _, item := range caseItem.Securities {
+		securities = append(securities, toSecurity(item))
+	}
+	result.Securities = &securities
 	if caseItem.CompanyV2 != nil {
 		result.Company = toCompanyV2(caseItem.CompanyV2)
 	}
@@ -205,6 +212,7 @@ func toInfoRequest(infoRequest model.InfoRequest) *common.InfoRequest {
 func toOffer(offer model.Offer) *common.Offer {
 	return &common.Offer{
 		Id:             offer.ID,
+		CreditTerms:    toCreditTerms(offer.CreditTerms),
 		Kind:           common.OfferKind(offer.Kind),
 		ProductId:      offer.ProductID,
 		ProductVersion: offer.ProductVersion,

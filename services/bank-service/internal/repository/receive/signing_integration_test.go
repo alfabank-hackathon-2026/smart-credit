@@ -185,7 +185,7 @@ func assertSigningAudits(t *testing.T, ctx context.Context, tx pgx.Tx, caseID, u
 		if action == "CONTRACT_SIGNED" && (actorType != "CLIENT" || actorID == nil || *actorID != userID || version != 6 || reason == "") {
 			t.Fatalf("signing audit = %s/%s/%v/%d", action, actorType, actorID, version)
 		}
-		if action == "DEMO_DISBURSED" && (actorType != "SYSTEM" || actorID != nil || version != 7 || reason == "") {
+		if action == "LOAN_DISBURSED" && (actorType != "SYSTEM" || actorID != nil || version != 7 || reason == "") {
 			t.Fatalf("disbursement audit = %s/%s/%v/%d", action, actorType, actorID, version)
 		}
 		actions = append(actions, action)
@@ -194,7 +194,7 @@ func assertSigningAudits(t *testing.T, ctx context.Context, tx pgx.Tx, caseID, u
 		t.Fatal(err)
 	}
 	auditRows.Close()
-	if len(actions) != 2 || actions[0] != "CONTRACT_SIGNED" || actions[1] != "DEMO_DISBURSED" {
+	if len(actions) != 2 || actions[0] != "CONTRACT_SIGNED" || actions[1] != "LOAN_DISBURSED" {
 		t.Fatalf("audit actions = %v", actions)
 	}
 }

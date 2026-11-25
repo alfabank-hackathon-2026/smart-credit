@@ -2,14 +2,18 @@ package publicstate
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
+	domain "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/domain/loan"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/events/loanstate"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 )
 
@@ -25,6 +29,47 @@ func Publish(ctx context.Context, q transaction.Queryer, eventID, caseID any, ve
 			return pgconn.CommandTag{}, err
 		}
 		state.AssessmentJson = data
+		var loanID *string
+		err = q.QueryRow(ctx, "SELECT loan_id::text FROM cases WHERE id=$1", caseID).Scan(&loanID)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return pgconn.CommandTag{}, err
+		}
+		state.LoanId = loanID
+		state.Securities = nil
+		rows, err := q.Query(ctx, "SELECT id,submission,status,public_reason FROM application_securities WHERE application_id=$1 ORDER BY position,id", caseID)
+		if err != nil {
+			return pgconn.CommandTag{}, err
+		}
+		for rows.Next() {
+			var item domain.Security
+			var raw []byte
+			var id uuid.UUID
+			var status string
+			var reason *string
+			if err = rows.Scan(&id, &raw, &status, &reason); err != nil {
+				rows.Close()
+				return pgconn.CommandTag{}, err
+			}
+			if err = json.Unmarshal(raw, &item); err != nil {
+				rows.Close()
+				return pgconn.CommandTag{}, err
+			}
+			item.ID = id
+			item.Status = status
+			item.PublicReason = reason
+			public, convertErr := loanstate.Security(item)
+			if convertErr != nil {
+				rows.Close()
+				return pgconn.CommandTag{}, convertErr
+			}
+			state.Securities = append(state.Securities, public)
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return pgconn.CommandTag{}, err
+		}
+
 		payload, err = proto.Marshal(event)
 		if err != nil {
 			return pgconn.CommandTag{}, err

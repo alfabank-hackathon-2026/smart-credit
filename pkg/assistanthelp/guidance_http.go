@@ -2,6 +2,7 @@ package assistanthelp
 
 import (
 	"context"
+	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -70,12 +71,12 @@ func ServePurchase(w http.ResponseWriter, r *http.Request, target string, load f
 		httpjson.Write(w, 200, struct {
 			Coverage Coverage `json:"coverage"`
 			Source   string   `json:"source"`
-		}{result, "rules"})
+		}{result, sourceRules})
 		return
 	}
 	response := callGuide(r.Context(), target, &pb.GuideRequest{Task: &pb.GuideRequest_PurchaseDescription{PurchaseDescription: input.Description}})
 	suggestion := verifiedPurchase(response.GetPurchase())
-	source := "rules"
+	source := sourceRules
 	if suggestion.Total != nil || suggestion.RequiredNow != nil {
 		source = "model"
 	}
@@ -125,7 +126,7 @@ func ServeRecommendation(w http.ResponseWriter, r *http.Request, target string, 
 		httpjson.Problem(w, 404, "APPLICATION_NOT_FOUND")
 		return
 	}
-	if s.Version != input.Version || s.Input.Status != "MANUAL_REVIEW" && s.Input.Status != "NEEDS_INFO" {
+	if s.Version != input.Version || s.Input.Status != statusManualReview && s.Input.Status != statusNeedsInfo {
 		httpjson.Problem(w, 409, "CONTEXT_STALE")
 		return
 	}
@@ -133,6 +134,10 @@ func ServeRecommendation(w http.ResponseWriter, r *http.Request, target string, 
 	if len(choices) > 1 {
 		options := &pb.GuideOptions{Priority: s.Input.Preferences.Priority}
 		for _, c := range choices {
+			if c.Schedule.TermMonths < math.MinInt32 || c.Schedule.TermMonths > math.MaxInt32 {
+				httpjson.Problem(w, http.StatusConflict, "CONTEXT_STALE")
+				return
+			}
 			options.Candidates = append(options.Candidates, &pb.GuideOption{
 				Id: c.ID, AmountKopecks: c.Schedule.AmountKopecks, TermMonths: int32(c.Schedule.TermMonths),
 				PaymentKopecks: c.Schedule.PaymentKopecks, TotalPaymentKopecks: c.Schedule.TotalPaymentKopecks,

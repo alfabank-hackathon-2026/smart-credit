@@ -16,6 +16,7 @@ import (
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assessment"
 	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
+	loandomain "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/domain/loan"
 	assessmentrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/assessment"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/decide"
 )
@@ -152,5 +153,77 @@ func assertDecisionPersistence(t *testing.T, ctx context.Context, tx pgx.Tx, in 
 	if state.GetStatus() != eventspb.ClientStatus_CLIENT_STATUS_OFFER_AVAILABLE || state.GetActiveOffer().GetProductId() != productID.String() || state.GetPublicReason() != in.ClientText ||
 		state.GetActiveOffer().GetExplanation() != in.ClientText || bytes.Contains(payload, []byte(in.Comment)) {
 		t.Fatalf("public event = %v", &event)
+	}
+}
+
+func TestLineCounterOfferCarriesTermsAndAcceptedTermsAreImmutable(t *testing.T) {
+	url := os.Getenv("BANK_DATABASE_URL")
+	if url == "" {
+		t.Skip("BANK_DATABASE_URL is not set")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	product, app, analyst := uuid.New(), uuid.New(), uuid.New()
+	if _, err = tx.Exec(ctx, testDecisionProduct, product, "LINE-"+product.String()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec(ctx, testDecisionRules, product); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec(ctx, "UPDATE products SET financing_modes=ARRAY['SINGLE','NON_REVOLVING_LINE'],security_kinds=ARRAY['GUARANTEE','COLLATERAL'] WHERE id=$1", product); err != nil {
+		t.Fatal(err)
+	}
+	company := `{"inn":"7707083893","name":"Test company","okved":"10.71","registered_at":"2019-04-15","revenue_12m":{"amount_kopecks":840000000,"currency":"RUB"},"profit_12m":{"amount_kopecks":96000000,"currency":"RUB"},"obligations":{"amount_kopecks":120000000,"currency":"RUB"}}`
+	if _, err = tx.Exec(ctx, testDecisionCase, app, uuid.New(), uuid.New(), product, company, "[]", analyst); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec(ctx, `UPDATE cases SET application_snapshot='{"credit_request":{"financing_mode":"FINANCING_MODE_NON_REVOLVING_LINE"}}' WHERE id=$1`, app); err != nil {
+		t.Fatal(err)
+	}
+	seedDecisionAssessment(t, ctx, tx, app)
+	deadline := time.Now().UTC().AddDate(0, 2, 0).Format(time.DateOnly)
+	terms := loandomain.SingleTerms()
+	terms.Mode = "NON_REVOLVING_LINE"
+	terms.Deadline = &deadline
+	terms.SecurityRequirements = []loandomain.SecurityRequirement{{Kind: "GUARANTEE", Description: "Договор поручительства"}}
+	in := decide.Input{CaseID: app, AnalystID: analyst, IdempotencyKey: uuid.New(), ExpectedVersion: 1, Outcome: "COUNTER", Comment: "Проверено", PublicReason: "Предлагаем линию", Offer: &decide.Offer{ProductID: product, AmountKopecks: 300000000, TermMonths: 18, RateBPS: 1500, CreditTerms: &terms}}
+	result, err := New(tx).Decide(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Offer == nil || result.Offer.CreditTerms == nil || result.Offer.CreditTerms.Mode != "NON_REVOLVING_LINE" {
+		t.Fatalf("%+v", result.Offer)
+	}
+	var raw []byte
+	if err = tx.QueryRow(ctx, testDecisionPayload, app.String()).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var event eventspb.Event
+	if err = proto.Unmarshal(raw, &event); err != nil {
+		t.Fatal(err)
+	}
+	if event.GetApplicationPublicStatePublished().GetActiveOffer().GetCreditTerms().GetDrawdownDeadline() != deadline {
+		t.Fatal("terms missing from public offer")
+	}
+	if _, err = tx.Exec(ctx, "UPDATE offers SET status='ACCEPTED',accepted_at=now() WHERE id=$1", result.Offer.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec(ctx, "SAVEPOINT immutable_offer"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec(ctx, "UPDATE offers SET amount_kopecks=amount_kopecks+1 WHERE id=$1", result.Offer.ID); err == nil {
+		t.Fatal("accepted terms mutable")
+	}
+	if _, err = tx.Exec(ctx, "ROLLBACK TO SAVEPOINT immutable_offer"); err != nil {
+		t.Fatal(err)
 	}
 }

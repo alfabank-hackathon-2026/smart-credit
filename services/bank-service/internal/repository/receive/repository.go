@@ -68,12 +68,7 @@ func (r *Repository) Apply(ctx context.Context, input receive.Input) (bool, erro
 	}
 	traceparent, tracestate := telemetry.TraceHeaders(ctx)
 	if input.InfoProvided {
-		applied, err := r.applyInfoProvided(ctx, q, input)
-		if err == nil && applied {
-			_, err = q.Exec(ctx, `UPDATE cases SET assessment_input=$2::jsonb,pipeline_traceparent=$3,pipeline_tracestate=$4
-			    WHERE id=$1`, input.ApplicationID, string(input.AssessmentInputJSON), traceparent, tracestate)
-		}
-		return applied, err
+		return r.applyInfoWithSecurity(ctx, q, input, traceparent, tracestate)
 	}
 	if input.Cancelled {
 		return r.applyCancellation(ctx, q, input)
@@ -140,6 +135,14 @@ func (r *Repository) Apply(ctx context.Context, input receive.Input) (bool, erro
 		return false, fmt.Errorf("create case: %w", err)
 	}
 
+	if input.FinancingMode != "" {
+		if err = checkCreditCapabilities(ctx, q, input); err != nil {
+			return false, err
+		}
+	}
+	if err = syncSecurity(ctx, q, input); err != nil {
+		return false, err
+	}
 	_, err = q.Exec(ctx, insertAuditQuery,
 		uuid.New(), input.ApplicationID, input.ClientUserID,
 		reason(status, triggeredRules), input.EventID.String())
@@ -390,4 +393,27 @@ func reason(status string, triggeredRules []string) string {
 		return triggeredRules[0]
 	}
 	return ""
+}
+
+func (r *Repository) applyInfoWithSecurity(ctx context.Context, q transaction.Queryer, input receive.Input, traceparent, tracestate string) (bool, error) {
+	var err error
+
+	var lockedID uuid.UUID
+	if err = q.QueryRow(ctx, "SELECT id,product_id,product_version FROM cases WHERE id=$1 FOR UPDATE", input.ApplicationID).Scan(&lockedID, &input.ProductID, &input.ProductVersion); err != nil {
+		return false, err
+	}
+	if input.FinancingMode != "" {
+		if err = checkCreditCapabilities(ctx, q, input); err != nil {
+			return false, err
+		}
+	}
+	if err = syncSecurity(ctx, q, input); err != nil {
+		return false, err
+	}
+	applied, err := r.applyInfoProvided(ctx, q, input)
+	if err == nil && applied {
+		_, err = q.Exec(ctx, `UPDATE cases SET assessment_input=$2::jsonb,pipeline_traceparent=$3,pipeline_tracestate=$4
+			    WHERE id=$1`, input.ApplicationID, string(input.AssessmentInputJSON), traceparent, tracestate)
+	}
+	return applied, err
 }

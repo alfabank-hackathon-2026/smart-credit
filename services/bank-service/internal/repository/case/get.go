@@ -2,14 +2,19 @@ package caserepository
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/encoding/protojson"
 
+	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
+	domain "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/domain/loan"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
+	loanrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/loan"
 )
 
 const getCaseQuery = `
@@ -181,5 +186,29 @@ func (r *Repository) GetCase(
 		return model.Case{}, false, fmt.Errorf("scan case: %w", err)
 	}
 
+	q := transaction.QueryerFromContext(ctx, r.db)
+	var request, terms []byte
+	err = q.QueryRow(ctx, `SELECT loan_id,application_snapshot->'credit_request',
+      (SELECT credit_terms FROM offers WHERE case_id=cases.id AND status='AVAILABLE' AND expires_at>now() ORDER BY created_at DESC,id DESC LIMIT 1)
+      FROM cases WHERE id=$1`, caseID).Scan(&caseItem.LoanID, &request, &terms)
+	if err != nil {
+		return model.Case{}, false, err
+	}
+	if len(request) > 0 && string(request) != "null" {
+		caseItem.CreditRequest = new(commonpb.CreditRequest)
+		if err = protojson.Unmarshal(request, caseItem.CreditRequest); err != nil {
+			return model.Case{}, false, err
+		}
+	}
+	if caseItem.Offer != nil && len(terms) > 0 {
+		caseItem.Offer.CreditTerms = new(domain.Terms)
+		if err = json.Unmarshal(terms, caseItem.Offer.CreditTerms); err != nil {
+			return model.Case{}, false, err
+		}
+	}
+	caseItem.Securities, err = loanrepository.New(q).Securities(ctx, caseID)
+	if err != nil {
+		return model.Case{}, false, err
+	}
 	return caseItem, true, nil
 }

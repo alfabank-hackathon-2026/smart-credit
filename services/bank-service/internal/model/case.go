@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
+	domain "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/domain/loan"
 )
 
 type CaseStatus string
@@ -40,6 +41,9 @@ type CaseListItem struct {
 }
 
 type Case struct {
+	LoanID           *uuid.UUID
+	Securities       []domain.Security
+	CreditRequest    *commonpb.CreditRequest
 	ID               uuid.UUID
 	Status           CaseStatus
 	ProductID        uuid.UUID
@@ -157,6 +161,7 @@ type InfoRequest struct {
 type InfoField string
 
 type Offer struct {
+	CreditTerms    *domain.Terms
 	ID             uuid.UUID
 	Kind           OfferKind
 	ProductID      uuid.UUID

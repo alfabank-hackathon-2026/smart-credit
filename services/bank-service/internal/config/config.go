@@ -13,6 +13,7 @@ import (
 )
 
 type Config struct {
+	LoanEventsEnabled     bool `env:"BANK_LOAN_EVENTS_ENABLED" env-default:"false"`
 	JWT                   JWTConfig
 	HTTP                  HTTPConfig
 	Database              DatabaseConfig

@@ -39,6 +39,7 @@ func New(brokers []string, group string, receiver Receiver) (*Consumer, error) {
 		kgo.ConsumeTopics(topic),
 		kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()),
 		kgo.DisableAutoCommit(),
+		kgo.BlockRebalanceOnPoll(),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("create client events consumer: %w", err)
@@ -48,11 +49,12 @@ func New(brokers []string, group string, receiver Receiver) (*Consumer, error) {
 
 func (c *Consumer) Close() {
 	if c != nil && c.client != nil {
-		c.client.Close()
+		c.client.CloseAllowingRebalance()
 	}
 }
 
 func (c *Consumer) Run(ctx context.Context, logger *slog.Logger) {
+	defer c.client.AllowRebalance()
 	for ctx.Err() == nil {
 		fetches := c.client.PollRecords(ctx, 1)
 		if ctx.Err() != nil || fetches.IsClientClosed() {
@@ -75,6 +77,7 @@ func (c *Consumer) Run(ctx context.Context, logger *slog.Logger) {
 			}
 		})
 		if record == nil {
+			c.client.AllowRebalance()
 			continue
 		}
 		for ctx.Err() == nil {
@@ -103,6 +106,7 @@ func (c *Consumer) Run(ctx context.Context, logger *slog.Logger) {
 				return
 			}
 		}
+		c.client.AllowRebalance()
 	}
 }
 
