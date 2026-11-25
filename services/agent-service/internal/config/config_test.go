@@ -13,6 +13,11 @@ func TestLoad(t *testing.T) {
 	t.Setenv("AGENT_DISPATCH_OPERATION_TIMEOUT", "5s")
 	t.Setenv("AGENT_EXPIRATION_POLL_INTERVAL", "1s")
 	t.Setenv("AGENT_EXPIRATION_OPERATION_TIMEOUT", "5s")
+	t.Setenv("AGENT_OUTBOX_POLL_INTERVAL", "500ms")
+	t.Setenv("AGENT_OUTBOX_OPERATION_TIMEOUT", "15s")
+	t.Setenv("AGENT_OUTBOX_FINISH_TIMEOUT", "5s")
+	t.Setenv("AGENT_OUTBOX_LEASE_DURATION", "30s")
+	t.Setenv("AGENT_OUTBOX_RETRY_DELAY", "2s")
 	t.Setenv("AGENT_DATABASE_URL", "postgres://agent_user:fixture@127.0.0.1:5432/agent_db?sslmode=disable")
 	cfg, err := Load()
 
@@ -32,6 +37,10 @@ func TestLoad(t *testing.T) {
 	}
 	if cfg.Expiration.PollInterval != time.Second || cfg.Expiration.OperationTimeout != 5*time.Second {
 		t.Fatalf("Expiration=%+v", cfg.Expiration)
+	}
+	if cfg.Outbox.PollInterval != 500*time.Millisecond || cfg.Outbox.OperationTimeout != 15*time.Second ||
+		cfg.Outbox.FinishTimeout != 5*time.Second || cfg.Outbox.LeaseDuration != 30*time.Second || cfg.Outbox.RetryDelay != 2*time.Second {
+		t.Fatalf("Outbox=%+v", cfg.Outbox)
 	}
 	for _, tc := range []struct{ key, value string }{
 		{"AGENT_DATABASE_URL", "http://localhost/agent_db"},
@@ -68,6 +77,15 @@ func TestLoad(t *testing.T) {
 		{"AGENT_EXPIRATION_POLL_INTERVAL", "0s"},
 		{"AGENT_EXPIRATION_POLL_INTERVAL", "-1s"},
 		{"AGENT_EXPIRATION_OPERATION_TIMEOUT", "0s"},
+		{"AGENT_OUTBOX_POLL_INTERVAL", "0s"},
+		{"AGENT_OUTBOX_OPERATION_TIMEOUT", "0s"},
+		{"AGENT_OUTBOX_OPERATION_TIMEOUT", "1ns"},
+		{"AGENT_OUTBOX_FINISH_TIMEOUT", "0s"},
+		{"AGENT_OUTBOX_FINISH_TIMEOUT", "10s"},
+		{"AGENT_OUTBOX_LEASE_DURATION", "21s"},
+		{"AGENT_OUTBOX_LEASE_DURATION", "-1s"},
+		{"AGENT_OUTBOX_RETRY_DELAY", "0s"},
+		{"AGENT_OUTBOX_RETRY_DELAY", "1ns"},
 	} {
 		t.Run(tc.key+"="+tc.value, func(t *testing.T) {
 			t.Setenv(tc.key, tc.value)

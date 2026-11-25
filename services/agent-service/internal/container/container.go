@@ -13,6 +13,7 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/consumer/clientassistance"
 	httpapi "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/http"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/infra/jwt"
+	kafkapublisher "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/infra/kafka"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/infra/postgres"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/infra/servicejwt"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/infra/transaction"
@@ -29,6 +30,7 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/usecase/assistance/receive"
 	dispatchworker "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/worker/dispatch"
 	expirationworker "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/worker/expiration"
+	outboxworker "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/worker/outbox"
 )
 
 type Container struct {
@@ -37,6 +39,8 @@ type Container struct {
 	HTTPHandler      http.Handler
 	Dispatch         *dispatchworker.Worker
 	Expiration       *expirationworker.Worker
+	Outbox           *outboxworker.Worker
+	publisher        *kafkapublisher.Publisher
 }
 
 func New(ctx context.Context, cfg config.Config) (*Container, error) {
@@ -68,6 +72,14 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 		return nil, fmt.Errorf("create assistance consumer: %w", err)
 	}
 
+	publisher, err := kafkapublisher.New(brokers, cfg.Outbox.OperationTimeout)
+	if err != nil {
+		consumer.Close()
+		db.Close()
+
+		return nil, err
+	}
+
 	return &Container{
 		DB:       db,
 		Dispatch: dispatchworker.New(dispatcher, cfg.Dispatch.PollInterval, cfg.Dispatch.OperationTimeout),
@@ -76,6 +88,8 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 			cfg.Expiration.PollInterval,
 			cfg.Expiration.OperationTimeout,
 		),
+		Outbox:           outboxworker.New(events, publisher, cfg.Outbox),
+		publisher:        publisher,
 		ClientAssistance: consumer,
 		HTTPHandler: httpapi.New(
 			db,
@@ -89,6 +103,7 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 }
 
 func (c *Container) Close() {
+	c.publisher.Close()
 	c.ClientAssistance.Close()
 	c.DB.Close()
 }
