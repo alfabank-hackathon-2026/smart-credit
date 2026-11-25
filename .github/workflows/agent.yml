@@ -36,7 +36,8 @@ permissions:
 
 jobs:
   agent-service:
-    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: smart-credit-ci
     timeout-minutes: 15
     services:
       postgres:
@@ -46,7 +47,7 @@ jobs:
           POSTGRES_PASSWORD: agent_test
           POSTGRES_DB: agent_test_db
         ports:
-          - 5432:5432
+          - "127.0.0.1:5432:5432"
         options: >-
           --health-cmd "pg_isready -h 127.0.0.1 -U agent_test -d agent_test_db"
           --health-interval 5s
@@ -56,6 +57,8 @@ jobs:
       AGENT_TEST_DATABASE_URL: postgres://agent_test:agent_test@127.0.0.1:5432/agent_test_db?sslmode=disable
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
