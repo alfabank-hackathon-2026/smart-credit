@@ -84,3 +84,54 @@ func (a Assignment) RejectActivation(reason string) (Assignment, error) {
 	a.Version++
 	return a, nil
 }
+
+// ValidateSnapshot checks the two authoritative B1 snapshots without equating
+// assistance event, request, assignment or grant versions.
+func (g Grant) ValidateSnapshot(request Assistance) error {
+	if g.ID == uuid.Nil || g.AssignmentID == uuid.Nil || g.AgentID == uuid.Nil ||
+		g.Version <= 0 || g.ActivatedAt.IsZero() || g.ActivatedAt.Before(request.CreatedAt) ||
+		g.AssistanceID != request.ID || g.RequestID != request.RequestID || g.OrgID != request.OrgID ||
+		g.Scope.NeedID != request.Scope.NeedID || !sameApplication(g.Scope, request.Scope) {
+		return ErrInvalidEvent
+	}
+	if request.Lifecycle == StatusOpen && g.Status == StatusActive {
+		return nil
+	}
+	if request.Lifecycle == StatusClosed && g.Status == "REVOKED" && request.ClosedAt != nil &&
+		!g.ActivatedAt.After(*request.ClosedAt) {
+		return nil
+	}
+	return ErrInvalidEvent
+}
+
+// ValidateGrantEvent binds B1's grant to the local attempt, including historical
+// attempts. Closing increments request_version in B1; activation must match it exactly.
+func (a Assignment) ValidateGrantEvent(request Assistance, grant Grant) error {
+	identity := grant
+	identity.Status = StatusActive
+	if err := identity.Validate(a); err != nil {
+		return ErrEventConflict
+	}
+	if request.RequestVersion < a.RequestVersion ||
+		(request.Lifecycle == StatusOpen && request.RequestVersion != a.RequestVersion) {
+		return ErrEventConflict
+	}
+	if a.GrantID != nil && *a.GrantID != grant.ID {
+		return ErrEventConflict
+	}
+	if a.GrantVersion != nil {
+		if grant.Version < *a.GrantVersion {
+			return nil
+		}
+		if a.Status == StatusActive && grant.Status == "REVOKED" && grant.Version == *a.GrantVersion {
+			return ErrEventConflict
+		}
+		if a.Status == StatusActive && grant.Status == StatusActive && grant.Version != *a.GrantVersion {
+			return ErrEventConflict
+		}
+	}
+	if a.Status == StatusOffered || a.Status == StatusDeclined || a.Status == StatusExpired {
+		return ErrEventConflict
+	}
+	return nil
+}

@@ -41,3 +41,24 @@ func (r *Repository) SaveActivation(ctx context.Context, a domain.Assignment) (t
 	}
 	return occurredAt, nil
 }
+
+// SaveGrantActivation runs under the assistance and assignment locks. Unlike an
+// HTTP attempt, the authoritative event may complete any live job lease.
+func (r *Repository) SaveGrantActivation(ctx context.Context, a domain.Assignment) (time.Time, error) {
+	query, args, err := sq.Update("activation_jobs").
+		Set("completed_at", sq.Expr("clock_timestamp()")).Set("lease_until", nil).
+		Set("blocked_at", nil).Set("last_error_code", nil).
+		Where(sq.Eq{"assignment_id": a.ID, "completed_at": nil}).
+		PlaceholderFormat(sq.Dollar).ToSql()
+	if err != nil {
+		return time.Time{}, fmt.Errorf("build grant job completion: %w", err)
+	}
+	tag, err := transaction.QueryerFromContext(ctx, r.db).Exec(ctx, query, args...)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("complete grant activation job: %w", err)
+	}
+	if tag.RowsAffected() != 1 {
+		return time.Time{}, domain.ErrEventConflict
+	}
+	return r.SaveActivation(ctx, a)
+}

@@ -17,6 +17,7 @@ type EventMetadata struct {
 type AssistanceEvent struct {
 	Metadata EventMetadata
 	Snapshot domain.Assistance
+	Grant    *domain.Grant
 }
 
 type ReceiveOutcome string

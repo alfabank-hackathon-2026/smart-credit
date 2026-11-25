@@ -112,7 +112,10 @@ func fixture(t *testing.T) model.AssistanceEvent {
 
 func seal(t *testing.T, event *model.AssistanceEvent) {
 	t.Helper()
-	data, err := json.Marshal(event.Snapshot)
+	data, err := json.Marshal(struct {
+		Snapshot domain.Assistance
+		Grant    *domain.Grant
+	}{event.Snapshot, event.Grant})
 	if err != nil {
 		t.Fatal(err)
 	}

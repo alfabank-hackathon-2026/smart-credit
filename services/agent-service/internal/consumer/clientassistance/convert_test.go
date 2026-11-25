@@ -87,9 +87,9 @@ func TestConvertRejectsInvalidEnvelopeAndSnapshots(t *testing.T) {
 			e.GetAssistanceRequested().Assistance.Lifecycle = assistancepb.AssistanceLifecycle_ASSISTANCE_LIFECYCLE_CLOSED
 		}, false},
 		{"future schema", func(e *assistancepb.AssistanceEvent) { e.SchemaVersion = 2 }, true},
-		{"unsupported grant", func(e *assistancepb.AssistanceEvent) {
+		{"missing grant snapshot", func(e *assistancepb.AssistanceEvent) {
 			e.Payload = &assistancepb.AssistanceEvent_AssistanceGrantActivated{AssistanceGrantActivated: &assistancepb.AssistanceGrantActivated{}}
-		}, true},
+		}, false},
 		{"unknown payload", func(e *assistancepb.AssistanceEvent) { e.Payload = nil }, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

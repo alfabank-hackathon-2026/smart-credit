@@ -48,7 +48,15 @@ func convert(record *kgo.Record) (model.AssistanceEvent, error) {
 		return input, err
 	}
 
-	return convertSnapshot(record, event, snapshot)
+	input, err = convertSnapshot(record, event, snapshot)
+	if err != nil {
+		return input, err
+	}
+	grant, required := routingGrant(event)
+	if grant != nil || required {
+		input.Grant, err = convertGrant(grant, input.Snapshot)
+	}
+	return input, err
 }
 
 func routingSnapshot(event *assistancepb.AssistanceEvent) (*assistancepb.AssistanceSnapshot, error) {
@@ -64,6 +72,17 @@ func routingSnapshot(event *assistancepb.AssistanceEvent) (*assistancepb.Assista
 		snapshot = payload.AssistanceRequestCancelled.GetAssistance()
 
 		if snapshot.GetLifecycle() != assistancepb.AssistanceLifecycle_ASSISTANCE_LIFECYCLE_CLOSED {
+			return nil, domain.ErrInvalidEvent
+		}
+	case *assistancepb.AssistanceEvent_AssistanceGrantActivated:
+		snapshot = payload.AssistanceGrantActivated.GetAssistance()
+		if snapshot.GetLifecycle() != assistancepb.AssistanceLifecycle_ASSISTANCE_LIFECYCLE_OPEN {
+			return nil, domain.ErrInvalidEvent
+		}
+	case *assistancepb.AssistanceEvent_AssistanceGrantRevoked:
+		snapshot = payload.AssistanceGrantRevoked.GetAssistance()
+		if snapshot.GetLifecycle() != assistancepb.AssistanceLifecycle_ASSISTANCE_LIFECYCLE_CLOSED ||
+			payload.AssistanceGrantRevoked.GetReason() != snapshot.GetCloseReason() {
 			return nil, domain.ErrInvalidEvent
 		}
 	default:
@@ -165,4 +184,57 @@ func traceHeaders(headers []kgo.RecordHeader) (string, string) {
 	}
 
 	return traceparent, tracestate
+}
+
+func routingGrant(event *assistancepb.AssistanceEvent) (*assistancepb.GrantSnapshot, bool) {
+	switch payload := event.GetPayload().(type) {
+	case *assistancepb.AssistanceEvent_AssistanceGrantActivated:
+		return payload.AssistanceGrantActivated.GetGrant(), true
+	case *assistancepb.AssistanceEvent_AssistanceGrantRevoked:
+		return payload.AssistanceGrantRevoked.GetGrant(), true
+	case *assistancepb.AssistanceEvent_AssistanceRequestCancelled:
+		return payload.AssistanceRequestCancelled.GetRevokedGrant(), false
+	default:
+		return nil, false
+	}
+}
+
+func convertGrant(snapshot *assistancepb.GrantSnapshot, request domain.Assistance) (*domain.Grant, error) {
+	grant := new(domain.Grant)
+	fields := []struct {
+		value  string
+		target *uuid.UUID
+	}{
+		{snapshot.GetGrantId(), &grant.ID},
+		{snapshot.GetAssistanceId(), &grant.AssistanceID},
+		{snapshot.GetAssistanceRequestId(), &grant.RequestID},
+		{snapshot.GetAssignmentId(), &grant.AssignmentID},
+		{snapshot.GetAgentId(), &grant.AgentID},
+		{snapshot.GetOrgId(), &grant.OrgID},
+		{snapshot.GetScope().GetNeedId(), &grant.Scope.NeedID},
+	}
+	for _, field := range fields {
+		id, err := uuid.Parse(field.value)
+		if err != nil || id == uuid.Nil {
+			return nil, domain.ErrInvalidEvent
+		}
+		*field.target = id
+	}
+	if snapshot.GetScope().ApplicationId != nil {
+		id, err := uuid.Parse(snapshot.GetScope().GetApplicationId())
+		if err != nil || id == uuid.Nil {
+			return nil, domain.ErrInvalidEvent
+		}
+		grant.Scope.ApplicationID = &id
+	}
+	if snapshot.GetActivatedAt() == nil || snapshot.GetActivatedAt().CheckValid() != nil {
+		return nil, domain.ErrInvalidEvent
+	}
+	grant.ActivatedAt = snapshot.GetActivatedAt().AsTime().UTC().Truncate(time.Microsecond)
+	grant.Version = snapshot.GetGrantVersion()
+	grant.Status = strings.TrimPrefix(snapshot.GetStatus().String(), "GRANT_STATUS_")
+	if err := grant.ValidateSnapshot(request); err != nil {
+		return nil, err
+	}
+	return grant, nil
 }
