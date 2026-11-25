@@ -18,6 +18,7 @@ OLLAMA_MODEL ?= qwen2.5:7b
 SWAGGER_PORT ?= 8081
 CLIENT_GATEWAY_PORT ?= $(or $(GATEWAY_PORT),8000)
 BACKOFFICE_GATEWAY_PORT ?= 8001
+AGENT_GATEWAY_PORT ?= 8002
 AUTH_DATABASE_URL ?= postgres://auth_user:$(AUTH_DB_PASSWORD)@127.0.0.1:$(POSTGRES_PORT)/auth_db?sslmode=disable
 WEB_PORT ?= 3000
 BANK_DATABASE_URL ?= postgres://bank_user:$(BANK_DB_PASSWORD)@127.0.0.1:$(POSTGRES_PORT)/bank_db?sslmode=disable
@@ -320,22 +321,25 @@ docs-logs: require-env
 	$(COMPOSE) logs -f swagger-ui
 
 gateway-up: require-env
-	$(COMPOSE) up -d --wait swagger-ui client-gateway backoffice-gateway
+	$(COMPOSE) up -d --wait swagger-ui client-gateway backoffice-gateway agent-gateway
 	@echo 'Client Gateway: http://localhost:$(CLIENT_GATEWAY_PORT)/api/client/'
 	@echo 'Backoffice Gateway: http://localhost:$(BACKOFFICE_GATEWAY_PORT)/api/backoffice/'
+	@echo 'Agent Gateway: http://localhost:$(AGENT_GATEWAY_PORT)/api/agent/'
 	@echo 'Swagger UI: http://localhost:$(SWAGGER_PORT)'
 
 gateway-down: require-env
-	$(COMPOSE) rm -sf client-gateway backoffice-gateway
+	$(COMPOSE) rm -sf client-gateway backoffice-gateway agent-gateway
 
 gateway-reload: require-env
 	$(COMPOSE) exec client-gateway nginx -t
 	$(COMPOSE) exec backoffice-gateway nginx -t
+	$(COMPOSE) exec agent-gateway nginx -t
 	$(COMPOSE) exec client-gateway nginx -s reload
 	$(COMPOSE) exec backoffice-gateway nginx -s reload
+	$(COMPOSE) exec agent-gateway nginx -s reload
 
 gateway-logs: require-env
-	$(COMPOSE) logs -f client-gateway backoffice-gateway
+	$(COMPOSE) logs -f client-gateway backoffice-gateway agent-gateway
 
 .PHONY: gateway-smoke-test
 gateway-smoke-test:
@@ -519,4 +523,4 @@ agent-run: require-env
 	go run ./services/agent-service/cmd/service
 
 agent-mocks:
-	go generate ./services/agent-service/internal/repository/assistance ./services/agent-service/internal/usecase/assistance/receive ./services/agent-service/internal/consumer/clientassistance ./services/agent-service/internal/http/health ./services/agent-service/internal/http ./services/agent-service/internal/http/middleware/auth ./services/agent-service/internal/usecase/assignment/dispatch ./services/agent-service/internal/worker/dispatch
+	go generate ./services/agent-service/internal/repository/assistance ./services/agent-service/internal/usecase/assistance/receive ./services/agent-service/internal/consumer/clientassistance ./services/agent-service/internal/http/health ./services/agent-service/internal/http ./services/agent-service/internal/http/middleware/auth ./services/agent-service/internal/usecase/assignment/dispatch ./services/agent-service/internal/worker/dispatch ./services/agent-service/internal/usecase/assignment/read ./services/agent-service/internal/http/assignment ./services/agent-service/internal/client/clientservice

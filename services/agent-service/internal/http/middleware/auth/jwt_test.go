@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/infra/agentidentity"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/infra/jwt"
 )
 
@@ -48,10 +49,19 @@ func TestRequireAgent(t *testing.T) {
 				if !ok || got != id {
 					t.Fatalf("agent ID=%s ok=%v", got, ok)
 				}
+				token, ok := agentidentity.Token(r.Context(), id)
+				if !ok || token != "fixture" {
+					t.Fatal("verified JWT not retained")
+				}
+				if _, ok := agentidentity.Token(r.Context(), uuid.New()); ok {
+					t.Fatal("JWT reused for a different agent")
+				}
+
 				w.WriteHeader(http.StatusNoContent)
 			}))
 			request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/agent/assignments", nil)
 			request.Header.Set("Authorization", tc.header)
+			request.Header.Set("X-Agent-Authorization", "Bearer forged")
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, request)
 			if response.Code != tc.status || len(verifier.VerifyCalls()) != tc.calls {

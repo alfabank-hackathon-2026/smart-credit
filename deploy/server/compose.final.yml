@@ -1,0 +1,74 @@
+services:
+  postgres:
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "postgres"]
+
+  kafka:
+    environment:
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes: !override
+      - kafka_data:/var/lib/kafka/data
+
+  agent-service:
+    image: smart-credit-agent-service:${RELEASE_TAG}
+    build:
+      context: ${RELEASE_DIR}
+      dockerfile: deploy/docker/go-service.Dockerfile
+      args:
+        SERVICE_PATH: services/agent-service
+    environment:
+      AGENT_DATABASE_URL: ${AGENT_DATABASE_URL:?Set AGENT_DATABASE_URL}
+      AGENT_KAFKA_BROKERS: kafka:19092
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8084/readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 30s
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  client-gateway:
+    depends_on:
+      auth:
+        condition: service_healthy
+      client-service:
+        condition: service_healthy
+
+  backoffice-gateway:
+    depends_on:
+      auth:
+        condition: service_healthy
+      bank-service:
+        condition: service_healthy
+
+  edge:
+    ports: !override ["127.0.0.1:8443:443"]
+    volumes: !override
+      - ${DEPLOY_ROOT}/shared/edge.final.conf:/etc/nginx/nginx.conf:ro
+      - ${DEPLOY_ROOT}/shared/tls:/etc/nginx/tls:ro
+
+  certbot:
+    volumes: !override
+      - ${DEPLOY_ROOT}/shared/acme:/var/www/acme
+      - ${DEPLOY_ROOT}/shared/letsencrypt:/etc/letsencrypt
+
+  ops:
+    build:
+      dockerfile: ${DEPLOY_ROOT}/deployer/ops.Dockerfile
+    environment:
+      AGENT_DATABASE_URL: ${AGENT_DATABASE_URL:?Set AGENT_DATABASE_URL}
+    volumes:
+      - ${RELEASE_DIR}/services/agent-service/migrations:/migrations/agent:ro
