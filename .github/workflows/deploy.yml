@@ -1,8 +1,6 @@
-name: Deploy server
+name: Deploy legacy server
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
