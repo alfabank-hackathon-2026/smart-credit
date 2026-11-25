@@ -60,6 +60,18 @@
       "tooltip": "",
       "type": "link",
       "url": "/d/smart-credit-diagnostics"
+    },
+    {
+      "asDropdown": false,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "Нагрузочное тестирование",
+      "tooltip": "",
+      "type": "link",
+      "url": "/d/smart-credit-load"
     }
   ],
   "panels": [
@@ -378,7 +390,7 @@
       "gridPos": {
         "x": 0,
         "y": 5,
-        "w": 12,
+        "w": 24,
         "h": 8
       },
       "datasource": {
@@ -546,9 +558,9 @@
       "title": "Задержка по сервисам · p95",
       "type": "timeseries",
       "gridPos": {
-        "x": 12,
-        "y": 5,
-        "w": 12,
+        "x": 0,
+        "y": 13,
+        "w": 24,
         "h": 8
       },
       "datasource": {
@@ -716,8 +728,8 @@
       "type": "state-timeline",
       "gridPos": {
         "x": 0,
-        "y": 13,
-        "w": 12,
+        "y": 21,
+        "w": 24,
         "h": 8
       },
       "datasource": {
@@ -799,9 +811,9 @@
       "title": "Серверные ошибки по сервисам",
       "type": "timeseries",
       "gridPos": {
-        "x": 12,
-        "y": 13,
-        "w": 12,
+        "x": 0,
+        "y": 29,
+        "w": 24,
         "h": 8
       },
       "datasource": {

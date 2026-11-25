@@ -49,6 +49,11 @@ OPENAPI_OUTPUT_DIRS := \
 .PHONY: auth-up auth-down auth-logs auth-keygen auth-dev-seed auth-dev-seed-test auth-db-up auth-db-down auth-db-status auth-db-test auth-test auth-smoke-test
 
 .PHONY: agent-db-up agent-db-down agent-db-status agent-db-test agent-test agent-run agent-mocks
+Q1_LOAD_PROFILE ?= smoke
+Q1_NETWORK ?= $(or $(COMPOSE_PROJECT_NAME),smart-credit)_default
+Q1_RECOVERY_DEPENDENCY ?= postgres
+
+.PHONY: q1-smoke q1-recovery q1-load-http q1-load-credit q1-load-contract q1-load-grpc q1-load-kafka
 
 help:
 	@echo 'Сначала: cp .env.example .env'
@@ -103,6 +108,13 @@ help:
 	@echo 'make auth-db-test     Проверить миграции в изолированной схеме auth_db'
 	@echo 'make auth-test        Unit/SQL-тесты auth с race detector; нужен AUTH_TEST_DATABASE_URL'
 	@echo 'make auth-smoke-test  Docker smoke auth/client/gateway в отдельном временном проекте'
+	@echo 'make q1-smoke        Проверить доступ, восстановление, комментарии в БД и k6 smoke на изолированном стенде'
+	@echo 'make q1-recovery     Проверить восстановление PostgreSQL или bureau на изолированном стенде'
+	@echo 'make q1-load-http    Нагрузить HTTP API работающего Compose-стенда'
+	@echo 'make q1-load-credit Нагрузить кредитный конвейер на изолированном стенде'
+	@echo 'make q1-load-contract Проверить путь до подписания и демовыдачи'
+	@echo 'make q1-load-grpc   Нагрузить gRPC scoring, bureau и assistant'
+	@echo 'make q1-load-kafka  Проверить запись и чтение отдельного топика Kafka'
 	@echo 'make bank-db-up       Применить миграции bank_db'
 	@echo 'make bank-db-down     Откатить миграцию bank_db'
 	@echo 'make bank-db-status   Показать состояние миграций bank_db'
@@ -255,6 +267,47 @@ gen-openapi:
 
 lint:
 	$(GOLANGCI_LINT) run ./...
+
+q1-smoke:
+	python3 scripts/profile_v2_docker_smoke.py --quality --k6-smoke $(Q1_SMOKE_ARGS)
+
+q1-recovery:
+	python3 scripts/profile_v2_docker_smoke.py --recovery "$(Q1_RECOVERY_DEPENDENCY)" $(Q1_SMOKE_ARGS)
+
+q1-load-http: require-env
+	@K6_CLIENT_PASSWORD="$${K6_CLIENT_PASSWORD:-$$AUTH_DEV_CLIENT_PASSWORD}" \
+	K6_ANALYST_PASSWORD="$${K6_ANALYST_PASSWORD:-$$AUTH_DEV_ANALYST_PASSWORD}" \
+	docker run --rm --network "$(Q1_NETWORK)" \
+	  -e BASE_URL=http://gateway:8080 -e LOAD_PROFILE="$(Q1_LOAD_PROFILE)" \
+	  -e K6_CLIENT_PASSWORD -e K6_ANALYST_PASSWORD -e K6_CLIENT_EMAILS -e K6_ANALYST_EMAIL \
+	  -e K6_HTTP_TIMEOUT \
+	  -e K6_ACTIVE_USERS -e Q1_LOAD_DURATION -e K6_THINK_TIME -e K6_HTTP_MODE -e K6_PRODUCT_ID -e K6_CREDIT_FLOW -e K6_CREDIT_FINISH -e K6_CREDIT_VUS \
+	  -v "$(CURDIR)/scripts/quality:/qa:ro" grafana/k6:1.4.0 run /qa/client-load.js
+
+q1-load-credit:
+	python3 scripts/profile_v2_docker_smoke.py --k6-flow "$(Q1_LOAD_PROFILE)" $(Q1_SMOKE_ARGS)
+
+q1-load-contract:
+	python3 scripts/profile_v2_docker_smoke.py --k6-flow "$(Q1_LOAD_PROFILE)" --k6-contract $(Q1_SMOKE_ARGS)
+
+q1-load-grpc:
+	docker run --rm --network "$(Q1_NETWORK)" \
+	  -e LOAD_PROFILE="$(Q1_LOAD_PROFILE)" -e K6_ACTIVE_USERS -e Q1_LOAD_DURATION -e K6_THINK_TIME \
+	  -e K6_GRPC_SERVICE -e K6_GRPC_TIMEOUT -e K6_SCORING_ADDR -e K6_BUREAU_ADDR -e K6_ASSISTANT_ADDR \
+	  -e K6_ASSISTANT_MODE \
+	  -v "$(CURDIR)/scripts/quality:/repo/scripts/quality:ro" -v "$(CURDIR)/proto:/repo/proto:ro" \
+	  -v "$(CURDIR)/seed/scoring:/repo/seed/scoring:ro" \
+	  -v "$(CURDIR)/ml/assistant/scenarios.json:/repo/ml/assistant/scenarios.json:ro" \
+	  -v "$(CURDIR)/ml/assistant/tests/fixtures/help-smoke.json:/repo/ml/assistant/tests/fixtures/help-smoke.json:ro" \
+	  -v "$(CURDIR)/pkg/assistanthelp/catalog.json:/repo/pkg/assistanthelp/catalog.json:ro" \
+	  grafana/k6:1.4.0 run /repo/scripts/quality/grpc-load.js
+
+q1-load-kafka:
+	docker run --rm --network "$(Q1_NETWORK)" \
+	  -e KAFKA_TOPIC=smart-credit-q1-$$(python3 -c 'import secrets; print(secrets.token_hex(8))') \
+	  -e KAFKA_BROKERS -e KAFKA_VUS -e KAFKA_BATCHES -e KAFKA_BATCH_SIZE -e KAFKA_BATCH_PAUSE \
+	  -e KAFKA_PARTITIONS -e KAFKA_PAYLOAD_BYTES \
+	  -v "$(CURDIR)/scripts/quality:/qa:ro" mostafamoradian/xk6-kafka:2.2.0 run /qa/kafka-load.js
 
 docs-up: require-env
 	$(COMPOSE) up -d --wait swagger-ui

@@ -70,7 +70,7 @@
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 12,
+        "w": 24,
         "h": 8
       },
       "datasource": {
@@ -237,9 +237,9 @@
       "title": "Память процессов · RSS",
       "type": "timeseries",
       "gridPos": {
-        "x": 12,
-        "y": 0,
-        "w": 12,
+        "x": 0,
+        "y": 8,
+        "w": 24,
         "h": 8
       },
       "datasource": {
@@ -407,8 +407,8 @@
       "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 8,
-        "w": 12,
+        "y": 16,
+        "w": 24,
         "h": 8
       },
       "datasource": {
@@ -575,9 +575,9 @@
       "title": "Goroutine",
       "type": "timeseries",
       "gridPos": {
-        "x": 12,
-        "y": 8,
-        "w": 12,
+        "x": 0,
+        "y": 24,
+        "w": 24,
         "h": 8
       },
       "datasource": {
@@ -746,7 +746,7 @@
       "type": "table",
       "gridPos": {
         "x": 0,
-        "y": 16,
+        "y": 32,
         "w": 24,
         "h": 8
       },
