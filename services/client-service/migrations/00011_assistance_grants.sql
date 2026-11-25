@@ -1,6 +1,5 @@
 -- +goose Up
--- Adopt the same table on development databases that ran the former version 11.
-CREATE TABLE IF NOT EXISTS client_assistance_grants (
+CREATE TABLE client_assistance_grants (
     id uuid PRIMARY KEY CHECK (id <> '00000000-0000-0000-0000-000000000000'),
     version bigint NOT NULL DEFAULT 1 CHECK (version > 0),
     assistance_id uuid NOT NULL REFERENCES client_assistances (id),
@@ -14,7 +13,7 @@ CREATE TABLE IF NOT EXISTS client_assistance_grants (
     FOREIGN KEY (org_id, need_id) REFERENCES credit_needs (org_id, id)
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS client_assistance_one_active_grant
+CREATE UNIQUE INDEX client_assistance_one_active_grant
     ON client_assistance_grants (assistance_id) WHERE revoked_at IS NULL;
 
 -- +goose Down
