@@ -15,6 +15,7 @@ import (
 type Config struct {
 	AssistantTarget     string `env:"CLIENT_ASSISTANT_TARGET" env-default:""`
 	JWT                 JWTConfig
+	AgentServiceJWT     AgentServiceJWTConfig
 	HTTP                HTTPConfig
 	Database            DatabaseConfig
 	DocumentStoragePath string        `env:"CLIENT_DOCUMENT_STORAGE_PATH" env-default:".data/client-documents" validate:"required"`
@@ -31,6 +32,13 @@ type JWTConfig struct {
 	Audience string        `env:"CLIENT_JWT_AUDIENCE" env-default:"smart-credit" validate:"required"`
 	Timeout  time.Duration `env:"CLIENT_JWKS_TIMEOUT" env-default:"2s" validate:"gt=0"`
 	CacheTTL time.Duration `env:"CLIENT_JWKS_CACHE_TTL" env-default:"5m" validate:"gt=0"`
+}
+
+type AgentServiceJWTConfig struct {
+	PublicKeyPath string        `env:"CLIENT_AGENT_SERVICE_JWT_PUBLIC_KEY_PATH"`
+	KeyID         string        `env:"CLIENT_AGENT_SERVICE_JWT_KEY_ID"`
+	Issuer        string        `env:"CLIENT_AGENT_SERVICE_JWT_ISSUER" env-default:"agent-service" validate:"required"`
+	MaxTTL        time.Duration `env:"CLIENT_AGENT_SERVICE_JWT_MAX_TTL" env-default:"2m" validate:"gte=1s"`
 }
 
 type HTTPConfig struct {

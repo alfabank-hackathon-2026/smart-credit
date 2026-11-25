@@ -11,4 +11,6 @@ var (
 	ErrAssistanceClosed         = errors.New("REQUEST_CLOSED")
 	ErrAssistanceDraft          = errors.New("APPLICATION_STATE_CONFLICT")
 	ErrAssistanceDraftDeleted   = errors.New("RESULT_DELETED")
+	ErrInvalidAccessCheck       = errors.New("invalid assistance access check")
+	ErrIdentityUnavailable      = errors.New("identity verification unavailable")
 )

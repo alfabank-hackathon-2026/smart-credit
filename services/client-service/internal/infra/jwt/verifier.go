@@ -19,6 +19,7 @@ import (
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/config"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 )
 
@@ -54,15 +55,23 @@ type claims struct {
 	Audience  json.RawMessage `json:"aud"`
 	Expires   int64           `json:"exp"`
 	NotBefore int64           `json:"nbf"`
+	IssuedAt  *int64          `json:"iat"`
 }
 
-func (v *Verifier) Verify(ctx context.Context, token string) (model.Principal, error) {
-	if len(token) > 16384 || v.issuer == "" || v.audience == "" {
-		return model.Principal{}, errInvalidToken
+type signedToken struct {
+	keyID     string
+	claims    claims
+	digest    [sha256.Size]byte
+	signature []byte
+}
+
+func parseRS256(token string) (signedToken, error) {
+	if len(token) > 16384 {
+		return signedToken{}, errInvalidToken
 	}
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
-		return model.Principal{}, errInvalidToken
+		return signedToken{}, errInvalidToken
 	}
 	var header struct {
 		Algorithm string   `json:"alg"`
@@ -70,10 +79,34 @@ func (v *Verifier) Verify(ctx context.Context, token string) (model.Principal, e
 		Critical  []string `json:"crit"`
 	}
 	if decode(parts[0], &header) != nil || header.Algorithm != "RS256" || header.KeyID == "" || len(header.Critical) != 0 {
-		return model.Principal{}, errInvalidToken
+		return signedToken{}, errInvalidToken
 	}
-	var c claims
-	if decode(parts[1], &c) != nil || c.Issuer != v.issuer || !hasAudience(c.Audience, v.audience) || c.Expires <= time.Now().Unix() || c.NotBefore > time.Now().Unix() {
+	signed := signedToken{keyID: header.KeyID}
+	if decode(parts[1], &signed.claims) != nil {
+		return signedToken{}, errInvalidToken
+	}
+	signature, err := base64.RawURLEncoding.DecodeString(parts[2])
+	if err != nil {
+		return signedToken{}, errInvalidToken
+	}
+	signed.digest = sha256.Sum256([]byte(parts[0] + "." + parts[1]))
+	signed.signature = signature
+	return signed, nil
+}
+
+func (s signedToken) validSignature(key *rsa.PublicKey) bool {
+	return rsa.VerifyPKCS1v15(key, crypto.SHA256, s.digest[:], s.signature) == nil
+}
+
+func (c claims) validFor(issuer, audience string, now int64) bool {
+	return issuer != "" && audience != "" && c.Issuer == issuer &&
+		hasAudience(c.Audience, audience) && c.Expires > now && c.NotBefore <= now
+}
+
+func (v *Verifier) Verify(ctx context.Context, token string) (model.Principal, error) {
+	signed, err := parseRS256(token)
+	c := signed.claims
+	if err != nil || !c.validFor(v.issuer, v.audience, time.Now().Unix()) {
 		return model.Principal{}, errInvalidToken
 	}
 	userID, err := uuid.Parse(c.Subject)
@@ -87,16 +120,11 @@ func (v *Verifier) Verify(ctx context.Context, token string) (model.Principal, e
 			return model.Principal{}, errInvalidToken
 		}
 	}
-	signature, err := base64.RawURLEncoding.DecodeString(parts[2])
+	key, err := v.key(ctx, signed.keyID)
 	if err != nil {
-		return model.Principal{}, errInvalidToken
+		return model.Principal{}, err
 	}
-	key, err := v.key(ctx, header.KeyID)
-	if err != nil {
-		return model.Principal{}, errInvalidToken
-	}
-	digest := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
-	if rsa.VerifyPKCS1v15(key, crypto.SHA256, digest[:], signature) != nil {
+	if !signed.validSignature(key) {
 		return model.Principal{}, errInvalidToken
 	}
 	return model.Principal{UserID: userID, OrgID: orgID, Role: c.Role, CanSubmit: c.CanSubmit}, nil
@@ -141,20 +169,20 @@ func (v *Verifier) key(ctx context.Context, kid string) (*rsa.PublicKey, error) 
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, v.url, nil)
 	if err != nil {
-		return nil, errInvalidToken
+		return nil, domain.ErrIdentityUnavailable
 	}
 	response, err := v.client.Do(request)
 	if err != nil {
-		return nil, errInvalidToken
+		return nil, domain.ErrIdentityUnavailable
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != http.StatusOK {
-		return nil, errInvalidToken
+		return nil, domain.ErrIdentityUnavailable
 	}
 	const maxJWKSBytes = 1 << 20
 	data, err := io.ReadAll(io.LimitReader(response.Body, maxJWKSBytes+1))
 	if err != nil || len(data) > maxJWKSBytes {
-		return nil, errInvalidToken
+		return nil, domain.ErrIdentityUnavailable
 	}
 	var document struct {
 		Keys []struct {
@@ -167,7 +195,7 @@ func (v *Verifier) key(ctx context.Context, kid string) (*rsa.PublicKey, error) 
 		} `json:"keys"`
 	}
 	if json.Unmarshal(data, &document) != nil {
-		return nil, errInvalidToken
+		return nil, domain.ErrIdentityUnavailable
 	}
 	keys := make(map[string]*rsa.PublicKey)
 	for _, jwk := range document.Keys {
