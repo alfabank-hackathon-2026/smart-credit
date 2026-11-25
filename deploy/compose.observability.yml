@@ -88,13 +88,19 @@ services:
     logging: *logging
 
   jaeger:
-    image: jaegertracing/jaeger:2.6.0
+    image: jaegertracing/jaeger:2.18.0
     command: ["--config=/etc/jaeger/smart-credit.yml"]
     volumes:
       - ./observability/jaeger.yml:/etc/jaeger/smart-credit.yml:ro
       - jaeger_data:/tmp
     ports:
       - "127.0.0.1:${OBS_JAEGER_PORT:-16686}:16686"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:16686/api/services"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 20s
     mem_limit: 256m
     cpus: 0.5
     restart: unless-stopped
