@@ -26,6 +26,9 @@ const fallback: Record<number, string> = {
 };
 
 const codeMessages: Record<string, string> = {
+  INVALID_GUIDANCE_REQUEST: "Проверьте введённые данные и повторите запрос.",
+  INVALID_PURCHASE_BUDGET: "Расходы на первый этап и собственные средства должны укладываться в общий бюджет закупки.",
+  OFFER_NOT_AVAILABLE: "Это предложение недоступно для расчёта. Обновите карточку заявки.",
   CONTEXT_STALE: "Данные заявки обновились. Повторите запрос — помощник учтёт свежие сведения.",
   UNSUPPORTED_CATALOG_VERSION: "Версия помощника изменилась. Обновите страницу.",
   HELP_INCOMPATIBLE: "Помощник временно недоступен. Попробуйте позже.",

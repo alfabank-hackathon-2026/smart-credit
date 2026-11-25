@@ -8,6 +8,7 @@ import "google/protobuf/timestamp.proto";
 
 service AssistantHelpService {
   rpc Help(HelpRequest) returns (HelpResponse);
+  rpc Guide(GuideRequest) returns (GuideResponse);
 }
 
 enum Audience {
@@ -282,4 +283,38 @@ message PublicAssistantSnapshot {
   repeated Evidence evidence = 12;
   repeated Statement statements = 13;
   repeated Action actions = 14;
+}
+
+message GuideRequest {
+  oneof task {
+    string purchase_description = 1;
+    GuideOptions options = 2;
+  }
+}
+
+message GuideOptions {
+  string priority = 1;
+  repeated GuideOption candidates = 2;
+}
+
+message GuideOption {
+  string id = 1;
+  int64 amount_kopecks = 2;
+  int32 term_months = 3;
+  int64 payment_kopecks = 4;
+  int64 total_payment_kopecks = 5;
+  int64 uncovered_kopecks = 6;
+}
+
+message GuideResponse {
+  string model_version = 1;
+  oneof result {
+    PurchaseDraft purchase = 2;
+    string candidate_id = 3;
+  }
+}
+
+message PurchaseDraft {
+  optional int64 total_kopecks = 1;
+  optional int64 required_now_kopecks = 2;
 }

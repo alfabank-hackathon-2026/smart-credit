@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 import grpc
 from proto.assistant import help_pb2, help_pb2_grpc
 
+from .guidance import MODEL_BUDGET_SECONDS, GuidanceProviderError, guide
 from .planner import plan_answer
 from .render import fallback, fallback_plan, limited_fallback, render_plan
 from .validation import InputError, PlanError, validate_plan, validate_request
@@ -35,10 +36,11 @@ class HelpService(help_pb2_grpc.AssistantHelpServiceServicer):
             context.abort(grpc.StatusCode.CANCELLED, "Request cancelled")
         if request.context.freshness == help_pb2.FRESHNESS_STALE:
             context.abort(grpc.StatusCode.FAILED_PRECONDITION, "CONTEXT_EXPIRED")
-        if not request.context.statements or fallback_plan(request)["status"] == "INSUFFICIENT_DATA":
+        verified_plan = fallback_plan(request)
+        if verified_plan["status"] == "INSUFFICIENT_DATA":
             return self._fallback(request, context, "NO_SUPPORTED_CONTEXT")
         remaining = context.time_remaining()
-        timeout = max(0.0, min(40.0, remaining - 0.3)) if remaining is not None else 4.7
+        timeout = min(MODEL_BUDGET_SECONDS, remaining - 0.3) if remaining is not None else MODEL_BUDGET_SECONDS
         if timeout <= 0:
             return self._fallback(request, context, "MODEL_TIMEOUT")
         if not self.slots.acquire(timeout=min(0.1, timeout)):
@@ -48,7 +50,7 @@ class HelpService(help_pb2_grpc.AssistantHelpServiceServicer):
                 plan, model_version = plan_answer(request, timeout, self.provider)
             except self.timeout_error:
                 return self._fallback(request, context, "MODEL_TIMEOUT")
-            except self.output_error:
+            except (self.output_error, PlanError):
                 return self._fallback(request, context, "INVALID_MODEL_OUTPUT")
             except Exception:
                 return self._fallback(request, context, "MODEL_UNAVAILABLE")
@@ -72,3 +74,25 @@ class HelpService(help_pb2_grpc.AssistantHelpServiceServicer):
         if request.context.valid_until.ToDatetime(tzinfo=timezone.utc) <= now:
             context.abort(grpc.StatusCode.FAILED_PRECONDITION, "CONTEXT_EXPIRED")
         return fallback(request, self.catalog, reason, now)
+
+    def Guide(self, request, context):
+        remaining = context.time_remaining()
+        timeout = min(MODEL_BUDGET_SECONDS, remaining - 0.3) if remaining is not None else MODEL_BUDGET_SECONDS
+
+        def classify(prompt, facts, schema, budget):
+            if budget <= 0 or not context.is_active():
+                raise GuidanceProviderError("MODEL_TIMEOUT")
+            if not self.slots.acquire(blocking=False):
+                raise GuidanceProviderError("QUEUE_FULL")
+            try:
+                return self.provider(prompt, facts, schema, budget)
+            except self.timeout_error as exc:
+                raise GuidanceProviderError("MODEL_TIMEOUT") from exc
+            except self.output_error as exc:
+                raise GuidanceProviderError("INVALID_MODEL_OUTPUT") from exc
+            except Exception as exc:
+                raise GuidanceProviderError("MODEL_UNAVAILABLE") from exc
+            finally:
+                self.slots.release()
+
+        return guide(request, classify, timeout)
