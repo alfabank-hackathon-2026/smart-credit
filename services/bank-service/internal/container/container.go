@@ -19,6 +19,7 @@ import (
 	httpapi "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http"
 	assessmenthandler "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/assessment"
 	documenthandler "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/case/document"
+	loanhandler "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/loan"
 	authmiddleware "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/middleware/auth"
 	jwtverifier "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/jwt"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/postgres"
@@ -28,6 +29,7 @@ import (
 	decisionrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/decision"
 	disbursementrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/disbursement"
 	enrichmentrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/enrichment"
+	loanrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/loan"
 	offerexpiryrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/offerexpiry"
 	outboxrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/outbox"
 	receiverepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/receive"
@@ -40,6 +42,7 @@ import (
 	receivecase "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/receive"
 	summarycase "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/summary"
 	takecase "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/take"
+	servicing "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/loan"
 	scoringstage "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/scoring"
 	validationstage "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/validation"
 	catalogworker "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/worker/catalog"
@@ -64,6 +67,7 @@ type Container struct {
 	EnrichmentWorker   *enrichmentworker.Worker
 	ValidationWorker   *validationworker.Worker
 	OutboxWorker       *outboxworker.Worker
+	LoanOutboxWorker   *outboxworker.Worker
 	ClientEvents       *clientevents.Consumer
 	HTTPHandler        http.Handler
 	scoringClient      *scoringclient.Client
@@ -94,12 +98,13 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 	catalogRepository := catalogrepository.New(db, transactions)
 	validationCases := validationrepository.New(db)
 	validation := validationworker.New(validationstage.New(validationCases, transactions))
+	loanUseCase := servicing.New(loanrepository.New(db), transactions)
 	receiveCases := receivecase.New(receiverepository.New(db), transactions)
 	brokerAddresses := strings.Split(cfg.KafkaBrokers, ",")
 	for index := range brokerAddresses {
 		brokerAddresses[index] = strings.TrimSpace(brokerAddresses[index])
 	}
-	consumer, err := clientevents.New(brokerAddresses, cfg.KafkaGroup, receiveCases)
+	consumer, err := clientevents.New(brokerAddresses, cfg.KafkaGroup, &clientevents.Router{Applications: receiveCases, Loans: loanUseCase})
 	if err != nil {
 		db.Close()
 		return nil, fmt.Errorf("create Kafka consumer: %w", err)
@@ -173,6 +178,10 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 	if assistant != nil {
 		summarizer = assistant
 	}
+	var loanRelay *outboxworker.Worker
+	if cfg.LoanEventsEnabled {
+		loanRelay = outboxworker.New(outboxrepository.NewLoan(db), publisher)
+	}
 	return &Container{
 		DB:                 db,
 		Transactions:       transactions,
@@ -184,9 +193,10 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 		CatalogWorker:      catalogworker.New(catalogRepository),
 		EnrichmentWorker:   enrichment,
 		ValidationWorker:   validation,
+		LoanOutboxWorker:   loanRelay,
 		OutboxWorker:       outboxworker.New(outboxrepository.New(db), publisher),
 		ClientEvents:       consumer,
-		HTTPHandler:        telemetry.HTTP(authmiddleware.RequireEmployee(jwtverifier.New(cfg.JWT), assessmenthandler.New(db, transactions, cfg.AssistantTarget).Wrap(httpapi.New(logger, db, cfg.ReadinessTimeout, listCases, getCase, takeCase, decideCase, auditCase, summarycase.New(caseRepository, summarizer), catalogRepository, documenthandler.New(getCase, cfg.ClientDocumentURL, cfg.ClientDocumentTimeout)))), logger),
+		HTTPHandler:        telemetry.HTTP(authmiddleware.RequireEmployee(jwtverifier.New(cfg.JWT), loanhandler.New(loanUseCase).Wrap(assessmenthandler.New(db, transactions, cfg.AssistantTarget).Wrap(httpapi.New(logger, db, cfg.ReadinessTimeout, listCases, getCase, takeCase, decideCase, auditCase, summarycase.New(caseRepository, summarizer), catalogRepository, documenthandler.New(getCase, cfg.ClientDocumentURL, cfg.ClientDocumentTimeout))))), logger),
 		scoringClient:      client,
 		bureauClient:       bureau,
 		assistantClient:    assistant,

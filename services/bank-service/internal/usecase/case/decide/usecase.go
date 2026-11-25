@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	domain "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/domain/loan"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
 )
 
@@ -22,6 +23,7 @@ var (
 )
 
 type Offer struct {
+	CreditTerms   *domain.Terms
 	ProductID     uuid.UUID
 	AmountKopecks int64
 	TermMonths    int
@@ -135,7 +137,7 @@ func Validate(in Input) error {
 		if in.Offer == nil || in.InfoRequest != nil {
 			return bad("offer is required and info_request is forbidden")
 		}
-		if in.Offer.ProductID == uuid.Nil || in.Offer.AmountKopecks <= 0 || in.Offer.TermMonths <= 0 || in.Offer.TermMonths > math.MaxInt32 || in.Offer.RateBPS < 0 || in.Offer.RateBPS > math.MaxInt32 {
+		if in.Offer.ProductID == uuid.Nil || in.Offer.AmountKopecks <= 0 || in.Offer.AmountKopecks > domain.MaxMoney || in.Offer.TermMonths <= 0 || in.Offer.TermMonths > 60 || in.Offer.RateBPS < 0 || in.Offer.RateBPS > math.MaxInt32 {
 			return bad("invalid offer terms")
 		}
 		if in.Outcome == "COUNTER" && strings.TrimSpace(in.PublicReason) == "" {
@@ -185,7 +187,9 @@ func validateInfoRequest(request *InfoRequest) error {
 	}
 	for _, v := range request.RequiredDocumentTypes {
 		switch v {
-		case "BANK_STATEMENT", "BUSINESS_PLAN":
+		case "BANK_STATEMENT", "BUSINESS_PLAN", "ACCOUNTING_REPORT", "MANAGEMENT_REPORT",
+			"TAX_DECLARATION_USN", "TAX_DECLARATION_3NDFL", "INCOME_LEDGER", "PATENT",
+			"RECEIVABLES_PAYABLES", "GUARANTEE_AGREEMENT", "COLLATERAL_DOCUMENT":
 		default:
 			return bad("unknown document type")
 		}

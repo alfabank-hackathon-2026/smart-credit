@@ -14,10 +14,14 @@ import (
 )
 
 const (
-	decisionCode    = "DECISION"
-	variantConcise  = "concise"
-	variantDetailed = "detailed"
-	matchAmbiguous  = "AMBIGUOUS"
+	statusNeedsInfo    = "NEEDS_INFO"
+	statusManualReview = "MANUAL_REVIEW"
+	sourceRules        = "rules"
+	conclusionClear    = "CLEAR"
+	decisionCode       = "DECISION"
+	variantConcise     = "concise"
+	variantDetailed    = "detailed"
+	matchAmbiguous     = "AMBIGUOUS"
 )
 
 type View struct {
@@ -36,10 +40,10 @@ type View struct {
 type Requirement struct{ ID, Label, Reason string }
 
 var statusLabels = map[string]string{
-	"DRAFT": "черновик", "SUBMITTED": "отправлена", "UNDER_REVIEW": "на рассмотрении", "NEEDS_INFO": "нужны данные",
+	"DRAFT": "черновик", "SUBMITTED": "отправлена", "UNDER_REVIEW": "на рассмотрении", statusNeedsInfo: "нужны данные",
 	"OFFER_AVAILABLE": "есть предложение банка", "FORMALIZING": "оформление", "DISBURSED": "деньги выданы",
 	"REJECTED": "отказ", "CLOSED": "закрыта", "VALIDATION": "проверка полноты", "ENRICHMENT": "проверка источников",
-	"SCORING": "скоринг", decisionCode: "решение по правилам", "MANUAL_REVIEW": "ручной разбор", "OFFER": "оферта",
+	"SCORING": "скоринг", decisionCode: "решение по правилам", statusManualReview: "ручной разбор", "OFFER": "оферта",
 	"COUNTER_OFFER": "контрпредложение", "OFFER_ACCEPTED": "оферта принята", "SIGNING": "подписание",
 	"CANCELLED": "отменена", "EXPIRED": "срок предложения истёк",
 }
@@ -177,7 +181,7 @@ func nextStep(v View, audience pb.Audience) string {
 	next := v.NextStep
 	if next == "" {
 		switch {
-		case audience == pb.Audience_AUDIENCE_ANALYST && v.Status == "MANUAL_REVIEW":
+		case audience == pb.Audience_AUDIENCE_ANALYST && v.Status == statusManualReview:
 			next = "Проверьте оценку и доступные варианты, затем зафиксируйте решение по делу."
 		case audience == pb.Audience_AUDIENCE_ANALYST:
 			next = "Проверьте текущий статус и данные дела перед дальнейшим действием."

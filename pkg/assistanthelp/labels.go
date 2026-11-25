@@ -80,7 +80,7 @@ func sourceText(s assessment.Source) string {
 		result = "результат требует проверки аналитиком."
 	case s.Status == "NOT_FOUND":
 		result = "запись не найдена; ограничений по этому источнику не выявлено."
-	case s.Status == "SUCCESS" && s.Conclusion == "CLEAR":
+	case s.Status == "SUCCESS" && s.Conclusion == conclusionClear:
 		result = "данные получены; ограничений по этому источнику не выявлено."
 	}
 	return fmt.Sprintf("Проверка по %s для %s: %s", kind, role, result)

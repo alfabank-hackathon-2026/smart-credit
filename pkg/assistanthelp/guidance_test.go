@@ -132,3 +132,46 @@ func TestGuidanceHonorsPrimaryPriorityAndShowsExistingRequest(t *testing.T) {
 		t.Fatalf("expected a recommendation to wait for the existing request: %+v", rec)
 	}
 }
+
+func TestRecommendationRejectsTermOverflowBeforeBuildingGuideOptions(t *testing.T) {
+	for _, rawTerm := range []string{"2147483648", "-2147483649"} {
+		t.Run(rawTerm, func(t *testing.T) {
+			term, err := strconv.Atoi(rawTerm)
+			if err != nil {
+				t.Skip("test requires an int wider than int32")
+			}
+
+			expires := time.Now().Add(time.Hour)
+			snapshot := AnalystSnapshot{
+				Version: 1,
+				Input: AnalystInput{
+					Status: "MANUAL_REVIEW", Amount: 100, Term: 12, ProductID: "product",
+					Result: &assessment.Result{
+						Status: "READY_FOR_CONFIRMATION", ValidUntil: expires,
+						Checks: assessment.CheckResult{Conclusion: "CLEAR"},
+						Candidates: []assessment.Candidate{
+							{
+								ID: "first", ProductID: "product", ValidUntil: expires,
+								Schedule: creditcalc.Schedule{Terms: creditcalc.Terms{AmountKopecks: 100, TermMonths: term}},
+							},
+							{
+								ID: "second", ProductID: "product", ValidUntil: expires,
+								Schedule: creditcalc.Schedule{Terms: creditcalc.Terms{AmountKopecks: 100, TermMonths: 12}},
+							},
+						},
+					},
+				},
+			}
+			loads := 0
+			req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"version":1}`))
+			rec := httptest.NewRecorder()
+			ServeRecommendation(rec, req, "", func(context.Context) (AnalystSnapshot, error) {
+				loads++
+				return snapshot, nil
+			})
+			if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "CONTEXT_STALE") || loads != 1 {
+				t.Fatalf("got status %d, body %s, loads %d", rec.Code, rec.Body.String(), loads)
+			}
+		})
+	}
+}

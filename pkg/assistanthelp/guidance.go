@@ -61,10 +61,10 @@ type Recommendation struct {
 }
 
 func adviseAnalyst(in AnalystInput, now time.Time) (Recommendation, []assessment.Candidate) {
-	rec := Recommendation{Action: "REVIEW", Source: "rules"}
+	rec := Recommendation{Action: "REVIEW", Source: sourceRules}
 	r := in.Result
 	switch {
-	case in.Status == "NEEDS_INFO" && in.OpenRequestID != "":
+	case in.Status == statusNeedsInfo && in.OpenRequestID != "":
 		rec.Action = "WAIT_INFO"
 		rec.Reasons = []string{"Банк уже направил запрос. Дождитесь ответа клиента."}
 		if in.OpenRequestMessage != "" {
@@ -73,15 +73,15 @@ func adviseAnalyst(in AnalystInput, now time.Time) (Recommendation, []assessment
 		if r != nil {
 			rec.Reasons = append(rec.Reasons, issueMessages(r.Issues)...)
 		}
-	case in.Status != "MANUAL_REVIEW":
+	case in.Status != statusManualReview:
 		rec.Reasons = []string{"Дождитесь завершения текущего этапа обработки заявки."}
 	case r == nil || !r.ValidUntil.After(now):
 		rec.Action = "RECHECK"
 		rec.Reasons = []string{"Актуального расчёта по заявке нет. Обновите проверку перед выбором условий."}
-	case r.Checks.Conclusion != "CLEAR":
+	case r.Checks.Conclusion != conclusionClear:
 		rec.Reasons = []string{"Разберите результаты проверок источников до выбора условий."}
 		for _, source := range r.Checks.Sources {
-			if source.Status != "SUCCESS" || source.Conclusion != "CLEAR" {
+			if source.Status != "SUCCESS" || source.Conclusion != conclusionClear {
 				rec.Reasons = append(rec.Reasons, sourceText(source))
 			}
 			if len(rec.Reasons) == 4 {

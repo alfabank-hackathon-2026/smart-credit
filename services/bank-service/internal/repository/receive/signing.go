@@ -11,7 +11,9 @@ import (
 
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/events/publicstate"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
+	loanrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/loan"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/receive"
+	servicing "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/loan"
 )
 
 const (
@@ -86,6 +88,13 @@ func (r *Repository) applyContractSigned(ctx context.Context, q transaction.Quer
 	if _, err := q.Exec(ctx, insertSigningAuditQuery, uuid.New(), input.ApplicationID,
 		newVersion, clientUserID, input.EventID, input.OfferID, input.SignedAt, now); err != nil {
 		return false, fmt.Errorf("audit contract signing: %w", err)
+	}
+	correlation := input.CorrelationID
+	if correlation == "" {
+		correlation = input.EventID.String()
+	}
+	if _, err := servicing.OpenSigned(ctx, loanrepository.New(q), input.ApplicationID, now, correlation); err != nil {
+		return false, fmt.Errorf("open signed loan: %w", err)
 	}
 	eventID := uuid.New()
 	payload, err := publicstate.Signing(eventID, input.ApplicationID, newVersion, now)
