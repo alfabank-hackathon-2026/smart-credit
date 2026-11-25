@@ -8,14 +8,11 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/httpjson"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/infra/agentidentity"
 )
 
-type agentIDContextKey struct{}
-
 func AgentID(ctx context.Context) (uuid.UUID, bool) {
-	id, ok := ctx.Value(agentIDContextKey{}).(uuid.UUID)
-
-	return id, ok && id != uuid.Nil
+	return agentidentity.Subject(ctx)
 }
 
 func RequireAgent(verifier Verifier, next http.Handler) http.Handler {
@@ -43,7 +40,7 @@ func RequireAgent(verifier Verifier, next http.Handler) http.Handler {
 
 			return
 		}
-		ctx := context.WithValue(r.Context(), agentIDContextKey{}, principal.UserID)
+		ctx := agentidentity.WithVerifiedToken(r.Context(), principal.UserID, authorization[1])
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

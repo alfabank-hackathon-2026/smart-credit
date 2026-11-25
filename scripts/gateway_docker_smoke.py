@@ -20,7 +20,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix=project) as directory:
         temporary = Path(directory)
         services = {}
-        for name in ("auth", "client-service", "bank-service", "swagger-ui"):
+        for name in ("auth", "client-service", "bank-service", "agent-service", "swagger-ui"):
             config = temporary / (name + ".conf")
             config.write_text(
                 "events {}\nhttp { server { listen 8080;\n"
@@ -32,8 +32,12 @@ def main():
                 + '\"method\":\"$request_method\",\"query\":\"$args\"}' + "'; }\n} }\n"
             )
             services[name] = {"image": IMAGE, "volumes": [f"{config}:/etc/nginx/nginx.conf:ro"]}
-        for name, source in (("client-gateway", "client.conf"), ("backoffice-gateway", "backoffice.conf")):
+        for name, source in (("client-gateway", "client.conf"), ("backoffice-gateway", "backoffice.conf"), ("agent-gateway", "agent.conf")):
             config = ROOT / "deploy/nginx" / source
+            if name == "agent-gateway":
+                replacement = temporary / "agent.conf"
+                replacement.write_text(config.read_text().replace("host.docker.internal:8084", "agent-service:8080 resolve"))
+                config = replacement
             services[name] = {
                 "image": IMAGE, "ports": ["127.0.0.1::8080"],
                 "volumes": [f"{config}:/etc/nginx/nginx.conf:ro"],
@@ -45,10 +49,11 @@ def main():
             "volumes": [f"{ROOT / 'deploy/nginx/web.conf'}:/etc/nginx/nginx.conf:ro",
                         f"{index}:/usr/share/nginx/html/index.html:ro"],
         }
+        swagger_config = ROOT / "deploy/nginx/swagger.conf"
         services["docs"] = {
             "image": "docker.swagger.io/swaggerapi/swagger-ui:v5.33.1",
             "ports": ["127.0.0.1::8080"],
-            "volumes": [f"{ROOT / 'deploy/nginx/swagger.conf'}:/etc/nginx/nginx.conf:ro",
+            "volumes": [f"{swagger_config}:/etc/nginx/nginx.conf:ro",
                         f"{ROOT / 'api'}:/usr/share/nginx/html/api:ro"],
         }
         compose_file = temporary / "compose.json"
@@ -75,10 +80,11 @@ def main():
             return body, response.headers
 
         def routes(base, actor):
-            prefix, backend = (("client", "client-service") if actor == "client"
-                               else ("backoffice", "bank-service"))
-            body, headers = request(base, f"/api/{prefix}/applications?limit=3", 200)
-            assert json.loads(body) == {"service": backend, "path": f"/{prefix}/applications",
+            prefix = actor
+            backend = {"client": "client-service", "backoffice": "bank-service", "agent": "agent-service"}[actor]
+            resource = "assignments" if actor == "agent" else "applications"
+            body, headers = request(base, f"/api/{prefix}/{resource}?limit=3", 200)
+            assert json.loads(body) == {"service": backend, "path": f"/{prefix}/{resource}",
                                         "method": "GET", "query": "limit=3"}
             assert headers["X-Received-Authorization"] == "Bearer smoke-token"
             body, headers = request(base, "/api/auth/refresh", 200, "POST")
@@ -91,13 +97,14 @@ def main():
                          "/internal/bank/healthz", "/healthz", "/readyz", "/docs/",
                          "/api/auth/admin", "/api/.well-known/unknown", "/api/unknown"):
                 request(base, path, 404)
-            other = "backoffice" if actor == "client" else "client"
-            request(base, f"/api/{other}/applications", 404)
+            for other in ("client", "backoffice", "agent"):
+                if other != actor:
+                    request(base, f"/api/{other}/applications", 404)
 
         try:
             run(compose + ["up", "-d"])
             bases = {}
-            for name in ("client-gateway", "backoffice-gateway", "web"):
+            for name in ("client-gateway", "backoffice-gateway", "agent-gateway", "web"):
                 port = run(compose + ["port", name, "8080"]).rsplit(":", 1)[1]
                 bases[name] = "http://127.0.0.1:" + port
                 for attempt in range(50):
@@ -123,6 +130,8 @@ def main():
                             time.sleep(0.1)
             routes(bases["client-gateway"], "client")
             routes(bases["backoffice-gateway"], "backoffice")
+            routes(bases["agent-gateway"], "agent")
+            request(bases["agent-gateway"], "/internal/client/assistances/a/check-access", 404, "POST")
             port = run(compose + ["port", "docs", "8080"]).rsplit(":", 1)[1]
             bases["docs"] = "http://127.0.0.1:" + port
             run(compose + ["exec", "-T", "docs", "nginx", "-t"])
@@ -133,6 +142,15 @@ def main():
             for name in ("web", "docs"):
                 for path in ("/internal/auth/readyz", "/api/internal/client/readyz", "/api/auth/admin"):
                     request(bases[name], path, 404)
+            body, headers = request(bases["docs"], "/api/agent/assignments?status=OFFERED&limit=1", 200)
+            agent = json.loads(body)
+            assert agent["service"] == "agent-service" and agent["path"] == "/agent/assignments"
+            assert agent["query"] == "status=OFFERED&limit=1"
+            assert headers.get("X-Received-Authorization") == "Bearer smoke-token"
+            body, _ = request(bases["docs"], "/api/agent.yaml", 200)
+            assert b"listAgentAssignments" in body
+            body, _ = request(bases["docs"], "/api/assistance-common.yaml", 200)
+            assert b"AccessDecision:" in body
             body, _ = request(bases["docs"], "/api/client.yaml", 200)
             assert b"openapi:" in body
             body, _ = request(bases["web"], "/bank/cases/example", 200)
