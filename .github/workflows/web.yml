@@ -18,8 +18,8 @@ permissions:
 
 jobs:
   web:
-    # Route only runs on the pilot branch to the VPS.
-    runs-on: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/vps-ci' && 'smart-credit-ci' || 'ubuntu-latest' }}
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: smart-credit-ci
     timeout-minutes: 10
     defaults:
       run:
@@ -29,7 +29,6 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify rootless Docker on the VPS
-        if: runner.environment == 'self-hosted'
         shell: bash
         run: docker info --format '{{json .SecurityOptions}}' | grep -F 'name=rootless'
       - uses: actions/setup-node@v4
