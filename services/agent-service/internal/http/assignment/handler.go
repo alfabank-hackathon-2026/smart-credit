@@ -12,11 +12,12 @@ import (
 )
 
 type Handler struct {
-	reader Reader
+	reader    Reader
+	responder Responder
 }
 
-func New(reader Reader) *Handler {
-	return &Handler{reader: reader}
+func New(reader Reader, responder Responder) *Handler {
+	return &Handler{reader: reader, responder: responder}
 }
 
 func (h *Handler) List(ctx context.Context, request generated.ListAgentAssignmentsRequestObject) (generated.ListAgentAssignmentsResponseObject, error) {

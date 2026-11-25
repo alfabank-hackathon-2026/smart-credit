@@ -16,7 +16,7 @@ import (
 )
 
 func TestGeneratedRoutes(t *testing.T) {
-	handler := New(nil, nil, time.Second, nil, nil)
+	handler := New(nil, nil, time.Second, nil, nil, nil)
 
 	for _, tc := range []struct {
 		path   string
@@ -41,7 +41,7 @@ func TestBusinessRoutesRequireAgent(t *testing.T) {
 	verifier := &VerifierMock{VerifyFunc: func(context.Context, string) (jwt.Principal, error) {
 		return jwt.Principal{UserID: uuid.New(), Role: "AGENT"}, nil
 	}}
-	handler := New(nil, nil, time.Second, verifier, nil)
+	handler := New(nil, nil, time.Second, verifier, nil, nil)
 	id := uuid.NewString()
 	for _, tc := range []struct{ method, path, body string }{
 		{http.MethodGet, "/agent/assignments", ""},
@@ -58,13 +58,13 @@ func TestBusinessRoutesRequireAgent(t *testing.T) {
 				want := http.StatusUnauthorized
 				if authorized {
 					request.Header.Set("Authorization", "Bearer fixture")
-					want = http.StatusNotImplemented
-					if tc.method == http.MethodGet {
-						want = http.StatusServiceUnavailable
-					}
+					want = http.StatusServiceUnavailable
 				}
 				response := httptest.NewRecorder()
 				handler.ServeHTTP(response, request)
+				if response.Header().Get("Cache-Control") != "no-store" {
+					t.Fatal("missing no-store on assignment response")
+				}
 				if response.Code != want {
 					t.Fatalf("authorized=%v status=%d want=%d body=%s", authorized, response.Code, want, response.Body.String())
 				}

@@ -139,3 +139,75 @@ func (mock *ReaderMock) ListCalls() []struct {
 	mock.lockList.RUnlock()
 	return calls
 }
+
+// Ensure, that ResponderMock does implement Responder.
+// If this is not the case, regenerate this file with moq.
+var _ Responder = &ResponderMock{}
+
+// ResponderMock is a mock implementation of Responder.
+//
+//	func TestSomethingThatUsesResponder(t *testing.T) {
+//
+//		// make and configure a mocked Responder
+//		mockedResponder := &ResponderMock{
+//			ExecuteFunc: func(contextMoqParam context.Context, assignmentCommand model.AssignmentCommand) (domain.Assignment, error) {
+//				panic("mock out the Execute method")
+//			},
+//		}
+//
+//		// use mockedResponder in code that requires Responder
+//		// and then make assertions.
+//
+//	}
+type ResponderMock struct {
+	// ExecuteFunc mocks the Execute method.
+	ExecuteFunc func(contextMoqParam context.Context, assignmentCommand model.AssignmentCommand) (domain.Assignment, error)
+
+	// calls tracks calls to the methods.
+	calls struct {
+		// Execute holds details about calls to the Execute method.
+		Execute []struct {
+			// ContextMoqParam is the contextMoqParam argument value.
+			ContextMoqParam context.Context
+			// AssignmentCommand is the assignmentCommand argument value.
+			AssignmentCommand model.AssignmentCommand
+		}
+	}
+	lockExecute sync.RWMutex
+}
+
+// Execute calls ExecuteFunc.
+func (mock *ResponderMock) Execute(contextMoqParam context.Context, assignmentCommand model.AssignmentCommand) (domain.Assignment, error) {
+	if mock.ExecuteFunc == nil {
+		panic("ResponderMock.ExecuteFunc: method is nil but Responder.Execute was just called")
+	}
+	callInfo := struct {
+		ContextMoqParam   context.Context
+		AssignmentCommand model.AssignmentCommand
+	}{
+		ContextMoqParam:   contextMoqParam,
+		AssignmentCommand: assignmentCommand,
+	}
+	mock.lockExecute.Lock()
+	mock.calls.Execute = append(mock.calls.Execute, callInfo)
+	mock.lockExecute.Unlock()
+	return mock.ExecuteFunc(contextMoqParam, assignmentCommand)
+}
+
+// ExecuteCalls gets all the calls that were made to Execute.
+// Check the length with:
+//
+//	len(mockedResponder.ExecuteCalls())
+func (mock *ResponderMock) ExecuteCalls() []struct {
+	ContextMoqParam   context.Context
+	AssignmentCommand model.AssignmentCommand
+} {
+	var calls []struct {
+		ContextMoqParam   context.Context
+		AssignmentCommand model.AssignmentCommand
+	}
+	mock.lockExecute.RLock()
+	calls = mock.calls.Execute
+	mock.lockExecute.RUnlock()
+	return calls
+}

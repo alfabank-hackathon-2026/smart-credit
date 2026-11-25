@@ -8,6 +8,7 @@ import (
 
 	sq "github.com/Masterminds/squirrel"
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/propagation"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -37,6 +38,33 @@ func (r *Repository) AssignmentClosed(ctx context.Context, a domain.Assignment, 
 func (r *Repository) AssignmentOffered(ctx context.Context, a domain.Assignment) error {
 	return r.saveAssignment(ctx, a, a.OfferedAt, model.EventMetadata{CorrelationID: a.ID.String()},
 		assignmentSnapshot(a, assistancepb.AssignmentStatus_ASSIGNMENT_STATUS_OFFERED, nil))
+}
+
+func (r *Repository) AssignmentResponded(ctx context.Context, a domain.Assignment, occurredAt time.Time, source model.EventMetadata) error {
+	status := assistancepb.AssignmentStatus_ASSIGNMENT_STATUS_PENDING_ACTIVATION
+	var reason *assistancepb.AssignmentReason
+	if a.Status == domain.StatusDeclined {
+		status = assistancepb.AssignmentStatus_ASSIGNMENT_STATUS_DECLINED
+		value := assistancepb.AssignmentReason_ASSIGNMENT_REASON_AGENT_DECLINED
+		reason = &value
+	}
+	if source.CorrelationID == "" {
+		source.CorrelationID = a.ID.String()
+	}
+
+	return r.saveAssignment(ctx, a, occurredAt, source, assignmentSnapshot(a, status, reason))
+}
+
+func (r *Repository) AssignmentExpired(ctx context.Context, a domain.Assignment, occurredAt time.Time) error {
+	reason := assistancepb.AssignmentReason_ASSIGNMENT_REASON_OFFER_TIMEOUT
+	headers := propagation.MapCarrier{}
+	propagation.TraceContext{}.Inject(ctx, headers)
+	metadata := model.EventMetadata{
+		CorrelationID: a.ID.String(), Traceparent: headers.Get("traceparent"), Tracestate: headers.Get("tracestate"),
+	}
+
+	return r.saveAssignment(ctx, a, occurredAt, metadata,
+		assignmentSnapshot(a, assistancepb.AssignmentStatus_ASSIGNMENT_STATUS_EXPIRED, &reason))
 }
 
 func assignmentSnapshot(a domain.Assignment, status assistancepb.AssignmentStatus, reason *assistancepb.AssignmentReason) *assistancepb.AssignmentPublicStatePublished {

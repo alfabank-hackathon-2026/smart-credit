@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/otel/propagation"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/httpjson"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/http/assignment"
@@ -25,10 +27,11 @@ func New(
 	readinessTimeout time.Duration,
 	verifier authmiddleware.Verifier,
 	reader assignment.Reader,
+	responder assignment.Responder,
 ) http.Handler {
 	strictHandler := generated.NewStrictHandlerWithOptions(&server{
 		health:      health.New(db, consumer, readinessTimeout),
-		assignments: assignment.New(reader),
+		assignments: assignment.New(reader, responder),
 	}, nil, generated.StrictHTTPServerOptions{
 		ResponseErrorHandlerFunc: domainerror.Write,
 	})
@@ -39,11 +42,7 @@ func New(
 		},
 	})
 
-	return authmiddleware.RequireAgent(verifier, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/agent/assignments" || strings.HasPrefix(r.URL.Path, "/agent/assignments/") {
-			w.Header().Set("Cache-Control", "no-store")
-		}
-
+	authenticated := authmiddleware.RequireAgent(verifier, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet && r.URL.Path == "/agent/assignments" {
 			for name, values := range r.URL.Query() {
 				if (name != "cursor" && name != "limit" && name != "status") || len(values) != 1 {
@@ -54,8 +53,16 @@ func New(
 			}
 		}
 
-		handler.ServeHTTP(w, r)
+		ctx := propagation.TraceContext{}.Extract(r.Context(), propagation.HeaderCarrier(r.Header))
+		handler.ServeHTTP(w, r.WithContext(ctx))
 	}))
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/agent/assignments" || strings.HasPrefix(r.URL.Path, "/agent/assignments/") {
+			w.Header().Set("Cache-Control", "no-store")
+		}
+		authenticated.ServeHTTP(w, r)
+	})
 }
 
 func (s *server) AgentHealth(ctx context.Context, request generated.AgentHealthRequestObject) (generated.AgentHealthResponseObject, error) {
@@ -74,10 +81,10 @@ func (s *server) GetAgentAssignment(ctx context.Context, request generated.GetAg
 	return s.assignments.Get(ctx, request)
 }
 
-func (*server) AcceptAgentAssignment(context.Context, generated.AcceptAgentAssignmentRequestObject) (generated.AcceptAgentAssignmentResponseObject, error) {
-	return nil, domainerror.ErrNotImplemented
+func (s *server) AcceptAgentAssignment(ctx context.Context, request generated.AcceptAgentAssignmentRequestObject) (generated.AcceptAgentAssignmentResponseObject, error) {
+	return s.assignments.Accept(ctx, request)
 }
 
-func (*server) DeclineAgentAssignment(context.Context, generated.DeclineAgentAssignmentRequestObject) (generated.DeclineAgentAssignmentResponseObject, error) {
-	return nil, domainerror.ErrNotImplemented
+func (s *server) DeclineAgentAssignment(ctx context.Context, request generated.DeclineAgentAssignmentRequestObject) (generated.DeclineAgentAssignmentResponseObject, error) {
+	return s.assignments.Decline(ctx, request)
 }

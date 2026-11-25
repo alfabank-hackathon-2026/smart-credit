@@ -1,6 +1,6 @@
 package assignment
 
-//go:generate go run github.com/matryer/moq@v0.8.1 -rm -out mocks_test.go . Reader
+//go:generate go run github.com/matryer/moq@v0.8.1 -rm -out mocks_test.go . Reader Responder
 
 import (
 	"context"
@@ -15,4 +15,8 @@ import (
 type Reader interface {
 	List(context.Context, read.Input) (model.AssignmentPage, error)
 	Get(context.Context, uuid.UUID, uuid.UUID) (domain.Assignment, error)
+}
+
+type Responder interface {
+	Execute(context.Context, model.AssignmentCommand) (domain.Assignment, error)
 }

@@ -11,6 +11,8 @@ func TestLoad(t *testing.T) {
 	t.Setenv("AGENT_DISPATCH_RETRY_DELAY", "5s")
 	t.Setenv("AGENT_DISPATCH_POLL_INTERVAL", "1s")
 	t.Setenv("AGENT_DISPATCH_OPERATION_TIMEOUT", "5s")
+	t.Setenv("AGENT_EXPIRATION_POLL_INTERVAL", "1s")
+	t.Setenv("AGENT_EXPIRATION_OPERATION_TIMEOUT", "5s")
 	t.Setenv("AGENT_DATABASE_URL", "postgres://agent_user:fixture@127.0.0.1:5432/agent_db?sslmode=disable")
 	cfg, err := Load()
 
@@ -27,6 +29,9 @@ func TestLoad(t *testing.T) {
 	if cfg.Dispatch.Capacity != 5 || cfg.Dispatch.OfferTTL != 5*time.Minute || cfg.Dispatch.RetryDelay != 5*time.Second ||
 		cfg.Dispatch.PollInterval != time.Second || cfg.Dispatch.OperationTimeout != 5*time.Second {
 		t.Fatalf("Dispatch=%+v", cfg.Dispatch)
+	}
+	if cfg.Expiration.PollInterval != time.Second || cfg.Expiration.OperationTimeout != 5*time.Second {
+		t.Fatalf("Expiration=%+v", cfg.Expiration)
 	}
 	for _, tc := range []struct{ key, value string }{
 		{"AGENT_DATABASE_URL", "http://localhost/agent_db"},
@@ -60,6 +65,9 @@ func TestLoad(t *testing.T) {
 		{"AGENT_DISPATCH_RETRY_DELAY", "1ns"},
 		{"AGENT_DISPATCH_POLL_INTERVAL", "0s"},
 		{"AGENT_DISPATCH_OPERATION_TIMEOUT", "0s"},
+		{"AGENT_EXPIRATION_POLL_INTERVAL", "0s"},
+		{"AGENT_EXPIRATION_POLL_INTERVAL", "-1s"},
+		{"AGENT_EXPIRATION_OPERATION_TIMEOUT", "0s"},
 	} {
 		t.Run(tc.key+"="+tc.value, func(t *testing.T) {
 			t.Setenv(tc.key, tc.value)
