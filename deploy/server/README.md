@@ -1,25 +1,24 @@
-# Deployment to 185.149.147.246
+# Legacy deployment to 185.149.147.246
 
-For the final-round server, see [Final environment](README.final.md).
-
-The site is served at https://185.149.147.246. The existing host runs Docker
-Compose under `/opt/smart-credit`, with persistent database, document, JWT-key,
-Kafka and Ollama volumes. The assistant uses Qwen2.5 7B on the host's CPU.
+This configuration uses Docker Compose under `/opt/smart-credit`, with
+persistent database, document, JWT-key, Kafka and Ollama volumes. The assistant
+uses Qwen2.5 7B on the host's CPU.
 
 ## GitHub Actions
 
-`.github/workflows/deploy.yml` runs on pushes to `main` and can be started manually
-from the Actions tab on `main`. Add the dedicated deployment private key as the
-repository Actions secret `SERVER_SSH_KEY`. The host and its pinned public host
-key are in the workflow; neither is a secret. Do not use a personal SSH key.
+`.github/workflows/deploy.yml` is a manual workflow for the legacy host. Run
+**Deploy legacy server** from the Actions tab on `main` if this host is in use.
+For automatic deployments, see [Final environment](README.final.md#автодеплой-из-github).
+Add the dedicated deployment private key as the repository Actions secret
+`SERVER_SSH_KEY`. The host and its pinned public host key are in the workflow.
+Use a dedicated deployment key.
 
 The matching server authorized key uses `restrict` and a forced command:
 `/usr/bin/python3 /opt/smart-credit/deployer/receive.py`. It accepts only
 `deploy <40-character commit SHA>` and a Git archive on stdin. It does not allow
 interactive shells, port forwarding or arbitrary SSH commands.
 
-The workflow must be present in `main` before automatic deployment can run.
-Adding a repository secret alone does not enable the workflow.
+The workflow must be present in `main` before it can be dispatched.
 
 ## Release sequence
 
