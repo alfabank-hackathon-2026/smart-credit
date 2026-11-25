@@ -8,11 +8,13 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/client/clientservice"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/config"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/consumer/clientassistance"
 	httpapi "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/http"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/infra/jwt"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/infra/postgres"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/infra/servicejwt"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/infra/transaction"
 	agentrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/agent"
 	assignmentrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/assignment"
@@ -20,6 +22,7 @@ import (
 	outboxrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/outbox"
 	processedrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/processed"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/usecase/assignment/dispatch"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/usecase/assignment/read"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/usecase/assistance/receive"
 	dispatchworker "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/worker/dispatch"
 )
@@ -32,6 +35,12 @@ type Container struct {
 }
 
 func New(ctx context.Context, cfg config.Config) (*Container, error) {
+	signer, err := servicejwt.New(cfg.ClientAccess.PrivateKeyPath, cfg.ClientAccess.KeyID, cfg.ClientAccess.Issuer)
+	if err != nil {
+		return nil, fmt.Errorf("create agent service identity: %w", err)
+	}
+	access := clientservice.New(cfg.ClientAccess.BaseURL, cfg.ClientAccess.Timeout, signer)
+
 	db, err := postgres.New(ctx, cfg.Database)
 	if err != nil {
 		return nil, err
@@ -58,7 +67,7 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 		DB:               db,
 		Dispatch:         dispatchworker.New(dispatcher, cfg.Dispatch.PollInterval, cfg.Dispatch.OperationTimeout),
 		ClientAssistance: consumer,
-		HTTPHandler:      httpapi.New(db, consumer, cfg.ReadinessTimeout, jwt.New(cfg.JWT)),
+		HTTPHandler:      httpapi.New(db, consumer, cfg.ReadinessTimeout, jwt.New(cfg.JWT), read.New(assignments, access, cfg.ClientAccess.ReadTimeout)),
 	}, nil
 }
 

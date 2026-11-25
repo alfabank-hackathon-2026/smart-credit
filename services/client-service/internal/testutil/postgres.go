@@ -43,32 +43,36 @@ func Postgres(t *testing.T) *pgxpool.Pool {
 	if _, err := pool.Exec(ctx, "CREATE SCHEMA "+pgx.Identifier{schema}.Sanitize()); err != nil {
 		t.Fatal(err)
 	}
-	applyMigration(t, pool, "00001_client_init.sql")
-	applyMigration(t, pool, "00002_profile_requirements.sql")
-	applyMigration(t, pool, "00003_assessment.sql")
-	applyMigration(t, pool, "00004_draft_deletion.sql")
-	applyMigration(t, pool, "00005_financing_purposes.sql")
-	applyMigration(t, pool, "00006_outbox_trace_context.sql")
-	applyMigration(t, pool, "00007_credit_assistance.sql")
-	applyMigration(t, pool, "00008_credit_application_terms.sql")
-	applyMigration(t, pool, "00009_loan_projection.sql")
-	applyMigration(t, pool, "00010_loan_commands.sql")
-	applyMigration(t, pool, "00011_assistance_grants.sql")
+	applyMigrations(t, pool)
+
 	return pool
 }
 
-func applyMigration(t *testing.T, pool *pgxpool.Pool, name string) {
+func applyMigrations(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	_, source, _, ok := runtime.Caller(0)
 	if !ok {
 		t.Fatal("locate client migrations")
 	}
-	contents, err := os.ReadFile(filepath.Join(filepath.Dir(source), "../../migrations", name))
+	directory := filepath.Join(filepath.Dir(source), "../../migrations")
+	files, err := os.ReadDir(directory)
 	if err != nil {
 		t.Fatal(err)
 	}
-	up, _, _ := strings.Cut(string(contents), "-- +goose Down")
-	if _, err := pool.Exec(t.Context(), up); err != nil {
-		t.Fatal(err)
+
+	for _, file := range files {
+		if file.IsDir() || !strings.HasSuffix(file.Name(), ".sql") {
+			continue
+		}
+
+		contents, err := os.ReadFile(filepath.Join(directory, file.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		up, _, _ := strings.Cut(string(contents), "-- +goose Down")
+		if _, err := pool.Exec(t.Context(), up); err != nil {
+			t.Fatalf("apply migration %s: %v", file.Name(), err)
+		}
 	}
 }

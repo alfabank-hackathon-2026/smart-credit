@@ -21,6 +21,9 @@ func TestLoad(t *testing.T) {
 		cfg.JWT.Audience != "smart-credit" || cfg.JWT.Timeout != 2*time.Second || cfg.JWT.CacheTTL != 5*time.Minute {
 		t.Fatalf("JWT=%+v", cfg.JWT)
 	}
+	if cfg.ClientAccess.Issuer != "agent-service" {
+		t.Fatalf("service JWT issuer=%q", cfg.ClientAccess.Issuer)
+	}
 	if cfg.Dispatch.Capacity != 5 || cfg.Dispatch.OfferTTL != 5*time.Minute || cfg.Dispatch.RetryDelay != 5*time.Second ||
 		cfg.Dispatch.PollInterval != time.Second || cfg.Dispatch.OperationTimeout != 5*time.Second {
 		t.Fatalf("Dispatch=%+v", cfg.Dispatch)
@@ -42,6 +45,14 @@ func TestLoad(t *testing.T) {
 		{"AGENT_JWT_AUDIENCE", ""},
 		{"AGENT_JWKS_TIMEOUT", "0s"},
 		{"AGENT_JWKS_CACHE_TTL", "-1s"},
+		{"AGENT_CLIENT_SERVICE_URL", "http://user:pass@localhost:8083"},
+		{"AGENT_CLIENT_SERVICE_URL", "http://localhost:8083/path"},
+		{"AGENT_CLIENT_SERVICE_URL", "http://localhost:8083?query=1"},
+		{"AGENT_CLIENT_ACCESS_TIMEOUT", "0s"},
+		{"AGENT_CLIENT_ACCESS_TIMEOUT", "6s"},
+		{"AGENT_ASSIGNMENT_READ_TIMEOUT", "10s"},
+		{"AGENT_SERVICE_JWT_PRIVATE_KEY_PATH", "key.pem"},
+		{"AGENT_SERVICE_JWT_KEY_ID", "kid-without-key"},
 		{"AGENT_CAPACITY", "0"},
 		{"AGENT_OFFER_TTL", "0s"},
 		{"AGENT_OFFER_TTL", "1ns"},

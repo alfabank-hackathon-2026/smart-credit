@@ -175,6 +175,10 @@ services:
       CLIENT_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-smart-credit}
       CLIENT_JWKS_TIMEOUT: ${CLIENT_JWKS_TIMEOUT:-2s}
       CLIENT_JWKS_CACHE_TTL: ${CLIENT_JWKS_CACHE_TTL:-5m}
+      CLIENT_AGENT_SERVICE_JWT_PUBLIC_KEY_PATH: ${CLIENT_AGENT_SERVICE_JWT_PUBLIC_KEY_PATH:-}
+      CLIENT_AGENT_SERVICE_JWT_KEY_ID: ${CLIENT_AGENT_SERVICE_JWT_KEY_ID:-${AGENT_SERVICE_JWT_KEY_ID:-}}
+      CLIENT_AGENT_SERVICE_JWT_ISSUER: ${CLIENT_AGENT_SERVICE_JWT_ISSUER:-${AGENT_SERVICE_JWT_ISSUER:-agent-service}}
+      CLIENT_AGENT_SERVICE_JWT_MAX_TTL: ${CLIENT_AGENT_SERVICE_JWT_MAX_TTL:-2m}
       CLIENT_HTTP_READ_HEADER_TIMEOUT: ${CLIENT_HTTP_READ_HEADER_TIMEOUT}
       CLIENT_HTTP_READ_TIMEOUT: ${CLIENT_HTTP_READ_TIMEOUT}
       CLIENT_HTTP_WRITE_TIMEOUT: ${CLIENT_HTTP_WRITE_TIMEOUT}
@@ -199,6 +203,7 @@ services:
       - "127.0.0.1:8083:8080"
     volumes:
       - client_documents:/var/lib/smart-credit/documents
+      - ../.data/agent-service/public:/etc/smart-credit/agent-service:ro
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/readyz || exit 1"]
       interval: 5s
@@ -214,6 +219,7 @@ services:
           { "url": "/api/auth.yaml", "name": "Auth API" },
           { "url": "/api/client.yaml", "name": "Client API" },
           { "url": "/api/bank.yaml", "name": "Bank API" },
+          { "url": "/api/agent.yaml", "name": "Agent API" },
           { "url": "/api/assessment.yaml", "name": "Assessment and Help API" }
         ]
       URLS_PRIMARY_NAME: Bank API
@@ -238,6 +244,21 @@ services:
       - "127.0.0.1:${CLIENT_GATEWAY_PORT:-${GATEWAY_PORT:-8000}}:8080"
     volumes:
       - ./nginx/client.conf:/etc/nginx/nginx.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/gateway/healthz || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  agent-gateway:
+    image: nginx:1.30.6-alpine
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:${AGENT_GATEWAY_PORT:-8002}:8080"
+    volumes:
+      - ./nginx/agent.conf:/etc/nginx/nginx.conf:ro
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/gateway/healthz || exit 1"]
       interval: 5s

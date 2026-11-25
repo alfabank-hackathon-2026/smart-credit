@@ -17,10 +17,20 @@ type Config struct {
 	JWT                JWTConfig
 	Database           DatabaseConfig
 	Dispatch           DispatchConfig
+	ClientAccess       ClientAccessConfig
 	KafkaBrokers       string        `env:"AGENT_KAFKA_BROKERS" env-default:"127.0.0.1:9092" validate:"required"`
 	KafkaConsumerGroup string        `env:"AGENT_KAFKA_CONSUMER_GROUP" env-default:"agent-service" validate:"required"`
 	ReadinessTimeout   time.Duration `env:"AGENT_READINESS_TIMEOUT" env-default:"2s" validate:"gt=0,ltcsfield=HTTP.WriteTimeout"`
 	ShutdownTimeout    time.Duration `env:"AGENT_SHUTDOWN_TIMEOUT" env-default:"10s" validate:"gt=0"`
+}
+
+type ClientAccessConfig struct {
+	BaseURL        string        `env:"AGENT_CLIENT_SERVICE_URL" env-default:"http://127.0.0.1:8083" validate:"required,http_url"`
+	Timeout        time.Duration `env:"AGENT_CLIENT_ACCESS_TIMEOUT" env-default:"2s" validate:"gt=0"`
+	ReadTimeout    time.Duration `env:"AGENT_ASSIGNMENT_READ_TIMEOUT" env-default:"5s" validate:"gt=0"`
+	PrivateKeyPath string        `env:"AGENT_SERVICE_JWT_PRIVATE_KEY_PATH"`
+	KeyID          string        `env:"AGENT_SERVICE_JWT_KEY_ID"`
+	Issuer         string        `env:"AGENT_SERVICE_JWT_ISSUER" env-default:"agent-service" validate:"required"`
 }
 
 type DispatchConfig struct {
@@ -71,6 +81,18 @@ func Load() (Config, error) {
 	if cfg.Dispatch.OfferTTL < time.Microsecond || cfg.Dispatch.RetryDelay < time.Microsecond {
 		return Config{}, errors.New("agent dispatch offer TTL and retry delay must be at least one microsecond")
 	}
+	if cfg.ClientAccess.ReadTimeout >= cfg.HTTP.WriteTimeout || cfg.ClientAccess.Timeout > cfg.ClientAccess.ReadTimeout {
+		return Config{}, errors.New("agent access deadlines must fit within the assignment read and HTTP write timeouts")
+	}
+	accessURL, err := url.Parse(cfg.ClientAccess.BaseURL)
+	if err != nil || accessURL.User != nil || accessURL.RawQuery != "" || accessURL.Fragment != "" ||
+		(accessURL.Path != "" && accessURL.Path != "/") {
+		return Config{}, errors.New("AGENT_CLIENT_SERVICE_URL must be an HTTP origin without credentials, path, query or fragment")
+	}
+	if (cfg.ClientAccess.PrivateKeyPath == "") != (cfg.ClientAccess.KeyID == "") {
+		return Config{}, errors.New("agent service JWT private key path and key ID must be configured together")
+	}
+
 	parsed, err := url.Parse(cfg.Database.URL)
 
 	if err != nil || (parsed.Scheme != "postgres" && parsed.Scheme != "postgresql") || parsed.Hostname() == "" || parsed.Path == "" || parsed.Path == "/" {
