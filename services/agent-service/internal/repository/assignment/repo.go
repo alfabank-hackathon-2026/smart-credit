@@ -88,6 +88,7 @@ func (r *Repository) saveTerminal(ctx context.Context, a domain.Assignment, expe
 		Set(versionColumn, a.Version).
 		Set("reason", a.Reason).
 		Set("slot_no", nil).
+		Set("grant_id", a.GrantID).Set("grant_version", a.GrantVersion).
 		Set("updated_at", sq.Expr("greatest(clock_timestamp(), offered_at)")).
 		Where(sq.Eq{"id": a.ID, versionColumn: a.Version - 1, statusColumn: expectedStatuses}).
 		Suffix("RETURNING updated_at").

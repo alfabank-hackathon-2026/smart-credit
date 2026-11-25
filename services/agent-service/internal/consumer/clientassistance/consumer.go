@@ -47,6 +47,9 @@ func (c *Consumer) Ready(ctx context.Context) error {
 }
 
 func (c *Consumer) Run(ctx context.Context, logger *slog.Logger) {
+	// A final poll can acquire the rebalance gate after Close starts. Release it
+	// on every exit, including context cancellation immediately after polling.
+	defer c.client.AllowRebalance()
 	if logger == nil {
 		logger = slog.Default()
 	}
