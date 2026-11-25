@@ -39,9 +39,11 @@ func (r *Repository) CreateNeed(ctx context.Context, cmd model.AssistanceCommand
 
 const fields = `id, request_id, org_id, need_id, application_id, request_version, consent_version, created_at, closed_at, close_reason`
 
+const mutationFields = fields + ", NULL::jsonb, NULL::timestamptz"
+
 func scan(row pgx.Row) (api.Assistance, error) {
 	var a api.Assistance
-	err := row.Scan(&a.AssistanceId, &a.AssistanceRequestId, &a.OrgId, &a.Scope.NeedId, &a.Scope.ApplicationId, &a.RequestVersion, &a.ConsentVersion, &a.CreatedAt, &a.ClosedAt, &a.CloseReason)
+	err := row.Scan(&a.AssistanceId, &a.AssistanceRequestId, &a.OrgId, &a.Scope.NeedId, &a.Scope.ApplicationId, &a.RequestVersion, &a.ConsentVersion, &a.CreatedAt, &a.ClosedAt, &a.CloseReason, &a.Assignment, &a.AssignmentProjectionUpdatedAt)
 	a.Lifecycle = api.AssistanceLifecycleOPEN
 	if a.ClosedAt != nil {
 		a.Lifecycle = api.AssistanceLifecycleCLOSED
@@ -50,7 +52,14 @@ func scan(row pgx.Row) (api.Assistance, error) {
 }
 
 func (r *Repository) Get(ctx context.Context, org, id uuid.UUID) (api.Assistance, error) {
-	a, err := scan(r.db.QueryRow(ctx, "SELECT "+fields+" FROM client_assistances WHERE org_id=$1 AND id=$2", org, id))
+	a, err := scan(r.db.QueryRow(ctx, `SELECT `+fields+`, state.snapshot, state.updated_at
+        FROM client_assistances a
+        LEFT JOIN LATERAL (
+            SELECT snapshot, updated_at FROM client_assignment_states
+            WHERE assistance_id = a.id
+            ORDER BY offered_at DESC, assignment_id DESC LIMIT 1
+        ) state ON a.closed_at IS NULL
+        WHERE a.org_id = $1 AND a.id = $2`, org, id))
 	return a, notFound(err)
 }
 
@@ -61,14 +70,14 @@ func (r *Repository) Request(ctx context.Context, cmd model.AssistanceCommand, i
 			return api.Assistance{}, notFound(err)
 		}
 		a, err := scan(tx.QueryRow(ctx, `INSERT INTO client_assistances(id,request_id,org_id,need_id,application_id,requested_by,consent_version)
-        VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING RETURNING `+fields, uuid.New(), uuid.New(), cmd.Actor.OrgID, scope.NeedId, scope.ApplicationId, cmd.Actor.UserID, input.ConsentVersion))
+        VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING RETURNING `+mutationFields, uuid.New(), uuid.New(), cmd.Actor.OrgID, scope.NeedId, scope.ApplicationId, cmd.Actor.UserID, input.ConsentVersion))
 		if errors.Is(err, pgx.ErrNoRows) {
 			return a, domain.ErrAssistanceOpen
 		}
 		if err != nil {
 			return a, err
 		}
-		return a, recordEvent(ctx, tx, a, cmd.Key)
+		return a, recordEvent(ctx, tx, a, cmd.Key, nil)
 	})
 }
 
@@ -136,7 +145,7 @@ type transaction interface {
 
 func (r *Repository) Cancel(ctx context.Context, cmd model.AssistanceCommand, id uuid.UUID, version int64) (api.Assistance, error) {
 	return execute(ctx, r.db, cmd, "cancel/"+id.String(), http.StatusOK, version, nil, func(tx pgx.Tx) (api.Assistance, error) {
-		a, err := scan(tx.QueryRow(ctx, "SELECT "+fields+" FROM client_assistances WHERE org_id=$1 AND id=$2 FOR UPDATE", cmd.Actor.OrgID, id))
+		a, err := scan(tx.QueryRow(ctx, "SELECT "+mutationFields+" FROM client_assistances WHERE org_id=$1 AND id=$2 FOR UPDATE", cmd.Actor.OrgID, id))
 		if err != nil {
 			return a, notFound(err)
 		}
@@ -164,11 +173,19 @@ func CloseDraft(ctx context.Context, tx transaction, org, application uuid.UUID)
 }
 
 func closeRequest(ctx context.Context, tx transaction, id uuid.UUID, reason api.AssistanceCloseReason, correlation uuid.UUID) (api.Assistance, error) {
-	a, err := scan(tx.QueryRow(ctx, `UPDATE client_assistances SET request_version=request_version+1,closed_at=clock_timestamp(),close_reason=$2 WHERE id=$1 RETURNING `+fields, id, reason))
+	a, err := scan(tx.QueryRow(ctx, `UPDATE client_assistances SET request_version=request_version+1,closed_at=clock_timestamp(),close_reason=$2 WHERE id=$1 RETURNING `+mutationFields, id, reason))
 	if err != nil {
 		return a, err
 	}
-	return a, recordEvent(ctx, tx, a, correlation)
+	g := api.Grant{}
+	err = tx.QueryRow(ctx, "UPDATE client_assistance_grants SET revoked_at=clock_timestamp(),version=version+1 WHERE assistance_id=$1 AND revoked_at IS NULL RETURNING id,version,assignment_id,agent_id,activated_at", id).Scan(&g.GrantId, &g.GrantVersion, &g.AssignmentId, &g.AgentId, &g.ActivatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return a, recordEvent(ctx, tx, a, correlation, nil)
+	}
+	if err != nil {
+		return a, err
+	}
+	return a, recordEvent(ctx, tx, a, correlation, &g)
 }
 
 func notFound(err error) error {

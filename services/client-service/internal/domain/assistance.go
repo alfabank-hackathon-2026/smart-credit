@@ -6,6 +6,8 @@ var (
 	ErrInvalidNeed              = errors.New("потребность заполнена некорректно")
 	ErrInvalidAssistanceRequest = errors.New("укажите версию согласия и одну пару полей: ID и версию потребности либо ID и версию черновика")
 	ErrAssistanceNotFound       = errors.New("NOT_FOUND")
+	ErrScopeChanged             = errors.New("SCOPE_CHANGED")
+	ErrAssignmentConflict       = errors.New("ASSIGNMENT_STATE_CONFLICT")
 	ErrAssistanceVersion        = errors.New("VERSION_CONFLICT")
 	ErrAssistanceOpen           = errors.New("ASSISTANCE_ALREADY_OPEN")
 	ErrAssistanceClosed         = errors.New("REQUEST_CLOSED")
