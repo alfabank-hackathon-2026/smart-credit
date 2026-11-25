@@ -1,7 +1,6 @@
 package assistance
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -39,6 +38,11 @@ func (h *AccessHandler) Register(router chi.Router) {
 			problem(w, r, http.StatusBadRequest, "INVALID_ASSISTANCE_ID", "Укажите корректный ID сопровождения.")
 		},
 	}
+	activation := wrapper
+	activation.ErrorHandlerFunc = func(w http.ResponseWriter, r *http.Request, _ error) {
+		problem(w, r, http.StatusBadRequest, "BAD_REQUEST", "Проверьте идентификатор сопровождения и заголовок Idempotency-Key.")
+	}
+	router.Post("/internal/client/assistances/{assistance_id}/activate-grant", activation.ActivateAssistanceGrant)
 	router.Post("/internal/client/assistances/{assistance_id}/check-access", wrapper.CheckAssistanceAccess)
 }
 
@@ -70,29 +74,9 @@ func (h *AccessHandler) CheckAssistanceAccess(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	var body struct {
-		AssignmentID uuid.UUID `json:"assignment_id"`
-		GrantID      uuid.UUID `json:"grant_id"`
-		Scope        struct {
-			NeedID        uuid.UUID       `json:"need_id"`
-			ApplicationID json.RawMessage `json:"application_id"`
-		} `json:"scope"`
-	}
-	if !decode(w, r, &body) {
+	var input api.AccessCheck
+	if !decode(w, r, &input) {
 		return
-	}
-	input := api.AccessCheck{AssignmentId: body.AssignmentID, GrantId: body.GrantID, Scope: api.Scope{NeedId: body.Scope.NeedID}}
-	if body.Scope.ApplicationID != nil {
-		var id *uuid.UUID
-		if json.Unmarshal(body.Scope.ApplicationID, &id) != nil {
-			problem(w, r, http.StatusBadRequest, "BAD_REQUEST", "Некорректный ID заявки.")
-			return
-		}
-		if id == nil {
-			problem(w, r, http.StatusUnprocessableEntity, "INVALID_NULL", "Пропустите application_id, если заявки нет.")
-			return
-		}
-		input.Scope.ApplicationId = id
 	}
 	decision, err := h.checker.Check(r.Context(), assistanceID, agent.UserID, input)
 	switch {
@@ -127,4 +111,41 @@ func writeIdentityError(w http.ResponseWriter, r *http.Request, err error) {
 	}
 	w.Header().Set("WWW-Authenticate", "Bearer")
 	problem(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Токен не прошёл проверку.")
+}
+
+func (h *AccessHandler) ActivateAssistanceGrant(w http.ResponseWriter, r *http.Request, id uuid.UUID, params assistanceinternal.ActivateAssistanceGrantParams) {
+	if !validateID(w, r, id) {
+		return
+	}
+	if r.Header.Get("Authorization") == "" || params.IdempotencyKey == uuid.Nil {
+		problem(w, r, http.StatusBadRequest, "BAD_REQUEST", "Требуются Authorization и ненулевой Idempotency-Key.")
+		return
+	}
+	token := accessBearer(r.Header, "Authorization")
+	if token == "" {
+		writeIdentityError(w, r, nil)
+		return
+	}
+	if err := h.service.Verify(token); err != nil {
+		writeIdentityError(w, r, err)
+		return
+	}
+	var in api.ActivationCommand
+	if !decode(w, r, &in) {
+		return
+	}
+	g, err := h.checker.Activate(r.Context(), id, params.IdempotencyKey, in)
+	switch {
+	case err == nil:
+		w.Header().Set("Cache-Control", "no-store")
+		httpjson.Write(w, http.StatusOK, g)
+	case errors.Is(err, domain.ErrInvalidAccessCheck):
+		problem(w, r, http.StatusUnprocessableEntity, "INVALID_ACTIVATION", "Укажите корректные идентификаторы и версию запроса.")
+	case errors.Is(err, domain.ErrAssignmentConflict), errors.Is(err, domain.ErrScopeChanged):
+		problem(w, r, http.StatusConflict, err.Error(), "Состояние назначения или область доступа изменились.")
+	case errors.Is(err, domain.ErrAssistanceNotFound), errors.Is(err, domain.ErrAssistanceClosed), errors.Is(err, domain.ErrAssistanceDraftDeleted), errors.Is(err, domain.ErrAssistanceVersion), errors.Is(err, domain.ErrIdempotencyConflict):
+		writeError(w, r, err)
+	default:
+		problem(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "Не удалось активировать разрешение.")
+	}
 }

@@ -27,6 +27,11 @@ func decode(w http.ResponseWriter, r *http.Request, target any) bool {
 		problem(w, r, http.StatusBadRequest, "BAD_REQUEST", "Некорректные или неизвестные поля запроса.")
 		return false
 	}
+	var scope map[string]json.RawMessage
+	if rawScope := object["scope"]; rawScope != nil && json.Unmarshal(rawScope, &scope) == nil && bytes.Equal(scope["application_id"], []byte("null")) {
+		problem(w, r, http.StatusUnprocessableEntity, "INVALID_NULL", "Пропустите application_id, если заявки нет.")
+		return false
+	}
 	for _, value := range object {
 		if bytes.Equal(value, []byte("null")) {
 			problem(w, r, http.StatusUnprocessableEntity, "INVALID_NULL", "Пропустите неизвестное поле вместо null.")

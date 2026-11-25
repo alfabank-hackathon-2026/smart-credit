@@ -11,7 +11,9 @@ import (
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/config"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/consumer/agentevents"
 	bankevents "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/consumer/bankevents"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/consumer/stream"
 	httpapi "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http"
 	applicationcancel "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/application/cancel"
 	applicationcreate "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/application/create"
@@ -70,7 +72,8 @@ type Container struct {
 	HTTPHandler     http.Handler
 	DocumentCleanup *documentcleanup.Worker
 	Outbox          *clientoutbox.Worker
-	BankEvents      *bankevents.Consumer
+	BankEvents      *stream.Consumer
+	AgentEvents     *stream.Consumer
 }
 
 func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Container, error) {
@@ -101,7 +104,15 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 		db.Close()
 		return nil, fmt.Errorf("create bank events consumer: %w", err)
 	}
+	agentEvents, err := agentevents.New(db, brokers, cfg.KafkaConsumerGroup+"-assignments")
+	if err != nil {
+		bankEvents.Close()
+		outbox.Close()
+		db.Close()
+		return nil, fmt.Errorf("create agent events consumer: %w", err)
+	}
 	return &Container{
+		AgentEvents:     agentEvents,
 		DB:              db,
 		DocumentCleanup: documentcleanup.New(db, cfg.DocumentStoragePath),
 		Outbox:          outbox,
@@ -139,6 +150,9 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 func (c *Container) Close() {
 	if c.Outbox != nil {
 		c.Outbox.Close()
+	}
+	if c.AgentEvents != nil {
+		c.AgentEvents.Close()
 	}
 	if c.BankEvents != nil {
 		c.BankEvents.Close()

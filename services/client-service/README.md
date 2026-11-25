@@ -86,9 +86,18 @@ Kafka используется для outbox relay в `client.events` и про�
 `auth-service` пару ключей. `CLIENT_AGENT_SERVICE_JWT_ISSUER` по умолчанию
 равен `agent-service`, `CLIENT_AGENT_SERVICE_JWT_MAX_TTL` — `2m`.
 Без настроенного сервисного ключа ручка возвращает `503` при предъявлении
-обоих Bearer-токенов. Проверка принимает ранее активированное разрешение,
-которое записывает команда `activate-grant` по контракту.
+обоих Bearer-токенов.
+
+`POST /internal/client/assistances/{assistance_id}/activate-grant` принимает
+сервисный JWT и `Idempotency-Key`. Активация записывает grant и событие в одной
+транзакции. Отмена сопровождения или удаление черновика отзывает grant.
 [Контракт внутреннего API](../../api/client-assistance-internal.yaml).
+
+На брокере должны существовать топики `client.assistance.events` и `agent.events`.
+Сервис публикует из `assistance_outbox` в первый и читает статусы назначений из
+второго с группой `${CLIENT_KAFKA_CONSUMER_GROUP}-assignments`. Тест
+`TestAssistanceKafkaIntegration` запускается с `CLIENT_TEST_DATABASE_URL` и
+`CLIENT_TEST_KAFKA_BROKERS`, которые указывают на отдельные PostgreSQL и Kafka.
 
 В `FORMALIZING` карточка возвращает последнюю оферту в поле `offer`, включая
 её ID и условия, даже если банк больше не передаёт `active_offer`. Это позволяет
