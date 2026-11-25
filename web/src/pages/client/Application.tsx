@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { assessmentApi, clientApi } from "../../api/http";
+import { assessmentApi, clientApi, isMock } from "../../api/http";
 import { ApiError, call } from "../../api/problem";
 import type { AssessmentPreferences, ApplicationFormPatch, DocumentMetadata, Requirement, ClientApplication, CompanyProfile, InfoField, Offer, Product, PurposeTag, TimelineEntry } from "../../api/types";
 import { useSession } from "../../auth/session";
@@ -14,6 +14,7 @@ import { PURPOSE_DESCRIPTION_MAX, latestDocuments, validateInfoValue, validatePu
 import { usePolling, useIntent } from "../../lib/util";
 import { forgetDraft, loadProducts, recallDraft, recallOffer, rememberDraft, rememberOffer } from "./products";
 import { HintsPanel, PreferencesSection, RequirementsSection } from "./DraftExtras";
+import { PurchaseGuidance } from "./PurchaseGuidance";
 import { AssessmentView } from "./AssessmentView";
 import { loanHints, monthsBetween } from "../../lib/hints";
 import { productName, systemMessage } from "../../lib/presentation";
@@ -933,6 +934,9 @@ function OfferView({ app, offer, reload }: { app: ClientApplication; offer: Offe
         <CompareBars rows={offerRows({ amount: app.form.amount, term_months: app.form.term_months }, offer)} />
       )}
       {offer.explanation && <p className="offer-explanation">{offer.explanation}</p>}
+      {canAccept && !isMock && (!offer.credit_terms || offer.credit_terms.financing_mode === "SINGLE") && (
+        <PurchaseGuidance key={offer.id + ":" + app.version} applicationId={app.id} version={app.version} offer_id={offer.id} />
+      )}
       <ErrorNote error={act.error} />
       {canAccept && (
         <div className="form-actions">

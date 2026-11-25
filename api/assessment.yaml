@@ -16,6 +16,285 @@
     }
   ],
   "paths": {
+    "/client/applications/{application_id}/credit-guidance": {
+      "post": {
+        "operationId": "clientCreditGuidance",
+        "parameters": [
+          {
+            "name": "application_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "version",
+                  "offer_id"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 1
+                  },
+                  "offer_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 600
+                  },
+                  "budget": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "total_kopecks",
+                      "required_now_kopecks",
+                      "own_funds_kopecks"
+                    ],
+                    "properties": {
+                      "total_kopecks": {
+                        "type": "integer",
+                        "format": "int64",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "required_now_kopecks": {
+                        "type": "integer",
+                        "format": "int64",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "own_funds_kopecks": {
+                        "type": "integer",
+                        "format": "int64",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    }
+                  }
+                },
+                "description": "Pass exactly one of description for an editable extraction or budget for confirmed coverage."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Guidance for this application revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "source"
+                  ],
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "model",
+                        "rules"
+                      ]
+                    },
+                    "coverage": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "offer_amount_kopecks",
+                        "first_gap_kopecks",
+                        "total_gap_kopecks",
+                        "action"
+                      ],
+                      "properties": {
+                        "offer_amount_kopecks": {
+                          "type": "integer",
+                          "format": "int64",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "first_gap_kopecks": {
+                          "type": "integer",
+                          "format": "int64",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "total_gap_kopecks": {
+                          "type": "integer",
+                          "format": "int64",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "action": {
+                          "type": "string",
+                          "enum": [
+                            "COVERS_TOTAL",
+                            "FUND_FIRST_STAGE",
+                            "DISCUSS_GAP"
+                          ]
+                        }
+                      }
+                    },
+                    "suggestion": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "total_kopecks": {
+                          "type": "integer",
+                          "format": "int64",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "required_now_kopecks": {
+                          "type": "integer",
+                          "format": "int64",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid guidance request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Analyst role required"
+          },
+          "404": {
+            "description": "Offer or case unavailable"
+          },
+          "409": {
+            "description": "Application or assessment changed"
+          },
+          "422": {
+            "description": "Invalid purchase budget"
+          }
+        }
+      }
+    },
+    "/backoffice/applications/{application_id}/credit-guidance": {
+      "post": {
+        "operationId": "analystCreditGuidance",
+        "parameters": [
+          {
+            "name": "application_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "version"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Guidance for this application revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "action",
+                    "reasons",
+                    "source"
+                  ],
+                  "properties": {
+                    "action": {
+                      "type": "string",
+                      "enum": [
+                        "APPROVE",
+                        "COUNTER",
+                        "WAIT_INFO",
+                        "REVIEW",
+                        "RECHECK"
+                      ]
+                    },
+                    "reasons": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "model",
+                        "rules"
+                      ]
+                    },
+                    "candidate_id": {
+                      "type": "string"
+                    },
+                    "assessment_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid guidance request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Analyst role required"
+          },
+          "404": {
+            "description": "Offer or case unavailable"
+          },
+          "409": {
+            "description": "Application or assessment changed"
+          },
+          "422": {
+            "description": "Invalid purchase budget"
+          }
+        }
+      }
+    },
     "/client/applications/{application_id}/assessment-input": {
       "get": {
         "operationId": "getAssessmentInput",

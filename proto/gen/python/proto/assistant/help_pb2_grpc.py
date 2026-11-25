@@ -39,12 +39,23 @@ class AssistantHelpServiceStub(object):
                 request_serializer=proto_dot_assistant_dot_help__pb2.HelpRequest.SerializeToString,
                 response_deserializer=proto_dot_assistant_dot_help__pb2.HelpResponse.FromString,
                 _registered_method=True)
+        self.Guide = channel.unary_unary(
+                '/smartcredit.assistant.v2.AssistantHelpService/Guide',
+                request_serializer=proto_dot_assistant_dot_help__pb2.GuideRequest.SerializeToString,
+                response_deserializer=proto_dot_assistant_dot_help__pb2.GuideResponse.FromString,
+                _registered_method=True)
 
 
 class AssistantHelpServiceServicer(object):
     """Missing associated documentation comment in .proto file."""
 
     def Help(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def Guide(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -57,6 +68,11 @@ def add_AssistantHelpServiceServicer_to_server(servicer, server):
                     servicer.Help,
                     request_deserializer=proto_dot_assistant_dot_help__pb2.HelpRequest.FromString,
                     response_serializer=proto_dot_assistant_dot_help__pb2.HelpResponse.SerializeToString,
+            ),
+            'Guide': grpc.unary_unary_rpc_method_handler(
+                    servicer.Guide,
+                    request_deserializer=proto_dot_assistant_dot_help__pb2.GuideRequest.FromString,
+                    response_serializer=proto_dot_assistant_dot_help__pb2.GuideResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -86,6 +102,33 @@ class AssistantHelpService(object):
             '/smartcredit.assistant.v2.AssistantHelpService/Help',
             proto_dot_assistant_dot_help__pb2.HelpRequest.SerializeToString,
             proto_dot_assistant_dot_help__pb2.HelpResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def Guide(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/smartcredit.assistant.v2.AssistantHelpService/Guide',
+            proto_dot_assistant_dot_help__pb2.GuideRequest.SerializeToString,
+            proto_dot_assistant_dot_help__pb2.GuideResponse.FromString,
             options,
             channel_credentials,
             insecure,

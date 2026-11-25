@@ -32,7 +32,7 @@ func New(db *pgxpool.Pool, target string) *Handler { return &Handler{db, target}
 func (h *Handler) Wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
-		if len(parts) != 4 || parts[0] != "client" || parts[1] != "applications" || (parts[3] != "assessment-input" && parts[3] != "assessment" && parts[3] != "help") {
+		if len(parts) != 4 || parts[0] != "client" || parts[1] != "applications" || (parts[3] != "assessment-input" && parts[3] != "assessment" && parts[3] != "help" && parts[3] != "credit-guidance") {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -48,6 +48,19 @@ func (h *Handler) Wrap(next http.Handler) http.Handler {
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
+		if parts[3] == "credit-guidance" {
+			assistanthelp.ServePurchase(w, r, h.assistant, func(ctx context.Context) (assistanthelp.ClientOffer, error) {
+				var offer assistanthelp.ClientOffer
+				err := h.db.QueryRow(ctx, `
+					SELECT o.id::text, a.version, o.amount_kopecks, o.expires_at
+					FROM applications a JOIN offers o ON o.application_id = a.id AND o.is_active
+					WHERE a.id = $1 AND a.org_id = $2 AND a.status = 'OFFER_AVAILABLE' AND a.pending_action IS NULL
+					  AND (o.credit_terms IS NULL OR o.credit_terms->>'financing_mode' IN ('SINGLE', 'FINANCING_MODE_SINGLE'))`,
+					id, principal.OrgID).Scan(&offer.ID, &offer.Version, &offer.Amount, &offer.ExpiresAt)
+				return offer, err
+			})
+			return
+		}
 		if parts[3] == "help" {
 			assistanthelp.ServeHTTP(w, r, h.assistant, pb.Audience_AUDIENCE_CLIENT, func(ctx context.Context) (assistanthelp.View, error) {
 				_, v, e := h.load(ctx, id, principal.OrgID)

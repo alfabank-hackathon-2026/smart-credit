@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { bankApi, isMock } from "../../api/http";
 import { ApiError, call } from "../../api/problem";
 import type { AnalystDecisionRequest, AuditEntry, BankCase, Candidate, CaseSummary, DocumentType, InfoField, Product } from "../../api/types";
+import { CreditRecommendation } from "./CreditRecommendation";
 import { ClientCommunication } from "./ClientCommunication";
 import { MoneyInput } from "../../components/inputs";
 import { HelpPanel, analystModes } from "../../components/HelpPanel";
@@ -97,6 +98,14 @@ export function CasePage() {
           <BankAssessmentPanel kase={kase} onUse={(c) => setPrefill({ candidate: c, nonce: Date.now() })} onChanged={() => void load()} onBasis={setBasis} />
 
           <AssistantSummary id={kase.id} />
+          {!isMock && (kase.allowed_actions.includes("DECIDE") || kase.status === "NEEDS_INFO") && (
+            <CreditRecommendation
+              key={kase.id + ":" + kase.version}
+              kase={kase}
+              basis={basis}
+              onCandidate={(candidate) => setPrefill({ candidate, nonce: Date.now() })}
+            />
+          )}
           {!isMock && <HelpPanel applicationId={kase.id} audience="analyst" modes={analystModes} />}
 
           <section className="panel">
@@ -387,7 +396,7 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
   }
 
   useEffect(() => {
-    if (prefill && basis?.candidates.some((c) => c.candidate_id === prefill.candidate.candidate_id)) {
+    if (prefill && basis?.candidates.some((c) => c.candidate_id === prefill.candidate.candidate_id && Date.parse(c.valid_until) > Date.now())) {
       applyCandidate(prefill.candidate);
       document.getElementById("bank-decision")?.scrollIntoView({ behavior: "smooth", block: "start" });
     }

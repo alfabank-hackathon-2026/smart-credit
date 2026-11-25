@@ -9,7 +9,36 @@ import grpc
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import server
-from proto.assistant import assistant_pb2
+from proto.assistant import assistant_pb2, help_pb2
+
+
+class GuidanceTelemetryTests(unittest.TestCase):
+    def test_guide_tracks_known_fallbacks_even_with_a_partial_result(self):
+        for reason in ("MODEL_TIMEOUT", "MODEL_UNAVAILABLE", "INVALID_MODEL_OUTPUT", "QUEUE_FULL"):
+            with self.subTest(reason=reason):
+                result = help_pb2.GuideResponse(
+                    model_version=f"guidance-fallback:{reason}",
+                    purchase=help_pb2.PurchaseDraft(total_kopecks=500_000_000),
+                )
+                self.assertEqual(server.fallback_reason(result), reason.lower())
+
+    def test_deterministic_guide_and_unknown_markers_are_not_fallbacks(self):
+        versions = ("", "rules", "qwen2.5:7b", "guidance-fallback:unknown-user-supplied-value", "template")
+        for version in versions:
+            with self.subTest(version=version):
+                result = help_pb2.GuideResponse(model_version=version)
+                self.assertEqual(server.fallback_reason(result), "")
+
+
+    def test_trusted_preset_answer_is_not_a_fallback(self):
+        result = help_pb2.HelpResponse(
+            source=help_pb2.RESPONSE_SOURCE_TEMPLATE,
+            fallback_reason=help_pb2.FALLBACK_REASON_NONE,
+        )
+        self.assertEqual(server.fallback_reason(result), "")
+
+    def test_legacy_model_deadline_has_same_cap(self):
+        self.assertEqual(server.timeout_for(Context()), 19.0)
 
 
 class Context:
@@ -29,10 +58,10 @@ class AssistantTests(unittest.TestCase):
         request = assistant_pb2.SummarizeCaseRequest(
             product_name="Потребительский кредит", purpose="ремонт квартиры", grade="B"
         )
-        text = "Продукт: Потребительский кредит. Цель: ремонт квартиры. Грейд: B."
-        with patch.object(server, "generate_json", return_value=({"text": text}, "qwen2.5:7b")):
+        with patch.object(server, "generate_json", return_value=({"i": 2}, "qwen2.5:7b")):
             result = self.service.SummarizeCase(request, self.context)
-        self.assertEqual(result.text, text)
+        self.assertTrue(result.text.startswith("Скоринговый грейд — B."))
+        self.assertIn("ремонт квартиры", result.text)
         self.assertEqual(result.model_version, "qwen2.5:7b")
 
     def test_summary_uses_verified_descriptions_without_guessing_codes(self):
@@ -57,10 +86,12 @@ class AssistantTests(unittest.TestCase):
             "Оборотный кредит: Пополнение оборотных средств. Ручное рассмотрение, грейд B. "
             "Нет просрочек. Нужен ручной разбор."
         )
-        with patch.object(server, "generate_json", return_value=({"text": text}, "qwen2.5:7b")):
+        with patch.object(server, "generate_json", return_value=({"i": 2}, "qwen2.5:7b")):
             result = self.service.SummarizeCase(request, self.context)
         self.assertEqual(result.model_version, "qwen2.5:7b")
-        self.assertEqual(result.text, text)
+        self.assertTrue(result.text.startswith("Текущий этап"))
+        self.assertIn("Нет просрочек", result.text)
+        self.assertIn("Нужен ручной разбор", result.text)
 
         guessed = text + " Кредит одобрен."
         with patch.object(server, "generate_json", return_value=({"text": guessed}, "qwen2.5:7b")):
@@ -78,16 +109,12 @@ class AssistantTests(unittest.TestCase):
             status="NEEDS_INFO",
             status_description="Запрошены дополнительные данные",
         )
-        text = "Продукт: Оборотный кредит. Цель: Пополнение оборотных средств. Статус: Запрошены дополнительные данные."
-        with patch.object(server, "generate_json", return_value=({"text": text}, "qwen2.5:7b")) as generate:
+        with patch.object(server, "generate_json", return_value=({"i": 2}, "qwen2.5:7b")) as generate:
             result = self.service.SummarizeCase(request, self.context)
         prompt, facts = generate.call_args.args[:2]
         self.assertEqual(result.model_version, "qwen2.5:7b")
-        self.assertNotIn("грейд", prompt)
-        self.assertNotIn("факторы скоринга", prompt)
-        self.assertIn("связное резюме", prompt)
-        self.assertIn("Не перечисляй поля", prompt)
-        self.assertNotIn("'Продукт: <product>.'", prompt)
+        self.assertIn("аналитика", prompt)
+        self.assertNotIn("грейд", json.dumps(facts, ensure_ascii=False).lower())
         self.assertNotIn("WORKING_CAPITAL", json.dumps(facts))
         self.assertNotIn("NEEDS_INFO", json.dumps(facts))
 
