@@ -66,7 +66,7 @@ func (r *Repository) List(ctx context.Context, filter model.AssignmentFilter) ([
 	builder := readQuery(filter.AgentID).OrderBy("offered_at ASC", "id ASC").
 		Limit(uint64(limit) + 1)
 	if filter.Status != "" {
-		builder = builder.Where(sq.Eq{"status": filter.Status})
+		builder = builder.Where(sq.Eq{statusColumn: filter.Status})
 	}
 
 	if filter.After != nil {

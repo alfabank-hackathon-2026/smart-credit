@@ -16,6 +16,7 @@ type Config struct {
 	HTTP               HTTPConfig
 	JWT                JWTConfig
 	Database           DatabaseConfig
+	Expiration         ExpirationConfig
 	Dispatch           DispatchConfig
 	ClientAccess       ClientAccessConfig
 	KafkaBrokers       string        `env:"AGENT_KAFKA_BROKERS" env-default:"127.0.0.1:9092" validate:"required"`
@@ -39,6 +40,11 @@ type DispatchConfig struct {
 	RetryDelay       time.Duration `env:"AGENT_DISPATCH_RETRY_DELAY" env-default:"5s" validate:"gt=0"`
 	PollInterval     time.Duration `env:"AGENT_DISPATCH_POLL_INTERVAL" env-default:"1s" validate:"gt=0"`
 	OperationTimeout time.Duration `env:"AGENT_DISPATCH_OPERATION_TIMEOUT" env-default:"5s" validate:"gt=0"`
+}
+
+type ExpirationConfig struct {
+	PollInterval     time.Duration `env:"AGENT_EXPIRATION_POLL_INTERVAL" env-default:"1s" validate:"gt=0"`
+	OperationTimeout time.Duration `env:"AGENT_EXPIRATION_OPERATION_TIMEOUT" env-default:"5s" validate:"gt=0"`
 }
 
 type JWTConfig struct {

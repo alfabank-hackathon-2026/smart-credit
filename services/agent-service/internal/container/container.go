@@ -19,12 +19,16 @@ import (
 	agentrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/agent"
 	assignmentrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/assignment"
 	assistancerepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/assistance"
+	idempotencyrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/idempotency"
 	outboxrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/outbox"
 	processedrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/processed"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/usecase/assignment/dispatch"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/usecase/assignment/expire"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/usecase/assignment/read"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/usecase/assignment/respond"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/usecase/assistance/receive"
 	dispatchworker "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/worker/dispatch"
+	expirationworker "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/worker/expiration"
 )
 
 type Container struct {
@@ -32,6 +36,7 @@ type Container struct {
 	ClientAssistance *clientassistance.Consumer
 	HTTPHandler      http.Handler
 	Dispatch         *dispatchworker.Worker
+	Expiration       *expirationworker.Worker
 }
 
 func New(ctx context.Context, cfg config.Config) (*Container, error) {
@@ -64,10 +69,22 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 	}
 
 	return &Container{
-		DB:               db,
-		Dispatch:         dispatchworker.New(dispatcher, cfg.Dispatch.PollInterval, cfg.Dispatch.OperationTimeout),
+		DB:       db,
+		Dispatch: dispatchworker.New(dispatcher, cfg.Dispatch.PollInterval, cfg.Dispatch.OperationTimeout),
+		Expiration: expirationworker.New(
+			expire.New(transactions, requests, assignments, events),
+			cfg.Expiration.PollInterval,
+			cfg.Expiration.OperationTimeout,
+		),
 		ClientAssistance: consumer,
-		HTTPHandler:      httpapi.New(db, consumer, cfg.ReadinessTimeout, jwt.New(cfg.JWT), read.New(assignments, access, cfg.ClientAccess.ReadTimeout)),
+		HTTPHandler: httpapi.New(
+			db,
+			consumer,
+			cfg.ReadinessTimeout,
+			jwt.New(cfg.JWT),
+			read.New(assignments, access, cfg.ClientAccess.ReadTimeout),
+			respond.New(transactions, requests, assignments, idempotencyrepository.New(db), events),
+		),
 	}, nil
 }
 
