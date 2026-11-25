@@ -74,11 +74,17 @@ type Container struct {
 }
 
 func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Container, error) {
+	serviceIdentity, err := jwt.NewServiceVerifier(cfg.AgentServiceJWT)
+	if err != nil {
+		return nil, fmt.Errorf("create agent service JWT verifier: %w", err)
+	}
+	userIdentity := jwt.New(cfg.JWT)
 	db, err := postgres.New(ctx, cfg.Database)
 	if err != nil {
 		return nil, fmt.Errorf("create postgres dependency: %w", err)
 	}
 	applicationRepository := applicationrepo.New(applicationrepo.Adapt(db), cfg.DocumentStoragePath)
+	assistanceRepository := assistancerepo.New(db)
 	loanRepository := loanrepo.New(db)
 	brokers := strings.Split(cfg.KafkaBrokers, ",")
 	for index := range brokers {
@@ -104,9 +110,10 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 			DB:                      db,
 			Loans:                   loanhandler.New(loanusecase.New(loanRepository), loanusecase.NewWriter(loanRepository)),
 			Assessment:              assessmenthandler.New(db, cfg.AssistantTarget),
-			Assistance:              assistancehandler.New(useassistance.New(assistancerepo.New(db))),
+			Assistance:              assistancehandler.New(useassistance.New(assistanceRepository)),
+			AssistanceAccess:        assistancehandler.NewAccess(useassistance.NewAccessChecker(assistanceRepository), serviceIdentity, userIdentity),
 			ReadinessTimeout:        cfg.ReadinessTimeout,
-			Verifier:                jwt.New(cfg.JWT),
+			Verifier:                userIdentity,
 			CompanyGet:              companyget.New(getcompany.New(company.New(db))),
 			CompanyUpdate:           companyupdate.New(updatecompany.New(company.New(db))),
 			ApplicationCreate:       applicationcreate.New(createapplication.New(applicationRepository)),

@@ -65,6 +65,7 @@ type Params struct {
 	Loans                   *loanhandler.Handler
 	Assessment              *assessmenthandler.Handler
 	Assistance              *assistancehandler.Handler
+	AssistanceAccess        *assistancehandler.AccessHandler
 	DB                      health.Pinger
 	ReadinessTimeout        time.Duration
 	Verifier                middleware.Verifier
@@ -128,9 +129,18 @@ func New(params Params) http.Handler {
 	}
 	protected := middleware.RequireClient(params.Verifier, middleware.ProfileJSON(clientHandler))
 	staffOnly := middleware.RequireStaff(params.Verifier, handler)
+	assistanceInternal := chi.NewRouter()
+	assistanceInternal.Use(telemetry.CaptureRoute)
+	if params.AssistanceAccess != nil {
+		params.AssistanceAccess.Register(assistanceInternal)
+	}
 	return domainerror.Trace(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/healthz" || r.URL.Path == "/readyz" {
 			handler.ServeHTTP(w, r)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/internal/client/assistances/") {
+			assistanceInternal.ServeHTTP(w, r)
 			return
 		}
 		if strings.HasPrefix(r.URL.Path, "/internal/client/") {

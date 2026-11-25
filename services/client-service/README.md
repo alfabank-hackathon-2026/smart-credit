@@ -71,6 +71,25 @@ Kafka используется для outbox relay в `client.events` и про�
 после восстановления брокера.
 Демо-файлы сохраняются в локальный Docker volume `client_documents`.
 
+### Проверка разрешения агента
+
+`POST /internal/client/assistances/{assistance_id}/check-access` вызывается напрямую
+из `agent-service`. В `Authorization` передаётся Bearer JWT сервиса, в
+`X-Agent-Authorization` — Bearer JWT пользователя с ролью `AGENT`.
+Ручка читает актуальный grant из PostgreSQL и возвращает `200` с
+`Cache-Control: no-store` только для назначенного агента и точного scope.
+Чужое, закрытое или отозванное разрешение даёт `404`.
+
+Примените миграции `client-service` и передайте в его окружение
+`CLIENT_AGENT_SERVICE_JWT_PUBLIC_KEY_PATH` (путь к публичному RSA-ключу в PEM)
+и `CLIENT_AGENT_SERVICE_JWT_KEY_ID` (ожидаемый `kid`). Используйте отдельную от
+`auth-service` пару ключей. `CLIENT_AGENT_SERVICE_JWT_ISSUER` по умолчанию
+равен `agent-service`, `CLIENT_AGENT_SERVICE_JWT_MAX_TTL` — `2m`.
+Без настроенного сервисного ключа ручка возвращает `503` при предъявлении
+обоих Bearer-токенов. Проверка принимает ранее активированное разрешение,
+которое записывает команда `activate-grant` по контракту.
+[Контракт внутреннего API](../../api/client-assistance-internal.yaml).
+
 В `FORMALIZING` карточка возвращает последнюю оферту в поле `offer`, включая
 её ID и условия, даже если банк больше не передаёт `active_offer`. Это позволяет
 вызвать `/sign` после обновления страницы без локального кеша браузера.
