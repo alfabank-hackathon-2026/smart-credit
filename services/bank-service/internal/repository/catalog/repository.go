@@ -97,12 +97,12 @@ func loadProducts(ctx context.Context, q transaction.Queryer) ([]*commonpb.Produ
 	for rows.Next() {
 		var p commonpb.Product
 		var id uuid.UUID
-		var purposeTags, documentTypes []string
+		var purposeTags, documentTypes, financingModes, securityKinds []string
 		var minAmount, maxAmount int64
 		var indicativeRate int32
 		if err := rows.Scan(&id, &p.Version, &p.Code, &p.Name, &p.Description,
 			&purposeTags, &documentTypes, &minAmount, &maxAmount,
-			&p.MinTermMonths, &p.MaxTermMonths, &indicativeRate, &p.RequirementsPolicyVersion); err != nil {
+			&p.MinTermMonths, &p.MaxTermMonths, &indicativeRate, &p.RequirementsPolicyVersion, &financingModes, &securityKinds); err != nil {
 			return nil, fmt.Errorf("scan active product: %w", err)
 		}
 		p.ProductId = id.String()
@@ -129,6 +129,23 @@ func loadProducts(ctx context.Context, q transaction.Queryer) ([]*commonpb.Produ
 				return nil, fmt.Errorf("active product %s has invalid document type %q", id, documentType)
 			}
 			p.RequiredDocumentTypes = append(p.RequiredDocumentTypes, commonpb.DocumentType(value))
+		}
+		if financingModes != nil && len(financingModes) == 0 {
+			return nil, fmt.Errorf("active product %s has no financing modes", id)
+		}
+		for _, mode := range financingModes {
+			value, ok := commonpb.FinancingMode_value["FINANCING_MODE_"+mode]
+			if !ok || value == 0 {
+				return nil, fmt.Errorf("active product %s has invalid financing mode %q", id, mode)
+			}
+			p.FinancingModes = append(p.FinancingModes, commonpb.FinancingMode(value))
+		}
+		for _, kind := range securityKinds {
+			value, ok := commonpb.SecurityKind_value["SECURITY_KIND_"+kind]
+			if !ok || value == 0 {
+				return nil, fmt.Errorf("active product %s has invalid security kind %q", id, kind)
+			}
+			p.SecurityKinds = append(p.SecurityKinds, commonpb.SecurityKind(value))
 		}
 		products = append(products, &p)
 	}

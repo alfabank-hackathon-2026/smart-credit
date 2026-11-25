@@ -221,6 +221,8 @@ func TestProductsRouteReturnsActiveTermsOnlyToEmployees(t *testing.T) {
 		MinAmount:             &commonpb.Money{AmountKopecks: 100000000, Currency: "RUB"},
 		MaxAmount:             &commonpb.Money{AmountKopecks: 500000000, Currency: "RUB"},
 		MinTermMonths:         6, MaxTermMonths: 24, IndicativeRateBps: 1650,
+		FinancingModes: []commonpb.FinancingMode{commonpb.FinancingMode_FINANCING_MODE_SINGLE, commonpb.FinancingMode_FINANCING_MODE_NON_REVOLVING_LINE},
+		SecurityKinds:  []commonpb.SecurityKind{commonpb.SecurityKind_SECURITY_KIND_GUARANTEE, commonpb.SecurityKind_SECURITY_KIND_COLLATERAL},
 	}}}
 	api := New(slog.New(slog.DiscardHandler), &pingerStub{}, time.Second, nil, nil, nil, nil, nil, nil, repository, nil)
 	handler := authmiddleware.RequireEmployee(verifierStub(func(_ context.Context, token string) (jwt.Principal, error) {
@@ -259,6 +261,10 @@ func TestProductsRouteReturnsActiveTermsOnlyToEmployees(t *testing.T) {
 			len(body.Items[0].PurposeTags) != 1 || body.Items[0].PurposeTags[0] != common.PurposeTagWORKINGCAPITAL ||
 			len(body.Items[0].RequiredDocumentTypes) != 1 || body.Items[0].RequiredDocumentTypes[0] != common.BANKSTATEMENT {
 			t.Fatalf("role %q: items = %+v", test.role, body.Items)
+		}
+		modes, kinds := body.Items[0].FinancingModes, body.Items[0].SecurityKinds
+		if modes == nil || len(*modes) != 2 || string((*modes)[1]) != "NON_REVOLVING_LINE" || kinds == nil || len(*kinds) != 2 || string((*kinds)[1]) != "COLLATERAL" {
+			t.Fatalf("credit capabilities missing from response: %s", response.Body.String())
 		}
 	}
 	if repository.calls != 2 {
@@ -325,5 +331,30 @@ func TestCaseDocumentDownloadChecksRoleMembershipAndChecksum(t *testing.T) {
 	badHandler.ServeHTTP(badResponse, request)
 	if badResponse.Code != http.StatusBadGateway || badResponse.Body.String() == string(content) {
 		t.Fatalf("checksum mismatch status = %d, body = %q", badResponse.Code, badResponse.Body.String())
+	}
+}
+
+func TestProductsRouteKeepsLegacyCapabilitiesAbsent(t *testing.T) {
+	repository := &productRepositoryStub{products: []*commonpb.Product{{ProductId: uuid.NewString()}}}
+	handler := New(slog.New(slog.DiscardHandler), &pingerStub{}, time.Second, nil, nil, nil, nil, nil, nil, repository, nil)
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/backoffice/products", nil)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("status=%d: %s", response.Code, response.Body.String())
+	}
+	var body struct {
+		Items []map[string]json.RawMessage `json:"items"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Items) != 1 {
+		t.Fatalf("items=%v", body.Items)
+	}
+	for _, field := range []string{"financing_modes", "security_kinds"} {
+		if _, present := body.Items[0][field]; present {
+			t.Fatalf("legacy product exposes %s: %s", field, response.Body.String())
+		}
 	}
 }
