@@ -16,6 +16,7 @@ type Config struct {
 	HTTP               HTTPConfig
 	JWT                JWTConfig
 	Database           DatabaseConfig
+	Outbox             OutboxConfig
 	Expiration         ExpirationConfig
 	Dispatch           DispatchConfig
 	ClientAccess       ClientAccessConfig
@@ -45,6 +46,14 @@ type DispatchConfig struct {
 type ExpirationConfig struct {
 	PollInterval     time.Duration `env:"AGENT_EXPIRATION_POLL_INTERVAL" env-default:"1s" validate:"gt=0"`
 	OperationTimeout time.Duration `env:"AGENT_EXPIRATION_OPERATION_TIMEOUT" env-default:"5s" validate:"gt=0"`
+}
+
+type OutboxConfig struct {
+	PollInterval     time.Duration `env:"AGENT_OUTBOX_POLL_INTERVAL" env-default:"500ms" validate:"gt=0"`
+	OperationTimeout time.Duration `env:"AGENT_OUTBOX_OPERATION_TIMEOUT" env-default:"15s" validate:"gt=0"`
+	FinishTimeout    time.Duration `env:"AGENT_OUTBOX_FINISH_TIMEOUT" env-default:"5s" validate:"gt=0"`
+	LeaseDuration    time.Duration `env:"AGENT_OUTBOX_LEASE_DURATION" env-default:"30s" validate:"gt=0"`
+	RetryDelay       time.Duration `env:"AGENT_OUTBOX_RETRY_DELAY" env-default:"2s" validate:"gt=0"`
 }
 
 type JWTConfig struct {
@@ -90,6 +99,9 @@ func Load() (Config, error) {
 	if cfg.ClientAccess.ReadTimeout >= cfg.HTTP.WriteTimeout || cfg.ClientAccess.Timeout > cfg.ClientAccess.ReadTimeout {
 		return Config{}, errors.New("agent access deadlines must fit within the assignment read and HTTP write timeouts")
 	}
+	if err := validateOutbox(cfg.Outbox, cfg.ShutdownTimeout); err != nil {
+		return Config{}, err
+	}
 	accessURL, err := url.Parse(cfg.ClientAccess.BaseURL)
 	if err != nil || accessURL.User != nil || accessURL.RawQuery != "" || accessURL.Fragment != "" ||
 		(accessURL.Path != "" && accessURL.Path != "/") {
@@ -130,4 +142,25 @@ func validAddress(value string, requireHost bool) bool {
 	number, err := strconv.Atoi(port)
 
 	return err == nil && number > 0 && number <= 65535
+}
+
+func validateOutbox(cfg OutboxConfig, shutdown time.Duration) error {
+	if cfg.OperationTimeout < time.Second {
+		return errors.New("outbox publish timeout must be at least one second")
+	}
+
+	if cfg.RetryDelay < time.Microsecond {
+		return errors.New("outbox retry delay must be at least one microsecond")
+	}
+
+	remaining := cfg.LeaseDuration - cfg.OperationTimeout
+	if remaining <= cfg.FinishTimeout || remaining-cfg.FinishTimeout <= time.Second {
+		return errors.New("outbox lease must cover publishing, request overhead and acknowledgement")
+	}
+
+	if cfg.FinishTimeout >= shutdown {
+		return errors.New("outbox finish timeout must fit within shutdown timeout")
+	}
+
+	return nil
 }
