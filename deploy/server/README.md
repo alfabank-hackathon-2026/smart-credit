@@ -1,5 +1,7 @@
 # Deployment to 185.149.147.246
 
+For the final-round server, see [Final environment](README.final.md).
+
 The site is served at https://185.149.147.246. The existing host runs Docker
 Compose under `/opt/smart-credit`, with persistent database, document, JWT-key,
 Kafka and Ollama volumes. The assistant uses Qwen2.5 7B on the host's CPU.

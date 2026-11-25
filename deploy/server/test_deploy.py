@@ -1,9 +1,11 @@
 import io
+import json
 import os
 from pathlib import Path
 import stat
 import tarfile
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -90,6 +92,49 @@ class ArchiveTests(unittest.TestCase):
                 self.assertEqual(os.umask(0o077), 0o077)
             finally:
                 os.umask(previous)
+
+    def test_final_first_release_migrates_and_seeds_before_switching(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            shared = root / "shared"
+            shared.mkdir()
+            (shared / "runtime.env").touch()
+            (root / "releases").mkdir()
+            state = root / "deploy-state.json"
+            compose = root / "test-compose"
+            events = []
+
+            def run(args, **kwargs):
+                if "goose" in str(args[-1]):
+                    events.append(next(part for part in str(args[-1]).split() if part.startswith("/migrations/")))
+                elif args[:2] == [compose, "up"]:
+                    events.append("switch")
+                elif args[0] == "python3":
+                    self.assertFalse((root / "current").exists())
+                    events.append("smoke")
+
+            previous_mask = os.umask(0o077)
+            try:
+                with patch.multiple(deploy, ROOT=root, SHARED=shared, STATE=state, INSTALL=Path(__file__).resolve().parent,
+                                    logfile=None, settings={}), patch.dict(os.environ), \
+                        patch.object(deploy, "initialize_final"), patch.object(deploy, "extract_source"), \
+                        patch.object(deploy, "prepare", return_value=compose), patch.object(deploy, "phase"), \
+                        patch.object(deploy, "prepare_final_infra") as infra, \
+                        patch.object(deploy, "seed_final_demo", side_effect=lambda *_: events.append("seed")), \
+                        patch.object(deploy, "backup", side_effect=lambda *_: events.append("backup") or "backup"), \
+                        patch.object(deploy.shutil, "disk_usage", return_value=SimpleNamespace(free=16 * 1024**3)), \
+                        patch.object(deploy, "run", side_effect=run):
+                    sha = "a" * 40
+                    deploy.deploy(None, sha, final=True)
+                    deploy.deploy(None, sha, final=True)
+            finally:
+                os.umask(previous_mask)
+            infra.assert_called_once_with(compose, True)
+            self.assertEqual(events, ["/migrations/auth", "/migrations/client", "/migrations/bank",
+                                      "/migrations/agent", "seed", "switch", "smoke", "backup"])
+            release = json.loads(state.read_text())
+            self.assertEqual(release["status"], "healthy")
+            self.assertEqual((root / "current").resolve(), Path(release["active_release"]).resolve())
 
 
 if __name__ == "__main__":
