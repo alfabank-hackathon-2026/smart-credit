@@ -5,11 +5,15 @@ on:
   push:
     paths:
       - ".github/workflows/web.yml"
+      - ".github/workflows/deploy-final.yml"
+      - "deploy/server/deploy-main.py"
       - "api/**"
       - "web/**"
   pull_request:
     paths:
       - ".github/workflows/web.yml"
+      - ".github/workflows/deploy-final.yml"
+      - "deploy/server/deploy-main.py"
       - "api/**"
       - "web/**"
 
