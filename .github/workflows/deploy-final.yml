@@ -25,7 +25,6 @@ jobs:
         github.event.workflow_run.conclusion == 'success'))
     runs-on: smart-credit-ci
     timeout-minutes: 65
-    environment: smart-credit-final
     steps:
       - name: Deploy verified main on the VPS
         shell: bash
