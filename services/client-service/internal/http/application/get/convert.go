@@ -10,6 +10,7 @@ import (
 func ToResponse(value model.Application) generated.ClientApplication {
 	response := generated.ClientApplication{
 		Id:                 value.ID,
+		DraftFields:        value.DraftFields,
 		ProductId:          value.ProductID,
 		ProductVersion:     value.ProductVersion,
 		Company:            companyProfile(value.Company),
@@ -38,7 +39,7 @@ func ToResponse(value model.Application) generated.ClientApplication {
 		}
 	}
 	if value.PendingAction != nil {
-		pending := generated.ClientApplicationPendingAction(*value.PendingAction)
+		pending := common.ClientApplicationPendingAction(*value.PendingAction)
 		response.PendingAction = &pending
 	}
 	if value.PublicReason != nil {
@@ -55,10 +56,10 @@ func ToResponse(value model.Application) generated.ClientApplication {
 
 func companyProfile(v model.Company) common.CompanyProfile { return profile.ToHTTP(v) }
 
-func allowedActions(values []string) []generated.ClientApplicationAllowedActions {
-	result := make([]generated.ClientApplicationAllowedActions, len(values))
+func allowedActions(values []string) []common.ClientApplicationAllowedActions {
+	result := make([]common.ClientApplicationAllowedActions, len(values))
 	for i, value := range values {
-		result[i] = generated.ClientApplicationAllowedActions(value)
+		result[i] = common.ClientApplicationAllowedActions(value)
 	}
 	return result
 }
@@ -67,12 +68,12 @@ func documents(values []model.ApplicationDocument) []common.DocumentMetadata {
 	result := make([]common.DocumentMetadata, len(values))
 	for i, value := range values {
 		result[i] = common.DocumentMetadata{
-			Id:            value.ID,
-			DocumentType:  common.DocumentType(value.DocumentType),
-			FileName:      value.FileName,
-			Sha256:        value.Sha256,
-			IsMock:        value.IsMock,
-			UploadedAt:    value.UploadedAt,
+			Id:           value.ID,
+			DocumentType: common.DocumentType(value.DocumentType),
+			FileName:     value.FileName,
+			Sha256:       value.Sha256,
+			IsMock:       value.IsMock,
+			UploadedAt:   value.UploadedAt, ContentType: &value.ContentType, SizeBytes: &value.SizeBytes,
 			RequirementId: value.RequirementID, CoveragePeriod: profile.CoverageHTTP(value.CoverageFrom, value.CoverageTo),
 		}
 	}

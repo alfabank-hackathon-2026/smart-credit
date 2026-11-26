@@ -18,6 +18,8 @@ import { PurchaseGuidance } from "./PurchaseGuidance";
 import { AssessmentView } from "./AssessmentView";
 import { loanHints, monthsBetween } from "../../lib/hints";
 import { productName, systemMessage } from "../../lib/presentation";
+import { CreditRequestEditor } from "./CreditRequest";
+import { CreditTermsView, SecuritiesView } from "./CreditTerms";
 import { ApplicationAssistanceLink } from "./ApplicationAssistanceLink";
 import { assistanceHref } from "./clientAssistanceState";
 
@@ -67,7 +69,7 @@ export function ApplicationPage() {
   }, [productId]);
   useEffect(loadProduct, [loadProduct]);
 
-  const waiting = !!app && (!settled.has(app.status) || !!app.pending_action);
+  const waiting = !!app && (!settled.has(app.status) || !!app.pending_action || app.status === "DISBURSED" && !app.loan_id);
   useTitle(app ? `Заявка: ${clientStatusLabel[app.status].toLowerCase()}` : "Заявка");
   usePolling(load, 3000, waiting);
 
@@ -98,6 +100,9 @@ export function ApplicationPage() {
       </header>
 
       <ErrorNote error={error} onRetry={load} />
+      {app.status === "DISBURSED" && !app.loan_id && <p role="status">Ожидаем синхронизацию данных обслуживания кредита.</p>}
+      {app.loan_id && <p><Link className="btn btn-primary" to={`/cabinet/loans/${app.loan_id}`}>Перейти к обслуживанию кредита</Link></p>}
+      {!!app.securities?.length && <section className="panel"><h2>Проверка обеспечения</h2><SecuritiesView securities={app.securities} /></section>}
       {isDraft ? (
         <>
           <ErrorNote error={productError} onRetry={loadProduct} />
@@ -181,10 +186,10 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
   const [form, setForm] = useState<FormState>(() => {
     const saved = recallDraft(app.id);
     return {
-      amount: app.form?.amount?.amount_kopecks ?? saved.amount ?? undefined,
-      term: app.form?.term_months ?? saved.term,
-      purpose: app.form?.purpose ?? saved.purpose ?? (product?.purpose_tags.length === 1 ? product.purpose_tags[0] : undefined),
-      description: app.form?.purpose_description ?? app.purpose_description ?? saved.description,
+      amount: app.form?.amount?.amount_kopecks ?? app.draft_fields?.amount?.amount_kopecks ?? saved.amount ?? undefined,
+      term: app.form?.term_months ?? app.draft_fields?.term_months ?? saved.term,
+      purpose: app.form?.purpose ?? app.draft_fields?.purpose ?? saved.purpose ?? (product?.purpose_tags.length === 1 ? product.purpose_tags[0] : undefined),
+      description: app.form?.purpose_description ?? app.draft_fields?.purpose_description ?? app.purpose_description ?? saved.description,
     };
   });
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
@@ -196,7 +201,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
   const submitIntent = useIntent();
   const latest = useRef(app);
   if (app.version >= latest.current.version) latest.current = app;
-  const [pendingPrefill] = useState(() => app.form ? undefined : recallDraft(app.id).pendingPrefill);
+  const [pendingPrefill] = useState(() => app.form || app.draft_fields ? undefined : recallDraft(app.id).pendingPrefill);
   const queue = useRef<ApplicationFormPatch | null>(pendingPrefill ?? null);
   const [prefs, setPrefs] = useState<AssessmentPreferences | null>(null);
   const prefsQueue = useRef<AssessmentPreferences | null>(null);
@@ -232,7 +237,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
         } catch (e) {
           if (!(e instanceof ApiError && e.status === 409)) throw e;
           await refresh();
-          next = await patchOnce(patch);
+          throw new ApiError(409,"Черновик изменился. Карточка обновлена. Проверьте изменения перед повторным сохранением.");
         }
         latest.current = next;
         onChange(next);
@@ -274,7 +279,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
         } catch (e) {
           if (!(e instanceof ApiError && e.status === 409)) throw e;
           await refresh();
-          saved = await putPrefs(preferences);
+          throw new ApiError(409,"Параметры изменились. Проверьте карточку перед повторным сохранением.");
         }
         latest.current = { ...latest.current, version: saved.version };
         onChange(latest.current);
@@ -492,6 +497,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
         assistanceBusy={help.busy}
         assistanceError={help.error}
       />
+      <CreditRequestEditor product={product} request={app.form?.credit_request ?? app.draft_fields?.credit_request} documents={app.documents} applicationId={app.id} beforeUpload={flush} onUploaded={onUploaded} onChange={(credit_request) => update({}, { credit_request })} />
       <fieldset className="draft-step">
         <legend>Условия кредита</legend>
         <div className="form-grid">
@@ -730,6 +736,12 @@ const companyFields: Partial<Record<InfoField, "revenue_12m" | "profit_12m" | "o
 
 function InfoResponse({ app, onChange, reload }: { app: ClientApplication; onChange: (a: ClientApplication) => void; reload: () => Promise<void> }) {
   const request = app.info_request!;
+  const [product,setProduct]=useState<Product | null>(null);
+  const [credit,setCredit]=useState<ApplicationFormPatch["credit_request"]>(app.form?.credit_request);
+  const [currentProfile,setCurrentProfile]=useState<CompanyProfile | null>(null);
+  const [profileError,setProfileError]=useState<unknown>(null);
+  useEffect(()=>{let active=true;loadProducts().then((products)=>{if(active)setProduct(products.find((p)=>p.id===app.product_id)??null);}).catch(()=>undefined);return()=>{active=false};},[app.product_id]);
+
   const [values, setValues] = useState<Partial<Record<InfoField, number | null | string>>>(() => ({
     COMPANY_REVENUE_12M: app.company.revenue_12m?.amount_kopecks,
     COMPANY_PROFIT_12M: app.company.profit_12m?.amount_kopecks,
@@ -738,7 +750,7 @@ function InfoResponse({ app, onChange, reload }: { app: ClientApplication; onCha
     APPLICATION_TERM_MONTHS: app.form?.term_months,
     APPLICATION_PURPOSE: app.form?.purpose,
   }));
-  const [description, setDescription] = useState(app.form?.purpose_description ?? app.purpose_description ?? "");
+  const [description, setDescription] = useState(app.form?.purpose_description ?? app.draft_fields?.purpose_description ?? app.purpose_description ?? "");
   const documents = latestDocuments(app.documents);
   const send = useAction();
   const intent = useIntent();
@@ -749,6 +761,7 @@ function InfoResponse({ app, onChange, reload }: { app: ClientApplication; onCha
     ? requirements.filter((r) => r.kind === "FIELD" && r.field_path && fieldByPath[r.field_path]).map((r) => fieldByPath[r.field_path!])
     : request.required_fields;
   const otherFields = v2 ? requirements.filter((r) => r.kind === "FIELD" && (!r.field_path || !fieldByPath[r.field_path])) : [];
+  useEffect(()=>{if(!otherFields.length)return;let active=true;call(clientApi.GET("/client/company")).then((company)=>{if(active){setCurrentProfile(company.profile);setProfileError(null)}}).catch((e)=>{if(active)setProfileError(e)});return()=>{active=false};},[app.id,request.id,otherFields.length]);
   const attachedFor = (r: Requirement) => app.documents.filter((d) => d.requirement_id === r.id || r.document_ids.includes(d.id));
 
   const fieldErrors = Object.fromEntries(requestedFields.map((field) => [field, validateInfoValue(field, values[field])])) as Partial<Record<InfoField, string | null>>;
@@ -760,9 +773,9 @@ function InfoResponse({ app, onChange, reload }: { app: ClientApplication; onCha
     : request.required_document_types.filter((type) => !documents.some((document) => document.document_type === type)).map((t) => documentLabel[t]);
 
   async function submit() {
-    if (invalidFields.length || missingDocuments.length) return;
-    const company = { ...app.company };
-    const fields: ApplicationFormPatch = {};
+    if (invalidFields.length || missingDocuments.length || otherFields.length && !currentProfile) return;
+    const company = { ...(currentProfile ?? app.company) };
+    const fields: ApplicationFormPatch = credit ? {credit_request:credit} : {};
     for (const f of requestedFields) {
       const key = companyFields[f];
       if (key) company[key] = rub(values[f] as number);
@@ -780,9 +793,9 @@ function InfoResponse({ app, onChange, reload }: { app: ClientApplication; onCha
             params: { path: { application_id: app.id }, header: { "Idempotency-Key": key } },
             body: {
               request_id: request.id,
-              ...(requestedFields.some((f) => companyFields[f]) ? { company } : {}),
+              ...(requestedFields.some((f) => companyFields[f]) || otherFields.length ? { company } : {}),
               ...(Object.keys(fields).length ? { fields } : {}),
-              ...(v2 ? { document_ids: docRequirements.flatMap((r) => attachedFor(r).map((d) => d.id)) } : {}),
+              ...(v2 ? { document_ids: [...new Set([...docRequirements.flatMap((r) => attachedFor(r).map((d) => d.id)),...(credit?.securities.flatMap((item)=>item.document_ids)??[])])] } : {}),
             },
           }),
         ),
@@ -830,6 +843,8 @@ function InfoResponse({ app, onChange, reload }: { app: ClientApplication; onCha
           Банк просит уточнить: {otherFields.map((r) => r.label.toLowerCase()).join(", ")}. Обновите их в <Link to="/cabinet/company">сведениях о бизнесе</Link>.
         </p>
       )}
+      {otherFields.length>0 && <><ErrorNote error={profileError}/>{currentProfile ? <CompanySnapshot company={currentProfile}/> : <p>Загружаем сохранённые сведения компании…</p>}</>}
+      {(app.form?.credit_request || (product?.security_kinds?.length ?? 0)>0 || (product?.financing_modes?.length ?? 0)>1) && <CreditRequestEditor product={product} request={app.form?.credit_request} documents={app.documents} applicationId={app.id} beforeUpload={async()=>true} onChange={setCredit} onUploaded={(doc)=>{onChange({...app,documents:[...app.documents.filter((d)=>d.id!==doc.id),doc]});void reload();}}/>}
       {v2
         ? docRequirements.map((r) => (
             <DocumentSlot
@@ -862,7 +877,7 @@ function InfoResponse({ app, onChange, reload }: { app: ClientApplication; onCha
       {invalidFields.length > 0 && <p className="field-hint" role="status">Проверьте поля: {invalidFields.map((field) => infoFieldLabel[field]).join(", ")}.</p>}
       {missingDocuments.length > 0 && <p className="field-hint" role="status">Не хватает документов: {missingDocuments.join(", ")}.</p>}
       <ErrorNote error={send.error} />
-      <button type="button" className="btn btn-primary" disabled={invalidFields.length > 0 || missingDocuments.length > 0 || send.busy} onClick={() => void submit()}>
+      <button type="button" className="btn btn-primary" disabled={invalidFields.length > 0 || missingDocuments.length > 0 || send.busy || !!otherFields.length && !currentProfile} onClick={() => void submit()}>
         {send.busy ? "Отправляем…" : "Отправить ответ банку"}
       </button>
     </div>
@@ -925,7 +940,7 @@ function OfferView({ app, offer, reload }: { app: ClientApplication; offer: Offe
         </div>
         <Dl
           items={[
-            ["Платёж в месяц", `≈ ${money(monthlyPayment(offer.amount, offer.term_months, offer.rate_bps))}`],
+            ...(!offer.credit_terms ? [["Предварительный платёж в месяц", `≈ ${money(monthlyPayment(offer.amount, offer.term_months, offer.rate_bps))}`] as [string, string]] : []),
             ...(accepted ? [] : ([["Предложение действует", `до ${dateTime(offer.expires_at)}, ${timeLeft(offer.expires_at)}`]] as [string, string][])),
           ]}
         />
@@ -933,6 +948,7 @@ function OfferView({ app, offer, reload }: { app: ClientApplication; offer: Offe
       {app.form?.amount && app.form.term_months && (counter || app.form.amount.amount_kopecks !== offer.amount.amount_kopecks || app.form.term_months !== offer.term_months) && (
         <CompareBars rows={offerRows({ amount: app.form.amount, term_months: app.form.term_months }, offer)} />
       )}
+      <CreditTermsView terms={offer.credit_terms} />
       {offer.explanation && <p className="offer-explanation">{offer.explanation}</p>}
       {canAccept && !isMock && (!offer.credit_terms || offer.credit_terms.financing_mode === "SINGLE") && (
         <PurchaseGuidance key={offer.id + ":" + app.version} applicationId={app.id} version={app.version} offer_id={offer.id} />

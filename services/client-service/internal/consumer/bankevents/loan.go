@@ -83,6 +83,9 @@ func reconcileLoanRequests(ctx context.Context, tx Tx, snapshot model.LoanSnapsh
 
 func decodeLoanState(event *eventspb.Event) (model.LoanSnapshot, error) {
 	state := event.GetLoanPublicStatePublished()
+	if len(state.GetTrancheRequests()) > 100 || len(state.GetRepayments()) > 100 {
+		return model.LoanSnapshot{}, errors.New("bank loan snapshot exceeds operation limits")
+	}
 	value := state.GetLoan()
 	var decoder loanDecoder
 	loan := decoder.loan(value)

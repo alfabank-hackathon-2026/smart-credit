@@ -87,6 +87,13 @@ func convert(item domain.Assignment) api.Assignment {
 		Scope:  api.Scope{NeedId: item.Scope.NeedID, ApplicationId: item.Scope.ApplicationID},
 		Status: api.AssignmentStatus(item.Status), OfferedAt: item.OfferedAt, ExpiresAt: item.ExpiresAt,
 	}
+	if len(item.History) > 0 {
+		history := make([]api.AssistanceHistoryItem, 0, len(item.History))
+		for _, m := range item.History {
+			history = append(history, api.AssistanceHistoryItem{Stage: api.AssistanceHistoryItemStage(m.Stage), ApplicationId: m.ApplicationID, ResourceId: m.ResourceID, OccurredAt: m.OccurredAt})
+		}
+		result.History = &history
+	}
 	if item.Reason != "" {
 		reason := api.AssignmentReason(item.Reason)
 		result.Reason = &reason

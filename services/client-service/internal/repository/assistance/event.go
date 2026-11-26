@@ -2,6 +2,7 @@ package assistance
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
@@ -31,13 +32,21 @@ func recordEvent(ctx context.Context, tx transaction, a api.Assistance, correlat
 		OccurredAt: snapshot.CreatedAt, CorrelationId: correlation.String(),
 		Producer: "client-service", SchemaVersion: 1,
 	}
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(jsonb_agg(snapshot ORDER BY created_at,id),'[]'::jsonb) FROM assistance_milestones WHERE assistance_id=$1`, a.AssistanceId).Scan(&snapshot.Milestones); err != nil {
+		return err
+	}
 	eventType := "AssistanceRequested"
 	event.Payload = &pb.AssistanceEvent_AssistanceRequested{AssistanceRequested: &pb.AssistanceRequested{Assistance: snapshot}}
 	if a.ClosedAt != nil {
 		snapshot.Lifecycle = pb.AssistanceLifecycle_ASSISTANCE_LIFECYCLE_CLOSED
 		reason := pb.CloseReason_CLOSE_REASON_CLIENT_CANCELLED
-		if *a.CloseReason == api.AssistanceCloseReasonDRAFTDELETED {
+		switch *a.CloseReason {
+		case api.AssistanceCloseReasonDRAFTDELETED:
 			reason = pb.CloseReason_CLOSE_REASON_DRAFT_DELETED
+		case api.AssistanceCloseReasonNEEDCOMPLETED:
+			reason = pb.CloseReason_CLOSE_REASON_NEED_COMPLETED
+		case api.AssistanceCloseReasonAPPLICATIONTERMINAL:
+			reason = pb.CloseReason_CLOSE_REASON_APPLICATION_TERMINAL
 		}
 		snapshot.CloseReason = &reason
 		snapshot.ClosedAt = timestamppb.New(*a.ClosedAt)
@@ -52,7 +61,10 @@ func recordEvent(ctx context.Context, tx transaction, a api.Assistance, correlat
 			OrgId: snapshot.OrgId, Scope: scope, Status: pb.GrantStatus_GRANT_STATUS_ACTIVE, ActivatedAt: timestamppb.New(grant.ActivatedAt),
 		}
 		if a.ClosedAt == nil {
-			event.OccurredAt = g.ActivatedAt
+			event.OccurredAt = timestamppb.Now()
+			if grant.GrantVersion > 1 {
+				event.OccurredAt = timestamppb.Now()
+			}
 			eventType = "AssistanceGrantActivated"
 			event.Payload = &pb.AssistanceEvent_AssistanceGrantActivated{AssistanceGrantActivated: &pb.AssistanceGrantActivated{Assistance: snapshot, Grant: g}}
 		} else {
@@ -77,6 +89,9 @@ func saveEvent(ctx context.Context, tx transaction, event *pb.AssistanceEvent, e
 	data, err := proto.Marshal(event)
 	if err != nil {
 		return err
+	}
+	if len(data) > 1024*1024 {
+		return fmt.Errorf("assistance event exceeds 1 MiB")
 	}
 	parent, state := telemetry.TraceHeaders(ctx)
 	headers := map[string]string{}

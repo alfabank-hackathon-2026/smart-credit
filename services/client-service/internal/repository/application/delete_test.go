@@ -2,8 +2,6 @@ package application
 
 import (
 	"errors"
-	"os"
-	"path/filepath"
 	"slices"
 	"testing"
 
@@ -62,15 +60,14 @@ func TestDeleteDraftAndCleanupIntegration(t *testing.T) {
 	if err = f.db.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM application_documents)+(SELECT count(*) FROM timeline_entries)+(SELECT count(*) FROM outbox)`).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("remaining dependencies=%d err=%v", count, err)
 	}
-	path := filepath.Join(f.repo.storageDir, filepath.FromSlash(doc.StorageKey))
-	if _, err = os.Stat(path); err != nil {
+	if _, err = f.repo.storage.Get(t.Context(), f.repo.storage.Bucket(), doc.StorageKey); err != nil {
 		t.Fatal("files removed before durable cleanup", err)
 	}
-	worker := documentcleanup.New(f.db, f.repo.storageDir)
+	worker := documentcleanup.New(f.db, f.repo.storage)
 	if done, err := worker.CleanOne(t.Context()); err != nil || !done {
 		t.Fatalf("cleanup done=%v err=%v", done, err)
 	}
-	if _, err = os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+	if _, err = f.repo.storage.Get(t.Context(), f.repo.storage.Bucket(), doc.StorageKey); err == nil {
 		t.Fatalf("file still exists: %v", err)
 	}
 	if done, err := worker.CleanOne(t.Context()); err != nil || done {
@@ -182,7 +179,7 @@ func TestDeleteDraftRollbackAndCleanupRetryIntegration(t *testing.T) {
 	if err = f.db.QueryRow(t.Context(), `SELECT count(*) FROM deleted_drafts`).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("tombstones=%d err=%v", count, err)
 	}
-	if _, err = os.Stat(filepath.Join(f.repo.storageDir, filepath.FromSlash(doc.StorageKey))); err != nil {
+	if _, err = f.repo.storage.Get(t.Context(), f.repo.storage.Bucket(), doc.StorageKey); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = f.db.Exec(t.Context(), `DROP TABLE deletion_guard`); err != nil {
@@ -191,14 +188,11 @@ func TestDeleteDraftRollbackAndCleanupRetryIntegration(t *testing.T) {
 	if err = f.repo.Delete(t.Context(), deleteParams(f, current.Version)); err != nil {
 		t.Fatal(err)
 	}
-	invalidRoot := filepath.Join(t.TempDir(), "file")
-	if err = os.WriteFile(invalidRoot, []byte("file"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = documentcleanup.New(f.db, invalidRoot).CleanOne(t.Context()); err == nil {
+	if _, err = documentcleanup.New(f.db, nil).CleanOne(t.Context()); err == nil {
 		t.Fatal("expected cleanup failure")
 	}
-	if done, err := documentcleanup.New(f.db, f.repo.storageDir).CleanOne(t.Context()); err != nil || !done {
+
+	if done, err := documentcleanup.New(f.db, f.repo.storage).CleanOne(t.Context()); err != nil || !done {
 		t.Fatalf("retry cleanup=%v err=%v", done, err)
 	}
 }

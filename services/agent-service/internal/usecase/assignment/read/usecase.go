@@ -74,9 +74,6 @@ func (uc *UseCase) List(ctx context.Context, input Input) (model.AssignmentPage,
 			}
 
 			if index == filter.Limit {
-				// The repository returns one lookahead row. If revocations left
-				// room on the page, continue scanning from the last scanned row.
-				// Keep this cursor internal: it may point at a revoked assignment.
 				last := assignments[index-1]
 				filter.After = &model.AssignmentCursor{OfferedAt: last.OfferedAt, ID: last.ID}
 

@@ -55,7 +55,7 @@ func newV2Fixture(t *testing.T) applicationFixture {
 	if _, err := db.Exec(t.Context(), `INSERT INTO products(id,version,code,name,purpose_tags,min_amount_kopecks,max_amount_kopecks,min_term_months,max_term_months,required_document_types,requirements_policy_version) VALUES($1,1,'V2','Профиль',ARRAY['WORKING_CAPITAL'],10000000,500000000,6,36,'{}','sme-profile-v1')`, params.ProductID); err != nil {
 		t.Fatal(err)
 	}
-	repo := New(Adapt(db), t.TempDir())
+	repo := New(Adapt(db), testutil.Documents(t))
 	draft, err := repo.Create(t.Context(), params)
 	if err != nil {
 		t.Fatal(err)

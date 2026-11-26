@@ -19,72 +19,6 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
-// Defines values for ClientApplicationAllowedActions.
-const (
-	ACCEPTOFFER    ClientApplicationAllowedActions = "ACCEPT_OFFER"
-	CANCEL         ClientApplicationAllowedActions = "CANCEL"
-	DECLINEOFFER   ClientApplicationAllowedActions = "DECLINE_OFFER"
-	DELETEDRAFT    ClientApplicationAllowedActions = "DELETE_DRAFT"
-	EDITDRAFT      ClientApplicationAllowedActions = "EDIT_DRAFT"
-	PROVIDEINFO    ClientApplicationAllowedActions = "PROVIDE_INFO"
-	SIGN           ClientApplicationAllowedActions = "SIGN"
-	SUBMIT         ClientApplicationAllowedActions = "SUBMIT"
-	UPLOADDOCUMENT ClientApplicationAllowedActions = "UPLOAD_DOCUMENT"
-)
-
-// Valid indicates whether the value is a known member of the ClientApplicationAllowedActions enum.
-func (e ClientApplicationAllowedActions) Valid() bool {
-	switch e {
-	case ACCEPTOFFER:
-		return true
-	case CANCEL:
-		return true
-	case DECLINEOFFER:
-		return true
-	case DELETEDRAFT:
-		return true
-	case EDITDRAFT:
-		return true
-	case PROVIDEINFO:
-		return true
-	case SIGN:
-		return true
-	case SUBMIT:
-		return true
-	case UPLOADDOCUMENT:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ClientApplicationPendingAction.
-const (
-	ACCEPTPENDING  ClientApplicationPendingAction = "ACCEPT_PENDING"
-	CANCELPENDING  ClientApplicationPendingAction = "CANCEL_PENDING"
-	DECLINEPENDING ClientApplicationPendingAction = "DECLINE_PENDING"
-	INFOSENT       ClientApplicationPendingAction = "INFO_SENT"
-	SIGNPENDING    ClientApplicationPendingAction = "SIGN_PENDING"
-)
-
-// Valid indicates whether the value is a known member of the ClientApplicationPendingAction enum.
-func (e ClientApplicationPendingAction) Valid() bool {
-	switch e {
-	case ACCEPTPENDING:
-		return true
-	case CANCELPENDING:
-		return true
-	case DECLINEPENDING:
-		return true
-	case INFOSENT:
-		return true
-	case SIGNPENDING:
-		return true
-	default:
-		return false
-	}
-}
-
 // ActionAccepted defines model for ActionAccepted.
 type ActionAccepted struct {
 	ApplicationId externalRef0.Id `json:"application_id"`
@@ -92,37 +26,10 @@ type ActionAccepted struct {
 }
 
 // ApplicationForm defines model for ApplicationForm.
-type ApplicationForm struct {
-	Amount externalRef0.Money `json:"amount"`
-
-	// CreditRequest Пожелания клиента; окончательные условия фиксирует банк в оферте.
-	CreditRequest *externalRef0.CreditRequest `json:"credit_request,omitempty"`
-
-	// Purpose WORKING_CAPITAL — goods and current expenses; EQUIPMENT — equipment and transport; EXPANSION — premises, opening a location or expansion project; OTHER — multiple purposes or another purpose, requiring purpose_description. Product purpose_tags are explicit eligibility restrictions, not suggestions.
-	Purpose externalRef0.PurposeTag `json:"purpose"`
-
-	// PurposeDescription Explain the intended spending. Required and nonblank for OTHER before submit. Optional for other purposes. PATCH omission preserves the value; empty string clears it.
-	PurposeDescription *PurposeDescription `json:"purpose_description,omitempty"`
-	TermMonths         int                 `json:"term_months"`
-}
+type ApplicationForm = externalRef0.ApplicationForm
 
 // ApplicationFormPatch Partial loan fields plus optional full company snapshot, DRAFT only. Identity must match organization and existing snapshot. Omitted company preserves snapshot. Financial omission inside supplied company means unknown.
-type ApplicationFormPatch struct {
-	Amount *externalRef0.Money `json:"amount,omitempty"`
-
-	// Company Absent profile_schema_version means legacy v1. For v2 submit requirements are validated by sme-profile-v1. Missing money is unknown, not zero. All client-entered facts are declared, not registry-verified.
-	Company *externalRef0.CompanyProfile `json:"company,omitempty"`
-
-	// CreditRequest Пожелания клиента; окончательные условия фиксирует банк в оферте.
-	CreditRequest *externalRef0.CreditRequest `json:"credit_request,omitempty"`
-
-	// Purpose WORKING_CAPITAL — goods and current expenses; EQUIPMENT — equipment and transport; EXPANSION — premises, opening a location or expansion project; OTHER — multiple purposes or another purpose, requiring purpose_description. Product purpose_tags are explicit eligibility restrictions, not suggestions.
-	Purpose *externalRef0.PurposeTag `json:"purpose,omitempty"`
-
-	// PurposeDescription Explain the intended spending. Required and nonblank for OTHER before submit. Optional for other purposes. PATCH omission preserves the value; empty string clears it.
-	PurposeDescription *PurposeDescription `json:"purpose_description,omitempty"`
-	TermMonths         *int                `json:"term_months,omitempty"`
-}
+type ApplicationFormPatch = externalRef0.ApplicationFormPatch
 
 // ApplicationListItem defines model for ApplicationListItem.
 type ApplicationListItem struct {
@@ -143,48 +50,7 @@ type ApplicationPage struct {
 }
 
 // ClientApplication defines model for ClientApplication.
-type ClientApplication struct {
-	// AllowedActions Вычисляются сервером из статуса и ожидающего действия.
-	AllowedActions []ClientApplicationAllowedActions `json:"allowed_actions"`
-
-	// Company Absent profile_schema_version means legacy v1. For v2 submit requirements are validated by sme-profile-v1. Missing money is unknown, not zero. All client-entered facts are declared, not registry-verified.
-	Company externalRef0.CompanyProfile `json:"company"`
-
-	// CreatedAt RFC 3339, UTC.
-	CreatedAt externalRef0.Timestamp          `json:"created_at"`
-	Documents []externalRef0.DocumentMetadata `json:"documents"`
-	Form      *ApplicationForm                `json:"form,omitempty"`
-	Id        externalRef0.Id                 `json:"id"`
-
-	// InfoRequest Legacy uses required_fields/document_types; v2 uses nonempty requirements and both legacy arrays empty. PROVIDED means supplied, never verified.
-	InfoRequest    *externalRef0.InfoRequest       `json:"info_request,omitempty"`
-	LoanId         *externalRef0.Id                `json:"loan_id,omitempty"`
-	NextAction     string                          `json:"next_action"`
-	Offer          *externalRef0.Offer             `json:"offer,omitempty"`
-	PendingAction  *ClientApplicationPendingAction `json:"pending_action,omitempty"`
-	ProductId      externalRef0.Id                 `json:"product_id"`
-	ProductVersion int64                           `json:"product_version"`
-	PublicReason   *string                         `json:"public_reason,omitempty"`
-
-	// PurposeDescription Explain the intended spending. Required and nonblank for OTHER before submit. Optional for other purposes. PATCH omission preserves the value; empty string clears it.
-	PurposeDescription *PurposeDescription            `json:"purpose_description,omitempty"`
-	RequirementsPlan   *externalRef0.RequirementsPlan `json:"requirements_plan,omitempty"`
-	Securities         *[]externalRef0.SecurityItem   `json:"securities,omitempty"`
-
-	// StageLabel Понятное клиенту название текущего этапа.
-	StageLabel string                    `json:"stage_label"`
-	Status     externalRef0.ClientStatus `json:"status"`
-
-	// UpdatedAt RFC 3339, UTC.
-	UpdatedAt externalRef0.Timestamp `json:"updated_at"`
-	Version   int64                  `json:"version"`
-}
-
-// ClientApplicationAllowedActions defines model for ClientApplication.AllowedActions.
-type ClientApplicationAllowedActions string
-
-// ClientApplicationPendingAction defines model for ClientApplication.PendingAction.
-type ClientApplicationPendingAction string
+type ClientApplication = externalRef0.ClientApplication
 
 // LoanFieldsPatch defines model for LoanFieldsPatch.
 type LoanFieldsPatch struct {
@@ -216,7 +82,7 @@ type ProvideInfoRequest struct {
 }
 
 // PurposeDescription Explain the intended spending. Required and nonblank for OTHER before submit. Optional for other purposes. PATCH omission preserves the value; empty string clears it.
-type PurposeDescription = string
+type PurposeDescription = externalRef0.PurposeDescription
 
 // TimelineEntry defines model for TimelineEntry.
 type TimelineEntry struct {
@@ -404,6 +270,9 @@ type ServerInterface interface {
 	// AddApplicationDocument Приложить демо-документ
 	// (POST /client/applications/{application_id}/documents)
 	AddApplicationDocument(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, params AddApplicationDocumentParams)
+	// GetApplicationDocumentContent Скачать оригинал документа своей заявки
+	// (GET /client/applications/{application_id}/documents/{document_id}/content)
+	GetApplicationDocumentContent(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id)
 	// ProvideInfo Ответить на актуальный запрос банка
 	// (POST /client/applications/{application_id}/info)
 	ProvideInfo(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, params ProvideInfoParams)
@@ -488,6 +357,12 @@ func (_ Unimplemented) CancelApplication(w http.ResponseWriter, r *http.Request,
 // AddApplicationDocument Приложить демо-документ
 // (POST /client/applications/{application_id}/documents)
 func (_ Unimplemented) AddApplicationDocument(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, params AddApplicationDocumentParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetApplicationDocumentContent Скачать оригинал документа своей заявки
+// (GET /client/applications/{application_id}/documents/{document_id}/content)
+func (_ Unimplemented) GetApplicationDocumentContent(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -915,6 +790,41 @@ func (siw *ServerInterfaceWrapper) AddApplicationDocument(w http.ResponseWriter,
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AddApplicationDocument(w, r, applicationId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetApplicationDocumentContent operation middleware
+func (siw *ServerInterfaceWrapper) GetApplicationDocumentContent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "application_id" -------------
+	var applicationId externalRef0.ApplicationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "application_id", chi.URLParam(r, "application_id"), &applicationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "application_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "document_id" -------------
+	var documentId externalRef0.Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "document_id", chi.URLParam(r, "document_id"), &documentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "document_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetApplicationDocumentContent(w, r, applicationId, documentId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1512,6 +1422,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/internal/client/applications/{application_id}/documents/{document_id}/content", wrapper.GetInternalApplicationDocumentContent)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/client/applications/{application_id}/documents/{document_id}/content", wrapper.GetApplicationDocumentContent)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/healthz", wrapper.ClientHealth)
@@ -2207,6 +2120,146 @@ type AddApplicationDocument503ApplicationProblemPlusJSONResponse struct {
 }
 
 func (response AddApplicationDocument503ApplicationProblemPlusJSONResponse) VisitAddApplicationDocumentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetApplicationDocumentContentRequestObject struct {
+	ApplicationId externalRef0.ApplicationId `json:"application_id"`
+	DocumentId    externalRef0.Id            `json:"document_id"`
+}
+
+type GetApplicationDocumentContentResponseObject interface {
+	VisitGetApplicationDocumentContentResponse(w http.ResponseWriter) error
+}
+
+type GetApplicationDocumentContent200ResponseHeaders struct {
+	CacheControl        *string
+	ContentDisposition  *string
+	XContentTypeOptions *string
+}
+
+type GetApplicationDocumentContent200AsteriskResponse struct {
+	Body          io.Reader
+	Headers       GetApplicationDocumentContent200ResponseHeaders
+	ContentType   string
+	ContentLength int64
+}
+
+func (response GetApplicationDocumentContent200AsteriskResponse) VisitGetApplicationDocumentContentResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", response.ContentType)
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	if response.Headers.ContentDisposition != nil {
+		w.Header().Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	if response.Headers.XContentTypeOptions != nil {
+		w.Header().Set("X-Content-Type-Options", fmt.Sprint(*response.Headers.XContentTypeOptions))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetApplicationDocumentContent400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetApplicationDocumentContent400ApplicationProblemPlusJSONResponse) VisitGetApplicationDocumentContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetApplicationDocumentContent401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetApplicationDocumentContent401ApplicationProblemPlusJSONResponse) VisitGetApplicationDocumentContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetApplicationDocumentContent403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response GetApplicationDocumentContent403ApplicationProblemPlusJSONResponse) VisitGetApplicationDocumentContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetApplicationDocumentContent404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetApplicationDocumentContent404ApplicationProblemPlusJSONResponse) VisitGetApplicationDocumentContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetApplicationDocumentContent500ApplicationProblemPlusJSONResponse externalRef0.Problem
+
+func (response GetApplicationDocumentContent500ApplicationProblemPlusJSONResponse) VisitGetApplicationDocumentContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetApplicationDocumentContent503ApplicationProblemPlusJSONResponse struct {
+	ServiceUnavailableApplicationProblemPlusJSONResponse
+}
+
+func (response GetApplicationDocumentContent503ApplicationProblemPlusJSONResponse) VisitGetApplicationDocumentContentResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -3057,6 +3110,9 @@ type StrictServerInterface interface {
 	// AddApplicationDocument Приложить демо-документ
 	// (POST /client/applications/{application_id}/documents)
 	AddApplicationDocument(ctx context.Context, request AddApplicationDocumentRequestObject) (AddApplicationDocumentResponseObject, error)
+	// GetApplicationDocumentContent Скачать оригинал документа своей заявки
+	// (GET /client/applications/{application_id}/documents/{document_id}/content)
+	GetApplicationDocumentContent(ctx context.Context, request GetApplicationDocumentContentRequestObject) (GetApplicationDocumentContentResponseObject, error)
 	// ProvideInfo Ответить на актуальный запрос банка
 	// (POST /client/applications/{application_id}/info)
 	ProvideInfo(ctx context.Context, request ProvideInfoRequestObject) (ProvideInfoResponseObject, error)
@@ -3347,6 +3403,33 @@ func (sh *strictHandler) AddApplicationDocument(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AddApplicationDocumentResponseObject); ok {
 		if err := validResponse.VisitAddApplicationDocumentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetApplicationDocumentContent operation middleware
+func (sh *strictHandler) GetApplicationDocumentContent(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id) {
+	var request GetApplicationDocumentContentRequestObject
+
+	request.ApplicationId = applicationId
+	request.DocumentId = documentId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetApplicationDocumentContent(ctx, request.(GetApplicationDocumentContentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetApplicationDocumentContent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetApplicationDocumentContentResponseObject); ok {
+		if err := validResponse.VisitGetApplicationDocumentContentResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -31,7 +31,7 @@ func (r *Repository) Get(ctx context.Context, orgID, applicationID uuid.UUID) (m
 		       requested_amount_kopecks, requested_term_months, purpose_tag,
 		       status, stage_label, next_action, pending_action, public_reason,
 		       version, created_at, updated_at,
-		       EXISTS (SELECT 1 FROM timeline_entries WHERE application_id = applications.id AND action = 'SIGN'), product_snapshot, requirements_reference_date, bank_requirements_plan, purpose_description, credit_request, securities, loan_id
+		       EXISTS (SELECT 1 FROM timeline_entries WHERE application_id = applications.id AND action = 'SIGN'), product_snapshot, requirements_reference_date, bank_requirements_plan, purpose_description, credit_request, securities, COALESCE(loan_id,(SELECT l.id FROM client_loans l WHERE l.application_id=applications.id AND l.org_id=applications.org_id))
 		FROM applications
 		WHERE id = $1 AND org_id = $2`, applicationID, orgID).Scan(
 		&application.ID, &application.ProductID, &application.ProductVersion, &companySnapshot,
@@ -48,6 +48,20 @@ func (r *Repository) Get(ctx context.Context, orgID, applicationID uuid.UUID) (m
 
 	if err := decodeCompanySnapshot(companySnapshot, &application.Company); err != nil {
 		return model.Application{}, fmt.Errorf("decode company snapshot: %w", err)
+	}
+	if amount != nil || termMonths != nil || purpose != nil || creditRequest != nil || application.PurposeDescription != "" {
+		draft := &common.ApplicationFormPatch{TermMonths: termMonths, CreditRequest: creditRequest}
+		if amount != nil {
+			draft.Amount = &common.Money{Currency: common.MoneyCurrencyRUB, AmountKopecks: *amount}
+		}
+		if purpose != nil {
+			v := common.PurposeTag(*purpose)
+			draft.Purpose = &v
+		}
+		if application.PurposeDescription != "" {
+			draft.PurposeDescription = &application.PurposeDescription
+		}
+		application.DraftFields = draft
 	}
 	if amount != nil && termMonths != nil && purpose != nil {
 		application.Form = &model.ApplicationForm{
@@ -111,7 +125,7 @@ func loadDocuments(ctx context.Context, db interface {
 }, applicationID uuid.UUID,
 ) ([]model.ApplicationDocument, error) {
 	rows, err := db.Query(ctx, `
-		SELECT id, document_type, file_name, sha256, is_mock, uploaded_at, requirement_id, coverage_from, coverage_to
+		SELECT id, document_type, file_name, sha256, is_mock, uploaded_at, requirement_id, coverage_from, coverage_to, content_type, size_bytes
 		FROM application_documents
 		WHERE application_id = $1
 		ORDER BY uploaded_at, id`, applicationID)
@@ -124,7 +138,7 @@ func loadDocuments(ctx context.Context, db interface {
 	for rows.Next() {
 		var document model.ApplicationDocument
 		if err := rows.Scan(&document.ID, &document.DocumentType, &document.FileName,
-			&document.Sha256, &document.IsMock, &document.UploadedAt, &document.RequirementID, &document.CoverageFrom, &document.CoverageTo); err != nil {
+			&document.Sha256, &document.IsMock, &document.UploadedAt, &document.RequirementID, &document.CoverageFrom, &document.CoverageTo, &document.ContentType, &document.SizeBytes); err != nil {
 			return nil, fmt.Errorf("scan application document: %w", err)
 		}
 		documents = append(documents, document)

@@ -16,9 +16,6 @@ type Assignments interface {
 	Get(context.Context, uuid.UUID, uuid.UUID) (domain.Assignment, error)
 }
 
-// AccessChecker must authenticate the service and verified AGENT JWT, validate
-// the complete assignment/grant/scope binding and return the current grant version.
-// ErrAssignmentNotFound means denied access; other errors mean unavailable access.
 type AccessChecker interface {
 	CheckAccess(context.Context, domain.Assignment) (int64, error)
 }

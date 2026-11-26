@@ -13,10 +13,12 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	assistanceapi "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/assistance"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/assistance"
 )
 
 const aggregateApplication = "APPLICATION"
@@ -147,6 +149,9 @@ func (r *Repository) CancelApplication(ctx context.Context, params model.CancelA
 		WHERE actor_id = $1 AND route = $2 AND idempotency_key = $3`,
 		params.UserID, route, params.IdempotencyID, responseBody, params.ApplicationID); err != nil {
 		return model.ActionAccepted{}, fmt.Errorf("save application cancellation idempotency response: %w", err)
+	}
+	if err := assistance.CloseApplication(ctx, tx, params.ApplicationID, assistanceapi.AssistanceCloseReasonCLIENTCANCELLED, params.IdempotencyID); err != nil {
+		return model.ActionAccepted{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return model.ActionAccepted{}, fmt.Errorf("commit application cancellation: %w", err)

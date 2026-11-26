@@ -19,6 +19,7 @@ test("development proxy sends each actor to its gateway and preserves uploads an
     return `http://127.0.0.1:${server.address().port}`;
   }
   const values = {
+    WEB_AGENT_API_PROXY: await upstream("agent"),
     WEB_CLIENT_API_PROXY: await upstream("client"),
     WEB_BACKOFFICE_API_PROXY: await upstream("backoffice"),
     VITE_API_MOCK: "false",
@@ -36,6 +37,7 @@ test("development proxy sends each actor to its gateway and preserves uploads an
   const base = `http://127.0.0.1:${vite.httpServer.address().port}`;
   for (const [path, actor] of [
     ["/api/client/products?limit=2", "client"],
+    ["/api/agent/assignments/a/workspace", "agent"],
     ["/api/backoffice/applications?limit=3", "backoffice"],
     ["/api/.well-known/jwks.json", "client"],
   ]) {

@@ -177,6 +177,15 @@ func closeRequest(ctx context.Context, tx transaction, id uuid.UUID, reason api.
 	if err != nil {
 		return a, err
 	}
+	for _, table := range []string{"assistance_recommendations", "assistance_change_sets"} {
+		query := `UPDATE ` + table + ` SET snapshot=jsonb_set(jsonb_set(snapshot,'{status}','"CANCELLED"'),'{version}',to_jsonb((snapshot->>'version')::bigint+1)) WHERE assistance_id=$1 AND snapshot->>'status'='AWAITING_CLIENT'`
+		if _, err := tx.Exec(ctx, query, id); err != nil {
+			return a, err
+		}
+	}
+	if _, err := tx.Exec(ctx, `WITH removed AS (DELETE FROM assistance_prepared_documents WHERE assistance_id=$1 AND applied_at IS NULL RETURNING storage_bucket,storage_key) UPDATE document_objects o SET delete_requested_at=now() FROM removed d WHERE o.bucket=d.storage_bucket AND o.object_key=d.storage_key`, id); err != nil {
+		return a, err
+	}
 	g := api.Grant{}
 	err = tx.QueryRow(ctx, "UPDATE client_assistance_grants SET revoked_at=clock_timestamp(),version=version+1 WHERE assistance_id=$1 AND revoked_at IS NULL RETURNING id,version,assignment_id,agent_id,activated_at", id).Scan(&g.GrantId, &g.GrantVersion, &g.AssignmentId, &g.AgentId, &g.ActivatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {

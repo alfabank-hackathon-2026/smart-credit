@@ -53,18 +53,6 @@ func (uc *UseCase) Execute(ctx context.Context, event model.AssistanceEvent) (mo
 			return err
 		}
 
-		var grantAssignment *domain.Assignment
-		if event.Grant != nil {
-			a, err := uc.assignments.LockOwned(txCtx, event.Grant.AgentID, event.Grant.AssignmentID)
-			if err != nil {
-				return err
-			}
-			if err := a.ValidateGrantEvent(event.Snapshot, *event.Grant); err != nil {
-				return err
-			}
-			grantAssignment = &a
-		}
-
 		if current != nil {
 			apply, err := event.Snapshot.CanReplace(*current)
 			if err != nil {
@@ -76,6 +64,18 @@ func (uc *UseCase) Execute(ctx context.Context, event model.AssistanceEvent) (mo
 
 				return nil
 			}
+		}
+
+		var grantAssignment *domain.Assignment
+		if event.Grant != nil {
+			a, err := uc.assignments.LockOwned(txCtx, event.Grant.AgentID, event.Grant.AssignmentID)
+			if err != nil {
+				return err
+			}
+			if err := a.ValidateGrantEvent(event.Snapshot, *event.Grant); err != nil {
+				return err
+			}
+			grantAssignment = &a
 		}
 
 		if grantAssignment != nil && grantAssignment.GrantVersion != nil && event.Grant.Version < *grantAssignment.GrantVersion {
@@ -115,6 +115,10 @@ func (uc *UseCase) closeAssignments(ctx context.Context, event model.AssistanceE
 		return err
 	}
 	for _, assignment := range assignments {
+		if event.Snapshot.RequestVersion > assignment.RequestVersion {
+			assignment.Scope = event.Snapshot.Scope
+			assignment.RequestVersion = event.Snapshot.RequestVersion
+		}
 		closed, err := assignment.Close(*event.Snapshot.CloseReason)
 		if err != nil {
 			return err
@@ -138,6 +142,17 @@ func (uc *UseCase) closeAssignments(ctx context.Context, event model.AssistanceE
 func (uc *UseCase) activateAssignment(ctx context.Context, event model.AssistanceEvent, a domain.Assignment) error {
 	// A terminal assignment is never reopened. An HTTP completion or earlier event
 	// has already published ACTIVE when the assignment is no longer pending.
+	if a.Status == domain.StatusActive && event.Snapshot.RequestVersion > a.RequestVersion {
+		updated, err := a.Rebind(event.Snapshot, *event.Grant)
+		if err != nil {
+			return err
+		}
+		at, err := uc.assignments.SaveGrantActivation(ctx, updated)
+		if err != nil {
+			return err
+		}
+		return uc.events.AssignmentActivationFinished(ctx, updated, at, event.Metadata)
+	}
 	if a.Status != domain.StatusPendingActivation {
 		return nil
 	}
