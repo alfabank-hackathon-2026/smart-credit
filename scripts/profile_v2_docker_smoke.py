@@ -54,8 +54,12 @@ def save_load_metrics(report_dir, prometheus, started, finished):
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--quality", action="store_true", help="also verify access, telemetry outage, Kafka recovery and PostgreSQL comments")
-    parser.add_argument("--recovery", choices=("postgres", "bureau"),
+    parser.add_argument("--recovery", choices=("postgres", "bureau", "kafka"),
                         help="verify recovery from one dependency outage on this disposable project")
+    parser.add_argument("--ui-check", action="store_true", help="pause after successful checks for a local browser check; Enter tears down this disposable project")
+    parser.add_argument("--rebuild-workflows", action="store_true", help="rebuild client and agent while reusing the other isolated images")
+    parser.add_argument("--agent-workflow", action="store_true", help="also exercise recommendations and packages through the real agent service")
+    parser.add_argument("--servicing", action="store_true", help="also exercise real client/bank loan servicing")
     parser.add_argument("--images-from", help="reuse images built by an existing Compose project")
     parser.add_argument("--k6-smoke", action="store_true", help="run the k6 smoke profile against this disposable project")
     parser.add_argument("--k6-flow", choices=("smoke", "normal", "step", "spike", "soak"),
@@ -107,10 +111,33 @@ def main():
             base += ["-f", str(ROOT / "deploy/compose.observability.yml")]
         config = json.loads(run(base + ["config", "--format", "json"]))
         services = config["services"]
+        if args.servicing:
+            services["bank-service"]["environment"]["BANK_LOAN_EVENTS_ENABLED"]="true"
+            services["client-service"]["environment"]["CLIENT_LOAN_EVENTS_ENABLED"]="true"
         applications = ("auth", "client-service", "bank-service", "scoring", "bureau-mocks", "assistant")
+        if args.agent_workflow:
+            key = temp / "agent-private.pem"
+            public = temp / "agent-public.pem"
+            run(["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048", "-out", str(key)])
+            run(["openssl", "pkey", "-in", str(key), "-pubout", "-out", str(public)])
+            key.chmod(0o644)  # Synthetic, disposable key readable by the unprivileged test container.
+            services["client-service"]["environment"].update(CLIENT_AGENT_SERVICE_JWT_PUBLIC_KEY_PATH="/etc/workflow-agent-public.pem", CLIENT_AGENT_SERVICE_JWT_KEY_ID="workflow-smoke")
+            services["client-service"].setdefault("volumes", []).append({"type":"bind", "source":str(public), "target":"/etc/workflow-agent-public.pem", "read_only":True})
+            services["agent-service"] = {
+                "build":{"context":str(ROOT), "dockerfile":"deploy/docker/go-service.Dockerfile", "args":{"SERVICE_PATH":"services/agent-service"}},
+                "environment":{"AGENT_DATABASE_URL":f"postgres://agent_user:{settings['AGENT_DB_PASSWORD']}@postgres:5432/agent_db?sslmode=disable", "AGENT_KAFKA_BROKERS":"kafka:19092", "AGENT_CLIENT_SERVICE_URL":"http://client-service:8080", "AGENT_JWKS_URL":"http://auth:8080/.well-known/jwks.json", "AGENT_SERVICE_JWT_PRIVATE_KEY_PATH":"/etc/workflow-agent-private.pem", "AGENT_SERVICE_JWT_KEY_ID":"workflow-smoke", "AGENT_SERVICE_JWT_ISSUER":"agent-service"},
+                "volumes":[{"type":"bind", "source":str(key), "target":"/etc/workflow-agent-private.pem", "read_only":True}],
+                "depends_on":{"client-service":{"condition":"service_healthy"}},
+                "healthcheck":{"test":["CMD-SHELL","wget -q -O /dev/null http://127.0.0.1:8084/readyz"],"interval":"2s","timeout":"2s","retries":30}}
+            agent_nginx = temp / "agent-nginx.conf"
+            agent_nginx.write_text((ROOT/"deploy/nginx/agent-container.conf").read_text())
+            for volume in services["agent-gateway"]["volumes"]:
+                if volume["target"] == "/etc/nginx/nginx.conf": volume["source"] = str(agent_nginx)
+            applications += ("agent-service",)
+
         for service in services.values():
             service.pop("ports", None)
-        for name, port in (("postgres", 5432), ("gateway", 8080)):
+        for name, port in (("postgres", 5432), ("client-gateway", 8080), ("backoffice-gateway",8080)) + ((("agent-gateway",8080),) if args.agent_workflow else ()):
             services[name]["ports"] = [f"127.0.0.1::{port}"]
         if report_dir:
             for name, port in (("grafana", 3000), ("prometheus", 9090)):
@@ -120,6 +147,7 @@ def main():
         kafka["healthcheck"]["test"] = ["CMD", "bash", "-ec", "exec 3<>/dev/tcp/127.0.0.1/19092"]
         if args.images_from:
             for name in applications:
+                if args.rebuild_workflows and name in ("client-service","agent-service"): continue
                 services[name].pop("build")
                 services[name]["image"] = f"{args.images_from}-{name}:latest"
                 services[name]["pull_policy"] = "never"
@@ -136,8 +164,9 @@ def main():
         try:
             print(f"Preparing isolated project {project}", flush=True)
             run(compose + ["config", "--quiet"])
-            if not args.images_from:
-                run(compose + ["build", *applications], stream=True)
+            if not args.images_from or args.rebuild_workflows:
+                build_targets=[name for name in applications if not args.images_from or name in ("client-service","agent-service")]
+                run(compose + ["build", *build_targets], stream=True)
             run(compose + ["run", "--rm", "--no-deps", "--entrypoint", "/usr/local/bin/keygen",
                            "auth", "-out", "/var/lib/smart-credit/auth/private.pem"])
             print("Starting PostgreSQL and Kafka", flush=True)
@@ -148,10 +177,11 @@ def main():
             db_urls = {"AUTH_DATABASE_URL": dsn("auth_user", settings["AUTH_DB_PASSWORD"], "auth_db"),
                        "CLIENT_DATABASE_URL": dsn("client_user", settings["CLIENT_DB_PASSWORD"], "client_db"),
                        "BANK_DATABASE_URL": dsn("bank_user", settings["BANK_DB_PASSWORD"], "bank_db")}
+            if args.agent_workflow: db_urls["AGENT_DATABASE_URL"]=dsn("agent_user",settings["AGENT_DB_PASSWORD"],"agent_db")
             env.update(db_urls)
             print("Applying migrations and isolated fixtures", flush=True)
             run(["make", f"ENV_FILE={env_file}", *[f"{key}={value}" for key, value in db_urls.items()],
-                 "auth-db-up", "client-db-up", "bank-db-up", "auth-dev-seed"])
+                 "auth-db-up", "client-db-up", "bank-db-up", "auth-dev-seed", *(["agent-db-up"] if args.agent_workflow else [])])
             if args.quality:
                 verify_comments = (ROOT / "scripts/quality/check_table_comments.sql").read_text()
                 for database in ("auth_db", "client_db", "bank_db"):
@@ -174,7 +204,9 @@ def main():
                 VALUES ('10000000-0000-4000-8000-000000000021',1,12,5000,30,1600,1800,72);
             """
             sql("bank_db", seed_sql)
-            for topic in ("client.events", "bank.events"):
+            if args.servicing:
+                sql("bank_db", "UPDATE products SET financing_modes=ARRAY['SINGLE','NON_REVOLVING_LINE'];")
+            for topic in ("client.events", "bank.events", "client.assistance.events", "agent.events"):
                 run(compose + ["exec", "-T", "kafka", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server",
                                "kafka:19092", "--create", "--if-not-exists", "--topic", topic,
                                "--partitions", "1", "--replication-factor", "1"])
@@ -187,9 +219,12 @@ def main():
                 prometheus_port = run(compose + ["port", "prometheus", "9090"]).rsplit(":", 1)[1]
                 print(f"Grafana for this load test: http://localhost:{grafana_port}", flush=True)
             run(compose + ["up", "-d", "--wait", *applications])
-            run(compose + ["up", "-d", "--wait", "gateway"])
-            port = int(run(compose + ["port", "gateway", "8080"]).rsplit(":", 1)[1])
+            run(compose + ["up", "-d", "--wait", "client-gateway", "backoffice-gateway", *(["agent-gateway"] if args.agent_workflow else [])])
+            port = int(run(compose + ["port", "client-gateway", "8080"]).rsplit(":", 1)[1])
             base = f"http://127.0.0.1:{port}"
+            bank_port=int(run(compose+["port","backoffice-gateway","8080"]).rsplit(":",1)[1])
+            bank_base=f"http://127.0.0.1:{bank_port}"
+            agent_base=f'http://127.0.0.1:{run(compose+["port","agent-gateway","8080"]).rsplit(":",1)[1]}' if args.agent_workflow else base
 
             def api(method, path, token=None, body=None, headers=None, want=200):
                 data = None if body is None else json.dumps(body).encode()
@@ -199,7 +234,7 @@ def main():
                 if data is not None and "Content-Type" not in h:
                     h["Content-Type"] = "application/json"
                 for attempt in range(10):
-                    req = Request(base + path, data=data, headers=h, method=method)
+                    req = Request((bank_base if path.startswith("/api/backoffice/") else agent_base if path.startswith("/api/agent/") else base) + path, data=data, headers=h, method=method)
                     try:
                         response = urlopen(req, timeout=15)
                     except HTTPError as error:
@@ -240,7 +275,7 @@ def main():
                     api("PUT", "/api/client/company", login(company["email"]), assessment_profile)
             else:
                 api("PUT", "/api/client/company", client, profile)
-                if args.quality or args.k6_smoke or args.k6_flow:
+                if args.quality or args.recovery == "kafka" or args.k6_smoke or args.k6_flow:
                     other_client = login("ip@smart-credit.test")
                 if args.k6_smoke or args.k6_flow:
                     ip_profile = company_fixture("company-ip-psn.json", reference_date)
@@ -306,13 +341,13 @@ def main():
             submit_headers = {"Idempotency-Key": str(uuid.uuid4())}
             outbox = f"""SELECT count(*) FROM outbox WHERE aggregate_id = '{application_id}'
                 AND event_type = 'ApplicationSubmitted'"""
-            if args.quality:
+            if args.quality or args.recovery == "kafka":
                 api("GET", application_path, other_client, want=404)
                 api("POST", f"{application_path}/submit", other_client, {},
                     {"Idempotency-Key": str(uuid.uuid4())}, 404)
                 api("GET", case_path, client, want=403)
                 print("Access isolation checked for both organizations and the bank API", flush=True)
-                run(compose + ["stop", "otel-collector", "jaeger", "kafka"])
+                run(compose + ["stop", *(["otel-collector", "jaeger"] if args.quality else []), "kafka"])
             if args.recovery == "postgres":
                 print("Stopping PostgreSQL before submitting the draft", flush=True)
                 run(compose + ["stop", "postgres"])
@@ -325,7 +360,7 @@ def main():
                         or sql("client_db", outbox + ";") != "0"):
                     raise AssertionError("failed submit must leave the draft unchanged and create no submission event")
             submitted = api("POST", f"{application_path}/submit", client, {}, submit_headers)
-            if args.quality:
+            if args.quality or args.recovery == "kafka":
                 if sql("client_db", outbox + " AND published_at IS NULL;") != "1":
                     raise AssertionError("submit during Kafka outage must leave one pending event")
                 api("GET", case_path, analyst, want=404)
@@ -342,7 +377,7 @@ def main():
             bank_case = api("GET", f"/api/backoffice/applications/{application_id}", analyst)
             if bank_case.get("status") != "NEEDS_INFO" or not bank_case.get("requirements_plan"):
                 raise AssertionError("bank case lost requirements plan")
-            if args.quality or args.recovery == "postgres":
+            if args.quality or args.recovery in ("postgres", "kafka"):
                 replay = api("POST", f"{application_path}/submit", client, {}, submit_headers)
                 if replay["id"] != submitted["id"] or replay["version"] != submitted["version"]:
                     raise AssertionError("submit replay did not return the original response after restart")
@@ -352,8 +387,8 @@ def main():
                     AND action = 'APPLICATION_SUBMITTED';"""
                 if sql("bank_db", audit) != "1":
                     raise AssertionError("bank must record a single application submission")
-                if args.quality:
-                    print("Cross-organization access, Kafka outage, restart, replay and telemetry outage passed", flush=True)
+                if args.quality or args.recovery == "kafka":
+                    print("Cross-organization access, Kafka outage, restart and replay passed" + ("; telemetry outage passed" if args.quality else ""), flush=True)
                 else:
                     print("PostgreSQL recovery passed: the same submit key produced one event and one bank audit entry", flush=True)
             document_ids = []
@@ -438,13 +473,23 @@ def main():
                 if recheck_count != "1":
                     raise AssertionError(f"expected one assessment recheck in the audit log, got {recheck_count}")
                 print(f"Bureau recovery passed: both sources succeeded after recheck (generation {generation})", flush=True)
+            if args.agent_workflow:
+                from client_agent_smoke import run_agent_workflow
+                run_agent_workflow(api,base,agent_base,client,login,sql,application_id)
+            if args.servicing:
+                from client_servicing_smoke import run_servicing
+                run_servicing(api, base, client, analyst, application_id)
             print(f"E2E v2 catalog → submit → NEEDS_INFO → InfoProvided → {bank_case['status']} passed ({application_id})", flush=True)
+            if args.ui_check:
+                print(f"Browser check: client={base} bank={bank_base} agent={agent_base}", flush=True)
+                print(f"Disposable client login: client@smart-credit.test / {secret}", flush=True)
+                input("Press Enter after the browser check to remove the isolated project: ")
         except Exception:
             logs = compose + ["logs", "--no-color", "--timestamps"]
             if not report_dir:
                 logs.append("--tail=20")
             try:
-                diagnostics = subprocess.run(logs + ["gateway", "client-service", "bank-service"],
+                diagnostics = subprocess.run(logs + ["client-gateway", "client-service", "bank-service"],
                                              cwd=ROOT, env=env, text=True, capture_output=True, timeout=30)
                 if report_dir:
                     log_path = report_dir / "service-logs.txt"

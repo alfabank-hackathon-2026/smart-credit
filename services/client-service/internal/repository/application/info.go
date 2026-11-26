@@ -21,6 +21,7 @@ import (
 	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/assistance"
 )
 
 const purposeOther = "OTHER"
@@ -139,6 +140,11 @@ func (r *Repository) ProvideInfo(ctx context.Context, params model.ProvideInfoPa
 		return model.ActionAccepted{}, err
 	}
 	event.GetInfoProvided().AssessmentInputJson = assessmentInput
+	contextValue, err := assistance.CurrentContext(ctx, tx, params.ApplicationID)
+	if err != nil {
+		return model.ActionAccepted{}, err
+	}
+	event.GetInfoProvided().AssistanceContext = contextValue
 	payload, err := proto.Marshal(event)
 	if err != nil {
 		return model.ActionAccepted{}, fmt.Errorf("marshal info provided event: %w", err)
@@ -192,6 +198,9 @@ func (r *Repository) ProvideInfo(ctx context.Context, params model.ProvideInfoPa
 		WHERE actor_id = $1 AND route = $2 AND idempotency_key = $3`,
 		params.UserID, route, params.IdempotencyID, responseBody, params.ApplicationID); err != nil {
 		return model.ActionAccepted{}, fmt.Errorf("save info idempotency response: %w", err)
+	}
+	if err := assistance.RecordApplicationMilestone(ctx, tx, params.ApplicationID, "INFO_PROVIDED", eventID, &params.UserID); err != nil {
+		return model.ActionAccepted{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return model.ActionAccepted{}, fmt.Errorf("commit info response: %w", err)

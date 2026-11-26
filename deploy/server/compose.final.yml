@@ -19,11 +19,20 @@ services:
     environment:
       AGENT_DATABASE_URL: ${AGENT_DATABASE_URL:?Set AGENT_DATABASE_URL}
       AGENT_KAFKA_BROKERS: kafka:19092
+      AGENT_CLIENT_SERVICE_URL: http://client-service:8080
+      AGENT_JWKS_URL: http://auth:8080/.well-known/jwks.json
+      AGENT_JWT_ISSUER: ${AUTH_JWT_ISSUER:-smart-credit-auth}
+      AGENT_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-smart-credit}
+      AGENT_SERVICE_JWT_PRIVATE_KEY_PATH: ${AGENT_SERVICE_JWT_PRIVATE_KEY_PATH:-}
+      AGENT_SERVICE_JWT_KEY_ID: ${AGENT_SERVICE_JWT_KEY_ID:-}
+      AGENT_SERVICE_JWT_ISSUER: ${AGENT_SERVICE_JWT_ISSUER:-agent-service}
     depends_on:
       postgres:
         condition: service_healthy
       kafka:
         condition: service_healthy
+    volumes:
+      - ${RELEASE_DIR}/.data/agent-service/private:/etc/smart-credit/agent-service:ro
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8084/readyz"]
       interval: 5s
@@ -39,6 +48,15 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+  agent-gateway:
+    volumes: !override
+      - ${RELEASE_DIR}/deploy/nginx/agent-container.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      auth:
+        condition: service_healthy
+      agent-service:
+        condition: service_healthy
 
   client-gateway:
     depends_on:

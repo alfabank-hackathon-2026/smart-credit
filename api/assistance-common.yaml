@@ -235,6 +235,20 @@ components:
           required:
           - closed_at
           - close_reason
+    AssistanceHistoryItem:
+      type: object
+      additionalProperties: false
+      required: [stage, application_id, resource_id, occurred_at]
+      properties:
+        stage:
+          type: string
+          enum: [RECOMMENDATION_ACCEPTED, PACKAGE_APPLIED, APPLICATION_SUBMITTED, INFO_PROVIDED, APPLICATION_TERMINAL]
+        application_id:
+          $ref: ./common.yaml#/components/schemas/Id
+        resource_id:
+          $ref: ./common.yaml#/components/schemas/Id
+        occurred_at:
+          $ref: ./common.yaml#/components/schemas/Timestamp
     Assignment:
       type: object
       additionalProperties: false
@@ -251,6 +265,10 @@ components:
       - offered_at
       - expires_at
       properties:
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssistanceHistoryItem'
         assignment_id:
           type: string
           format: uuid

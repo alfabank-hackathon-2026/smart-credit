@@ -1,69 +1,58 @@
 package loan
 
 import (
+	"context"
 	"encoding/json"
-	"errors"
-	"io"
-	"net/http"
-
-	"github.com/google/uuid"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	credit "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/generated/credit"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/domainerror"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/etag"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/middleware"
 	loanusecase "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/loan"
 )
 
-func (h *Handler) RequestLoanTranche(w http.ResponseWriter, r *http.Request, id uuid.UUID, params credit.RequestLoanTrancheParams) {
-	body, ok := decodeCommandBody[credit.RequestLoanTrancheJSONRequestBody](w, r)
-	if !ok {
-		return
+func (h *Handler) RequestLoanTranche(ctx context.Context, request credit.RequestLoanTrancheRequestObject) (credit.RequestLoanTrancheResponseObject, error) {
+	if request.Body == nil {
+		return nil, loanusecase.ErrInvalidCommand
 	}
-	h.requestLoan(w, r, params.IfMatch, loanusecase.Command{
-		LoanID: id, IdempotencyKey: params.IdempotencyKey, Operation: loanusecase.TrancheCommand, Amount: body.Amount,
-	})
+	accepted, err := h.requestLoan(ctx, request.Params.IfMatch, loanusecase.Command{LoanID: request.LoanId, IdempotencyKey: request.Params.IdempotencyKey, Operation: loanusecase.TrancheCommand, Amount: request.Body.Amount})
+	if err != nil {
+		return nil, err
+	}
+	var body common.TrancheRequest
+	if err := json.Unmarshal(accepted.Body, &body); err != nil {
+		return nil, err
+	}
+	return credit.RequestLoanTranche202JSONResponse{Body: body, Headers: credit.RequestLoanTranche202ResponseHeaders{ETag: versionETag(accepted.Version)}}, nil
 }
 
-func (h *Handler) RequestLoanRepayment(w http.ResponseWriter, r *http.Request, id uuid.UUID, params credit.RequestLoanRepaymentParams) {
-	body, ok := decodeCommandBody[credit.RequestLoanRepaymentJSONRequestBody](w, r)
-	if !ok {
-		return
+func (h *Handler) RequestLoanRepayment(ctx context.Context, request credit.RequestLoanRepaymentRequestObject) (credit.RequestLoanRepaymentResponseObject, error) {
+	if request.Body == nil {
+		return nil, loanusecase.ErrInvalidCommand
 	}
-	h.requestLoan(w, r, params.IfMatch, loanusecase.Command{
-		LoanID: id, IdempotencyKey: params.IdempotencyKey, Operation: loanusecase.RepaymentCommand, Amount: body.Amount,
-		RepaymentKind: common.RepaymentKind(body.Kind),
-	})
+	accepted, err := h.requestLoan(ctx, request.Params.IfMatch, loanusecase.Command{LoanID: request.LoanId, IdempotencyKey: request.Params.IdempotencyKey, Operation: loanusecase.RepaymentCommand, Amount: request.Body.Amount, RepaymentKind: common.RepaymentKind(request.Body.Kind)})
+	if err != nil {
+		return nil, err
+	}
+	var body common.Repayment
+	if err := json.Unmarshal(accepted.Body, &body); err != nil {
+		return nil, err
+	}
+	return credit.RequestLoanRepayment202JSONResponse{Body: body, Headers: credit.RequestLoanRepayment202ResponseHeaders{ETag: versionETag(accepted.Version)}}, nil
 }
 
-func (h *Handler) requestLoan(w http.ResponseWriter, r *http.Request, ifMatch string, command loanusecase.Command) {
-	principal, ok := client(w, r)
+func (h *Handler) requestLoan(ctx context.Context, ifMatch string, command loanusecase.Command) (loanusecase.Accepted, error) {
+	principal, ok := middleware.Client(ctx)
 	if !ok {
-		return
+		return loanusecase.Accepted{}, errUnauthorized
 	}
 	version, err := etag.ParseIfMatch(ifMatch)
 	if err != nil {
-		writeError(w, r, loanusecase.ErrInvalidCommand)
-		return
+		return loanusecase.Accepted{}, loanusecase.ErrInvalidCommand
 	}
 	command.OrgID = principal.OrgID
 	command.ExpectedVersion = version
-	command.CorrelationID = domainerror.TraceID(r.Context())
-	accepted, err := h.writer.Request(r.Context(), command)
-	if err != nil {
-		writeError(w, r, err)
-		return
-	}
-	write(w, http.StatusAccepted, accepted.Version, accepted.Body)
-}
-
-func decodeCommandBody[T any](w http.ResponseWriter, r *http.Request) (*T, bool) {
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
-	decoder.DisallowUnknownFields()
-	var body *T
-	if err := decoder.Decode(&body); err != nil || body == nil || !errors.Is(decoder.Decode(new(any)), io.EOF) {
-		writeError(w, r, loanusecase.ErrInvalidCommand)
-		return nil, false
-	}
-	return body, true
+	command.CorrelationID = domainerror.TraceID(ctx)
+	return h.writer.Request(ctx, command)
 }

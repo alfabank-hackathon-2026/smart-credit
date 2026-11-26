@@ -84,7 +84,7 @@ func (r *Repository) SaveClosed(ctx context.Context, a domain.Assignment) (time.
 
 func (r *Repository) saveTerminal(ctx context.Context, a domain.Assignment, expectedStatuses []string) (time.Time, error) {
 	query, args, err := sq.Update("assignments").
-		Set("status", a.Status).
+		Set("status", a.Status).Set("application_id", a.Scope.ApplicationID).Set("request_version", a.RequestVersion).
 		Set(versionColumn, a.Version).
 		Set("reason", a.Reason).
 		Set("slot_no", nil).

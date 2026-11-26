@@ -107,6 +107,14 @@ func (g Grant) ValidateSnapshot(request Assistance) error {
 // ValidateGrantEvent binds B1's grant to the local attempt, including historical
 // attempts. Closing increments request_version in B1; activation must match it exactly.
 func (a Assignment) ValidateGrantEvent(request Assistance, grant Grant) error {
+	if a.Status == StatusActive && request.Lifecycle == StatusOpen && request.RequestVersion > a.RequestVersion {
+		_, err := a.Rebind(request, grant)
+		return err
+	}
+	if request.Lifecycle == StatusClosed && request.RequestVersion > a.RequestVersion && request.Scope.NeedID == a.Scope.NeedID {
+		a.Scope = request.Scope
+		a.RequestVersion = request.RequestVersion
+	}
 	identity := grant
 	identity.Status = StatusActive
 	if err := identity.Validate(a); err != nil {
@@ -134,4 +142,21 @@ func (a Assignment) ValidateGrantEvent(request Assistance, grant Grant) error {
 		return ErrEventConflict
 	}
 	return nil
+}
+
+// Rebind preserves one active assignment and its capacity slot while B1 moves
+// the explicitly confirmed assistance to a new application of the same need.
+func (a Assignment) Rebind(request Assistance, grant Grant) (Assignment, error) {
+	if a.Status != StatusActive || request.Lifecycle != StatusOpen || request.RequestVersion <= a.RequestVersion || a.GrantID == nil || *a.GrantID != grant.ID || a.GrantVersion == nil || grant.Version <= *a.GrantVersion || a.Scope.NeedID != request.Scope.NeedID || request.Scope.ApplicationID == nil {
+		return Assignment{}, ErrEventConflict
+	}
+	updated := a
+	updated.Scope = request.Scope
+	updated.RequestVersion = request.RequestVersion
+	if err := grant.Validate(updated); err != nil {
+		return Assignment{}, ErrEventConflict
+	}
+	updated.GrantVersion = &grant.Version
+	updated.Version++
+	return updated, nil
 }

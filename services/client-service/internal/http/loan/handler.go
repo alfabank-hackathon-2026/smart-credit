@@ -1,10 +1,14 @@
 package loan
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -22,124 +26,166 @@ type Handler struct {
 	writer *loanusecase.Writer
 }
 
+var (
+	_               credit.StrictServerInterface = (*Handler)(nil)
+	errUnauthorized                              = errors.New("client session required")
+)
+
 func New(reader *loanusecase.Reader, writer *loanusecase.Writer) *Handler {
 	return &Handler{reader: reader, writer: writer}
 }
 
 func (h *Handler) Register(router chi.Router) {
-	credit.HandlerWithOptions(h, credit.ChiServerOptions{BaseRouter: router, ErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, _ error) {
+	requestError := func(w http.ResponseWriter, r *http.Request, _ error) {
 		if r.Method == http.MethodPost {
 			writeError(w, r, loanusecase.ErrInvalidCommand)
 			return
 		}
 		writeError(w, r, loanusecase.ErrInvalidPage)
-	}})
+	}
+	strict := credit.NewStrictHandlerWithOptions(h, nil, credit.StrictHTTPServerOptions{
+		RequestErrorHandlerFunc: requestError, ResponseErrorHandlerFunc: writeError,
+	})
+	// Validate the bounded command body before the generated decoder so unknown
+	// fields, null and trailing JSON remain contract errors.
+	router.Group(func(router chi.Router) {
+		router.Use(validateCommandJSON)
+		credit.HandlerWithOptions(strict, credit.ChiServerOptions{BaseRouter: router, ErrorHandlerFunc: requestError})
+	})
 }
 
-func (h *Handler) ClientListLoans(w http.ResponseWriter, r *http.Request, params credit.ClientListLoansParams) {
-	principal, ok := client(w, r)
+func validateCommandJSON(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
+			if err != nil {
+				writeError(w, r, loanusecase.ErrInvalidCommand)
+				return
+			}
+			var body any = &credit.RequestLoanRepaymentJSONRequestBody{}
+			if strings.HasSuffix(r.URL.Path, "/tranche-requests") {
+				body = &credit.RequestLoanTrancheJSONRequestBody{}
+			}
+			if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+				writeError(w, r, loanusecase.ErrInvalidCommand)
+				return
+			}
+
+			decoder := json.NewDecoder(bytes.NewReader(raw))
+			decoder.DisallowUnknownFields()
+			if err := decoder.Decode(body); err != nil || !errors.Is(decoder.Decode(new(any)), io.EOF) {
+				writeError(w, r, loanusecase.ErrInvalidCommand)
+				return
+			}
+			r.Body = io.NopCloser(bytes.NewReader(raw))
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (h *Handler) ClientListLoans(ctx context.Context, request credit.ClientListLoansRequestObject) (credit.ClientListLoansResponseObject, error) {
+	principal, ok := middleware.Client(ctx)
 	if !ok {
-		return
+		return nil, errUnauthorized
 	}
 	var status common.LoanStatus
-	if params.Status != nil {
-		status = common.LoanStatus(*params.Status)
+	if request.Params.Status != nil {
+		status = common.LoanStatus(*request.Params.Status)
 	}
-	page, version, err := h.reader.List(r.Context(), principal.OrgID, status, params.Cursor, params.Limit)
+	page, version, err := h.reader.List(ctx, principal.OrgID, status, request.Params.Cursor, request.Params.Limit)
 	if err != nil {
-		writeError(w, r, err)
-		return
+		return nil, err
 	}
-	write(w, http.StatusOK, version, page)
+	return credit.ClientListLoans200JSONResponse{Body: page, Headers: credit.ClientListLoans200ResponseHeaders{ETag: versionETag(version)}}, nil
 }
 
-func (h *Handler) ClientGetLoan(w http.ResponseWriter, r *http.Request, id uuid.UUID) {
-	snapshot, ok := h.load(w, r, id)
-	if ok {
-		write(w, http.StatusOK, snapshot.Loan.Version, snapshot.Loan)
-	}
-}
-
-func (h *Handler) ClientListSchedule(w http.ResponseWriter, r *http.Request, id uuid.UUID, params credit.ClientListScheduleParams) {
-	readHistory(h, w, r, id, "schedule", params.Cursor, params.Limit,
-		func(h model.LoanHistory) []common.ScheduleEntry { return h.Schedule },
-		func(row common.ScheduleEntry) loanusecase.Position {
-			return loanusecase.Position{At: row.DueDate.Time, ID: row.Id}
-		})
-}
-
-func (h *Handler) ClientListTrancheRequests(w http.ResponseWriter, r *http.Request, id uuid.UUID, params credit.ClientListTrancheRequestsParams) {
-	readHistory(h, w, r, id, "tranches", params.Cursor, params.Limit,
-		func(h model.LoanHistory) []common.TrancheRequest { return h.Tranches },
-		func(row common.TrancheRequest) loanusecase.Position {
-			return loanusecase.Position{At: row.RequestedAt, ID: row.Id}
-		})
-}
-
-func (h *Handler) ClientListRepayments(w http.ResponseWriter, r *http.Request, id uuid.UUID, params credit.ClientListRepaymentsParams) {
-	readHistory(h, w, r, id, "repayments", params.Cursor, params.Limit,
-		func(h model.LoanHistory) []common.Repayment { return h.Repayments },
-		func(row common.Repayment) loanusecase.Position {
-			return loanusecase.Position{At: row.RequestedAt, ID: row.Id}
-		})
-}
-
-func (h *Handler) ClientListLoanTransactions(w http.ResponseWriter, r *http.Request, id uuid.UUID, params credit.ClientListLoanTransactionsParams) {
-	readHistory(h, w, r, id, "transactions", params.Cursor, params.Limit,
-		func(h model.LoanHistory) []common.LoanTransaction { return h.Transactions },
-		func(row common.LoanTransaction) loanusecase.Position {
-			return loanusecase.Position{At: row.BusinessDate.Time, ID: row.Id}
-		})
-}
-
-func readHistory[T any](h *Handler, w http.ResponseWriter, r *http.Request, id uuid.UUID, resource string, token *string, limit *int, get func(model.LoanHistory) []T, position func(T) loanusecase.Position) {
-	snapshot, ok := h.load(w, r, id)
-	if !ok {
-		return
-	}
-	scope := snapshot.Loan.OrgId.String() + "/" + id.String() + "/" + resource
-	items, next, err := loanusecase.HistoryPage(scope, snapshot.Loan.Version, get(snapshot.History), token, limit, position)
+func (h *Handler) ClientGetLoan(ctx context.Context, request credit.ClientGetLoanRequestObject) (credit.ClientGetLoanResponseObject, error) {
+	snapshot, err := h.load(ctx, request.LoanId)
 	if err != nil {
-		writeError(w, r, err)
-		return
+		return nil, err
 	}
-	write(w, http.StatusOK, snapshot.Loan.Version, struct {
-		Items      []T     `json:"items"`
-		NextCursor *string `json:"next_cursor,omitempty"`
-	}{Items: items, NextCursor: next})
+	return credit.ClientGetLoan200JSONResponse{Body: snapshot.Loan, Headers: credit.ClientGetLoan200ResponseHeaders{ETag: versionETag(snapshot.Loan.Version)}}, nil
 }
 
-func (h *Handler) load(w http.ResponseWriter, r *http.Request, id uuid.UUID) (model.LoanSnapshot, bool) {
-	principal, ok := client(w, r)
+func (h *Handler) load(ctx context.Context, id uuid.UUID) (model.LoanSnapshot, error) {
+	principal, ok := middleware.Client(ctx)
 	if !ok {
-		return model.LoanSnapshot{}, false
+		return model.LoanSnapshot{}, errUnauthorized
 	}
-	snapshot, err := h.reader.Get(r.Context(), principal.OrgID, id)
+	return h.reader.Get(ctx, principal.OrgID, id)
+}
+
+func historyPage[T any](snapshot model.LoanSnapshot, resource string, token *string, limit *int, rows []T, position func(T) loanusecase.Position) ([]T, *string, error) {
+	scope := snapshot.Loan.OrgId.String() + "/" + snapshot.Loan.Id.String() + "/" + resource
+	return loanusecase.HistoryPage(scope, snapshot.Loan.Version, rows, token, limit, position)
+}
+
+func versionETag(version int64) *string {
+	value := strconv.Quote(strconv.FormatInt(version, 10))
+	return &value
+}
+
+func (h *Handler) ClientListSchedule(ctx context.Context, request credit.ClientListScheduleRequestObject) (credit.ClientListScheduleResponseObject, error) {
+	snapshot, err := h.load(ctx, request.LoanId)
 	if err != nil {
-		writeError(w, r, err)
-		return model.LoanSnapshot{}, false
+		return nil, err
 	}
-	return snapshot, true
+	items, next, err := historyPage(snapshot, "schedule", request.Params.Cursor, request.Params.Limit, snapshot.History.Schedule, func(row common.ScheduleEntry) loanusecase.Position {
+		return loanusecase.Position{At: row.DueDate.Time, ID: row.Id}
+	})
+	if err != nil {
+		return nil, err
+	}
+	return credit.ClientListSchedule200JSONResponse{Body: common.SchedulePage{Items: items, NextCursor: next}, Headers: credit.ClientListSchedule200ResponseHeaders{ETag: versionETag(snapshot.Loan.Version)}}, nil
 }
 
-func client(w http.ResponseWriter, r *http.Request) (model.Principal, bool) {
-	principal, ok := middleware.Client(r.Context())
-	if !ok {
-		domainerror.Write(w, domainerror.Problem(r.Context(), http.StatusUnauthorized, "UNAUTHORIZED", "Требуется действительная сессия."))
+func (h *Handler) ClientListTrancheRequests(ctx context.Context, request credit.ClientListTrancheRequestsRequestObject) (credit.ClientListTrancheRequestsResponseObject, error) {
+	snapshot, err := h.load(ctx, request.LoanId)
+	if err != nil {
+		return nil, err
 	}
-	return principal, ok
+	items, next, err := historyPage(snapshot, "tranches", request.Params.Cursor, request.Params.Limit, snapshot.History.Tranches, func(row common.TrancheRequest) loanusecase.Position {
+		return loanusecase.Position{At: row.RequestedAt, ID: row.Id}
+	})
+	if err != nil {
+		return nil, err
+	}
+	return credit.ClientListTrancheRequests200JSONResponse{Body: common.TrancheRequestPage{Items: items, NextCursor: next}, Headers: credit.ClientListTrancheRequests200ResponseHeaders{ETag: versionETag(snapshot.Loan.Version)}}, nil
 }
 
-func write(w http.ResponseWriter, status int, version int64, body any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("ETag", strconv.Quote(strconv.FormatInt(version, 10)))
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(body)
+func (h *Handler) ClientListRepayments(ctx context.Context, request credit.ClientListRepaymentsRequestObject) (credit.ClientListRepaymentsResponseObject, error) {
+	snapshot, err := h.load(ctx, request.LoanId)
+	if err != nil {
+		return nil, err
+	}
+	items, next, err := historyPage(snapshot, "repayments", request.Params.Cursor, request.Params.Limit, snapshot.History.Repayments, func(row common.Repayment) loanusecase.Position {
+		return loanusecase.Position{At: row.RequestedAt, ID: row.Id}
+	})
+	if err != nil {
+		return nil, err
+	}
+	return credit.ClientListRepayments200JSONResponse{Body: common.RepaymentPage{Items: items, NextCursor: next}, Headers: credit.ClientListRepayments200ResponseHeaders{ETag: versionETag(snapshot.Loan.Version)}}, nil
+}
+
+func (h *Handler) ClientListLoanTransactions(ctx context.Context, request credit.ClientListLoanTransactionsRequestObject) (credit.ClientListLoanTransactionsResponseObject, error) {
+	snapshot, err := h.load(ctx, request.LoanId)
+	if err != nil {
+		return nil, err
+	}
+	items, next, err := historyPage(snapshot, "transactions", request.Params.Cursor, request.Params.Limit, snapshot.History.Transactions, func(row common.LoanTransaction) loanusecase.Position {
+		return loanusecase.Position{At: row.BusinessDate.Time, ID: row.Id}
+	})
+	if err != nil {
+		return nil, err
+	}
+	return credit.ClientListLoanTransactions200JSONResponse{Body: common.LoanTransactionPage{Items: items, NextCursor: next}, Headers: credit.ClientListLoanTransactions200ResponseHeaders{ETag: versionETag(snapshot.Loan.Version)}}, nil
 }
 
 func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	ctx := r.Context()
 	switch {
+	case errors.Is(err, errUnauthorized):
+		domainerror.Write(w, domainerror.Problem(ctx, http.StatusUnauthorized, "UNAUTHORIZED", "Требуется действительная сессия."))
 	case errors.Is(err, loanusecase.ErrNotFound):
 		domainerror.Write(w, domainerror.Problem(ctx, http.StatusNotFound, "LOAN_NOT_FOUND", "Кредит не найден."))
 	case errors.Is(err, loanusecase.ErrSnapshotGone):

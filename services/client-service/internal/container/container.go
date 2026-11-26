@@ -36,6 +36,7 @@ import (
 	loanhandler "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/loan"
 	productget "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/product/get"
 	productlist "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/product/list"
+	workflowhandler "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/workflow"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/infra/jwt"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/infra/postgres"
 	applicationrepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/application"
@@ -43,6 +44,8 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/company"
 	loanrepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/loan"
 	productrepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/product"
+	workflowrepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/workflow"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/storage"
 	cancelapplication "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/application/cancel"
 	createapplication "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/application/create"
 	deleteapplication "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/application/delete"
@@ -63,6 +66,7 @@ import (
 	loanusecase "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/loan"
 	getproduct "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/product/get"
 	listproducts "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/product/list"
+	workflowcase "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/workflow"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/worker/documentcleanup"
 	clientoutbox "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/worker/outbox"
 )
@@ -86,7 +90,12 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 	if err != nil {
 		return nil, fmt.Errorf("create postgres dependency: %w", err)
 	}
-	applicationRepository := applicationrepo.New(applicationrepo.Adapt(db), cfg.DocumentStoragePath)
+	documentStorage, err := storage.New(cfg.S3)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	applicationRepository := applicationrepo.New(applicationrepo.Adapt(db), documentStorage)
 	assistanceRepository := assistancerepo.New(db)
 	loanRepository := loanrepo.New(db)
 	brokers := strings.Split(cfg.KafkaBrokers, ",")
@@ -114,11 +123,12 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 	return &Container{
 		AgentEvents:     agentEvents,
 		DB:              db,
-		DocumentCleanup: documentcleanup.New(db, cfg.DocumentStoragePath),
+		DocumentCleanup: documentcleanup.New(db, documentStorage),
 		Outbox:          outbox,
 		BankEvents:      bankEvents,
 		HTTPHandler: telemetry.HTTP(httpapi.New(httpapi.Params{
 			DB:                      db,
+			Workflow:                workflowhandler.New(workflowcase.New(workflowrepo.New(db, documentStorage)), serviceIdentity, userIdentity),
 			Loans:                   loanhandler.New(loanusecase.New(loanRepository), loanusecase.NewWriter(loanRepository)),
 			Assessment:              assessmenthandler.New(db, cfg.AssistantTarget),
 			Assistance:              assistancehandler.New(useassistance.New(assistanceRepository)),

@@ -121,6 +121,33 @@ func (e AssistanceLifecycle) Valid() bool {
 	}
 }
 
+// Defines values for AssistanceHistoryItemStage.
+const (
+	AssistanceHistoryItemStageAPPLICATIONSUBMITTED   AssistanceHistoryItemStage = "APPLICATION_SUBMITTED"
+	AssistanceHistoryItemStageAPPLICATIONTERMINAL    AssistanceHistoryItemStage = "APPLICATION_TERMINAL"
+	AssistanceHistoryItemStageINFOPROVIDED           AssistanceHistoryItemStage = "INFO_PROVIDED"
+	AssistanceHistoryItemStagePACKAGEAPPLIED         AssistanceHistoryItemStage = "PACKAGE_APPLIED"
+	AssistanceHistoryItemStageRECOMMENDATIONACCEPTED AssistanceHistoryItemStage = "RECOMMENDATION_ACCEPTED"
+)
+
+// Valid indicates whether the value is a known member of the AssistanceHistoryItemStage enum.
+func (e AssistanceHistoryItemStage) Valid() bool {
+	switch e {
+	case AssistanceHistoryItemStageAPPLICATIONSUBMITTED:
+		return true
+	case AssistanceHistoryItemStageAPPLICATIONTERMINAL:
+		return true
+	case AssistanceHistoryItemStageINFOPROVIDED:
+		return true
+	case AssistanceHistoryItemStagePACKAGEAPPLIED:
+		return true
+	case AssistanceHistoryItemStageRECOMMENDATIONACCEPTED:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GrantStatus.
 const (
 	GrantStatusACTIVE  GrantStatus = "ACTIVE"
@@ -170,18 +197,19 @@ type ActivationCommand struct {
 
 // Assignment Без финансов, документов и имени компании до активации. expires_at ограничивает только OFFERED; PENDING_ACTIVATION не истекает по этому таймеру. ACTIVE требует grant_id/grant_version.
 type Assignment struct {
-	AgentId             openapi_types.UUID  `json:"agent_id"`
-	AssignmentId        openapi_types.UUID  `json:"assignment_id"`
-	AssignmentVersion   int64               `json:"assignment_version"`
-	AssistanceId        openapi_types.UUID  `json:"assistance_id"`
-	AssistanceRequestId openapi_types.UUID  `json:"assistance_request_id"`
-	ExpiresAt           time.Time           `json:"expires_at"`
-	GrantId             *openapi_types.UUID `json:"grant_id,omitempty"`
-	GrantVersion        *int64              `json:"grant_version,omitempty"`
-	OfferedAt           time.Time           `json:"offered_at"`
-	OrgId               openapi_types.UUID  `json:"org_id"`
-	Reason              *AssignmentReason   `json:"reason,omitempty"`
-	RequestVersion      int64               `json:"request_version"`
+	AgentId             openapi_types.UUID       `json:"agent_id"`
+	AssignmentId        openapi_types.UUID       `json:"assignment_id"`
+	AssignmentVersion   int64                    `json:"assignment_version"`
+	AssistanceId        openapi_types.UUID       `json:"assistance_id"`
+	AssistanceRequestId openapi_types.UUID       `json:"assistance_request_id"`
+	ExpiresAt           time.Time                `json:"expires_at"`
+	GrantId             *openapi_types.UUID      `json:"grant_id,omitempty"`
+	GrantVersion        *int64                   `json:"grant_version,omitempty"`
+	History             *[]AssistanceHistoryItem `json:"history,omitempty"`
+	OfferedAt           time.Time                `json:"offered_at"`
+	OrgId               openapi_types.UUID       `json:"org_id"`
+	Reason              *AssignmentReason        `json:"reason,omitempty"`
+	RequestVersion      int64                    `json:"request_version"`
 
 	// Scope need_id обязателен в обоих входах. application_id отсутствует до заявки. Scope выбирает client-service. Запрещены null/пустые UUID. При входе из черновика B1 создаёт/возвращает связанную потребность.
 	Scope  Scope            `json:"scope"`
@@ -218,6 +246,19 @@ type AssistanceCloseReason string
 
 // AssistanceLifecycle defines model for Assistance.Lifecycle.
 type AssistanceLifecycle string
+
+// AssistanceHistoryItem defines model for AssistanceHistoryItem.
+type AssistanceHistoryItem struct {
+	ApplicationId externalRef0.Id `json:"application_id"`
+
+	// OccurredAt RFC 3339, UTC.
+	OccurredAt externalRef0.Timestamp     `json:"occurred_at"`
+	ResourceId externalRef0.Id            `json:"resource_id"`
+	Stage      AssistanceHistoryItemStage `json:"stage"`
+}
+
+// AssistanceHistoryItemStage defines model for AssistanceHistoryItem.Stage.
+type AssistanceHistoryItemStage string
 
 // AssistanceRequest Один из двух входов. org_id/agent_id не принимаются от клиента. consent_version — версия опубликованного текста согласия, а не grant_version.
 type AssistanceRequest struct {

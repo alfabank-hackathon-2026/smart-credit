@@ -5,8 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"os"
-	"path/filepath"
+	"io"
 	"testing"
 
 	"github.com/google/uuid"
@@ -19,8 +18,8 @@ import (
 func TestDocumentUploadPreservesOriginalIntegration(t *testing.T) {
 	f := newApplicationFixture(t)
 	content := []byte("Демо-выписка\r\nВходящий остаток: 1000.00\r\nИсходящий остаток: 1500.00\r\n")
-	storage := t.TempDir()
-	repo := New(Adapt(f.db), storage)
+	store := f.repo.storage
+	repo := New(Adapt(f.db), store)
 	usecase := documentusecase.New(repo)
 	params := model.AddApplicationDocumentParams{
 		OrgID: f.params.OrgID, UserID: f.params.UserID, ApplicationID: f.draft.ID,
@@ -30,7 +29,12 @@ func TestDocumentUploadPreservesOriginalIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stored, err := os.ReadFile(filepath.Join(storage, filepath.FromSlash(document.StorageKey)))
+	reader, err := store.Get(t.Context(), store.Bucket(), document.StorageKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	stored, err := io.ReadAll(reader)
 	if err != nil || !bytes.Equal(stored, content) {
 		t.Fatalf("original bytes were not preserved: err=%v", err)
 	}
@@ -62,8 +66,8 @@ func TestDocumentUploadPreservesOriginalIntegration(t *testing.T) {
 	if err != nil || len(card.Documents) != 1 || card.Documents[0].ID != document.ID || card.Documents[0].Sha256 != document.Sha256 {
 		t.Fatalf("uploaded document missing from card: %+v, err=%v", card.Documents, err)
 	}
-	files, err := os.ReadDir(filepath.Join(storage, f.draft.ID.String()))
-	if err != nil || len(files) != 1 {
-		t.Fatalf("upload/replay/rejection left extra files: files=%d, err=%v", len(files), err)
+	var objects int
+	if err := f.db.QueryRow(t.Context(), `SELECT count(*) FROM document_objects WHERE application_id=$1`, f.draft.ID).Scan(&objects); err != nil || objects != 1 {
+		t.Fatalf("upload/replay left extra objects: %d %v", objects, err)
 	}
 }

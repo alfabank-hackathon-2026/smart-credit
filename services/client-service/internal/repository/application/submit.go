@@ -24,6 +24,7 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/assistance"
 )
 
 const submitIdempotencyRoutePrefix = "POST /client/applications/"
@@ -146,6 +147,11 @@ func (r *Repository) Submit(ctx context.Context, params model.SubmitApplicationP
 		return model.Application{}, err
 	}
 	event.GetApplicationSubmitted().AssessmentInputJson = assessmentInput
+	contextValue, err := assistance.CurrentContext(ctx, tx, params.ApplicationID)
+	if err != nil {
+		return model.Application{}, err
+	}
+	event.GetApplicationSubmitted().AssistanceContext = contextValue
 	payload, err := proto.Marshal(event)
 	if err != nil {
 		return model.Application{}, fmt.Errorf("marshal application submitted event: %w", err)
@@ -177,6 +183,9 @@ func (r *Repository) Submit(ctx context.Context, params model.SubmitApplicationP
 		WHERE actor_id = $1 AND route = $2 AND idempotency_key = $3`,
 		params.UserID, route, params.IdempotencyID, responseBody, params.ApplicationID); err != nil {
 		return model.Application{}, fmt.Errorf("save submission idempotency response: %w", err)
+	}
+	if err := assistance.RecordApplicationMilestone(ctx, tx, params.ApplicationID, "APPLICATION_SUBMITTED", eventID, &params.UserID); err != nil {
+		return model.Application{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return model.Application{}, fmt.Errorf("commit application submission: %w", err)
@@ -221,7 +230,7 @@ func (r *Repository) loadSubmitSnapshot(ctx context.Context, tx Tx, params model
 	}
 	result.application.Form = &model.ApplicationForm{AmountKopecks: valueOrZero(amount), TermMonths: valueOrZero(term), Purpose: valueOrEmpty(purpose), PurposeDescription: result.application.PurposeDescription, CreditRequest: creditRequest}
 	rows, err := tx.Query(ctx, `
-		SELECT id, document_type, file_name, sha256, is_mock, uploaded_at, requirement_id, coverage_from, coverage_to
+		SELECT id, document_type, file_name, sha256, is_mock, uploaded_at, requirement_id, coverage_from, coverage_to, content_type, size_bytes
 		FROM application_documents
 		WHERE application_id = $1
 		ORDER BY uploaded_at, id`, params.ApplicationID)
@@ -232,7 +241,7 @@ func (r *Repository) loadSubmitSnapshot(ctx context.Context, tx Tx, params model
 	for rows.Next() {
 		var document model.ApplicationDocument
 		if err := rows.Scan(&document.ID, &document.DocumentType, &document.FileName,
-			&document.Sha256, &document.IsMock, &document.UploadedAt, &document.RequirementID, &document.CoverageFrom, &document.CoverageTo); err != nil {
+			&document.Sha256, &document.IsMock, &document.UploadedAt, &document.RequirementID, &document.CoverageFrom, &document.CoverageTo, &document.ContentType, &document.SizeBytes); err != nil {
 			return submitSnapshot{}, fmt.Errorf("scan application document for submission: %w", err)
 		}
 		result.documents = append(result.documents, document)
@@ -350,7 +359,7 @@ func documentMetadataProto(values []model.ApplicationDocument) []*commonpb.Docum
 	for _, value := range values {
 		result = append(result, &commonpb.DocumentMetadata{
 			DocumentId: value.ID.String(), DocumentType: commonpb.DocumentType(commonpb.DocumentType_value["DOCUMENT_TYPE_"+value.DocumentType]),
-			FileName: value.FileName, Sha256: value.Sha256, UploadedAt: timestamppb.New(value.UploadedAt), IsMock: value.IsMock, RequirementId: valueOrEmpty(value.RequirementID), CoveragePeriod: coverageProto(value.CoverageFrom, value.CoverageTo),
+			ContentType: &value.ContentType, SizeBytes: &value.SizeBytes, FileName: value.FileName, Sha256: value.Sha256, UploadedAt: timestamppb.New(value.UploadedAt), IsMock: value.IsMock, RequirementId: valueOrEmpty(value.RequirementID), CoveragePeriod: coverageProto(value.CoverageFrom, value.CoverageTo),
 		})
 	}
 	return result

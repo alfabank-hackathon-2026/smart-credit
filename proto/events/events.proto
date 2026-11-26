@@ -40,6 +40,7 @@ message ApplicationSubmitted {
   repeated smartcredit.common.DocumentMetadata documents = 7;
   bytes assessment_input_json = 9;
   string requirements_reference_date = 8;
+  smartcredit.common.AssistanceContext assistance_context = 10;
 }
 
 message InfoProvided {
@@ -49,6 +50,7 @@ message InfoProvided {
   smartcredit.common.CompanySnapshot company = 4;
   bytes assessment_input_json = 6;
   repeated string answered_requirement_ids = 5;
+  smartcredit.common.AssistanceContext assistance_context = 7;
 }
 
 message OfferAccepted { string offer_id = 1; }

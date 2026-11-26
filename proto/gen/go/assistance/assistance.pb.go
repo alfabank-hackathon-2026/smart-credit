@@ -561,6 +561,7 @@ type AssistanceSnapshot struct {
 	CreatedAt           *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	CloseReason         *CloseReason           `protobuf:"varint,9,opt,name=close_reason,json=closeReason,proto3,enum=smartcredit.assistance.v1.CloseReason,oneof" json:"close_reason,omitempty"`
 	ClosedAt            *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=closed_at,json=closedAt,proto3" json:"closed_at,omitempty"`
+	Milestones          []*AssistanceMilestone `protobuf:"bytes,11,rep,name=milestones,proto3" json:"milestones,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -661,6 +662,13 @@ func (x *AssistanceSnapshot) GetCloseReason() CloseReason {
 func (x *AssistanceSnapshot) GetClosedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.ClosedAt
+	}
+	return nil
+}
+
+func (x *AssistanceSnapshot) GetMilestones() []*AssistanceMilestone {
+	if x != nil {
+		return x.Milestones
 	}
 	return nil
 }
@@ -1137,6 +1145,116 @@ func (x *AssignmentPublicStatePublished) GetReason() AssignmentReason {
 	return AssignmentReason_ASSIGNMENT_REASON_UNSPECIFIED
 }
 
+// Safe facts for the agent's own history and future reward processing. No money,
+// documents, company financials or reward amounts are sent in this stream.
+type AssistanceMilestone struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Stage         string                 `protobuf:"bytes,1,opt,name=stage,proto3" json:"stage,omitempty"`
+	ApplicationId string                 `protobuf:"bytes,2,opt,name=application_id,json=applicationId,proto3" json:"application_id,omitempty"`
+	ResourceId    string                 `protobuf:"bytes,3,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	AgentId       string                 `protobuf:"bytes,4,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	AssignmentId  string                 `protobuf:"bytes,5,opt,name=assignment_id,json=assignmentId,proto3" json:"assignment_id,omitempty"`
+	GrantId       string                 `protobuf:"bytes,6,opt,name=grant_id,json=grantId,proto3" json:"grant_id,omitempty"`
+	GrantVersion  int64                  `protobuf:"varint,7,opt,name=grant_version,json=grantVersion,proto3" json:"grant_version,omitempty"`
+	ConfirmedBy   *string                `protobuf:"bytes,8,opt,name=confirmed_by,json=confirmedBy,proto3,oneof" json:"confirmed_by,omitempty"`
+	OccurredAt    *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=occurred_at,json=occurredAt,proto3" json:"occurred_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AssistanceMilestone) Reset() {
+	*x = AssistanceMilestone{}
+	mi := &file_proto_assistance_assistance_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AssistanceMilestone) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AssistanceMilestone) ProtoMessage() {}
+
+func (x *AssistanceMilestone) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_assistance_assistance_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AssistanceMilestone.ProtoReflect.Descriptor instead.
+func (*AssistanceMilestone) Descriptor() ([]byte, []int) {
+	return file_proto_assistance_assistance_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *AssistanceMilestone) GetStage() string {
+	if x != nil {
+		return x.Stage
+	}
+	return ""
+}
+
+func (x *AssistanceMilestone) GetApplicationId() string {
+	if x != nil {
+		return x.ApplicationId
+	}
+	return ""
+}
+
+func (x *AssistanceMilestone) GetResourceId() string {
+	if x != nil {
+		return x.ResourceId
+	}
+	return ""
+}
+
+func (x *AssistanceMilestone) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
+func (x *AssistanceMilestone) GetAssignmentId() string {
+	if x != nil {
+		return x.AssignmentId
+	}
+	return ""
+}
+
+func (x *AssistanceMilestone) GetGrantId() string {
+	if x != nil {
+		return x.GrantId
+	}
+	return ""
+}
+
+func (x *AssistanceMilestone) GetGrantVersion() int64 {
+	if x != nil {
+		return x.GrantVersion
+	}
+	return 0
+}
+
+func (x *AssistanceMilestone) GetConfirmedBy() string {
+	if x != nil && x.ConfirmedBy != nil {
+		return *x.ConfirmedBy
+	}
+	return ""
+}
+
+func (x *AssistanceMilestone) GetOccurredAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.OccurredAt
+	}
+	return nil
+}
+
 var File_proto_assistance_assistance_proto protoreflect.FileDescriptor
 
 const file_proto_assistance_assistance_proto_rawDesc = "" +
@@ -1162,7 +1280,7 @@ const file_proto_assistance_assistance_proto_rawDesc = "" +
 	"\x05Scope\x12\x17\n" +
 	"\aneed_id\x18\x01 \x01(\tR\x06needId\x12*\n" +
 	"\x0eapplication_id\x18\x02 \x01(\tH\x00R\rapplicationId\x88\x01\x01B\x11\n" +
-	"\x0f_application_id\"\xb1\x04\n" +
+	"\x0f_application_id\"\x81\x05\n" +
 	"\x12AssistanceSnapshot\x12#\n" +
 	"\rassistance_id\x18\x01 \x01(\tR\fassistanceId\x122\n" +
 	"\x15assistance_request_id\x18\x02 \x01(\tR\x13assistanceRequestId\x12\x15\n" +
@@ -1175,7 +1293,10 @@ const file_proto_assistance_assistance_proto_rawDesc = "" +
 	"created_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12N\n" +
 	"\fclose_reason\x18\t \x01(\x0e2&.smartcredit.assistance.v1.CloseReasonH\x00R\vcloseReason\x88\x01\x01\x127\n" +
 	"\tclosed_at\x18\n" +
-	" \x01(\v2\x1a.google.protobuf.TimestampR\bclosedAtB\x0f\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\bclosedAt\x12N\n" +
+	"\n" +
+	"milestones\x18\v \x03(\v2..smartcredit.assistance.v1.AssistanceMilestoneR\n" +
+	"milestonesB\x0f\n" +
 	"\r_close_reason\"\xb6\x03\n" +
 	"\rGrantSnapshot\x12\x19\n" +
 	"\bgrant_id\x18\x01 \x01(\tR\agrantId\x12#\n" +
@@ -1229,7 +1350,20 @@ const file_proto_assistance_assistance_proto_rawDesc = "" +
 	"\x06reason\x18\x0e \x01(\x0e2+.smartcredit.assistance.v1.AssignmentReasonH\x02R\x06reason\x88\x01\x01B\v\n" +
 	"\t_grant_idB\x10\n" +
 	"\x0e_grant_versionB\t\n" +
-	"\a_reason*{\n" +
+	"\a_reason\"\xe9\x02\n" +
+	"\x13AssistanceMilestone\x12\x14\n" +
+	"\x05stage\x18\x01 \x01(\tR\x05stage\x12%\n" +
+	"\x0eapplication_id\x18\x02 \x01(\tR\rapplicationId\x12\x1f\n" +
+	"\vresource_id\x18\x03 \x01(\tR\n" +
+	"resourceId\x12\x19\n" +
+	"\bagent_id\x18\x04 \x01(\tR\aagentId\x12#\n" +
+	"\rassignment_id\x18\x05 \x01(\tR\fassignmentId\x12\x19\n" +
+	"\bgrant_id\x18\x06 \x01(\tR\agrantId\x12#\n" +
+	"\rgrant_version\x18\a \x01(\x03R\fgrantVersion\x12&\n" +
+	"\fconfirmed_by\x18\b \x01(\tH\x00R\vconfirmedBy\x88\x01\x01\x12;\n" +
+	"\voccurred_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"occurredAtB\x0f\n" +
+	"\r_confirmed_by*{\n" +
 	"\x13AssistanceLifecycle\x12$\n" +
 	" ASSISTANCE_LIFECYCLE_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19ASSISTANCE_LIFECYCLE_OPEN\x10\x01\x12\x1f\n" +
@@ -1276,7 +1410,7 @@ func file_proto_assistance_assistance_proto_rawDescGZIP() []byte {
 }
 
 var file_proto_assistance_assistance_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_proto_assistance_assistance_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_proto_assistance_assistance_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_proto_assistance_assistance_proto_goTypes = []any{
 	(AssistanceLifecycle)(0),               // 0: smartcredit.assistance.v1.AssistanceLifecycle
 	(CloseReason)(0),                       // 1: smartcredit.assistance.v1.CloseReason
@@ -1292,10 +1426,11 @@ var file_proto_assistance_assistance_proto_goTypes = []any{
 	(*AssistanceGrantActivated)(nil),       // 11: smartcredit.assistance.v1.AssistanceGrantActivated
 	(*AssistanceGrantRevoked)(nil),         // 12: smartcredit.assistance.v1.AssistanceGrantRevoked
 	(*AssignmentPublicStatePublished)(nil), // 13: smartcredit.assistance.v1.AssignmentPublicStatePublished
-	(*timestamppb.Timestamp)(nil),          // 14: google.protobuf.Timestamp
+	(*AssistanceMilestone)(nil),            // 14: smartcredit.assistance.v1.AssistanceMilestone
+	(*timestamppb.Timestamp)(nil),          // 15: google.protobuf.Timestamp
 }
 var file_proto_assistance_assistance_proto_depIdxs = []int32{
-	14, // 0: smartcredit.assistance.v1.AssistanceEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	15, // 0: smartcredit.assistance.v1.AssistanceEvent.occurred_at:type_name -> google.protobuf.Timestamp
 	9,  // 1: smartcredit.assistance.v1.AssistanceEvent.assistance_requested:type_name -> smartcredit.assistance.v1.AssistanceRequested
 	10, // 2: smartcredit.assistance.v1.AssistanceEvent.assistance_request_cancelled:type_name -> smartcredit.assistance.v1.AssistanceRequestCancelled
 	11, // 3: smartcredit.assistance.v1.AssistanceEvent.assistance_grant_activated:type_name -> smartcredit.assistance.v1.AssistanceGrantActivated
@@ -1303,30 +1438,32 @@ var file_proto_assistance_assistance_proto_depIdxs = []int32{
 	13, // 5: smartcredit.assistance.v1.AssistanceEvent.assignment_public_state_published:type_name -> smartcredit.assistance.v1.AssignmentPublicStatePublished
 	6,  // 6: smartcredit.assistance.v1.AssistanceSnapshot.scope:type_name -> smartcredit.assistance.v1.Scope
 	0,  // 7: smartcredit.assistance.v1.AssistanceSnapshot.lifecycle:type_name -> smartcredit.assistance.v1.AssistanceLifecycle
-	14, // 8: smartcredit.assistance.v1.AssistanceSnapshot.created_at:type_name -> google.protobuf.Timestamp
+	15, // 8: smartcredit.assistance.v1.AssistanceSnapshot.created_at:type_name -> google.protobuf.Timestamp
 	1,  // 9: smartcredit.assistance.v1.AssistanceSnapshot.close_reason:type_name -> smartcredit.assistance.v1.CloseReason
-	14, // 10: smartcredit.assistance.v1.AssistanceSnapshot.closed_at:type_name -> google.protobuf.Timestamp
-	6,  // 11: smartcredit.assistance.v1.GrantSnapshot.scope:type_name -> smartcredit.assistance.v1.Scope
-	2,  // 12: smartcredit.assistance.v1.GrantSnapshot.status:type_name -> smartcredit.assistance.v1.GrantStatus
-	14, // 13: smartcredit.assistance.v1.GrantSnapshot.activated_at:type_name -> google.protobuf.Timestamp
-	7,  // 14: smartcredit.assistance.v1.AssistanceRequested.assistance:type_name -> smartcredit.assistance.v1.AssistanceSnapshot
-	7,  // 15: smartcredit.assistance.v1.AssistanceRequestCancelled.assistance:type_name -> smartcredit.assistance.v1.AssistanceSnapshot
-	8,  // 16: smartcredit.assistance.v1.AssistanceRequestCancelled.revoked_grant:type_name -> smartcredit.assistance.v1.GrantSnapshot
-	7,  // 17: smartcredit.assistance.v1.AssistanceGrantActivated.assistance:type_name -> smartcredit.assistance.v1.AssistanceSnapshot
-	8,  // 18: smartcredit.assistance.v1.AssistanceGrantActivated.grant:type_name -> smartcredit.assistance.v1.GrantSnapshot
-	7,  // 19: smartcredit.assistance.v1.AssistanceGrantRevoked.assistance:type_name -> smartcredit.assistance.v1.AssistanceSnapshot
-	8,  // 20: smartcredit.assistance.v1.AssistanceGrantRevoked.grant:type_name -> smartcredit.assistance.v1.GrantSnapshot
-	1,  // 21: smartcredit.assistance.v1.AssistanceGrantRevoked.reason:type_name -> smartcredit.assistance.v1.CloseReason
-	6,  // 22: smartcredit.assistance.v1.AssignmentPublicStatePublished.scope:type_name -> smartcredit.assistance.v1.Scope
-	3,  // 23: smartcredit.assistance.v1.AssignmentPublicStatePublished.status:type_name -> smartcredit.assistance.v1.AssignmentStatus
-	14, // 24: smartcredit.assistance.v1.AssignmentPublicStatePublished.offered_at:type_name -> google.protobuf.Timestamp
-	14, // 25: smartcredit.assistance.v1.AssignmentPublicStatePublished.expires_at:type_name -> google.protobuf.Timestamp
-	4,  // 26: smartcredit.assistance.v1.AssignmentPublicStatePublished.reason:type_name -> smartcredit.assistance.v1.AssignmentReason
-	27, // [27:27] is the sub-list for method output_type
-	27, // [27:27] is the sub-list for method input_type
-	27, // [27:27] is the sub-list for extension type_name
-	27, // [27:27] is the sub-list for extension extendee
-	0,  // [0:27] is the sub-list for field type_name
+	15, // 10: smartcredit.assistance.v1.AssistanceSnapshot.closed_at:type_name -> google.protobuf.Timestamp
+	14, // 11: smartcredit.assistance.v1.AssistanceSnapshot.milestones:type_name -> smartcredit.assistance.v1.AssistanceMilestone
+	6,  // 12: smartcredit.assistance.v1.GrantSnapshot.scope:type_name -> smartcredit.assistance.v1.Scope
+	2,  // 13: smartcredit.assistance.v1.GrantSnapshot.status:type_name -> smartcredit.assistance.v1.GrantStatus
+	15, // 14: smartcredit.assistance.v1.GrantSnapshot.activated_at:type_name -> google.protobuf.Timestamp
+	7,  // 15: smartcredit.assistance.v1.AssistanceRequested.assistance:type_name -> smartcredit.assistance.v1.AssistanceSnapshot
+	7,  // 16: smartcredit.assistance.v1.AssistanceRequestCancelled.assistance:type_name -> smartcredit.assistance.v1.AssistanceSnapshot
+	8,  // 17: smartcredit.assistance.v1.AssistanceRequestCancelled.revoked_grant:type_name -> smartcredit.assistance.v1.GrantSnapshot
+	7,  // 18: smartcredit.assistance.v1.AssistanceGrantActivated.assistance:type_name -> smartcredit.assistance.v1.AssistanceSnapshot
+	8,  // 19: smartcredit.assistance.v1.AssistanceGrantActivated.grant:type_name -> smartcredit.assistance.v1.GrantSnapshot
+	7,  // 20: smartcredit.assistance.v1.AssistanceGrantRevoked.assistance:type_name -> smartcredit.assistance.v1.AssistanceSnapshot
+	8,  // 21: smartcredit.assistance.v1.AssistanceGrantRevoked.grant:type_name -> smartcredit.assistance.v1.GrantSnapshot
+	1,  // 22: smartcredit.assistance.v1.AssistanceGrantRevoked.reason:type_name -> smartcredit.assistance.v1.CloseReason
+	6,  // 23: smartcredit.assistance.v1.AssignmentPublicStatePublished.scope:type_name -> smartcredit.assistance.v1.Scope
+	3,  // 24: smartcredit.assistance.v1.AssignmentPublicStatePublished.status:type_name -> smartcredit.assistance.v1.AssignmentStatus
+	15, // 25: smartcredit.assistance.v1.AssignmentPublicStatePublished.offered_at:type_name -> google.protobuf.Timestamp
+	15, // 26: smartcredit.assistance.v1.AssignmentPublicStatePublished.expires_at:type_name -> google.protobuf.Timestamp
+	4,  // 27: smartcredit.assistance.v1.AssignmentPublicStatePublished.reason:type_name -> smartcredit.assistance.v1.AssignmentReason
+	15, // 28: smartcredit.assistance.v1.AssistanceMilestone.occurred_at:type_name -> google.protobuf.Timestamp
+	29, // [29:29] is the sub-list for method output_type
+	29, // [29:29] is the sub-list for method input_type
+	29, // [29:29] is the sub-list for extension type_name
+	29, // [29:29] is the sub-list for extension extendee
+	0,  // [0:29] is the sub-list for field type_name
 }
 
 func init() { file_proto_assistance_assistance_proto_init() }
@@ -1344,13 +1481,14 @@ func file_proto_assistance_assistance_proto_init() {
 	file_proto_assistance_assistance_proto_msgTypes[1].OneofWrappers = []any{}
 	file_proto_assistance_assistance_proto_msgTypes[2].OneofWrappers = []any{}
 	file_proto_assistance_assistance_proto_msgTypes[8].OneofWrappers = []any{}
+	file_proto_assistance_assistance_proto_msgTypes[9].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_assistance_assistance_proto_rawDesc), len(file_proto_assistance_assistance_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   9,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

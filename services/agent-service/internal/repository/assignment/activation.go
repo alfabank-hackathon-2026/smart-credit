@@ -45,6 +45,21 @@ func (r *Repository) SaveActivation(ctx context.Context, a domain.Assignment) (t
 // SaveGrantActivation runs under the assistance and assignment locks. Unlike an
 // HTTP attempt, the authoritative event may complete any live job lease.
 func (r *Repository) SaveGrantActivation(ctx context.Context, a domain.Assignment) (time.Time, error) {
+	var rebind bool
+	err := transaction.QueryerFromContext(ctx, r.db).QueryRow(ctx, `SELECT status='ACTIVE' FROM assignments WHERE id=$1`, a.ID).Scan(&rebind)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if rebind {
+		var at time.Time
+		err := transaction.QueryerFromContext(ctx, r.db).QueryRow(ctx, `UPDATE assignments SET application_id=$2,request_version=$3,grant_version=$4,version=$5,updated_at=greatest(clock_timestamp(),offered_at) WHERE id=$1 AND version=$5-1 AND status='ACTIVE' RETURNING updated_at`, a.ID, a.Scope.ApplicationID, a.RequestVersion, a.GrantVersion, a.Version).Scan(&at)
+		if err != nil {
+			return time.Time{}, err
+		}
+		_, err = transaction.QueryerFromContext(ctx, r.db).Exec(ctx, `INSERT INTO assignment_audit(id,assignment_id,assignment_version,action,actor_type,occurred_at) VALUES($1,$2,$3,'SCOPE_CHANGED','SYSTEM',$4)`, uuid.New(), a.ID, a.Version, at)
+		return at, err
+	}
+
 	query, args, err := sq.Update("activation_jobs").
 		Set("completed_at", sq.Expr("clock_timestamp()")).Set("lease_until", nil).
 		Set("blocked_at", nil).Set("last_error_code", nil).

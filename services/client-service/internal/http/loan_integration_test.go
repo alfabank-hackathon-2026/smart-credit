@@ -235,3 +235,19 @@ func loanJSON[T any](t *testing.T, w *httptest.ResponseRecorder) T {
 	}
 	return response
 }
+
+func TestLoanScheduleSameDateKeepsStableIDsIntegration(t *testing.T) {
+	f := newLoanFixture(t)
+	snapshot := bankLoanSnapshot(f.org)
+	snapshot.Schedule[1].DueDate = snapshot.Schedule[0].DueDate
+	f.project(t, snapshot, true)
+	path := loansPath + "/" + snapshot.Loan.Id + "/schedule?limit=1"
+	first := loanJSON[common.SchedulePage](t, f.get(t, path, "client", 200))
+	if len(first.Items) != 1 || first.NextCursor == nil {
+		t.Fatalf("first page: %+v", first)
+	}
+	next := loanJSON[common.SchedulePage](t, f.get(t, path+"&cursor="+*first.NextCursor, "client", 200))
+	if len(next.Items) != 1 || first.Items[0].Id == next.Items[0].Id || !first.Items[0].DueDate.Equal(next.Items[0].DueDate.Time) {
+		t.Fatalf("same-date entries collapsed: %+v %+v", first.Items, next.Items)
+	}
+}

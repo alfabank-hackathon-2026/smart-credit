@@ -19,6 +19,7 @@ func readQuery(agentID uuid.UUID) sq.SelectBuilder {
 		"id", "assistance_id", "assistance_request_id", "org_id", "need_id",
 		"application_id", "request_version", "agent_id", "version", "status",
 		"offered_at", "expires_at", "grant_id", "grant_version", "reason",
+		"COALESCE((SELECT jsonb_agg(item) FROM jsonb_array_elements((SELECT milestones FROM assistance_requests WHERE assistance_id=assignments.assistance_id)) item WHERE item->>'agent_id'=assignments.agent_id::text),'[]'::jsonb)",
 	).From("assignments").Where(sq.Eq{"agent_id": agentID}).PlaceholderFormat(sq.Dollar)
 }
 
@@ -29,7 +30,7 @@ func scanAssignment(row pgx.Row) (domain.Assignment, error) {
 		&assignment.ID, &assignment.AssistanceID, &assignment.RequestID, &assignment.OrgID,
 		&assignment.Scope.NeedID, &assignment.Scope.ApplicationID, &assignment.RequestVersion,
 		&assignment.AgentID, &assignment.Version, &assignment.Status, &assignment.OfferedAt,
-		&assignment.ExpiresAt, &assignment.GrantID, &assignment.GrantVersion, &reason,
+		&assignment.ExpiresAt, &assignment.GrantID, &assignment.GrantVersion, &reason, &assignment.History,
 	)
 	if reason != nil {
 		assignment.Reason = *reason

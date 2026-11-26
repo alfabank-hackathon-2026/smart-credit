@@ -158,7 +158,7 @@ func TestAssistanceFromDraftAndDeletion(t *testing.T) {
 	if event.GetAssistanceRequested().GetAssistance().GetScope().GetApplicationId() != draft.String() {
 		t.Fatalf("unexpected opening event: %v", event)
 	}
-	repo := applicationrepo.New(applicationrepo.Adapt(f.db), t.TempDir())
+	repo := applicationrepo.New(applicationrepo.Adapt(f.db), testutil.Documents(t))
 	if err := repo.Delete(t.Context(), model.DeleteApplicationParams{OrgID: f.org, ApplicationID: draft, ExpectedVersion: 2}); err != nil {
 		t.Fatal(err)
 	}

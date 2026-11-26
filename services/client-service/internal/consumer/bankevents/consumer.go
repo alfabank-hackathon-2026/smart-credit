@@ -29,6 +29,9 @@ func New(brokers []string, group string, receiver Receiver) (*stream.Consumer, e
 		if record.Topic != topic {
 			return "", "", fmt.Errorf("unexpected Kafka topic %q", record.Topic)
 		}
+		if len(record.Value) > 1024*1024 {
+			return "", "", errors.New("bank event exceeds 1 MiB")
+		}
 		event := new(eventspb.Event)
 		if err := proto.Unmarshal(record.Value, event); err != nil {
 			return "", "", fmt.Errorf("decode protobuf event: %w", err)

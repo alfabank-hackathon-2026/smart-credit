@@ -8,16 +8,17 @@ RUN go mod download
 COPY . .
 
 ARG SERVICE_PATH
-RUN test -n "${SERVICE_PATH}" && \
+ARG COMMAND_PATH=cmd/service
+RUN --mount=type=cache,target=/root/.cache/go-build test -n "${SERVICE_PATH}" && \
     CGO_ENABLED=0 GOOS=linux go build \
       -trimpath \
       -ldflags="-s -w" \
       -o /out/service \
-      "./${SERVICE_PATH}/cmd/service"
+      "./${SERVICE_PATH}/${COMMAND_PATH}"
 
 FROM builder AS auth-keygen-builder
 
-RUN CGO_ENABLED=0 GOOS=linux go build \
+RUN --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=linux go build \
       -trimpath \
       -ldflags="-s -w" \
       -o /out/keygen \

@@ -10,28 +10,29 @@ import (
 )
 
 type Application struct {
-	PurposeDescription        string                     `json:"purpose_description,omitempty"`
-	RequirementsReferenceDate *time.Time                 `json:"requirements_reference_date,omitempty"`
-	RequirementsPlan          *commonpb.RequirementsPlan `json:"requirements_plan,omitempty"`
-	ID                        uuid.UUID                  `json:"id"`
-	ProductID                 uuid.UUID                  `json:"product_id"`
-	ProductVersion            int64                      `json:"product_version"`
-	Company                   Company                    `json:"company"`
-	Form                      *ApplicationForm           `json:"form,omitempty"`
-	Status                    string                     `json:"status"`
-	StageLabel                string                     `json:"stage_label"`
-	NextAction                string                     `json:"next_action"`
-	AllowedActions            []string                   `json:"allowed_actions"`
-	PendingAction             *string                    `json:"pending_action,omitempty"`
-	Documents                 []ApplicationDocument      `json:"documents"`
-	InfoRequest               *ApplicationInfoRequest    `json:"info_request,omitempty"`
-	Offer                     *ApplicationOffer          `json:"offer,omitempty"`
-	LoanID                    *uuid.UUID                 `json:"loan_id,omitempty"`
-	Securities                []common.SecurityItem      `json:"securities,omitempty"`
-	PublicReason              *string                    `json:"public_reason,omitempty"`
-	CreatedAt                 time.Time                  `json:"created_at"`
-	UpdatedAt                 time.Time                  `json:"updated_at"`
-	Version                   int64                      `json:"version"`
+	DraftFields               *common.ApplicationFormPatch `json:"draft_fields,omitempty"`
+	PurposeDescription        string                       `json:"purpose_description,omitempty"`
+	RequirementsReferenceDate *time.Time                   `json:"requirements_reference_date,omitempty"`
+	RequirementsPlan          *commonpb.RequirementsPlan   `json:"requirements_plan,omitempty"`
+	ID                        uuid.UUID                    `json:"id"`
+	ProductID                 uuid.UUID                    `json:"product_id"`
+	ProductVersion            int64                        `json:"product_version"`
+	Company                   Company                      `json:"company"`
+	Form                      *ApplicationForm             `json:"form,omitempty"`
+	Status                    string                       `json:"status"`
+	StageLabel                string                       `json:"stage_label"`
+	NextAction                string                       `json:"next_action"`
+	AllowedActions            []string                     `json:"allowed_actions"`
+	PendingAction             *string                      `json:"pending_action,omitempty"`
+	Documents                 []ApplicationDocument        `json:"documents"`
+	InfoRequest               *ApplicationInfoRequest      `json:"info_request,omitempty"`
+	Offer                     *ApplicationOffer            `json:"offer,omitempty"`
+	LoanID                    *uuid.UUID                   `json:"loan_id,omitempty"`
+	Securities                []common.SecurityItem        `json:"securities,omitempty"`
+	PublicReason              *string                      `json:"public_reason,omitempty"`
+	CreatedAt                 time.Time                    `json:"created_at"`
+	UpdatedAt                 time.Time                    `json:"updated_at"`
+	Version                   int64                        `json:"version"`
 }
 
 type ApplicationListItem struct {
@@ -61,8 +62,10 @@ type ApplicationDocument struct {
 	Sha256        string     `json:"sha256"`
 	IsMock        bool       `json:"is_mock"`
 	UploadedAt    time.Time  `json:"uploaded_at"`
+	StorageBucket string     `json:"-"`
+	ContentType   string     `json:"content_type,omitempty"`
 	StorageKey    string     `json:"-"`
-	SizeBytes     int64      `json:"-"`
+	SizeBytes     int64      `json:"size_bytes,omitempty"`
 }
 
 type ApplicationInfoRequest struct {

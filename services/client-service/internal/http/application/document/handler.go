@@ -47,7 +47,7 @@ func (h *Handler) Handle(ctx context.Context, request generated.AddApplicationDo
 	return generated.AddApplicationDocument201JSONResponse{
 		Id: document.ID, DocumentType: common.DocumentType(document.DocumentType),
 		FileName: document.FileName, Sha256: document.Sha256, IsMock: document.IsMock,
-		UploadedAt: document.UploadedAt, RequirementId: document.RequirementID, CoveragePeriod: profile.CoverageHTTP(document.CoverageFrom, document.CoverageTo),
+		ContentType: &document.ContentType, SizeBytes: &document.SizeBytes, UploadedAt: document.UploadedAt, RequirementId: document.RequirementID, CoveragePeriod: profile.CoverageHTTP(document.CoverageFrom, document.CoverageTo),
 	}, nil
 }
 
@@ -151,4 +151,11 @@ type problemResponse struct{ common.Problem }
 func (r problemResponse) VisitAddApplicationDocumentResponse(w http.ResponseWriter) error {
 	domainerror.Write(w, r.Problem)
 	return nil
+}
+
+// ParseUpload preserves the streaming multipart reader and bounded buffer for
+// temporary agent documents; it never invokes ParseMultipartForm or disk storage.
+func ParseUpload(reader *multipart.Reader) (model.AddApplicationDocumentParams, error) {
+	value, err := parseMultipart(reader)
+	return model.AddApplicationDocumentParams{DocumentType: value.DocumentType, FileName: value.FileName, Content: value.Content, RequirementID: value.RequirementID, CoverageFrom: value.CoverageFrom, CoverageTo: value.CoverageTo}, err
 }

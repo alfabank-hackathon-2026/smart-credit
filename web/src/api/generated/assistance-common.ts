@@ -86,8 +86,16 @@ export interface components {
             /** Format: date-time */
             assignment_projection_updated_at?: string;
         } & unknown;
+        AssistanceHistoryItem: {
+            /** @enum {string} */
+            stage: "RECOMMENDATION_ACCEPTED" | "PACKAGE_APPLIED" | "APPLICATION_SUBMITTED" | "INFO_PROVIDED" | "APPLICATION_TERMINAL";
+            application_id: components["schemas"]["schemas-Id"];
+            resource_id: components["schemas"]["schemas-Id"];
+            occurred_at: components["schemas"]["Timestamp"];
+        };
         /** @description Без финансов, документов и имени компании до активации. expires_at ограничивает только OFFERED; PENDING_ACTIVATION не истекает по этому таймеру. ACTIVE требует grant_id/grant_version. */
         Assignment: {
+            history?: components["schemas"]["AssistanceHistoryItem"][];
             /** Format: uuid */
             assignment_id: string;
             /** Format: int64 */
@@ -169,6 +177,13 @@ export interface components {
          * @enum {string}
          */
         PurposeTag: "WORKING_CAPITAL" | "EQUIPMENT" | "EXPANSION" | "OTHER";
+        /** Format: uuid */
+        "schemas-Id": string;
+        /**
+         * Format: date-time
+         * @description RFC 3339, UTC.
+         */
+        Timestamp: string;
     };
     responses: never;
     parameters: {

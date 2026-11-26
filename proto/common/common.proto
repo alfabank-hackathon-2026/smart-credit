@@ -379,3 +379,14 @@ message LoanTransaction {
   google.protobuf.Timestamp posted_at = 8;
   optional string request_id = 9;
 }
+
+// Authoritative client-side assistance context, not a reward decision.
+message AssistanceContext {
+  string assistance_id = 1;
+  string assignment_id = 2;
+  string grant_id = 3;
+  int64 grant_version = 4;
+  string agent_id = 5;
+  optional string recommendation_id = 6;
+  optional string change_set_id = 7;
+}

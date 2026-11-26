@@ -2,69 +2,45 @@ package application
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/storage"
 )
 
 func (r *Repository) GetDocumentContent(ctx context.Context, params model.GetDocumentContentParams) (model.DocumentContent, error) {
 	var document model.DocumentContent
-	var storageKey string
-	var sizeBytes int64
-	err := r.db.QueryRow(ctx, `
-		SELECT d.file_name, d.storage_key, d.size_bytes
-		FROM application_documents d
-		JOIN applications a ON a.id = d.application_id
-		WHERE d.id = $2 AND d.application_id = $1
-		  AND a.submitted_at IS NOT NULL AND a.status <> 'DRAFT'`,
-		params.ApplicationID, params.DocumentID).Scan(&document.FileName, &storageKey, &sizeBytes)
+	var bucket, key, expectedHash string
+	var size int64
+	err := r.db.QueryRow(ctx, `SELECT d.file_name,d.storage_bucket,d.storage_key,d.size_bytes,d.sha256
+ FROM application_documents d JOIN applications a ON a.id=d.application_id
+ WHERE d.id=$2 AND d.application_id=$1 AND (($3::uuid<>'00000000-0000-0000-0000-000000000000' AND a.org_id=$3) OR ($3::uuid='00000000-0000-0000-0000-000000000000' AND a.submitted_at IS NOT NULL AND a.status<>'DRAFT'))`, params.ApplicationID, params.DocumentID, params.OrgID).Scan(&document.FileName, &bucket, &key, &size, &expectedHash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return model.DocumentContent{}, domain.ErrDocumentNotFound
 	}
 	if err != nil {
-		return model.DocumentContent{}, fmt.Errorf("fetch document content metadata: %w", err)
+		return model.DocumentContent{}, fmt.Errorf("fetch document metadata: %w", err)
 	}
-	expectedKey := filepath.ToSlash(filepath.Join(params.ApplicationID.String(), params.DocumentID.String()))
-	if storageKey != expectedKey {
-		return model.DocumentContent{}, domain.ErrDocumentNotFound
+	if r.storage == nil || bucket == "" || size <= 0 || size > 5*1024*1024 {
+		return model.DocumentContent{}, storage.ErrUnavailable
 	}
-	root, err := os.OpenRoot(r.storageDir)
-	if errors.Is(err, os.ErrNotExist) {
-		return model.DocumentContent{}, domain.ErrDocumentNotFound
-	}
+	reader, err := r.storage.Get(ctx, bucket, key)
 	if err != nil {
-		return model.DocumentContent{}, fmt.Errorf("open document storage: %w", err)
+		return model.DocumentContent{}, storage.ErrUnavailable
 	}
-	defer func() { _ = root.Close() }()
-	name := filepath.FromSlash(storageKey)
-	info, err := root.Lstat(name)
-	if errors.Is(err, os.ErrNotExist) || (err == nil && !info.Mode().IsRegular()) {
-		return model.DocumentContent{}, domain.ErrDocumentNotFound
+	defer func() { _ = reader.Close() }()
+	content, err := io.ReadAll(io.LimitReader(reader, size+1))
+	hash := sha256.Sum256(content)
+	if err != nil || int64(len(content)) != size || hex.EncodeToString(hash[:]) != expectedHash {
+		return model.DocumentContent{}, storage.ErrUnavailable
 	}
-	if err != nil {
-		return model.DocumentContent{}, fmt.Errorf("stat document content: %w", err)
-	}
-	file, err := root.Open(name)
-	if errors.Is(err, os.ErrNotExist) {
-		return model.DocumentContent{}, domain.ErrDocumentNotFound
-	}
-	if err != nil {
-		return model.DocumentContent{}, fmt.Errorf("open document content: %w", err)
-	}
-	defer func() { _ = file.Close() }()
-	document.Content, err = io.ReadAll(io.LimitReader(file, sizeBytes+1))
-	if err != nil {
-		return model.DocumentContent{}, fmt.Errorf("read document content: %w", err)
-	}
-	if int64(len(document.Content)) != sizeBytes {
-		return model.DocumentContent{}, errors.New("document content size does not match metadata")
-	}
+	document.Content = content
 	return document, nil
 }

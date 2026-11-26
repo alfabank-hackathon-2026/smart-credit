@@ -24,6 +24,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/client/applications/{application_id}/documents/{document_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Скачать оригинал документа своей заявки
+         * @description Требует роль CLIENT. org_id берётся из JWT; документ доступен только владельцу заявки, включая черновик. Сбой S3 возвращает 503; bucket/key не публикуются.
+         */
+        get: operations["getApplicationDocumentContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/healthz": {
         parameters: {
             query?: never;
@@ -331,6 +351,7 @@ export interface components {
             credit_request?: components["schemas"]["CreditRequest"];
         };
         ClientApplication: {
+            draft_fields?: components["schemas"]["ApplicationFormPatch"];
             purpose_description?: components["schemas"]["PurposeDescription"];
             id: components["schemas"]["Id"];
             product_id: components["schemas"]["Id"];
@@ -702,6 +723,46 @@ export interface components {
 export type $defs = Record<string, never>;
 export interface operations {
     getInternalApplicationDocumentContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: components["parameters"]["ApplicationId"];
+                document_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Исходное содержимое файла. Content-Type соответствует формату (PDF, изображение, Office, CSV или TXT); для неизвестного формата — application/octet-stream. Ответ не кешируется. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    "Cache-Control"?: string;
+                    "X-Content-Type-Options"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Не удалось прочитать файл из хранилища. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getApplicationDocumentContent: {
         parameters: {
             query?: never;
             header?: never;
