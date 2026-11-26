@@ -1,51 +1,36 @@
 name: Deploy final server
 
 on:
-  push:
+  workflow_run:
+    workflows: [Agent service CI, Assistant, Auth service, Bank service CI, Client service, Scoring, Web]
     branches: [main]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
 
 concurrency:
   group: smart-credit-final
-  queue: max
+  cancel-in-progress: false
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.FINAL_DEPLOY_ENABLED == 'true')
-    runs-on: ubuntu-latest
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (vars.FINAL_DEPLOY_ENABLED == 'true' && github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.conclusion == 'success'))
+    runs-on: smart-credit-ci
     timeout-minutes: 65
-    environment: smart-credit-final
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Deploy main and verify final server
+      - name: Deploy verified main on the VPS
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          FINAL_DEPLOY_SSH_KEY: ${{ secrets.FINAL_DEPLOY_SSH_KEY }}
-          FINAL_DEPLOY_KNOWN_HOSTS: ${{ vars.FINAL_DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
           set -euo pipefail
-          main_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
-          if [[ $main_sha != "$GITHUB_SHA" ]]; then
-            echo 'This run was superseded by a newer main revision.'
-            exit 0
-          fi
-
-          test -n "$FINAL_DEPLOY_SSH_KEY" || { echo 'Missing FINAL_DEPLOY_SSH_KEY environment secret'; exit 1; }
-          test -n "$FINAL_DEPLOY_KNOWN_HOSTS" || { echo 'Missing FINAL_DEPLOY_KNOWN_HOSTS environment variable'; exit 1; }
-          umask 077
-          ssh_dir=$(mktemp -d)
-          trap 'rm -rf "$ssh_dir"' EXIT
-          printf '%s\n' "$FINAL_DEPLOY_SSH_KEY" > "$ssh_dir/key"
-          printf '%s\n' "$FINAL_DEPLOY_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
-          git archive --format=tar "$GITHUB_SHA" | ssh -T \
-            -i "$ssh_dir/key" -o IdentitiesOnly=yes -o BatchMode=yes \
-            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$ssh_dir/known_hosts" \
-            -o GlobalKnownHostsFile=/dev/null \
-            -o ConnectTimeout=15 -o ServerAliveInterval=30 -o ServerAliveCountMax=10 \
-            root@212.113.117.16 "deploy $GITHUB_SHA"
+          printf '%s\n%s\n' "$DEPLOY_SHA" "$GH_TOKEN" | sudo -n /usr/local/sbin/smart-credit-deploy-main
