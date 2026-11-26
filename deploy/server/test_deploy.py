@@ -41,6 +41,20 @@ class ArchiveTests(unittest.TestCase):
             self.assertIn("export RELEASE_TAG=smoke-release\n", wrapper.read_text())
             self.assertTrue(wrapper.stat().st_mode & stat.S_IXUSR)
 
+    def test_agent_identity_is_reused_and_mismatches_rejected(self):
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder) / "identity"
+            deploy.ensure_agent_identity(directory)
+            private = (directory / "private.pem").read_bytes()
+            self.assertEqual(stat.S_IMODE(directory.stat().st_mode), 0o700)
+            deploy.ensure_agent_identity(directory)
+            self.assertEqual((directory / "private.pem").read_bytes(), private)
+            public = directory / "public.pem"
+            public.chmod(0o600)
+            public.write_text("mismatched")
+            with self.assertRaisesRegex(RuntimeError, "do not match"):
+                deploy.ensure_agent_identity(directory)
+
     def test_s3_credentials_are_generated_once_and_not_logged(self):
         defaults = {"CLIENT_S3_ACCESS_KEY": "smart-credit-local", "CLIENT_S3_SECRET_KEY": "local-example-secret"}
         first = deploy.s3_credentials(defaults, {})
