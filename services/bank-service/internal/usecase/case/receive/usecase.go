@@ -187,9 +187,6 @@ func parseApplicationSnapshots(event *eventspb.Event, input Input) (Input, error
 			}
 			input.RequirementsReferenceDate = &date
 		}
-		if company != nil && company.GetProfileSchemaVersion() == 2 && input.RequirementsReferenceDate == nil {
-			return Input{}, fmt.Errorf("%w: missing requirements_reference_date", ErrInvalidEvent)
-		}
 	} else {
 		input.InfoProvided = true
 		requestID, err := nonzeroUUID(provided.GetRequestId())

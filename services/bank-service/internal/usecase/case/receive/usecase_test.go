@@ -98,11 +98,25 @@ func TestParseSubmittedPinsProfileReferenceDate(t *testing.T) {
 	if input.RequirementsReferenceDate == nil || input.RequirementsReferenceDate.Format("2006-01-02") != "2026-10-01" {
 		t.Fatalf("reference date = %v", input.RequirementsReferenceDate)
 	}
-	for _, value := range []string{"", "2026-10-27", "2026-02-30"} {
+	for _, value := range []string{"2026-10-27", "2026-02-30"} {
 		submitted.RequirementsReferenceDate = value
 		if _, err := parse(event); !errors.Is(err, ErrInvalidEvent) {
 			t.Fatalf("date %q accepted: %v", value, err)
 		}
+	}
+}
+
+func TestParseSubmittedAllowsProfileV2WithoutReferenceDate(t *testing.T) {
+	event := submittedEvent()
+	version := int32(2)
+	event.GetApplicationSubmitted().Company.ProfileSchemaVersion = &version
+
+	input, err := parse(event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if input.ProfileSchemaVersion != version || input.RequirementsReferenceDate != nil {
+		t.Fatalf("profile version = %d, reference date = %v", input.ProfileSchemaVersion, input.RequirementsReferenceDate)
 	}
 }
 
