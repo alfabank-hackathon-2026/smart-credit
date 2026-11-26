@@ -51,7 +51,7 @@ func New(
 	authenticated := authmiddleware.RequireAgent(verifier, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet && r.URL.Path == "/agent/assignments" {
 			for name, values := range r.URL.Query() {
-				if (name != "cursor" && name != "limit" && name != "status") || len(values) != 1 {
+				if (name != "cursor" && name != "limit" && name != "status" && name != "skip_revoked") || len(values) != 1 {
 					httpjson.Problem(w, http.StatusBadRequest, "INVALID_REQUEST_PARAMETER")
 
 					return

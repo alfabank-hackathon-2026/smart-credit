@@ -27,6 +27,9 @@ func (h *Handler) List(ctx context.Context, request generated.ListAgentAssignmen
 	}
 
 	input := read.Input{AgentID: agentID, Cursor: request.Params.Cursor, Limit: request.Params.Limit}
+	if request.Params.SkipRevoked != nil {
+		input.SkipRevoked = *request.Params.SkipRevoked
+	}
 	if request.Params.Status != nil {
 		if *request.Params.Status == "" {
 			return nil, domain.ErrInvalidAssignmentQuery

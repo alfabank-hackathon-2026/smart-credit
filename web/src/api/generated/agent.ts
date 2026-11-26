@@ -328,6 +328,8 @@ export interface operations {
                 /** @description Непрозрачный курсор из предыдущего ответа. */
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];
+                /** @description Скрыть ACTIVE-строки, для которых client-service подтвердил отсутствие доступа. Если проверка недоступна, весь запрос завершается с 503. */
+                skip_revoked?: boolean;
                 status?: components["schemas"]["AssignmentStatus"];
             };
             header?: never;
