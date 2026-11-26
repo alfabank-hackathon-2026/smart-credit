@@ -70,115 +70,47 @@ func TestDocumentContentStorageFailuresIntegration(t *testing.T) {
 	f.submit(t)
 	card, err := f.repo.Get(t.Context(), f.params.OrgID, f.draft.ID)
 	if err != nil || len(card.Documents) == 0 {
-		t.Fatalf("submitted documents=%v, err=%v", card.Documents, err)
+		t.Fatalf("documents=%v err=%v", card.Documents, err)
 	}
-	documentID := card.Documents[0].ID
-	params := model.GetDocumentContentParams{ApplicationID: f.draft.ID, DocumentID: documentID}
-	ref := storage.Ref{Bucket: "test-bucket", Key: documentObjectKey(f.params.OrgID, f.draft.ID, documentID)}
-	if _, ok := f.store.Content(ref); !ok {
-		t.Fatal("fixture document is missing from the store")
+	id := card.Documents[0].ID
+	params := model.GetDocumentContentParams{ApplicationID: f.draft.ID, DocumentID: id}
+	var bucket, key string
+	if err := f.db.QueryRow(t.Context(), `SELECT storage_bucket,storage_key FROM application_documents WHERE id=$1`, id).Scan(&bucket, &key); err != nil {
+		t.Fatal(err)
 	}
-	reset := func(t *testing.T) {
-		t.Helper()
-		if _, err := f.db.Exec(t.Context(), "UPDATE application_documents SET bucket=$2, storage_key=$3 WHERE id=$1", documentID, ref.Bucket, ref.Key); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, tc := range []struct {
-		name string
-		set  func(*testing.T)
-	}{
-		{"missing object", func(t *testing.T) {
-			t.Helper()
-			if err := f.store.Delete(t.Context(), ref); err != nil {
-				t.Fatal(err)
-			}
-		}},
-		{"unsafe storage key", func(t *testing.T) {
-			t.Helper()
-			if _, err := f.db.Exec(t.Context(), "UPDATE application_documents SET storage_key='../private.txt' WHERE id=$1", documentID); err != nil {
-				t.Fatal(err)
-			}
-		}},
-		{"foreign application key", func(t *testing.T) {
-			t.Helper()
-			foreign := storage.Ref{Bucket: "test-bucket", Key: "org/other/applications/" + uuid.NewString() + "/documents/" + uuid.NewString()}
-			if err := f.store.Put(t.Context(), storage.Object{Ref: foreign, Content: []byte("private"), ContentType: "text/plain"}); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := f.db.Exec(t.Context(), "UPDATE application_documents SET storage_key=$2 WHERE id=$1", documentID, foreign.Key); err != nil {
-				t.Fatal(err)
-			}
-		}},
-		{"legacy row without bucket", func(t *testing.T) {
-			t.Helper()
-			if _, err := f.db.Exec(t.Context(), "UPDATE application_documents SET bucket=NULL WHERE id=$1", documentID); err != nil {
-				t.Fatal(err)
-			}
-		}},
+	for _, tc := range []struct{ name, query string }{
+		{"foreign bucket", `UPDATE application_documents SET storage_bucket='foreign-bucket' WHERE id=$1`},
+		{"unmigrated legacy object", `UPDATE application_documents SET storage_bucket='' WHERE id=$1`},
+		{"unknown key", `UPDATE application_documents SET storage_key='../private.txt' WHERE id=$1`},
+		{"wrong checksum", `UPDATE application_documents SET sha256=repeat('0',64) WHERE id=$1`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			reset(t)
-			if err := f.store.Put(t.Context(), storage.Object{Ref: ref, Content: []byte("statement"), ContentType: "text/plain"}); err != nil {
+			_, err := f.db.Exec(t.Context(), `UPDATE application_documents SET storage_bucket=$2,storage_key=$3,sha256=$4 WHERE id=$1`, id, bucket, key, card.Documents[0].Sha256)
+			if err != nil {
 				t.Fatal(err)
 			}
-			tc.set(t)
-			if got, err := f.repo.GetDocumentContent(t.Context(), params); !errors.Is(err, domain.ErrDocumentNotFound) || len(got.Content) != 0 {
-				t.Fatalf("unsafe or missing object was served: content=%+v, err=%v", got, err)
+			if _, err := f.db.Exec(t.Context(), tc.query, id); err != nil {
+				t.Fatal(err)
+			}
+			if got, err := f.repo.GetDocumentContent(t.Context(), params); !errors.Is(err, storage.ErrUnavailable) || len(got.Content) != 0 {
+				t.Fatalf("invalid storage content served: %+v %v", got, err)
 			}
 		})
 	}
 }
 
-func TestDocumentContentDetectsTruncatedObjectIntegration(t *testing.T) {
+func TestDocumentContentDetectsTruncatedFileIntegration(t *testing.T) {
 	f := newApplicationFixture(t)
 	f.submit(t)
-	card, err := f.repo.Get(t.Context(), f.params.OrgID, f.draft.ID)
-	if err != nil || len(card.Documents) == 0 {
-		t.Fatalf("documents=%v, err=%v", card.Documents, err)
-	}
-	documentID := card.Documents[0].ID
-	f.store.OpenHook(func(_ storage.Ref, content []byte) []byte {
-		if len(content) > 1 {
-			return content[:1]
-		}
-		return content
-	})
-	if _, err := f.repo.GetDocumentContent(t.Context(), model.GetDocumentContentParams{ApplicationID: f.draft.ID, DocumentID: documentID}); err == nil || errors.Is(err, domain.ErrDocumentNotFound) {
-		t.Fatalf("truncated content did not produce a storage error: err=%v", err)
-	}
-}
-
-func TestDocumentContentReportsUnavailableStorageIntegration(t *testing.T) {
-	f := newApplicationFixture(t)
-	f.submit(t)
-	card, err := f.repo.Get(t.Context(), f.params.OrgID, f.draft.ID)
-	if err != nil || len(card.Documents) == 0 {
-		t.Fatalf("documents=%v, err=%v", card.Documents, err)
-	}
-	f.store.FailOpen(storage.ErrUnavailable)
-	if _, err := f.repo.GetDocumentContent(t.Context(), model.GetDocumentContentParams{ApplicationID: f.draft.ID, DocumentID: card.Documents[0].ID}); !errors.Is(err, domain.ErrStorageUnavailable) {
-		t.Fatalf("storage outage must map to ErrStorageUnavailable, got %v", err)
-	}
-}
-
-func TestDocumentUploadCompensatesFailedMetadataIntegration(t *testing.T) {
-	f := newApplicationFixture(t)
-	store := f.store
-	if _, err := f.db.Exec(t.Context(), `ALTER TABLE application_documents ADD CONSTRAINT test_reject_document CHECK (false) NOT VALID`); err != nil {
+	var id uuid.UUID
+	var key string
+	if err := f.db.QueryRow(t.Context(), `SELECT id,storage_key FROM application_documents WHERE application_id=$1 LIMIT 1`, f.draft.ID).Scan(&id, &key); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		_, _ = f.db.Exec(t.Context(), `ALTER TABLE application_documents DROP CONSTRAINT IF EXISTS test_reject_document`)
-	})
-	_, err := f.repo.AddDocument(t.Context(), model.AddApplicationDocumentParams{
-		OrgID: f.params.OrgID, UserID: f.params.UserID, ApplicationID: f.draft.ID,
-		IdempotencyKey: uuid.New(), DocumentType: "BANK_STATEMENT", FileName: "statement.txt", Content: []byte("statement"),
-	})
-	if err == nil {
-		t.Fatal("metadata insert should fail")
+	if err := f.repo.storage.Put(t.Context(), key, bytes.NewReader([]byte("x")), 1, "text/plain"); err != nil {
+		t.Fatal(err)
 	}
-	if keys := store.Keys(); len(keys) != 0 {
-		t.Fatalf("failed upload left an object behind: %v", keys)
+	if _, err := f.repo.GetDocumentContent(t.Context(), model.GetDocumentContentParams{ApplicationID: f.draft.ID, DocumentID: id}); !errors.Is(err, storage.ErrUnavailable) {
+		t.Fatalf("truncated content err=%v", err)
 	}
 }

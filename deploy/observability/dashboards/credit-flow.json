@@ -60,6 +60,18 @@
       "tooltip": "",
       "type": "link",
       "url": "/d/smart-credit-diagnostics"
+    },
+    {
+      "asDropdown": false,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "Нагрузочное тестирование",
+      "tooltip": "",
+      "type": "link",
+      "url": "/d/smart-credit-load"
     }
   ],
   "panels": [
@@ -257,7 +269,7 @@
       "gridPos": {
         "x": 0,
         "y": 6,
-        "w": 12,
+        "w": 24,
         "h": 8
       },
       "datasource": {
@@ -319,9 +331,9 @@
       "title": "Возраст активных этапов",
       "type": "timeseries",
       "gridPos": {
-        "x": 12,
-        "y": 6,
-        "w": 12,
+        "x": 0,
+        "y": 14,
+        "w": 24,
         "h": 8
       },
       "datasource": {
@@ -383,8 +395,8 @@
       "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 14,
-        "w": 12,
+        "y": 22,
+        "w": 24,
         "h": 8
       },
       "datasource": {
@@ -447,9 +459,9 @@
       "title": "Длительность банковских операций · p95",
       "type": "timeseries",
       "gridPos": {
-        "x": 12,
-        "y": 14,
-        "w": 12,
+        "x": 0,
+        "y": 30,
+        "w": 24,
         "h": 8
       },
       "datasource": {
@@ -512,7 +524,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 22,
+        "y": 38,
         "w": 24,
         "h": 1
       },
@@ -524,8 +536,8 @@
       "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 23,
-        "w": 12,
+        "y": 39,
+        "w": 24,
         "h": 8
       },
       "datasource": {
@@ -718,9 +730,9 @@
       "title": "Возраст старейшего события по сервисам",
       "type": "timeseries",
       "gridPos": {
-        "x": 12,
-        "y": 23,
-        "w": 12,
+        "x": 0,
+        "y": 47,
+        "w": 24,
         "h": 8
       },
       "datasource": {
@@ -901,8 +913,8 @@
       "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 31,
-        "w": 12,
+        "y": 55,
+        "w": 24,
         "h": 8
       },
       "datasource": {
@@ -952,7 +964,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "kafka_consumer_group_lag_sum_ratio",
+          "expr": "kafka_consumer_group_lag_sum_ratio{group=~\"(client|bank)-service\"}",
           "legendFormat": "{{group}} · {{topic}}",
           "exemplar": false,
           "range": true
@@ -971,9 +983,9 @@
       "title": "Ошибки Kafka",
       "type": "timeseries",
       "gridPos": {
-        "x": 12,
-        "y": 31,
-        "w": 12,
+        "x": 0,
+        "y": 63,
+        "w": 24,
         "h": 8
       },
       "datasource": {

@@ -77,3 +77,27 @@ func contentType(name string, content []byte) string {
 		return http.DetectContentType(content)
 	}
 }
+
+func (h *Handler) HandleClient(ctx context.Context, request generated.GetApplicationDocumentContentRequestObject) generated.GetApplicationDocumentContentResponseObject {
+	actor, ok := middleware.Client(ctx)
+	if !ok {
+		return problemResponse{domainerror.Problem(ctx, 401, "UNAUTHORIZED", "Нужна сессия клиента.")}
+	}
+	if request.ApplicationId == uuid.Nil || request.DocumentId == uuid.Nil {
+		return problemResponse{domainerror.Problem(ctx, 400, "INVALID_DOCUMENT_REQUEST", "Проверьте ID заявки и документа.")}
+	}
+	document, err := h.usecase.Execute(ctx, model.GetDocumentContentParams{ApplicationID: request.ApplicationId, DocumentID: request.DocumentId, OrgID: actor.OrgID})
+	if err != nil {
+		return problemResponse{domainerror.Map(ctx, err)}
+	}
+	return documentResponse{document}
+}
+
+func (r documentResponse) VisitGetApplicationDocumentContentResponse(w http.ResponseWriter) error {
+	return r.VisitGetInternalApplicationDocumentContentResponse(w)
+}
+
+func (r problemResponse) VisitGetApplicationDocumentContentResponse(w http.ResponseWriter) error {
+	domainerror.Write(w, r.Problem)
+	return nil
+}

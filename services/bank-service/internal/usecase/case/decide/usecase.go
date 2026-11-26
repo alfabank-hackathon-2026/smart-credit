@@ -10,7 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/pkg/creditcalc"
+	domain "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/domain/loan"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
 )
 
@@ -23,6 +23,7 @@ var (
 )
 
 type Offer struct {
+	CreditTerms   *domain.Terms
 	ProductID     uuid.UUID
 	AmountKopecks int64
 	TermMonths    int
@@ -102,7 +103,7 @@ func (u *UseCase) Execute(ctx context.Context, input Input) (model.Case, error) 
 			text, err := u.assistant.Explain(ctx, facts)
 			if err == nil {
 				text = strings.TrimSpace(text)
-				if text != "" && validDecisionText(text, 1000) {
+				if text != "" && !strings.ContainsRune(text, '\x00') && utf8.RuneCountInString(text) <= 1000 {
 					input.ClientText = text
 				}
 			}
@@ -125,18 +126,18 @@ func Validate(in Input) error {
 	if in.CaseID == uuid.Nil || in.AnalystID == uuid.Nil || in.IdempotencyKey == uuid.Nil || in.ExpectedVersion < 1 {
 		return bad("invalid case, analyst, key or version")
 	}
-	if strings.TrimSpace(in.Comment) == "" || !validDecisionText(in.Comment, 2000) {
-		return bad("comment must contain 1–2000 valid characters")
+	if strings.TrimSpace(in.Comment) == "" || strings.ContainsRune(in.Comment, '\x00') || utf8.RuneCountInString(in.Comment) > 2000 {
+		return bad("comment must contain 1–2000 characters")
 	}
-	if !validDecisionText(in.PublicReason, 500) {
-		return bad("public_reason must contain at most 500 valid characters")
+	if strings.ContainsRune(in.PublicReason, '\x00') || utf8.RuneCountInString(in.PublicReason) > 500 {
+		return bad("public_reason exceeds 500 characters")
 	}
 	switch in.Outcome {
 	case "APPROVE", "COUNTER":
 		if in.Offer == nil || in.InfoRequest != nil {
 			return bad("offer is required and info_request is forbidden")
 		}
-		if in.Offer.ProductID == uuid.Nil || in.Offer.AmountKopecks <= 0 || in.Offer.AmountKopecks > creditcalc.MaxMoney || in.Offer.TermMonths <= 0 || in.Offer.TermMonths > math.MaxInt32 || in.Offer.RateBPS < 0 || in.Offer.RateBPS > math.MaxInt32 {
+		if in.Offer.ProductID == uuid.Nil || in.Offer.AmountKopecks <= 0 || in.Offer.AmountKopecks > domain.MaxMoney || in.Offer.TermMonths <= 0 || in.Offer.TermMonths > 60 || in.Offer.RateBPS < 0 || in.Offer.RateBPS > math.MaxInt32 {
 			return bad("invalid offer terms")
 		}
 		if in.Outcome == "COUNTER" && strings.TrimSpace(in.PublicReason) == "" {
@@ -159,8 +160,8 @@ func Validate(in Input) error {
 
 func validateInfoRequest(request *InfoRequest) error {
 	bad := func(message string) error { return fmt.Errorf("%w: %s", ErrValidation, message) }
-	if strings.TrimSpace(request.Message) == "" || !validDecisionText(request.Message, 1000) {
-		return bad("info_request.message must contain 1–1000 valid characters")
+	if strings.TrimSpace(request.Message) == "" || strings.ContainsRune(request.Message, '\x00') || utf8.RuneCountInString(request.Message) > 1000 {
+		return bad("info_request.message must contain 1–1000 characters")
 	}
 	if request.V2 {
 		if len(request.RequiredFields)+len(request.RequiredDocumentTypes) != 0 || len(request.RequirementIDs) == 0 {
@@ -186,7 +187,9 @@ func validateInfoRequest(request *InfoRequest) error {
 	}
 	for _, v := range request.RequiredDocumentTypes {
 		switch v {
-		case "BANK_STATEMENT", "BUSINESS_PLAN":
+		case "BANK_STATEMENT", "BUSINESS_PLAN", "ACCOUNTING_REPORT", "MANAGEMENT_REPORT",
+			"TAX_DECLARATION_USN", "TAX_DECLARATION_3NDFL", "INCOME_LEDGER", "PATENT",
+			"RECEIVABLES_PAYABLES", "GUARANTEE_AGREEMENT", "COLLATERAL_DOCUMENT":
 		default:
 			return bad("unknown document type")
 		}
@@ -196,8 +199,4 @@ func validateInfoRequest(request *InfoRequest) error {
 		docs[v] = true
 	}
 	return nil
-}
-
-func validDecisionText(text string, limit int) bool {
-	return utf8.ValidString(text) && !strings.ContainsRune(text, 0) && utf8.RuneCountInString(text) <= limit
 }

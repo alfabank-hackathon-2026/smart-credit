@@ -1,0 +1,36 @@
+name: Deploy final server
+
+on:
+  workflow_run:
+    workflows: [Agent service CI, Assistant, Auth service, Bank service CI, Client service, Scoring, Web]
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: smart-credit-final
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (vars.FINAL_DEPLOY_ENABLED == 'true' && github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.conclusion == 'success'))
+    runs-on: smart-credit-ci
+    timeout-minutes: 65
+    steps:
+      - name: Deploy verified main on the VPS
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          set -euo pipefail
+          printf '%s\n%s\n' "$DEPLOY_SHA" "$GH_TOKEN" | sudo -n /usr/local/sbin/smart-credit-deploy-main

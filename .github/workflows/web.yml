@@ -5,11 +5,15 @@ on:
   push:
     paths:
       - ".github/workflows/web.yml"
+      - ".github/workflows/deploy-final.yml"
+      - "deploy/server/deploy-main.py"
       - "api/**"
       - "web/**"
   pull_request:
     paths:
       - ".github/workflows/web.yml"
+      - ".github/workflows/deploy-final.yml"
+      - "deploy/server/deploy-main.py"
       - "api/**"
       - "web/**"
 
@@ -18,13 +22,19 @@ permissions:
 
 jobs:
   web:
-    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: smart-credit-ci
     timeout-minutes: 10
     defaults:
       run:
         working-directory: web
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify rootless Docker on the VPS
+        shell: bash
+        run: docker info --format '{{json .SecurityOptions}}' | grep -F 'name=rootless'
       - uses: actions/setup-node@v4
         with:
           node-version: 22.12.0

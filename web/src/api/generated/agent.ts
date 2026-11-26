@@ -124,6 +124,20 @@ export interface components {
     schemas: {
         /** @enum {string} */
         AssignmentStatus: "OFFERED" | "PENDING_ACTIVATION" | "ACTIVE" | "DECLINED" | "EXPIRED" | "ACTIVATION_REJECTED" | "CLOSED";
+        /** Format: uuid */
+        Id: string;
+        /**
+         * Format: date-time
+         * @description RFC 3339, UTC.
+         */
+        Timestamp: string;
+        AssistanceHistoryItem: {
+            /** @enum {string} */
+            stage: "RECOMMENDATION_ACCEPTED" | "PACKAGE_APPLIED" | "APPLICATION_SUBMITTED" | "INFO_PROVIDED" | "APPLICATION_TERMINAL";
+            application_id: components["schemas"]["Id"];
+            resource_id: components["schemas"]["Id"];
+            occurred_at: components["schemas"]["Timestamp"];
+        };
         /** @description need_id обязателен в обоих входах. application_id отсутствует до заявки. Scope выбирает client-service. Запрещены null/пустые UUID. При входе из черновика B1 создаёт/возвращает связанную потребность. */
         Scope: {
             /** Format: uuid */
@@ -133,6 +147,7 @@ export interface components {
         };
         /** @description Без финансов, документов и имени компании до активации. expires_at ограничивает только OFFERED; PENDING_ACTIVATION не истекает по этому таймеру. ACTIVE требует grant_id/grant_version. */
         Assignment: {
+            history?: components["schemas"]["AssistanceHistoryItem"][];
             /** Format: uuid */
             assignment_id: string;
             /** Format: int64 */
@@ -173,8 +188,6 @@ export interface components {
             code: string;
             trace_id: string;
         };
-        /** Format: uuid */
-        Id: string;
     };
     responses: {
         /** @description Некорректный JSON, UUID или обязательный заголовок. */
@@ -315,6 +328,8 @@ export interface operations {
                 /** @description Непрозрачный курсор из предыдущего ответа. */
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];
+                /** @description Скрыть ACTIVE-строки, для которых client-service подтвердил отсутствие доступа. Если проверка недоступна, весь запрос завершается с 503. */
+                skip_revoked?: boolean;
                 status?: components["schemas"]["AssignmentStatus"];
             };
             header?: never;

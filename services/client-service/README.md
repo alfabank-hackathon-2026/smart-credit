@@ -71,6 +71,34 @@ Kafka используется для outbox relay в `client.events` и про�
 после восстановления брокера.
 Демо-файлы сохраняются в локальный Docker volume `client_documents`.
 
+### Проверка разрешения агента
+
+`POST /internal/client/assistances/{assistance_id}/check-access` вызывается напрямую
+из `agent-service`. В `Authorization` передаётся Bearer JWT сервиса, в
+`X-Agent-Authorization` — Bearer JWT пользователя с ролью `AGENT`.
+Ручка читает актуальный grant из PostgreSQL и возвращает `200` с
+`Cache-Control: no-store` только для назначенного агента и точного scope.
+Чужое, закрытое или отозванное разрешение даёт `404`.
+
+Примените миграции `client-service` и передайте в его окружение
+`CLIENT_AGENT_SERVICE_JWT_PUBLIC_KEY_PATH` (путь к публичному RSA-ключу в PEM)
+и `CLIENT_AGENT_SERVICE_JWT_KEY_ID` (ожидаемый `kid`). Используйте отдельную от
+`auth-service` пару ключей. `CLIENT_AGENT_SERVICE_JWT_ISSUER` по умолчанию
+равен `agent-service`, `CLIENT_AGENT_SERVICE_JWT_MAX_TTL` — `2m`.
+Без настроенного сервисного ключа ручка возвращает `503` при предъявлении
+обоих Bearer-токенов.
+
+`POST /internal/client/assistances/{assistance_id}/activate-grant` принимает
+сервисный JWT и `Idempotency-Key`. Активация записывает grant и событие в одной
+транзакции. Отмена сопровождения или удаление черновика отзывает grant.
+[Контракт внутреннего API](../../api/client-assistance-internal.yaml).
+
+На брокере должны существовать топики `client.assistance.events` и `agent.events`.
+Сервис публикует из `assistance_outbox` в первый и читает статусы назначений из
+второго с группой `${CLIENT_KAFKA_CONSUMER_GROUP}-assignments`. Тест
+`TestAssistanceKafkaIntegration` запускается с `CLIENT_TEST_DATABASE_URL` и
+`CLIENT_TEST_KAFKA_BROKERS`, которые указывают на отдельные PostgreSQL и Kafka.
+
 В `FORMALIZING` карточка возвращает последнюю оферту в поле `offer`, включая
 её ID и условия, даже если банк больше не передаёт `active_offer`. Это позволяет
 вызвать `/sign` после обновления страницы без локального кеша браузера.
@@ -172,3 +200,11 @@ CI `.github/workflows/client.yml` выполняет `make client-test` при p
 `PATCH` принимает `purpose_description` (до 1000 Unicode-символов); отсутствие поля сохраняет текст, пустая строка очищает. Черновик может быть неполным, но отправка с `OTHER` требует непустого пояснения. Пояснение возвращается в `form.purpose_description`, а также в верхнем `purpose_description`, доступном даже до заполнения суммы/срока. В ответе на запрос банка используется `fields.purpose_description`. Банк получает текст в protobuf `ApplicationForm` и возвращает в `BankCase.application.purpose_description`.
 
 Перед выпуском применяются client-миграции `00004`, `00005` и bank-миграция `00008`. Сначала обновляются backend/consumers, затем UI с новым enum. Демо-сид публикует версию 2 универсального продукта с явной поддержкой `OTHER`, не меняя снимки старых заявок.
+
+### Запросы транша и погашения
+
+Маршруты `POST /client/loans/{loan_id}/tranche-requests` и `POST /client/loans/{loan_id}/repayments`
+сохраняют `PENDING` и команду в outbox одной транзакцией. Для публикации
+`TrancheRequested` и `RepaymentRequested` задайте `CLIENT_LOAN_EVENTS_ENABLED=true`
+в окружении процесса client-service после развёртывания consumer банка.
+По умолчанию команды по кредитам остаются в outbox до включения публикации.

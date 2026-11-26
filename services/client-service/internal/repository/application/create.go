@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
@@ -163,12 +164,12 @@ func fetchProduct(ctx context.Context, tx Tx, id uuid.UUID) (model.Product, erro
 	err := tx.QueryRow(ctx, `
 		SELECT id, version, code, name, description, purpose_tags,
 		       min_amount_kopecks, max_amount_kopecks, min_term_months,
-		       max_term_months, indicative_rate_bps, required_document_types, requirements_policy_version
+		       max_term_months, indicative_rate_bps, required_document_types, requirements_policy_version, financing_modes, security_kinds
 		FROM products WHERE id = $1`, id).Scan(
 		&product.ID, &product.Version, &product.Code, &product.Name, &product.Description,
 		&product.PurposeTags, &product.MinAmountKopecks, &product.MaxAmountKopecks,
 		&product.MinTermMonths, &product.MaxTermMonths, &product.IndicativeRateBps,
-		&product.RequiredDocumentTypes, &product.RequirementsPolicyVersion,
+		&product.RequiredDocumentTypes, &product.RequirementsPolicyVersion, &product.FinancingModes, &product.SecurityKinds,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return model.Product{}, domain.ErrProductNotFound
@@ -222,19 +223,21 @@ func snapshotCompany(v companySnapshotJSON) model.Company {
 }
 
 type productSnapshotJSON struct {
-	RequirementsPolicyVersion *string       `json:"requirements_policy_version,omitempty"`
-	ID                        uuid.UUID     `json:"id"`
-	Version                   int64         `json:"version"`
-	Code                      string        `json:"code"`
-	Name                      string        `json:"name"`
-	Description               string        `json:"description"`
-	PurposeTags               []string      `json:"purpose_tags"`
-	MinAmount                 moneySnapshot `json:"min_amount"`
-	MaxAmount                 moneySnapshot `json:"max_amount"`
-	MinTermMonths             int           `json:"min_term_months"`
-	MaxTermMonths             int           `json:"max_term_months"`
-	IndicativeRateBps         *int          `json:"indicative_rate_bps,omitempty"`
-	RequiredDocumentTypes     []string      `json:"required_document_types"`
+	RequirementsPolicyVersion *string                `json:"requirements_policy_version,omitempty"`
+	ID                        uuid.UUID              `json:"id"`
+	Version                   int64                  `json:"version"`
+	Code                      string                 `json:"code"`
+	Name                      string                 `json:"name"`
+	Description               string                 `json:"description"`
+	PurposeTags               []string               `json:"purpose_tags"`
+	MinAmount                 moneySnapshot          `json:"min_amount"`
+	MaxAmount                 moneySnapshot          `json:"max_amount"`
+	MinTermMonths             int                    `json:"min_term_months"`
+	MaxTermMonths             int                    `json:"max_term_months"`
+	IndicativeRateBps         *int                   `json:"indicative_rate_bps,omitempty"`
+	RequiredDocumentTypes     []string               `json:"required_document_types"`
+	FinancingModes            []common.FinancingMode `json:"financing_modes,omitempty"`
+	SecurityKinds             []common.SecurityKind  `json:"security_kinds,omitempty"`
 }
 
 func productSnapshot(value model.Product) productSnapshotJSON {
@@ -246,5 +249,6 @@ func productSnapshot(value model.Product) productSnapshotJSON {
 		MaxAmount:     moneySnapshot{AmountKopecks: value.MaxAmountKopecks, Currency: currencyRUB},
 		MinTermMonths: value.MinTermMonths, MaxTermMonths: value.MaxTermMonths,
 		IndicativeRateBps: value.IndicativeRateBps, RequiredDocumentTypes: value.RequiredDocumentTypes,
+		FinancingModes: value.FinancingModes, SecurityKinds: value.SecurityKinds,
 	}
 }

@@ -23,6 +23,7 @@ type Scope struct {
 }
 
 type Assistance struct {
+	Milestones         []AssistanceMilestone `json:"milestones,omitempty"`
 	ID                 uuid.UUID
 	RequestID          uuid.UUID
 	OrgID              uuid.UUID
@@ -42,6 +43,11 @@ func (a Assistance) Validate() error {
 		a.RequestVersion <= 0 || a.ConsentVersion <= 0 || a.ClientEventVersion <= 0 || a.CreatedAt.IsZero() {
 		return ErrInvalidEvent
 	}
+	for _, m := range a.Milestones {
+		if err := m.Validate(a.CreatedAt); err != nil {
+			return err
+		}
+	}
 	switch a.Lifecycle {
 	case StatusOpen:
 		if a.ClosedAt != nil || a.CloseReason != nil {
@@ -52,7 +58,7 @@ func (a Assistance) Validate() error {
 			return ErrInvalidEvent
 		}
 		switch *a.CloseReason {
-		case "CLIENT_CANCELLED", "DRAFT_DELETED", "NEED_COMPLETED", "APPLICATION_TERMINAL":
+		case "CLIENT_CANCELLED", ReasonDraftDeleted, "NEED_COMPLETED", ReasonApplicationTerminal:
 		default:
 			return ErrInvalidEvent
 		}

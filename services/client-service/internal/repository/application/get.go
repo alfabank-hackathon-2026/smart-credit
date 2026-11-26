@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/encoding/protojson"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
@@ -23,19 +24,20 @@ func (r *Repository) Get(ctx context.Context, orgID, applicationID uuid.UUID) (m
 	var termMonths *int
 	var purpose *string
 	var hasSignature bool
+	var creditRequest *common.CreditRequest
 
 	err := r.db.QueryRow(ctx, `
 		SELECT id, product_id, product_version, company_snapshot,
 		       requested_amount_kopecks, requested_term_months, purpose_tag,
 		       status, stage_label, next_action, pending_action, public_reason,
 		       version, created_at, updated_at,
-		       EXISTS (SELECT 1 FROM timeline_entries WHERE application_id = applications.id AND action = 'SIGN'), product_snapshot, requirements_reference_date, bank_requirements_plan, purpose_description
+		       EXISTS (SELECT 1 FROM timeline_entries WHERE application_id = applications.id AND action = 'SIGN'), product_snapshot, requirements_reference_date, bank_requirements_plan, purpose_description, credit_request, securities, COALESCE(loan_id,(SELECT l.id FROM client_loans l WHERE l.application_id=applications.id AND l.org_id=applications.org_id))
 		FROM applications
 		WHERE id = $1 AND org_id = $2`, applicationID, orgID).Scan(
 		&application.ID, &application.ProductID, &application.ProductVersion, &companySnapshot,
 		&amount, &termMonths, &purpose, &application.Status, &application.StageLabel,
 		&application.NextAction, &application.PendingAction, &application.PublicReason,
-		&application.Version, &application.CreatedAt, &application.UpdatedAt, &hasSignature, &productRaw, &application.RequirementsReferenceDate, &planRaw, &application.PurposeDescription,
+		&application.Version, &application.CreatedAt, &application.UpdatedAt, &hasSignature, &productRaw, &application.RequirementsReferenceDate, &planRaw, &application.PurposeDescription, &creditRequest, &application.Securities, &application.LoanID,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return model.Application{}, domain.ErrApplicationNotFound
@@ -47,16 +49,31 @@ func (r *Repository) Get(ctx context.Context, orgID, applicationID uuid.UUID) (m
 	if err := decodeCompanySnapshot(companySnapshot, &application.Company); err != nil {
 		return model.Application{}, fmt.Errorf("decode company snapshot: %w", err)
 	}
+	if amount != nil || termMonths != nil || purpose != nil || creditRequest != nil || application.PurposeDescription != "" {
+		draft := &common.ApplicationFormPatch{TermMonths: termMonths, CreditRequest: creditRequest}
+		if amount != nil {
+			draft.Amount = &common.Money{Currency: common.MoneyCurrencyRUB, AmountKopecks: *amount}
+		}
+		if purpose != nil {
+			v := common.PurposeTag(*purpose)
+			draft.Purpose = &v
+		}
+		if application.PurposeDescription != "" {
+			draft.PurposeDescription = &application.PurposeDescription
+		}
+		application.DraftFields = draft
+	}
 	if amount != nil && termMonths != nil && purpose != nil {
 		application.Form = &model.ApplicationForm{
 			AmountKopecks:      *amount,
 			TermMonths:         *termMonths,
 			Purpose:            *purpose,
 			PurposeDescription: application.PurposeDescription,
+			CreditRequest:      creditRequest,
 		}
 	}
 
-	application.Documents, err = r.documents(ctx, applicationID)
+	application.Documents, err = loadDocuments(ctx, r.db, applicationID)
 	if err != nil {
 		return model.Application{}, err
 	}
@@ -103,9 +120,12 @@ func decodeCompanySnapshot(raw []byte, company *model.Company) error {
 	return nil
 }
 
-func (r *Repository) documents(ctx context.Context, applicationID uuid.UUID) ([]model.ApplicationDocument, error) {
-	rows, err := r.db.Query(ctx, `
-		SELECT id, document_type, file_name, sha256, is_mock, uploaded_at, requirement_id, coverage_from, coverage_to
+func loadDocuments(ctx context.Context, db interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}, applicationID uuid.UUID,
+) ([]model.ApplicationDocument, error) {
+	rows, err := db.Query(ctx, `
+		SELECT id, document_type, file_name, sha256, is_mock, uploaded_at, requirement_id, coverage_from, coverage_to, content_type, size_bytes
 		FROM application_documents
 		WHERE application_id = $1
 		ORDER BY uploaded_at, id`, applicationID)
@@ -118,7 +138,7 @@ func (r *Repository) documents(ctx context.Context, applicationID uuid.UUID) ([]
 	for rows.Next() {
 		var document model.ApplicationDocument
 		if err := rows.Scan(&document.ID, &document.DocumentType, &document.FileName,
-			&document.Sha256, &document.IsMock, &document.UploadedAt, &document.RequirementID, &document.CoverageFrom, &document.CoverageTo); err != nil {
+			&document.Sha256, &document.IsMock, &document.UploadedAt, &document.RequirementID, &document.CoverageFrom, &document.CoverageTo, &document.ContentType, &document.SizeBytes); err != nil {
 			return nil, fmt.Errorf("scan application document: %w", err)
 		}
 		documents = append(documents, document)
@@ -153,14 +173,14 @@ func (r *Repository) offer(ctx context.Context, applicationID uuid.UUID, status 
 	var offer model.ApplicationOffer
 	err := r.db.QueryRow(ctx, `
 		SELECT id, kind, product_id, product_version, product_name,
-		       amount_kopecks, term_months, rate_bps, explanation, expires_at
+		       amount_kopecks, term_months, rate_bps, explanation, expires_at, credit_terms
 		FROM offers
 		WHERE application_id = $1 AND (is_active OR $2 IN ('FORMALIZING', 'DISBURSED'))
 		ORDER BY received_at DESC, id DESC
 		LIMIT 1`, applicationID, status).Scan(
 		&offer.ID, &offer.Kind, &offer.ProductID, &offer.ProductVersion,
 		&offer.ProductName, &offer.AmountKopecks, &offer.TermMonths,
-		&offer.RateBps, &offer.Explanation, &offer.ExpiresAt,
+		&offer.RateBps, &offer.Explanation, &offer.ExpiresAt, &offer.CreditTerms,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil

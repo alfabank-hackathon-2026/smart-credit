@@ -44,9 +44,12 @@ type Error503 = externalRef1.Problem
 // ListAgentAssignmentsParams defines parameters for ListAgentAssignments.
 type ListAgentAssignmentsParams struct {
 	// Cursor Непрозрачный курсор из предыдущего ответа.
-	Cursor *externalRef1.Cursor           `form:"cursor,omitempty" json:"cursor,omitempty"`
-	Limit  *externalRef1.Limit            `form:"limit,omitempty" json:"limit,omitempty"`
-	Status *externalRef0.AssignmentStatus `form:"status,omitempty" json:"status,omitempty"`
+	Cursor *externalRef1.Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *externalRef1.Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// SkipRevoked Скрыть ACTIVE-строки, для которых client-service подтвердил отсутствие доступа. Если проверка недоступна, весь запрос завершается с 503.
+	SkipRevoked *bool                          `form:"skip_revoked,omitempty" json:"skip_revoked,omitempty"`
+	Status      *externalRef0.AssignmentStatus `form:"status,omitempty" json:"status,omitempty"`
 }
 
 // AcceptAgentAssignmentParams defines parameters for AcceptAgentAssignment.
@@ -169,6 +172,19 @@ func (siw *ServerInterfaceWrapper) ListAgentAssignments(w http.ResponseWriter, r
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "skip_revoked" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "skip_revoked", r.URL.Query(), &params.SkipRevoked, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "skip_revoked"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "skip_revoked", Err: err})
 		}
 		return
 	}

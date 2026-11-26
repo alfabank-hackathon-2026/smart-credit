@@ -120,6 +120,7 @@ export function MoneyInput({ id, value, onChange, allowNegative, disabled, inval
 }
 
 type UploadProps = {
+ beforeUpload?: () => Promise<boolean>;
   applicationId: string;
   type?: DocumentType;
   requirement?: Requirement;
@@ -140,7 +141,7 @@ function requirementText(r: Requirement): string {
   return r.reason.includes("за указанный период") ? r.reason.replace("за указанный период", period) : `${r.reason}, ${period}`;
 }
 
-export function DocumentSlot({ applicationId, type, requirement, legalForm, documents, enabled, onUploaded }: UploadProps) {
+export function DocumentSlot({ applicationId, type, requirement, legalForm, documents, enabled, onUploaded, beforeUpload }: UploadProps) {
   const input = useRef<HTMLInputElement>(null);
   const upload = useAction();
   const types = requirement ? requirement.accepted_document_types : type ? [type] : [];
@@ -164,9 +165,9 @@ export function DocumentSlot({ applicationId, type, requirement, legalForm, docu
     }
     if (!retry || !attempt.current || attempt.current.scope !== scope) attempt.current = { file, scope, intent: makeIntent() };
     const intent = attempt.current.intent;
-    const doc = await upload.run(() => intent.send((key) =>
-      call(
-        clientApi.POST("/client/applications/{application_id}/documents", {
+    const doc = await upload.run(async () => {
+      if (beforeUpload && !(await beforeUpload())) throw new ApiError(409, "Сначала сохраните изменения заявки.");
+      return intent.send((key) => call(clientApi.POST("/client/applications/{application_id}/documents", {
           params: { path: { application_id: applicationId }, header: { "Idempotency-Key": key } },
           body: { document_type: docType, file: file as unknown as string },
           bodySerializer: () => {
@@ -183,8 +184,8 @@ export function DocumentSlot({ applicationId, type, requirement, legalForm, docu
             return form;
           },
         }),
-      ),
-    ));
+      ));
+    });
     if (doc) { attempt.current = null; onUploaded(doc); }
   }
 
@@ -224,7 +225,7 @@ export function DocumentSlot({ applicationId, type, requirement, legalForm, docu
         <div className="doc-files" role="status">
           {attached.map((d) => (
             <span key={d.id} className="doc-file">
-              {d.file_name} · {dateTime(d.uploaded_at)}
+              <DownloadDocument applicationId={applicationId} document={d} /> · {dateTime(d.uploaded_at)}
             </span>
           ))}
         </div>
@@ -250,4 +251,12 @@ export function DocumentSlot({ applicationId, type, requirement, legalForm, docu
       )}
     </div>
   );
+}
+
+export function DownloadDocument({ applicationId, document }: { applicationId: string; document: DocumentMetadata }) {
+  const action=useAction();
+  return <><button type="button" className="btn btn-quiet btn-sm" disabled={action.busy} onClick={() => void action.run(async()=>{
+    const blob=await call(clientApi.GET("/client/applications/{application_id}/documents/{document_id}/content",{params:{path:{application_id:applicationId,document_id:document.id}},parseAs:"blob"}));
+    const url=URL.createObjectURL(blob);const a=window.document.createElement("a");a.href=url;a.download=document.file_name;a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+  })}>{document.file_name}</button><ErrorNote error={action.error}/></>;
 }

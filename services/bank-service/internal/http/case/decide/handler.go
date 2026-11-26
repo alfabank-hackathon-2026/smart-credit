@@ -2,6 +2,7 @@ package decidehandler
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -12,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
+	domain "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/domain/loan"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/generated"
 	gethandler "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/case/get"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/domainerror"
@@ -69,6 +71,17 @@ func (h *Handler) Handle(ctx context.Context, r generated.DecideCaseRequestObjec
 	}
 	if r.Body.Offer != nil {
 		input.Offer = &decide.Offer{ProductID: r.Body.Offer.ProductId, AmountKopecks: r.Body.Offer.Amount.AmountKopecks, TermMonths: r.Body.Offer.TermMonths, RateBPS: r.Body.Offer.RateBps}
+		if r.Body.Offer.CreditTerms != nil {
+			b, encodeErr := json.Marshal(r.Body.Offer.CreditTerms)
+			if encodeErr != nil {
+				return nil, encodeErr
+			}
+			terms := new(domain.Terms)
+			if decodeErr := json.Unmarshal(b, terms); decodeErr != nil {
+				return nil, decodeErr
+			}
+			input.Offer.CreditTerms = terms
+		}
 		if r.Body.Offer.Amount.Currency != "RUB" {
 			return nil, domainerror.BadRequest("INVALID_CURRENCY", errors.New("currency must be RUB"))
 		}

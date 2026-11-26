@@ -26,7 +26,7 @@ func (h *Handler) Handle(ctx context.Context, request generated.UpdateApplicatio
 	if request.Body == nil {
 		return problemResponse{domainerror.Problem(ctx, http.StatusUnprocessableEntity, "INVALID_APPLICATION_FORM", "Форма заявки заполнена некорректно.")}, nil
 	}
-	patch := model.ApplicationPatch{TermMonths: request.Body.TermMonths, PurposeDescription: request.Body.PurposeDescription}
+	patch := model.ApplicationPatch{TermMonths: request.Body.TermMonths, PurposeDescription: request.Body.PurposeDescription, CreditRequest: request.Body.CreditRequest}
 	if request.Body.Company != nil {
 		if !profile.ValidCurrencies(*request.Body.Company) {
 			return problemResponse{domainerror.Problem(ctx, 422, "INVALID_COMPANY_PROFILE", "Валюта должна быть RUB.")}, nil

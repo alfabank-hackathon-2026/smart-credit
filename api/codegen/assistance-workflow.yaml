@@ -1,0 +1,9 @@
+package: workflow
+generate:
+  models: true
+output-options:
+  skip-prune: true
+import-mapping:
+  ./common.yaml: github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common
+  ./assistance-common.yaml: github.com/alfabank-hackathon-2026/smart-credit/pkg/api/assistance
+output: pkg/api/workflow/openapi.gen.go

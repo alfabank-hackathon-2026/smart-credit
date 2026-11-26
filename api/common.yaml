@@ -99,6 +99,141 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
   schemas:
+    PurposeDescription:
+      type: string
+      maxLength: 1000
+      description: >-
+        Explain the intended spending. Required and nonblank for OTHER before submit.
+        Optional for other purposes. PATCH omission preserves the value; empty string clears it.
+    ApplicationForm:
+      type: object
+      additionalProperties: false
+      required:
+      - amount
+      - term_months
+      - purpose
+      properties:
+        amount:
+          "$ref": "#/components/schemas/Money"
+        term_months:
+          type: integer
+          minimum: 1
+        purpose:
+          "$ref": "#/components/schemas/PurposeTag"
+        purpose_description:
+          "$ref": "#/components/schemas/PurposeDescription"
+        credit_request:
+          $ref: "#/components/schemas/CreditRequest"
+    ApplicationFormPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        amount:
+          "$ref": "#/components/schemas/Money"
+        term_months:
+          type: integer
+          minimum: 1
+        purpose:
+          "$ref": "#/components/schemas/PurposeTag"
+        purpose_description:
+          "$ref": "#/components/schemas/PurposeDescription"
+        company:
+          "$ref": "#/components/schemas/CompanyProfile"
+        credit_request:
+          $ref: "#/components/schemas/CreditRequest"
+      description: Partial loan fields plus optional full company snapshot, DRAFT
+        only. Identity must match organization and existing snapshot. Omitted company
+        preserves snapshot. Financial omission inside supplied company means unknown.
+    ClientApplication:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - product_id
+      - product_version
+      - company
+      - status
+      - stage_label
+      - next_action
+      - allowed_actions
+      - documents
+      - created_at
+      - updated_at
+      - version
+      properties:
+        draft_fields:
+          $ref: "#/components/schemas/ApplicationFormPatch"
+        purpose_description:
+          "$ref": "#/components/schemas/PurposeDescription"
+        id:
+          "$ref": "#/components/schemas/Id"
+        product_id:
+          "$ref": "#/components/schemas/Id"
+        product_version:
+          type: integer
+          format: int64
+          minimum: 1
+        company:
+          "$ref": "#/components/schemas/CompanyProfile"
+        form:
+          "$ref": "#/components/schemas/ApplicationForm"
+        status:
+          "$ref": "#/components/schemas/ClientStatus"
+        stage_label:
+          type: string
+          description: Понятное клиенту название текущего этапа.
+        next_action:
+          type: string
+        allowed_actions:
+          type: array
+          description: Вычисляются сервером из статуса и ожидающего действия.
+          items:
+            type: string
+            enum:
+            - EDIT_DRAFT
+            - DELETE_DRAFT
+            - UPLOAD_DOCUMENT
+            - SUBMIT
+            - PROVIDE_INFO
+            - ACCEPT_OFFER
+            - DECLINE_OFFER
+            - SIGN
+            - CANCEL
+        pending_action:
+          type: string
+          enum:
+          - INFO_SENT
+          - ACCEPT_PENDING
+          - DECLINE_PENDING
+          - SIGN_PENDING
+          - CANCEL_PENDING
+        documents:
+          type: array
+          items:
+            "$ref": "#/components/schemas/DocumentMetadata"
+        info_request:
+          "$ref": "#/components/schemas/InfoRequest"
+        offer:
+          "$ref": "#/components/schemas/Offer"
+        public_reason:
+          type: string
+        created_at:
+          "$ref": "#/components/schemas/Timestamp"
+        updated_at:
+          "$ref": "#/components/schemas/Timestamp"
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+        requirements_plan:
+          "$ref": "#/components/schemas/RequirementsPlan"
+        loan_id:
+          $ref: "#/components/schemas/Id"
+        securities:
+          type: array
+          items:
+            $ref: "#/components/schemas/SecurityItem"
     Id:
       type: string
       format: uuid

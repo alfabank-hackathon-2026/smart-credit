@@ -12,9 +12,12 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"google.golang.org/protobuf/encoding/protojson"
 
+	assistanceapi "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/assistance"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assessment"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/assistance"
 )
 
 var ErrEventConflict = errors.New("bank event ID or aggregate version conflicts with a different event")
@@ -55,6 +58,8 @@ func (p *Projection) Execute(ctx context.Context, event *eventspb.Event) (bool, 
 		err = applyApplicationState(ctx, tx, event)
 	case event.GetProductCatalogPublished() != nil:
 		err = applyCatalog(ctx, tx, event)
+	case event.GetLoanPublicStatePublished() != nil:
+		applied, err = applyLoanState(ctx, tx, event)
 	default:
 		err = fmt.Errorf("unsupported bank event payload")
 	}
@@ -65,7 +70,7 @@ func (p *Projection) Execute(ctx context.Context, event *eventspb.Event) (bool, 
 	if err := tx.Commit(ctx); err != nil {
 		return false, fmt.Errorf("commit bank event projection: %w", err)
 	}
-	return !orphan, nil
+	return applied && !orphan, nil
 }
 
 func validateEnvelope(event *eventspb.Event) error {
@@ -89,6 +94,13 @@ func validateEnvelope(event *eventspb.Event) error {
 	if event.GetProductCatalogPublished() != nil {
 		if event.GetAggregateType() != "CATALOG" || event.GetAggregateId() != "catalog" {
 			return errors.New("product catalog has invalid aggregate")
+		}
+		return nil
+	}
+	if event.GetLoanPublicStatePublished() != nil {
+		id, err := uuid.Parse(event.GetAggregateId())
+		if (event.GetAggregateType() != "Loan" && event.GetAggregateType() != "LOAN") || err != nil || id == uuid.Nil {
+			return errors.New("loan public state has invalid aggregate")
 		}
 		return nil
 	}
@@ -157,6 +169,18 @@ func applyApplicationState(ctx context.Context, tx Tx, event *eventspb.Event) er
 			return err
 		}
 	}
+	securities, err := publicSecurities(state.GetSecurities())
+	if err != nil {
+		return err
+	}
+	var loanID *uuid.UUID
+	if state.LoanId != nil {
+		id, err := uuid.Parse(state.GetLoanId())
+		if err != nil || id == uuid.Nil {
+			return errors.New("invalid bank loan id")
+		}
+		loanID = &id
+	}
 	var publicReason any
 	if state.GetPublicReason() != "" {
 		publicReason = state.GetPublicReason()
@@ -165,9 +189,11 @@ func applyApplicationState(ctx context.Context, tx Tx, event *eventspb.Event) er
 		UPDATE applications
 		SET status = $2, stage_label = $3, next_action = $4, public_reason = $5,
 		    pending_action = NULL, pending_since = NULL,
-		    bank_event_version = $6, bank_requirements_plan=$7, public_assessment=$8, version = version + 1, updated_at = greatest(now(), updated_at)
+		    bank_event_version = $6, bank_requirements_plan=$7, public_assessment=$8,
+		    loan_id = COALESCE($9::uuid, loan_id), securities = $10,
+		    version = version + 1, updated_at = greatest(now(), updated_at)
 		WHERE id = $1 AND bank_event_version < $6`,
-		applicationID, status, state.GetStageLabel(), state.GetNextAction(), publicReason, event.GetAggregateVersion(), planJSON, assessmentJSON)
+		applicationID, status, state.GetStageLabel(), state.GetNextAction(), publicReason, event.GetAggregateVersion(), planJSON, assessmentJSON, loanID, securities)
 	if err != nil {
 		return fmt.Errorf("update application public state: %w", err)
 	}
@@ -213,6 +239,10 @@ func applyApplicationState(ctx context.Context, tx Tx, event *eventspb.Event) er
 		uuid.New(), applicationID, status, message, event.GetEventId(), event.GetOccurredAt().AsTime()); err != nil {
 		return fmt.Errorf("create bank state timeline: %w", err)
 	}
+	if err := closeCompletedAssistance(ctx, tx, applicationID, status, event.GetEventId()); err != nil {
+		return err
+	}
+
 	return nil
 }
 
@@ -247,10 +277,10 @@ func insertProduct(ctx context.Context, tx Tx, product *commonpb.Product) error 
 	if err != nil {
 		return fmt.Errorf("invalid catalog product id: %w", err)
 	}
-	if err := validateMoney(product.GetMinAmount(), false); err != nil {
+	if err := validateMoney(product.GetMinAmount()); err != nil {
 		return err
 	}
-	if err := validateMoney(product.GetMaxAmount(), false); err != nil {
+	if err := validateMoney(product.GetMaxAmount()); err != nil {
 		return err
 	}
 	tags := make([]string, 0, len(product.GetPurposeTags()))
@@ -263,15 +293,13 @@ func insertProduct(ctx context.Context, tx Tx, product *commonpb.Product) error 
 			return errors.New("invalid catalog purpose tag")
 		}
 	}
-	documents := make([]string, 0, len(product.GetRequiredDocumentTypes()))
-	for _, documentType := range product.GetRequiredDocumentTypes() {
-		switch documentType {
-		case commonpb.DocumentType_DOCUMENT_TYPE_BANK_STATEMENT, commonpb.DocumentType_DOCUMENT_TYPE_BUSINESS_PLAN,
-			commonpb.DocumentType_DOCUMENT_TYPE_ACCOUNTING_REPORT, commonpb.DocumentType_DOCUMENT_TYPE_MANAGEMENT_REPORT, commonpb.DocumentType_DOCUMENT_TYPE_TAX_DECLARATION_USN, commonpb.DocumentType_DOCUMENT_TYPE_TAX_DECLARATION_3NDFL, commonpb.DocumentType_DOCUMENT_TYPE_INCOME_LEDGER, commonpb.DocumentType_DOCUMENT_TYPE_PATENT, commonpb.DocumentType_DOCUMENT_TYPE_RECEIVABLES_PAYABLES:
-			documents = append(documents, strings.TrimPrefix(documentType.String(), "DOCUMENT_TYPE_"))
-		default:
-			return errors.New("invalid catalog document type")
-		}
+	documents, err := documentTypes(product.GetRequiredDocumentTypes())
+	if err != nil {
+		return fmt.Errorf("catalog: %w", err)
+	}
+	modes, kinds, err := catalogCredit(product)
+	if err != nil {
+		return err
 	}
 	var indicativeRate any
 	if product.GetIndicativeRateBps() != 0 {
@@ -281,11 +309,11 @@ func insertProduct(ctx context.Context, tx Tx, product *commonpb.Product) error 
 		INSERT INTO products (
 			id, version, code, name, description, purpose_tags,
 			min_amount_kopecks, max_amount_kopecks, min_term_months,
-			max_term_months, indicative_rate_bps, required_document_types, requirements_policy_version
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+			max_term_months, indicative_rate_bps, required_document_types, requirements_policy_version, financing_modes, security_kinds
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
 		id, product.GetVersion(), product.GetCode(), product.GetName(), product.GetDescription(), tags,
 		product.GetMinAmount().GetAmountKopecks(), product.GetMaxAmount().GetAmountKopecks(),
-		product.GetMinTermMonths(), product.GetMaxTermMonths(), indicativeRate, documents, optionalString(product.GetRequirementsPolicyVersion())); err != nil {
+		product.GetMinTermMonths(), product.GetMaxTermMonths(), indicativeRate, documents, optionalString(product.GetRequirementsPolicyVersion()), modes, kinds); err != nil {
 		return fmt.Errorf("save catalog product: %w", err)
 	}
 	return nil
@@ -303,15 +331,9 @@ func insertInfoRequest(ctx context.Context, tx Tx, applicationID uuid.UUID, requ
 		}
 		fields = append(fields, strings.TrimPrefix(field.String(), "INFO_FIELD_"))
 	}
-	documents := make([]string, 0, len(request.GetRequiredDocumentTypes()))
-	for _, documentType := range request.GetRequiredDocumentTypes() {
-		switch documentType {
-		case commonpb.DocumentType_DOCUMENT_TYPE_BANK_STATEMENT, commonpb.DocumentType_DOCUMENT_TYPE_BUSINESS_PLAN,
-			commonpb.DocumentType_DOCUMENT_TYPE_ACCOUNTING_REPORT, commonpb.DocumentType_DOCUMENT_TYPE_MANAGEMENT_REPORT, commonpb.DocumentType_DOCUMENT_TYPE_TAX_DECLARATION_USN, commonpb.DocumentType_DOCUMENT_TYPE_TAX_DECLARATION_3NDFL, commonpb.DocumentType_DOCUMENT_TYPE_INCOME_LEDGER, commonpb.DocumentType_DOCUMENT_TYPE_PATENT, commonpb.DocumentType_DOCUMENT_TYPE_RECEIVABLES_PAYABLES:
-			documents = append(documents, strings.TrimPrefix(documentType.String(), "DOCUMENT_TYPE_"))
-		default:
-			return errors.New("invalid bank info document type")
-		}
+	documents, err := documentTypes(request.GetRequiredDocumentTypes())
+	if err != nil {
+		return fmt.Errorf("bank info: %w", err)
 	}
 	if err := validateRequirements(request.GetRequirements()); err != nil {
 		return err
@@ -357,7 +379,7 @@ func insertOffer(ctx context.Context, tx Tx, applicationID uuid.UUID, offer *com
 	if err != nil || productID == uuid.Nil {
 		return errors.New("invalid bank offer product id")
 	}
-	if err := validateMoney(offer.GetAmount(), false); err != nil {
+	if err := validateMoney(offer.GetAmount()); err != nil {
 		return err
 	}
 	var kind string
@@ -372,31 +394,53 @@ func insertOffer(ctx context.Context, tx Tx, applicationID uuid.UUID, offer *com
 	if strings.TrimSpace(offer.GetProductName()) == "" {
 		return errors.New("bank offer product name is empty")
 	}
+	terms, err := creditTerms(offer.GetCreditTerms())
+	if err != nil {
+		return err
+	}
 	result, err := tx.Exec(ctx, `
 		INSERT INTO offers (
 			id, application_id, kind, product_id, product_version, product_name,
-			amount_kopecks, term_months, rate_bps, explanation, expires_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+			amount_kopecks, term_months, rate_bps, explanation, expires_at, credit_terms
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 		ON CONFLICT (id) DO UPDATE
 		SET kind = EXCLUDED.kind, product_id = EXCLUDED.product_id,
 		    product_version = EXCLUDED.product_version, product_name = EXCLUDED.product_name,
 		    amount_kopecks = EXCLUDED.amount_kopecks, term_months = EXCLUDED.term_months,
 		    rate_bps = EXCLUDED.rate_bps, explanation = EXCLUDED.explanation,
-		    expires_at = EXCLUDED.expires_at, is_active = true
-		WHERE offers.application_id = EXCLUDED.application_id`,
+		    expires_at = EXCLUDED.expires_at, is_active = true,
+		    credit_terms = COALESCE(EXCLUDED.credit_terms, offers.credit_terms)
+		WHERE offers.application_id = EXCLUDED.application_id
+		  AND (offers.credit_terms IS NULL OR (
+		    (offers.kind, offers.product_id, offers.product_version, offers.product_name, offers.amount_kopecks, offers.term_months, offers.rate_bps, offers.expires_at) =
+		    (EXCLUDED.kind, EXCLUDED.product_id, EXCLUDED.product_version, EXCLUDED.product_name, EXCLUDED.amount_kopecks, EXCLUDED.term_months, EXCLUDED.rate_bps, EXCLUDED.expires_at)
+		    AND (EXCLUDED.credit_terms IS NULL OR offers.credit_terms = EXCLUDED.credit_terms)
+		  ))`,
 		offerID, applicationID, kind, productID, offer.GetProductVersion(), offer.GetProductName(),
-		offer.GetAmount().GetAmountKopecks(), offer.GetTermMonths(), offer.GetRateBps(), offer.GetExplanation(), offer.GetExpiresAt().AsTime())
+		offer.GetAmount().GetAmountKopecks(), offer.GetTermMonths(), offer.GetRateBps(), offer.GetExplanation(), offer.GetExpiresAt().AsTime(), terms)
 	if err != nil {
 		return fmt.Errorf("save bank offer: %w", err)
 	}
 	if result.RowsAffected() != 1 {
-		return errors.New("bank offer belongs to another application")
+		return errors.New("bank offer belongs to another application or its terms changed")
 	}
 	return nil
 }
 
-func validateMoney(value *commonpb.Money, allowNegative bool) error {
-	if value == nil || value.GetCurrency() != "RUB" || (!allowNegative && value.GetAmountKopecks() < 0) {
+func documentTypes(values []commonpb.DocumentType) ([]string, error) {
+	documents := make([]string, 0, len(values))
+	for _, value := range values {
+		documentType := common.DocumentType(strings.TrimPrefix(value.String(), "DOCUMENT_TYPE_"))
+		if !documentType.Valid() {
+			return nil, errors.New("invalid document type")
+		}
+		documents = append(documents, string(documentType))
+	}
+	return documents, nil
+}
+
+func validateMoney(value *commonpb.Money) error {
+	if value == nil || value.GetCurrency() != "RUB" || value.GetAmountKopecks() < 0 {
 		return errors.New("invalid money in bank event")
 	}
 	return nil
@@ -447,6 +491,18 @@ func validateRequirements(items []*commonpb.Requirement) error {
 				return errors.New("invalid requirement document id")
 			}
 		}
+	}
+	return nil
+}
+
+func closeCompletedAssistance(ctx context.Context, tx Tx, id uuid.UUID, status, eventID string) error {
+	switch status {
+	case "DISBURSED", "REJECTED", "CLOSED":
+		key, _ := uuid.Parse(eventID)
+		if err := assistance.RecordApplicationMilestone(ctx, tx, id, "APPLICATION_TERMINAL", key, nil); err != nil {
+			return err
+		}
+		return assistance.CloseApplication(ctx, tx, id, assistanceapi.AssistanceCloseReasonAPPLICATIONTERMINAL, key)
 	}
 	return nil
 }

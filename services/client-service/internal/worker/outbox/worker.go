@@ -36,11 +36,13 @@ type record struct {
 }
 
 type Worker struct {
-	db     DB
-	client *kgo.Client
+	db                DB
+	client            *kgo.Client
+	loanEventsEnabled bool
+	assistance        bool
 }
 
-func New(db DB, brokers []string) (*Worker, error) {
+func New(db DB, brokers []string, loanEventsEnabled bool) (*Worker, error) {
 	if db == nil || len(brokers) == 0 {
 		return nil, errors.New("outbox database and Kafka brokers are required")
 	}
@@ -48,7 +50,7 @@ func New(db DB, brokers []string) (*Worker, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create outbox Kafka producer: %w", err)
 	}
-	return &Worker{db: db, client: client}, nil
+	return &Worker{db: db, client: client, loanEventsEnabled: loanEventsEnabled}, nil
 }
 
 func (w *Worker) Close() {
@@ -57,11 +59,23 @@ func (w *Worker) Close() {
 	}
 }
 
+func (w Worker) RunAssistance(ctx context.Context, logger *slog.Logger) {
+	w.assistance = true
+	w.Run(ctx, logger)
+}
+
+func (w *Worker) streamTopic() string {
+	if w.assistance {
+		return "client.assistance.events"
+	}
+	return topic
+}
+
 func (w *Worker) Run(ctx context.Context, logger *slog.Logger) {
 	for ctx.Err() == nil {
 		published, err := w.publishOne(ctx, logger)
 		if err != nil {
-			logger.Error("client outbox relay failed", "topic", topic, "error", err)
+			logger.Error("client outbox relay failed", "topic", w.streamTopic(), "error", err)
 			if !wait(ctx, pollInterval) {
 				return
 			}
@@ -77,30 +91,7 @@ func (w *Worker) Run(ctx context.Context, logger *slog.Logger) {
 }
 
 func (w *Worker) publishOne(ctx context.Context, logger *slog.Logger) (bool, error) {
-	var item record
-	err := w.db.QueryRow(ctx, `
-		WITH candidate AS (
-			SELECT o.event_id
-			FROM outbox o
-			WHERE o.published_at IS NULL
-			  AND (o.lease_until IS NULL OR o.lease_until < now())
-			  AND NOT EXISTS (
-				  SELECT 1
-				  FROM outbox previous
-				  WHERE previous.aggregate_id = o.aggregate_id
-				    AND previous.published_at IS NULL
-				    AND previous.aggregate_version < o.aggregate_version
-			  )
-			ORDER BY o.created_at, o.event_id
-			LIMIT 1
-			FOR UPDATE SKIP LOCKED
-		)
-		UPDATE outbox o
-		SET lease_until = now() + $1::interval, attempts = o.attempts + 1
-		FROM candidate
-		WHERE o.event_id = candidate.event_id
-		RETURNING o.event_id, o.aggregate_id, o.aggregate_version, o.payload, o.traceparent, o.tracestate, o.attempts`,
-		leasePeriod.String()).Scan(&item.eventID, &item.aggregateID, &item.aggregateVersion, &item.payload, &item.traceparent, &item.tracestate, &item.attempts)
+	item, err := w.claim(ctx)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -109,20 +100,80 @@ func (w *Worker) publishOne(ctx context.Context, logger *slog.Logger) (bool, err
 	}
 
 	ctx = telemetry.WithTraceHeaders(ctx, item.traceparent, item.tracestate)
-	record := &kgo.Record{Topic: topic, Key: []byte(item.aggregateID.String()), Value: item.payload}
+	record := &kgo.Record{Topic: w.streamTopic(), Key: []byte(item.aggregateID.String()), Value: item.payload}
 	err = telemetry.KafkaProducer(ctx, logger, record, item.eventID.String(), item.attempts, func(ctx context.Context, record *kgo.Record) error {
 		return w.client.ProduceSync(ctx, record).FirstErr()
 	})
 	if err != nil {
 		return false, fmt.Errorf("publish event %s: %w", item.eventID, err)
 	}
-	if _, err := w.db.Exec(ctx, `
+	mark := `
 		UPDATE outbox
 		SET published_at = now(), lease_until = NULL
-		WHERE event_id = $1 AND published_at IS NULL`, item.eventID); err != nil {
+		WHERE event_id = $1 AND published_at IS NULL`
+	if w.assistance {
+		mark = "UPDATE assistance_outbox SET published_at=now(),lease_until=NULL WHERE event_id=$1 AND published_at IS NULL"
+	}
+	if _, err := w.db.Exec(ctx, mark, item.eventID); err != nil {
 		return false, fmt.Errorf("mark outbox event %s published: %w", item.eventID, err)
 	}
 	return true, nil
+}
+
+const claimTail = `
+            )
+          ORDER BY o.created_at, o.event_id
+          LIMIT 1
+          FOR UPDATE SKIP LOCKED
+      )`
+
+const claimClient = `
+    WITH candidate AS (
+        SELECT o.event_id FROM outbox o
+        WHERE o.published_at IS NULL
+          AND ($2::boolean OR o.aggregate_type = 'APPLICATION')
+          AND (o.lease_until IS NULL OR o.lease_until < now())
+          AND NOT EXISTS (
+            SELECT 1 FROM outbox previous
+            WHERE previous.aggregate_type = o.aggregate_type
+              AND previous.aggregate_id = o.aggregate_id
+              AND previous.published_at IS NULL
+              AND previous.aggregate_version < o.aggregate_version` + claimTail + `
+    UPDATE outbox o
+    SET lease_until = now() + $1::interval, attempts = o.attempts + 1
+    FROM candidate
+    WHERE o.event_id = candidate.event_id
+    RETURNING o.event_id, o.aggregate_id, o.aggregate_version, o.payload, o.traceparent, o.tracestate, o.attempts`
+
+const claimAssistance = `
+    WITH candidate AS (
+        SELECT o.event_id FROM assistance_outbox o
+        WHERE o.published_at IS NULL
+          AND (o.lease_until IS NULL OR o.lease_until < now())
+          AND NOT EXISTS (
+            SELECT 1 FROM assistance_outbox previous
+            WHERE previous.producer = o.producer
+              AND previous.aggregate_type = o.aggregate_type
+              AND previous.aggregate_id = o.aggregate_id
+              AND previous.published_at IS NULL
+              AND previous.aggregate_version < o.aggregate_version` + claimTail + `
+    UPDATE assistance_outbox o
+    SET lease_until = now() + $1::interval, attempts = o.attempts + 1
+    FROM candidate
+    WHERE o.event_id = candidate.event_id
+    RETURNING o.event_id, o.aggregate_id, o.aggregate_version, o.payload,
+      COALESCE(o.headers->>'traceparent',''), COALESCE(o.headers->>'tracestate',''), o.attempts`
+
+func (w *Worker) claim(ctx context.Context) (record, error) {
+	var row pgx.Row
+	if w.assistance {
+		row = w.db.QueryRow(ctx, claimAssistance, leasePeriod.String())
+	} else {
+		row = w.db.QueryRow(ctx, claimClient, leasePeriod.String(), w.loanEventsEnabled)
+	}
+	var item record
+	err := row.Scan(&item.eventID, &item.aggregateID, &item.aggregateVersion, &item.payload, &item.traceparent, &item.tracestate, &item.attempts)
+	return item, err
 }
 
 func wait(ctx context.Context, duration time.Duration) bool {

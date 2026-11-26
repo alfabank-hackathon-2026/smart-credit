@@ -1,6 +1,10 @@
 package model
 
-import "github.com/google/uuid"
+import (
+	"github.com/google/uuid"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
+)
 
 type Product struct {
 	RequirementsPolicyVersion *string
@@ -16,6 +20,8 @@ type Product struct {
 	MaxTermMonths             int
 	IndicativeRateBps         *int
 	RequiredDocumentTypes     []string
+	FinancingModes            []common.FinancingMode
+	SecurityKinds             []common.SecurityKind
 }
 
 type ProductCatalog struct {

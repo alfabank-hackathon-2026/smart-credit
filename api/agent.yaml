@@ -75,6 +75,13 @@ paths:
       parameters:
       - $ref: ./common.yaml#/components/parameters/Cursor
       - $ref: ./common.yaml#/components/parameters/Limit
+      - name: skip_revoked
+        in: query
+        description: Скрыть ACTIVE-строки, для которых client-service подтвердил отсутствие доступа.
+          Если проверка недоступна, весь запрос завершается с 503.
+        schema:
+          type: boolean
+          default: false
       - name: status
         in: query
         schema:

@@ -113,7 +113,24 @@ func TestRunProcessesFetchedRecordDespiteAnotherPartitionError(t *testing.T) {
 	consumer := &Consumer{client: broker, receiver: receiver, retryDelay: time.Millisecond}
 	consumer.Run(ctx, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
-	if len(receiver.ExecuteCalls()) != 1 || len(broker.CommitRecordsCalls()) != 1 || len(broker.AllowRebalanceCalls()) != 1 {
+	if len(receiver.ExecuteCalls()) != 1 || len(broker.CommitRecordsCalls()) != 1 || len(broker.AllowRebalanceCalls()) != 2 {
 		t.Fatalf("receive calls=%d commits=%d rebalances=%d", len(receiver.ExecuteCalls()), len(broker.CommitRecordsCalls()), len(broker.AllowRebalanceCalls()))
+	}
+}
+
+func TestCancellationAfterPollReleasesRebalanceGate(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	broker := &BrokerMock{
+		PollRecordsFunc: func(context.Context, int) kgo.Fetches {
+			cancel()
+			return nil
+		},
+		AllowRebalanceFunc: func() {},
+	}
+	consumer := &Consumer{client: broker}
+	consumer.Run(ctx, nil)
+	if len(broker.AllowRebalanceCalls()) != 1 {
+		t.Fatal("cancelled final poll left rebalance gate locked")
 	}
 }

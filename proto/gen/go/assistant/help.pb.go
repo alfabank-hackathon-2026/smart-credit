@@ -2167,6 +2167,366 @@ func (x *PublicAssistantSnapshot) GetActions() []*Action {
 	return nil
 }
 
+type GuideRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Task:
+	//
+	//	*GuideRequest_PurchaseDescription
+	//	*GuideRequest_Options
+	Task          isGuideRequest_Task `protobuf_oneof:"task"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GuideRequest) Reset() {
+	*x = GuideRequest{}
+	mi := &file_proto_assistant_help_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GuideRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GuideRequest) ProtoMessage() {}
+
+func (x *GuideRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_assistant_help_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GuideRequest.ProtoReflect.Descriptor instead.
+func (*GuideRequest) Descriptor() ([]byte, []int) {
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *GuideRequest) GetTask() isGuideRequest_Task {
+	if x != nil {
+		return x.Task
+	}
+	return nil
+}
+
+func (x *GuideRequest) GetPurchaseDescription() string {
+	if x != nil {
+		if x, ok := x.Task.(*GuideRequest_PurchaseDescription); ok {
+			return x.PurchaseDescription
+		}
+	}
+	return ""
+}
+
+func (x *GuideRequest) GetOptions() *GuideOptions {
+	if x != nil {
+		if x, ok := x.Task.(*GuideRequest_Options); ok {
+			return x.Options
+		}
+	}
+	return nil
+}
+
+type isGuideRequest_Task interface {
+	isGuideRequest_Task()
+}
+
+type GuideRequest_PurchaseDescription struct {
+	PurchaseDescription string `protobuf:"bytes,1,opt,name=purchase_description,json=purchaseDescription,proto3,oneof"`
+}
+
+type GuideRequest_Options struct {
+	Options *GuideOptions `protobuf:"bytes,2,opt,name=options,proto3,oneof"`
+}
+
+func (*GuideRequest_PurchaseDescription) isGuideRequest_Task() {}
+
+func (*GuideRequest_Options) isGuideRequest_Task() {}
+
+type GuideOptions struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Priority      string                 `protobuf:"bytes,1,opt,name=priority,proto3" json:"priority,omitempty"`
+	Candidates    []*GuideOption         `protobuf:"bytes,2,rep,name=candidates,proto3" json:"candidates,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GuideOptions) Reset() {
+	*x = GuideOptions{}
+	mi := &file_proto_assistant_help_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GuideOptions) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GuideOptions) ProtoMessage() {}
+
+func (x *GuideOptions) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_assistant_help_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GuideOptions.ProtoReflect.Descriptor instead.
+func (*GuideOptions) Descriptor() ([]byte, []int) {
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *GuideOptions) GetPriority() string {
+	if x != nil {
+		return x.Priority
+	}
+	return ""
+}
+
+func (x *GuideOptions) GetCandidates() []*GuideOption {
+	if x != nil {
+		return x.Candidates
+	}
+	return nil
+}
+
+type GuideOption struct {
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	Id                  string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	AmountKopecks       int64                  `protobuf:"varint,2,opt,name=amount_kopecks,json=amountKopecks,proto3" json:"amount_kopecks,omitempty"`
+	TermMonths          int32                  `protobuf:"varint,3,opt,name=term_months,json=termMonths,proto3" json:"term_months,omitempty"`
+	PaymentKopecks      int64                  `protobuf:"varint,4,opt,name=payment_kopecks,json=paymentKopecks,proto3" json:"payment_kopecks,omitempty"`
+	TotalPaymentKopecks int64                  `protobuf:"varint,5,opt,name=total_payment_kopecks,json=totalPaymentKopecks,proto3" json:"total_payment_kopecks,omitempty"`
+	UncoveredKopecks    int64                  `protobuf:"varint,6,opt,name=uncovered_kopecks,json=uncoveredKopecks,proto3" json:"uncovered_kopecks,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *GuideOption) Reset() {
+	*x = GuideOption{}
+	mi := &file_proto_assistant_help_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GuideOption) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GuideOption) ProtoMessage() {}
+
+func (x *GuideOption) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_assistant_help_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GuideOption.ProtoReflect.Descriptor instead.
+func (*GuideOption) Descriptor() ([]byte, []int) {
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *GuideOption) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *GuideOption) GetAmountKopecks() int64 {
+	if x != nil {
+		return x.AmountKopecks
+	}
+	return 0
+}
+
+func (x *GuideOption) GetTermMonths() int32 {
+	if x != nil {
+		return x.TermMonths
+	}
+	return 0
+}
+
+func (x *GuideOption) GetPaymentKopecks() int64 {
+	if x != nil {
+		return x.PaymentKopecks
+	}
+	return 0
+}
+
+func (x *GuideOption) GetTotalPaymentKopecks() int64 {
+	if x != nil {
+		return x.TotalPaymentKopecks
+	}
+	return 0
+}
+
+func (x *GuideOption) GetUncoveredKopecks() int64 {
+	if x != nil {
+		return x.UncoveredKopecks
+	}
+	return 0
+}
+
+type GuideResponse struct {
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	ModelVersion string                 `protobuf:"bytes,1,opt,name=model_version,json=modelVersion,proto3" json:"model_version,omitempty"`
+	// Types that are valid to be assigned to Result:
+	//
+	//	*GuideResponse_Purchase
+	//	*GuideResponse_CandidateId
+	Result        isGuideResponse_Result `protobuf_oneof:"result"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GuideResponse) Reset() {
+	*x = GuideResponse{}
+	mi := &file_proto_assistant_help_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GuideResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GuideResponse) ProtoMessage() {}
+
+func (x *GuideResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_assistant_help_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GuideResponse.ProtoReflect.Descriptor instead.
+func (*GuideResponse) Descriptor() ([]byte, []int) {
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *GuideResponse) GetModelVersion() string {
+	if x != nil {
+		return x.ModelVersion
+	}
+	return ""
+}
+
+func (x *GuideResponse) GetResult() isGuideResponse_Result {
+	if x != nil {
+		return x.Result
+	}
+	return nil
+}
+
+func (x *GuideResponse) GetPurchase() *PurchaseDraft {
+	if x != nil {
+		if x, ok := x.Result.(*GuideResponse_Purchase); ok {
+			return x.Purchase
+		}
+	}
+	return nil
+}
+
+func (x *GuideResponse) GetCandidateId() string {
+	if x != nil {
+		if x, ok := x.Result.(*GuideResponse_CandidateId); ok {
+			return x.CandidateId
+		}
+	}
+	return ""
+}
+
+type isGuideResponse_Result interface {
+	isGuideResponse_Result()
+}
+
+type GuideResponse_Purchase struct {
+	Purchase *PurchaseDraft `protobuf:"bytes,2,opt,name=purchase,proto3,oneof"`
+}
+
+type GuideResponse_CandidateId struct {
+	CandidateId string `protobuf:"bytes,3,opt,name=candidate_id,json=candidateId,proto3,oneof"`
+}
+
+func (*GuideResponse_Purchase) isGuideResponse_Result() {}
+
+func (*GuideResponse_CandidateId) isGuideResponse_Result() {}
+
+type PurchaseDraft struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	TotalKopecks       *int64                 `protobuf:"varint,1,opt,name=total_kopecks,json=totalKopecks,proto3,oneof" json:"total_kopecks,omitempty"`
+	RequiredNowKopecks *int64                 `protobuf:"varint,2,opt,name=required_now_kopecks,json=requiredNowKopecks,proto3,oneof" json:"required_now_kopecks,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *PurchaseDraft) Reset() {
+	*x = PurchaseDraft{}
+	mi := &file_proto_assistant_help_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PurchaseDraft) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PurchaseDraft) ProtoMessage() {}
+
+func (x *PurchaseDraft) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_assistant_help_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PurchaseDraft.ProtoReflect.Descriptor instead.
+func (*PurchaseDraft) Descriptor() ([]byte, []int) {
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *PurchaseDraft) GetTotalKopecks() int64 {
+	if x != nil && x.TotalKopecks != nil {
+		return *x.TotalKopecks
+	}
+	return 0
+}
+
+func (x *PurchaseDraft) GetRequiredNowKopecks() int64 {
+	if x != nil && x.RequiredNowKopecks != nil {
+		return *x.RequiredNowKopecks
+	}
+	return 0
+}
+
 var File_proto_assistant_help_proto protoreflect.FileDescriptor
 
 const file_proto_assistant_help_proto_rawDesc = "" +
@@ -2325,7 +2685,34 @@ const file_proto_assistant_help_proto_rawDesc = "" +
 	"\aactions\x18\x0e \x03(\v2 .smartcredit.assistant.v2.ActionR\aactionsB\x11\n" +
 	"\x0f_input_revisionB\x10\n" +
 	"\x0e_assessment_idB\x11\n" +
-	"\x0f_calculation_id*O\n" +
+	"\x0f_calculation_id\"\x8f\x01\n" +
+	"\fGuideRequest\x123\n" +
+	"\x14purchase_description\x18\x01 \x01(\tH\x00R\x13purchaseDescription\x12B\n" +
+	"\aoptions\x18\x02 \x01(\v2&.smartcredit.assistant.v2.GuideOptionsH\x00R\aoptionsB\x06\n" +
+	"\x04task\"q\n" +
+	"\fGuideOptions\x12\x1a\n" +
+	"\bpriority\x18\x01 \x01(\tR\bpriority\x12E\n" +
+	"\n" +
+	"candidates\x18\x02 \x03(\v2%.smartcredit.assistant.v2.GuideOptionR\n" +
+	"candidates\"\xef\x01\n" +
+	"\vGuideOption\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12%\n" +
+	"\x0eamount_kopecks\x18\x02 \x01(\x03R\ramountKopecks\x12\x1f\n" +
+	"\vterm_months\x18\x03 \x01(\x05R\n" +
+	"termMonths\x12'\n" +
+	"\x0fpayment_kopecks\x18\x04 \x01(\x03R\x0epaymentKopecks\x122\n" +
+	"\x15total_payment_kopecks\x18\x05 \x01(\x03R\x13totalPaymentKopecks\x12+\n" +
+	"\x11uncovered_kopecks\x18\x06 \x01(\x03R\x10uncoveredKopecks\"\xaa\x01\n" +
+	"\rGuideResponse\x12#\n" +
+	"\rmodel_version\x18\x01 \x01(\tR\fmodelVersion\x12E\n" +
+	"\bpurchase\x18\x02 \x01(\v2'.smartcredit.assistant.v2.PurchaseDraftH\x00R\bpurchase\x12#\n" +
+	"\fcandidate_id\x18\x03 \x01(\tH\x00R\vcandidateIdB\b\n" +
+	"\x06result\"\x9b\x01\n" +
+	"\rPurchaseDraft\x12(\n" +
+	"\rtotal_kopecks\x18\x01 \x01(\x03H\x00R\ftotalKopecks\x88\x01\x01\x125\n" +
+	"\x14required_now_kopecks\x18\x02 \x01(\x03H\x01R\x12requiredNowKopecks\x88\x01\x01B\x10\n" +
+	"\x0e_total_kopecksB\x17\n" +
+	"\x15_required_now_kopecks*O\n" +
 	"\bAudience\x12\x18\n" +
 	"\x14AUDIENCE_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fAUDIENCE_CLIENT\x10\x01\x12\x14\n" +
@@ -2429,9 +2816,10 @@ const file_proto_assistant_help_proto_rawDesc = "" +
 	"$FALLBACK_REASON_INVALID_MODEL_OUTPUT\x10\x04\x12\x1e\n" +
 	"\x1aFALLBACK_REASON_QUEUE_FULL\x10\x05\x12#\n" +
 	"\x1fFALLBACK_REASON_INPUT_TOO_LARGE\x10\x06\x12(\n" +
-	"$FALLBACK_REASON_NO_SUPPORTED_CONTEXT\x10\a2m\n" +
+	"$FALLBACK_REASON_NO_SUPPORTED_CONTEXT\x10\a2\xc7\x01\n" +
 	"\x14AssistantHelpService\x12U\n" +
-	"\x04Help\x12%.smartcredit.assistant.v2.HelpRequest\x1a&.smartcredit.assistant.v2.HelpResponseBTZRgithub.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistant;assistantpbb\x06proto3"
+	"\x04Help\x12%.smartcredit.assistant.v2.HelpRequest\x1a&.smartcredit.assistant.v2.HelpResponse\x12X\n" +
+	"\x05Guide\x12&.smartcredit.assistant.v2.GuideRequest\x1a'.smartcredit.assistant.v2.GuideResponseBTZRgithub.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistant;assistantpbb\x06proto3"
 
 var (
 	file_proto_assistant_help_proto_rawDescOnce sync.Once
@@ -2446,7 +2834,7 @@ func file_proto_assistant_help_proto_rawDescGZIP() []byte {
 }
 
 var file_proto_assistant_help_proto_enumTypes = make([]protoimpl.EnumInfo, 13)
-var file_proto_assistant_help_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_proto_assistant_help_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_proto_assistant_help_proto_goTypes = []any{
 	(Audience)(0),                   // 0: smartcredit.assistant.v2.Audience
 	(HelpMode)(0),                   // 1: smartcredit.assistant.v2.HelpMode
@@ -2476,19 +2864,24 @@ var file_proto_assistant_help_proto_goTypes = []any{
 	(*HelpResponse)(nil),            // 25: smartcredit.assistant.v2.HelpResponse
 	(*Descriptor)(nil),              // 26: smartcredit.assistant.v2.Descriptor
 	(*PublicAssistantSnapshot)(nil), // 27: smartcredit.assistant.v2.PublicAssistantSnapshot
-	(*timestamppb.Timestamp)(nil),   // 28: google.protobuf.Timestamp
+	(*GuideRequest)(nil),            // 28: smartcredit.assistant.v2.GuideRequest
+	(*GuideOptions)(nil),            // 29: smartcredit.assistant.v2.GuideOptions
+	(*GuideOption)(nil),             // 30: smartcredit.assistant.v2.GuideOption
+	(*GuideResponse)(nil),           // 31: smartcredit.assistant.v2.GuideResponse
+	(*PurchaseDraft)(nil),           // 32: smartcredit.assistant.v2.PurchaseDraft
+	(*timestamppb.Timestamp)(nil),   // 33: google.protobuf.Timestamp
 }
 var file_proto_assistant_help_proto_depIdxs = []int32{
 	4,  // 0: smartcredit.assistant.v2.Target.kind:type_name -> smartcredit.assistant.v2.TargetKind
 	5,  // 1: smartcredit.assistant.v2.Evidence.kind:type_name -> smartcredit.assistant.v2.EvidenceKind
-	28, // 2: smartcredit.assistant.v2.Evidence.observed_at:type_name -> google.protobuf.Timestamp
+	33, // 2: smartcredit.assistant.v2.Evidence.observed_at:type_name -> google.protobuf.Timestamp
 	6,  // 3: smartcredit.assistant.v2.Evidence.state:type_name -> smartcredit.assistant.v2.EvidenceState
 	7,  // 4: smartcredit.assistant.v2.Statement.topic:type_name -> smartcredit.assistant.v2.StatementTopic
 	15, // 5: smartcredit.assistant.v2.Statement.variants:type_name -> smartcredit.assistant.v2.StatementVariant
 	8,  // 6: smartcredit.assistant.v2.Action.kind:type_name -> smartcredit.assistant.v2.ActionKind
 	0,  // 7: smartcredit.assistant.v2.HelpContext.audience:type_name -> smartcredit.assistant.v2.Audience
-	28, // 8: smartcredit.assistant.v2.HelpContext.generated_at:type_name -> google.protobuf.Timestamp
-	28, // 9: smartcredit.assistant.v2.HelpContext.valid_until:type_name -> google.protobuf.Timestamp
+	33, // 8: smartcredit.assistant.v2.HelpContext.generated_at:type_name -> google.protobuf.Timestamp
+	33, // 9: smartcredit.assistant.v2.HelpContext.valid_until:type_name -> google.protobuf.Timestamp
 	3,  // 10: smartcredit.assistant.v2.HelpContext.freshness:type_name -> smartcredit.assistant.v2.Freshness
 	13, // 11: smartcredit.assistant.v2.HelpContext.targets:type_name -> smartcredit.assistant.v2.Target
 	14, // 12: smartcredit.assistant.v2.HelpContext.evidence:type_name -> smartcredit.assistant.v2.Evidence
@@ -2503,8 +2896,8 @@ var file_proto_assistant_help_proto_depIdxs = []int32{
 	21, // 21: smartcredit.assistant.v2.AnswerPlan.blocks:type_name -> smartcredit.assistant.v2.PlanBlock
 	10, // 22: smartcredit.assistant.v2.Block.kind:type_name -> smartcredit.assistant.v2.BlockKind
 	23, // 23: smartcredit.assistant.v2.Block.items:type_name -> smartcredit.assistant.v2.BlockItem
-	28, // 24: smartcredit.assistant.v2.HelpResponse.generated_at:type_name -> google.protobuf.Timestamp
-	28, // 25: smartcredit.assistant.v2.HelpResponse.valid_until:type_name -> google.protobuf.Timestamp
+	33, // 24: smartcredit.assistant.v2.HelpResponse.generated_at:type_name -> google.protobuf.Timestamp
+	33, // 25: smartcredit.assistant.v2.HelpResponse.valid_until:type_name -> google.protobuf.Timestamp
 	9,  // 26: smartcredit.assistant.v2.HelpResponse.status:type_name -> smartcredit.assistant.v2.AnswerStatus
 	11, // 27: smartcredit.assistant.v2.HelpResponse.source:type_name -> smartcredit.assistant.v2.ResponseSource
 	12, // 28: smartcredit.assistant.v2.HelpResponse.fallback_reason:type_name -> smartcredit.assistant.v2.FallbackReason
@@ -2514,26 +2907,31 @@ var file_proto_assistant_help_proto_depIdxs = []int32{
 	14, // 32: smartcredit.assistant.v2.HelpResponse.evidence:type_name -> smartcredit.assistant.v2.Evidence
 	22, // 33: smartcredit.assistant.v2.HelpResponse.plan:type_name -> smartcredit.assistant.v2.AnswerPlan
 	0,  // 34: smartcredit.assistant.v2.Descriptor.audience:type_name -> smartcredit.assistant.v2.Audience
-	28, // 35: smartcredit.assistant.v2.Descriptor.generated_at:type_name -> google.protobuf.Timestamp
-	28, // 36: smartcredit.assistant.v2.Descriptor.valid_until:type_name -> google.protobuf.Timestamp
+	33, // 35: smartcredit.assistant.v2.Descriptor.generated_at:type_name -> google.protobuf.Timestamp
+	33, // 36: smartcredit.assistant.v2.Descriptor.valid_until:type_name -> google.protobuf.Timestamp
 	3,  // 37: smartcredit.assistant.v2.Descriptor.freshness:type_name -> smartcredit.assistant.v2.Freshness
 	1,  // 38: smartcredit.assistant.v2.Descriptor.available_modes:type_name -> smartcredit.assistant.v2.HelpMode
 	13, // 39: smartcredit.assistant.v2.Descriptor.targets:type_name -> smartcredit.assistant.v2.Target
 	14, // 40: smartcredit.assistant.v2.Descriptor.evidence:type_name -> smartcredit.assistant.v2.Evidence
 	0,  // 41: smartcredit.assistant.v2.PublicAssistantSnapshot.audience:type_name -> smartcredit.assistant.v2.Audience
-	28, // 42: smartcredit.assistant.v2.PublicAssistantSnapshot.observed_at:type_name -> google.protobuf.Timestamp
-	28, // 43: smartcredit.assistant.v2.PublicAssistantSnapshot.source_valid_until:type_name -> google.protobuf.Timestamp
+	33, // 42: smartcredit.assistant.v2.PublicAssistantSnapshot.observed_at:type_name -> google.protobuf.Timestamp
+	33, // 43: smartcredit.assistant.v2.PublicAssistantSnapshot.source_valid_until:type_name -> google.protobuf.Timestamp
 	13, // 44: smartcredit.assistant.v2.PublicAssistantSnapshot.targets:type_name -> smartcredit.assistant.v2.Target
 	14, // 45: smartcredit.assistant.v2.PublicAssistantSnapshot.evidence:type_name -> smartcredit.assistant.v2.Evidence
 	16, // 46: smartcredit.assistant.v2.PublicAssistantSnapshot.statements:type_name -> smartcredit.assistant.v2.Statement
 	17, // 47: smartcredit.assistant.v2.PublicAssistantSnapshot.actions:type_name -> smartcredit.assistant.v2.Action
-	19, // 48: smartcredit.assistant.v2.AssistantHelpService.Help:input_type -> smartcredit.assistant.v2.HelpRequest
-	25, // 49: smartcredit.assistant.v2.AssistantHelpService.Help:output_type -> smartcredit.assistant.v2.HelpResponse
-	49, // [49:50] is the sub-list for method output_type
-	48, // [48:49] is the sub-list for method input_type
-	48, // [48:48] is the sub-list for extension type_name
-	48, // [48:48] is the sub-list for extension extendee
-	0,  // [0:48] is the sub-list for field type_name
+	29, // 48: smartcredit.assistant.v2.GuideRequest.options:type_name -> smartcredit.assistant.v2.GuideOptions
+	30, // 49: smartcredit.assistant.v2.GuideOptions.candidates:type_name -> smartcredit.assistant.v2.GuideOption
+	32, // 50: smartcredit.assistant.v2.GuideResponse.purchase:type_name -> smartcredit.assistant.v2.PurchaseDraft
+	19, // 51: smartcredit.assistant.v2.AssistantHelpService.Help:input_type -> smartcredit.assistant.v2.HelpRequest
+	28, // 52: smartcredit.assistant.v2.AssistantHelpService.Guide:input_type -> smartcredit.assistant.v2.GuideRequest
+	25, // 53: smartcredit.assistant.v2.AssistantHelpService.Help:output_type -> smartcredit.assistant.v2.HelpResponse
+	31, // 54: smartcredit.assistant.v2.AssistantHelpService.Guide:output_type -> smartcredit.assistant.v2.GuideResponse
+	53, // [53:55] is the sub-list for method output_type
+	51, // [51:53] is the sub-list for method input_type
+	51, // [51:51] is the sub-list for extension type_name
+	51, // [51:51] is the sub-list for extension extendee
+	0,  // [0:51] is the sub-list for field type_name
 }
 
 func init() { file_proto_assistant_help_proto_init() }
@@ -2544,13 +2942,22 @@ func file_proto_assistant_help_proto_init() {
 	file_proto_assistant_help_proto_msgTypes[1].OneofWrappers = []any{}
 	file_proto_assistant_help_proto_msgTypes[5].OneofWrappers = []any{}
 	file_proto_assistant_help_proto_msgTypes[14].OneofWrappers = []any{}
+	file_proto_assistant_help_proto_msgTypes[15].OneofWrappers = []any{
+		(*GuideRequest_PurchaseDescription)(nil),
+		(*GuideRequest_Options)(nil),
+	}
+	file_proto_assistant_help_proto_msgTypes[18].OneofWrappers = []any{
+		(*GuideResponse_Purchase)(nil),
+		(*GuideResponse_CandidateId)(nil),
+	}
+	file_proto_assistant_help_proto_msgTypes[19].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_assistant_help_proto_rawDesc), len(file_proto_assistant_help_proto_rawDesc)),
 			NumEnums:      13,
-			NumMessages:   15,
+			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

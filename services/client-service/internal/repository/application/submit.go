@@ -16,6 +16,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
@@ -23,6 +24,7 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/assistance"
 )
 
 const submitIdempotencyRoutePrefix = "POST /client/applications/"
@@ -145,6 +147,11 @@ func (r *Repository) Submit(ctx context.Context, params model.SubmitApplicationP
 		return model.Application{}, err
 	}
 	event.GetApplicationSubmitted().AssessmentInputJson = assessmentInput
+	contextValue, err := assistance.CurrentContext(ctx, tx, params.ApplicationID)
+	if err != nil {
+		return model.Application{}, err
+	}
+	event.GetApplicationSubmitted().AssistanceContext = contextValue
 	payload, err := proto.Marshal(event)
 	if err != nil {
 		return model.Application{}, fmt.Errorf("marshal application submitted event: %w", err)
@@ -177,6 +184,9 @@ func (r *Repository) Submit(ctx context.Context, params model.SubmitApplicationP
 		params.UserID, route, params.IdempotencyID, responseBody, params.ApplicationID); err != nil {
 		return model.Application{}, fmt.Errorf("save submission idempotency response: %w", err)
 	}
+	if err := assistance.RecordApplicationMilestone(ctx, tx, params.ApplicationID, "APPLICATION_SUBMITTED", eventID, &params.UserID); err != nil {
+		return model.Application{}, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return model.Application{}, fmt.Errorf("commit application submission: %w", err)
 	}
@@ -190,18 +200,19 @@ func (r *Repository) loadSubmitSnapshot(ctx context.Context, tx Tx, params model
 	var term *int
 	var purpose *string
 	var clientUserID uuid.UUID
+	var creditRequest *common.CreditRequest
 	err := tx.QueryRow(ctx, `
 		SELECT id, client_user_id, product_id, product_version,
 		       company_snapshot, product_snapshot, requested_amount_kopecks,
 		       requested_term_months, purpose_tag, status, version,
-		       client_event_version, created_at, updated_at, requirements_reference_date, purpose_description
+		       client_event_version, created_at, updated_at, requirements_reference_date, purpose_description, credit_request
 		FROM applications
 		WHERE id = $1 AND org_id = $2
 		FOR UPDATE`, params.ApplicationID, params.OrgID).Scan(
 		&result.application.ID, &clientUserID, &result.application.ProductID,
 		&result.application.ProductVersion, &companyRaw, &productRaw, &amount,
 		&term, &purpose, &result.application.Status, &result.application.Version,
-		&result.clientEventVersion, &result.application.CreatedAt, &result.application.UpdatedAt, &result.application.RequirementsReferenceDate, &result.application.PurposeDescription,
+		&result.clientEventVersion, &result.application.CreatedAt, &result.application.UpdatedAt, &result.application.RequirementsReferenceDate, &result.application.PurposeDescription, &creditRequest,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return submitSnapshot{}, domain.ErrApplicationNotFound
@@ -217,9 +228,9 @@ func (r *Repository) loadSubmitSnapshot(ctx context.Context, tx Tx, params model
 	if err := json.Unmarshal(productRaw, &result.product); err != nil {
 		return submitSnapshot{}, fmt.Errorf("decode product snapshot for submission: %w", err)
 	}
-	result.application.Form = &model.ApplicationForm{AmountKopecks: valueOrZero(amount), TermMonths: valueOrZero(term), Purpose: valueOrEmpty(purpose), PurposeDescription: result.application.PurposeDescription}
+	result.application.Form = &model.ApplicationForm{AmountKopecks: valueOrZero(amount), TermMonths: valueOrZero(term), Purpose: valueOrEmpty(purpose), PurposeDescription: result.application.PurposeDescription, CreditRequest: creditRequest}
 	rows, err := tx.Query(ctx, `
-		SELECT id, document_type, file_name, sha256, is_mock, uploaded_at, requirement_id, coverage_from, coverage_to
+		SELECT id, document_type, file_name, sha256, is_mock, uploaded_at, requirement_id, coverage_from, coverage_to, content_type, size_bytes
 		FROM application_documents
 		WHERE application_id = $1
 		ORDER BY uploaded_at, id`, params.ApplicationID)
@@ -230,7 +241,7 @@ func (r *Repository) loadSubmitSnapshot(ctx context.Context, tx Tx, params model
 	for rows.Next() {
 		var document model.ApplicationDocument
 		if err := rows.Scan(&document.ID, &document.DocumentType, &document.FileName,
-			&document.Sha256, &document.IsMock, &document.UploadedAt, &document.RequirementID, &document.CoverageFrom, &document.CoverageTo); err != nil {
+			&document.Sha256, &document.IsMock, &document.UploadedAt, &document.RequirementID, &document.CoverageFrom, &document.CoverageTo, &document.ContentType, &document.SizeBytes); err != nil {
 			return submitSnapshot{}, fmt.Errorf("scan application document for submission: %w", err)
 		}
 		result.documents = append(result.documents, document)
@@ -244,6 +255,11 @@ func (r *Repository) loadSubmitSnapshot(ctx context.Context, tx Tx, params model
 func validateSubmitSnapshot(snapshot submitSnapshot) error {
 	if snapshot.application.Form != nil && snapshot.application.Form.Purpose == purposeOther && strings.TrimSpace(snapshot.application.Form.PurposeDescription) == "" {
 		return domain.InvalidFields(domain.ErrInvalidApplication, "Опишите, на что нужны деньги.")
+	}
+	if snapshot.application.Form != nil {
+		if err := validateCreditRequest(snapshot.application.Form.CreditRequest, snapshot.product, snapshot.documents, true, domain.ErrInvalidApplication); err != nil {
+			return err
+		}
 	}
 	if snapshot.product.RequirementsPolicyVersion != nil {
 		p, err := buildPlan(snapshotCompany(snapshot.company), snapshot.product, snapshot.application.Form, snapshot.documents, snapshot.application.RequirementsReferenceDate)
@@ -299,6 +315,10 @@ func documentLabel(value string) string {
 		return "выписка по расчётному счёту"
 	case "BUSINESS_PLAN":
 		return "бизнес-план"
+	case "GUARANTEE_AGREEMENT":
+		return "договор поручительства"
+	case "COLLATERAL_DOCUMENT":
+		return "документ о залоге"
 	default:
 		return "документ, указанный в запросе"
 	}
@@ -329,6 +349,7 @@ func formProto(value model.ApplicationForm) *commonpb.ApplicationForm {
 	return &commonpb.ApplicationForm{
 		Amount:             moneyProto(moneySnapshot{AmountKopecks: value.AmountKopecks, Currency: currencyRUB}),
 		PurposeDescription: value.PurposeDescription,
+		CreditRequest:      creditRequestProto(value.CreditRequest),
 		TermMonths:         term, Purpose: commonpb.PurposeTag(commonpb.PurposeTag_value["PURPOSE_TAG_"+value.Purpose]),
 	}
 }
@@ -338,7 +359,7 @@ func documentMetadataProto(values []model.ApplicationDocument) []*commonpb.Docum
 	for _, value := range values {
 		result = append(result, &commonpb.DocumentMetadata{
 			DocumentId: value.ID.String(), DocumentType: commonpb.DocumentType(commonpb.DocumentType_value["DOCUMENT_TYPE_"+value.DocumentType]),
-			FileName: value.FileName, Sha256: value.Sha256, UploadedAt: timestamppb.New(value.UploadedAt), IsMock: value.IsMock, RequirementId: valueOrEmpty(value.RequirementID), CoveragePeriod: coverageProto(value.CoverageFrom, value.CoverageTo),
+			ContentType: &value.ContentType, SizeBytes: &value.SizeBytes, FileName: value.FileName, Sha256: value.Sha256, UploadedAt: timestamppb.New(value.UploadedAt), IsMock: value.IsMock, RequirementId: valueOrEmpty(value.RequirementID), CoveragePeriod: coverageProto(value.CoverageFrom, value.CoverageTo),
 		})
 	}
 	return result

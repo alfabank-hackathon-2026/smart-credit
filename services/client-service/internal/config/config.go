@@ -10,18 +10,21 @@ import (
 
 	"github.com/go-playground/validator/v10"
 	"github.com/ilyakaznacheev/cleanenv"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/storage"
 )
 
 type Config struct {
-	AssistantTarget string `env:"CLIENT_ASSISTANT_TARGET" env-default:""`
-	JWT             JWTConfig
-	HTTP            HTTPConfig
-	Database        DatabaseConfig
-	// DocumentStoragePath is used only by the one-off migration command.
-	DocumentStoragePath string `env:"CLIENT_DOCUMENT_STORAGE_PATH" env-default:".data/client-documents"`
-	S3                  S3Config
+	S3                  storage.Config
+	AssistantTarget     string `env:"CLIENT_ASSISTANT_TARGET" env-default:""`
+	JWT                 JWTConfig
+	AgentServiceJWT     AgentServiceJWTConfig
+	HTTP                HTTPConfig
+	Database            DatabaseConfig
+	DocumentStoragePath string        `env:"CLIENT_DOCUMENT_STORAGE_PATH" env-default:".data/client-documents" validate:"required"`
 	KafkaBrokers        string        `env:"CLIENT_KAFKA_BROKERS" env-default:"127.0.0.1:9092" validate:"required"`
 	KafkaConsumerGroup  string        `env:"CLIENT_KAFKA_CONSUMER_GROUP" env-default:"client-service" validate:"required"`
+	LoanEventsEnabled   bool          `env:"CLIENT_LOAN_EVENTS_ENABLED"`
 	ReadinessTimeout    time.Duration `env:"CLIENT_READINESS_TIMEOUT" env-required:"true" validate:"gt=0,ltcsfield=HTTP.WriteTimeout"`
 	ShutdownTimeout     time.Duration `env:"CLIENT_SHUTDOWN_TIMEOUT" env-required:"true" validate:"gt=0"`
 }
@@ -34,18 +37,11 @@ type JWTConfig struct {
 	CacheTTL time.Duration `env:"CLIENT_JWKS_CACHE_TTL" env-default:"5m" validate:"gt=0"`
 }
 
-// S3Config points the service at a private S3-compatible bucket. Runtime
-// always uses S3; the local filesystem is not a fallback.
-type S3Config struct {
-	Endpoint     string        `env:"CLIENT_S3_ENDPOINT" env-required:"true" validate:"required,http_url"`
-	Region       string        `env:"CLIENT_S3_REGION" env-default:"us-east-1" validate:"required"`
-	Bucket       string        `env:"CLIENT_S3_BUCKET" env-required:"true" validate:"required"`
-	AccessKey    string        `env:"CLIENT_S3_ACCESS_KEY" env-required:"true" validate:"required"`
-	SecretKey    string        `env:"CLIENT_S3_SECRET_KEY" env-required:"true" validate:"required"`
-	UsePathStyle bool          `env:"CLIENT_S3_USE_PATH_STYLE" env-default:"true"`
-	ChecksumMode string        `env:"CLIENT_S3_CHECKSUM_MODE" env-default:"sha256" validate:"oneof=sha256 md5 off"`
-	Timeout      time.Duration `env:"CLIENT_S3_TIMEOUT" env-default:"10s" validate:"gt=0"`
-	MaxAttempts  int           `env:"CLIENT_S3_MAX_ATTEMPTS" env-default:"3" validate:"gt=0,lte=10"`
+type AgentServiceJWTConfig struct {
+	PublicKeyPath string        `env:"CLIENT_AGENT_SERVICE_JWT_PUBLIC_KEY_PATH"`
+	KeyID         string        `env:"CLIENT_AGENT_SERVICE_JWT_KEY_ID"`
+	Issuer        string        `env:"CLIENT_AGENT_SERVICE_JWT_ISSUER" env-default:"agent-service" validate:"required"`
+	MaxTTL        time.Duration `env:"CLIENT_AGENT_SERVICE_JWT_MAX_TTL" env-default:"2m" validate:"gte=1s"`
 }
 
 type HTTPConfig struct {

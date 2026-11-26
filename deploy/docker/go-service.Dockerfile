@@ -8,16 +8,17 @@ RUN go mod download
 COPY . .
 
 ARG SERVICE_PATH
-RUN test -n "${SERVICE_PATH}" && \
+ARG COMMAND_PATH=cmd/service
+RUN --mount=type=cache,target=/root/.cache/go-build test -n "${SERVICE_PATH}" && \
     CGO_ENABLED=0 GOOS=linux go build \
       -trimpath \
       -ldflags="-s -w" \
       -o /out/service \
-      "./${SERVICE_PATH}/cmd/service"
+      "./${SERVICE_PATH}/${COMMAND_PATH}"
 
 FROM builder AS auth-keygen-builder
 
-RUN CGO_ENABLED=0 GOOS=linux go build \
+RUN --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=linux go build \
       -trimpath \
       -ldflags="-s -w" \
       -o /out/keygen \
@@ -45,18 +46,9 @@ EXPOSE 8080
 
 ENTRYPOINT ["/usr/local/bin/service"]
 
-FROM builder AS storage-maintenance-builder
-
-RUN CGO_ENABLED=0 GOOS=linux go build \
-      -trimpath \
-      -ldflags="-s -w" \
-      -o /out/storage-maintenance \
-      ./services/client-service/cmd/storage-maintenance
-
 FROM runtime-base AS client
 
 COPY --from=builder /out/service /usr/local/bin/service
-COPY --from=storage-maintenance-builder /out/storage-maintenance /usr/local/bin/storage-maintenance
 
 USER app
 

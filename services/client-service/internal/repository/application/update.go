@@ -37,6 +37,21 @@ func (r *Repository) Update(ctx context.Context, params model.UpdateApplicationP
 		return model.Application{}, domain.ErrApplicationVersionConflict
 	}
 	patch := params.Patch
+	var product productSnapshotJSON
+	if patch.Company != nil || patch.CreditRequest != nil {
+		if err := json.Unmarshal(productRaw, &product); err != nil {
+			return model.Application{}, err
+		}
+	}
+	if patch.CreditRequest != nil {
+		documents, err := loadDocuments(ctx, tx, params.ApplicationID)
+		if err != nil {
+			return model.Application{}, err
+		}
+		if err := validateCreditRequest(patch.CreditRequest, product, documents, false, domain.ErrInvalidApplicationPatch); err != nil {
+			return model.Application{}, err
+		}
+	}
 	if patch.Company != nil {
 		var previous model.Company
 		if err := decodeCompanySnapshot(companyRaw, &previous); err != nil {
@@ -50,10 +65,6 @@ func (r *Repository) Update(ctx context.Context, params model.UpdateApplicationP
 			validationDate = *ref
 		}
 		if err := domain.ValidateCompanyAt(*patch.Company, validationDate); err != nil {
-			return model.Application{}, err
-		}
-		var product productSnapshotJSON
-		if err := json.Unmarshal(productRaw, &product); err != nil {
 			return model.Application{}, err
 		}
 		if product.RequirementsPolicyVersion != nil {
@@ -70,7 +81,8 @@ func (r *Repository) Update(ctx context.Context, params model.UpdateApplicationP
  requested_term_months=CASE WHEN $5::boolean THEN $6::integer ELSE requested_term_months END,
  purpose_tag=CASE WHEN $7::boolean THEN $8::text ELSE purpose_tag END,
  purpose_description=CASE WHEN $10::boolean THEN $11::text ELSE purpose_description END,
- company_snapshot=$9,version=version+1,updated_at=greatest(now(), updated_at) WHERE id=$1 AND org_id=$2`, params.ApplicationID, params.OrgID, patch.AmountKopecks != nil, valueOrZero(patch.AmountKopecks), patch.TermMonths != nil, valueOrZero(patch.TermMonths), patch.Purpose != nil, valueOrEmpty(patch.Purpose), companyRaw, patch.PurposeDescription != nil, valueOrEmpty(patch.PurposeDescription))
+ credit_request=COALESCE($12::jsonb,credit_request),
+ company_snapshot=$9,version=version+1,updated_at=greatest(now(), updated_at) WHERE id=$1 AND org_id=$2`, params.ApplicationID, params.OrgID, patch.AmountKopecks != nil, valueOrZero(patch.AmountKopecks), patch.TermMonths != nil, valueOrZero(patch.TermMonths), patch.Purpose != nil, valueOrEmpty(patch.Purpose), companyRaw, patch.PurposeDescription != nil, valueOrEmpty(patch.PurposeDescription), patch.CreditRequest)
 	if err != nil {
 		return model.Application{}, fmt.Errorf("update draft: %w", err)
 	}

@@ -18,6 +18,7 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assessment"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
+	loandomain "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/domain/loan"
 )
 
 var ErrInvalidEvent = errors.New("invalid client event")
@@ -29,6 +30,9 @@ var ErrEventSkipped = errors.New("client event skipped")
 var innPattern = regexp.MustCompile(`^[0-9]{10}([0-9]{2})?$`)
 
 type Input struct {
+	CorrelationID             string
+	FinancingMode             string
+	Securities                []loandomain.Security
 	InfoProvided              bool
 	Cancelled                 bool
 	CancelReason              string
@@ -196,6 +200,13 @@ func parseApplicationSnapshots(event *eventspb.Event, input Input) (Input, error
 		company, form, documentsInput = provided.GetCompany(), provided.GetForm(), provided.GetDocuments()
 		input.AnsweredRequirementIDs = append([]string(nil), provided.GetAnsweredRequirementIds()...)
 	}
+	if form != nil {
+		var creditErr error
+		input.FinancingMode, input.Securities, creditErr = parseCreditRequest(form.GetCreditRequest())
+		if creditErr != nil {
+			return Input{}, creditErr
+		}
+	}
 	purpose, err := validateCompanyAndForm(company, form)
 	if err != nil {
 		return Input{}, err
@@ -249,19 +260,19 @@ func parseEventHeader(event *eventspb.Event) (Input, error) {
 		return Input{}, fmt.Errorf("%w: aggregate_id", ErrInvalidEvent)
 	}
 
-	return Input{EventID: eventID, ApplicationID: applicationID, AggregateVersion: event.GetAggregateVersion()}, nil
+	return Input{CorrelationID: event.GetCorrelationId(), EventID: eventID, ApplicationID: applicationID, AggregateVersion: event.GetAggregateVersion()}, nil
 }
 
 func validateCompanyAndForm(company *commonpb.CompanySnapshot, form *commonpb.ApplicationForm) (string, error) {
 	if company == nil || form == nil {
 		return "", fmt.Errorf("%w: snapshots", ErrInvalidEvent)
 	}
-	if !innPattern.MatchString(company.GetInn()) || strings.TrimSpace(company.GetName()) == "" ||
+	if !innPattern.MatchString(company.GetInn()) || strings.TrimSpace(company.GetName()) == "" || utf8.RuneCountInString(company.GetName()) > 300 ||
 		len(strings.TrimSpace(company.GetOkved())) < 2 || len(strings.TrimSpace(company.GetOkved())) > 16 ||
 		!validDate(company.GetRegisteredAt()) || !validOptionalMoney(company.GetRevenue_12M(), false) ||
 		!validOptionalMoney(company.GetProfit_12M(), true) || !validOptionalMoney(company.GetObligations(), false) ||
 		!validMoney(form.GetAmount(), false) || form.GetAmount().GetAmountKopecks() <= 0 ||
-		form.GetTermMonths() <= 0 {
+		form.GetTermMonths() <= 0 || form.GetTermMonths() > 60 || form.GetAmount().GetAmountKopecks() > loandomain.MaxMoney {
 		return "", fmt.Errorf("%w: company or form", ErrInvalidEvent)
 	}
 	purpose := strings.TrimPrefix(form.GetPurpose().String(), "PURPOSE_TAG_")
@@ -365,7 +376,7 @@ func nonzeroUUID(value string) (uuid.UUID, error) {
 }
 
 func validMoney(value *commonpb.Money, allowNegative bool) bool {
-	return value != nil && value.GetCurrency() == "RUB" && (allowNegative || value.GetAmountKopecks() >= 0)
+	return value != nil && value.GetCurrency() == "RUB" && (allowNegative || value.GetAmountKopecks() >= 0) && value.GetAmountKopecks() <= loandomain.MaxMoney && value.GetAmountKopecks() >= -loandomain.MaxMoney
 }
 
 func validOptionalMoney(value *commonpb.Money, allowNegative bool) bool {

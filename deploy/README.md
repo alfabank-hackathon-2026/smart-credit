@@ -20,9 +20,9 @@ Swagger открыт отдельно на `http://localhost:8081`, не на `/
 
 ## Хранилища
 
-Postgres содержит три отдельные БД (`auth_db`, `client_db`, `bank_db`) и роли; первичная инициализация — [`postgres/init-dbs.sh`](postgres/init-dbs.sh). Kafka — один KRaft-брокер с топиками `client.events` и `bank.events`, которые создаёт `make infra-up`. Тома Compose сохраняют Postgres, ключ auth и объекты SeaweedFS после `make infra-down`.
+Postgres содержит отдельные БД и роли; первичная инициализация — [`postgres/init-dbs.sh`](postgres/init-dbs.sh). Kafka — один KRaft-брокер. Тома Compose сохраняют Postgres, ключ auth и приватные документы в MinIO после `make infra-down`.
 
-SeaweedFS 4.55 (`object-storage`) хранит оригиналы документов в отдельном закрытом Docker network `documents` и томе `object_storage_data`. Порты хранилища не публикуются. Проверка: `make storage-smoke`. Перенос старого тома и деплой: [руководство](../docs/SEAWEEDFS.md).
+MinIO хранит оригиналы документов в приватном S3-совместимом bucket; его порты не публикуются. Одноразовый `document-storage-init` создаёт bucket, а клиентский сервис работает через S3 API. Для переноса старых файлов запустите `document-storage migrate` с настроенными `CLIENT_DATABASE_URL` и `CLIENT_DOCUMENT_STORAGE_PATH`.
 
 ## Проверка
 

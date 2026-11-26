@@ -31,9 +31,11 @@ import (
 	companyupdate "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/company/update"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/domainerror"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/health"
+	loanhandler "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/loan"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/middleware"
 	productget "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/product/get"
 	productlist "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/product/list"
+	workflowhandler "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/workflow"
 )
 
 type server struct {
@@ -61,8 +63,11 @@ type server struct {
 var _ generated.StrictServerInterface = (*server)(nil)
 
 type Params struct {
+	Workflow                *workflowhandler.Handler
+	Loans                   *loanhandler.Handler
 	Assessment              *assessmenthandler.Handler
 	Assistance              *assistancehandler.Handler
+	AssistanceAccess        *assistancehandler.AccessHandler
 	DB                      health.Pinger
 	ReadinessTimeout        time.Duration
 	Verifier                middleware.Verifier
@@ -117,15 +122,33 @@ func New(params Params) http.Handler {
 	if params.Assistance != nil {
 		assistanceapi.HandlerWithOptions(params.Assistance, assistanceapi.ChiServerOptions{BaseRouter: router, ErrorHandlerFunc: requestErrorHandler})
 	}
+	if params.Loans != nil {
+		params.Loans.Register(router)
+	}
+	if params.Workflow != nil {
+		params.Workflow.RegisterClient(router)
+	}
 	clientHandler := handler
 	if params.Assessment != nil {
 		clientHandler = params.Assessment.Wrap(handler)
 	}
 	protected := middleware.RequireClient(params.Verifier, middleware.ProfileJSON(clientHandler))
 	staffOnly := middleware.RequireStaff(params.Verifier, handler)
+	assistanceInternal := chi.NewRouter()
+	assistanceInternal.Use(telemetry.CaptureRoute)
+	if params.AssistanceAccess != nil {
+		params.AssistanceAccess.Register(assistanceInternal)
+	}
+	if params.Workflow != nil {
+		params.Workflow.RegisterInternal(assistanceInternal)
+	}
 	return domainerror.Trace(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/healthz" || r.URL.Path == "/readyz" {
 			handler.ServeHTTP(w, r)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/internal/client/assistances/") {
+			assistanceInternal.ServeHTTP(w, r)
 			return
 		}
 		if strings.HasPrefix(r.URL.Path, "/internal/client/") {
@@ -222,4 +245,8 @@ func (s *server) CancelApplication(ctx context.Context, request generated.Cancel
 
 func (s *server) DeleteApplication(ctx context.Context, request generated.DeleteApplicationRequestObject) (generated.DeleteApplicationResponseObject, error) {
 	return s.applicationDelete.Handle(ctx, request)
+}
+
+func (s *server) GetApplicationDocumentContent(ctx context.Context, request generated.GetApplicationDocumentContentRequestObject) (generated.GetApplicationDocumentContentResponseObject, error) {
+	return s.documentContent.HandleClient(ctx, request), nil
 }

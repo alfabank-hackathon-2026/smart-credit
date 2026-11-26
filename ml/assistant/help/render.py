@@ -50,7 +50,7 @@ def question_topics(question: str) -> tuple[str, ...]:
         return ("AFFORDABILITY", "OPTION")
     if any(word in text for word in ("отказ", "решен", "решён", "статус")):
         return ("DECISION",)
-    if any(word in text for word in ("документ", "патент")):
+    if any(word in text for word in ("документ", "патент", "выписк", "справк")):
         return ("REQUIREMENT",)
     if any(word in text for word in ("дальше", "следующ")):
         return ("NEXT_STEP",)

@@ -12,6 +12,10 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/infra/transaction"
 )
 
+const versionColumn = "version"
+
+const statusColumn = "status"
+
 type Repository struct {
 	db transaction.Queryer
 }
@@ -30,14 +34,14 @@ func (r *Repository) LockLive(ctx context.Context, assistanceID uuid.UUID) ([]do
 		"application_id",
 		"request_version",
 		"agent_id",
-		"version",
+		versionColumn,
 		"status",
 		"offered_at",
 		"expires_at",
 		"grant_id",
 		"grant_version",
 	).From("assignments").
-		Where(sq.Eq{"assistance_id": assistanceID, "status": []string{"OFFERED", "PENDING_ACTIVATION", "ACTIVE"}}).
+		Where(sq.Eq{"assistance_id": assistanceID, statusColumn: []string{"OFFERED", "PENDING_ACTIVATION", "ACTIVE"}}).
 		OrderBy("id").
 		Suffix("FOR UPDATE").
 		PlaceholderFormat(sq.Dollar).
@@ -75,13 +79,18 @@ func (r *Repository) LockLive(ctx context.Context, assistanceID uuid.UUID) ([]do
 }
 
 func (r *Repository) SaveClosed(ctx context.Context, a domain.Assignment) (time.Time, error) {
+	return r.saveTerminal(ctx, a, []string{domain.StatusOffered, domain.StatusPendingActivation, "ACTIVE"})
+}
+
+func (r *Repository) saveTerminal(ctx context.Context, a domain.Assignment, expectedStatuses []string) (time.Time, error) {
 	query, args, err := sq.Update("assignments").
-		Set("status", a.Status).
-		Set("version", a.Version).
+		Set("status", a.Status).Set("application_id", a.Scope.ApplicationID).Set("request_version", a.RequestVersion).
+		Set(versionColumn, a.Version).
 		Set("reason", a.Reason).
 		Set("slot_no", nil).
+		Set("grant_id", a.GrantID).Set("grant_version", a.GrantVersion).
 		Set("updated_at", sq.Expr("greatest(clock_timestamp(), offered_at)")).
-		Where(sq.Eq{"id": a.ID, "version": a.Version - 1}).
+		Where(sq.Eq{"id": a.ID, versionColumn: a.Version - 1, statusColumn: expectedStatuses}).
 		Suffix("RETURNING updated_at").
 		PlaceholderFormat(sq.Dollar).
 		ToSql()
@@ -92,7 +101,7 @@ func (r *Repository) SaveClosed(ctx context.Context, a domain.Assignment) (time.
 	q := transaction.QueryerFromContext(ctx, r.db)
 	var occurredAt time.Time
 	if err := q.QueryRow(ctx, query, args...).Scan(&occurredAt); err != nil {
-		return time.Time{}, fmt.Errorf("save closed assignment: %w", err)
+		return time.Time{}, fmt.Errorf("save terminal assignment: %w", err)
 	}
 
 	query, args, err = sq.Update("activation_jobs").
@@ -119,7 +128,7 @@ func (r *Repository) SaveClosed(ctx context.Context, a domain.Assignment) (time.
 	}
 
 	if _, err := q.Exec(ctx, query, args...); err != nil {
-		return time.Time{}, fmt.Errorf("audit closed assignment: %w", err)
+		return time.Time{}, fmt.Errorf("audit terminal assignment: %w", err)
 	}
 
 	return occurredAt, nil

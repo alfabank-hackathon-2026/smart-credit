@@ -222,6 +222,7 @@ export function CatalogPage() {
                   </div>
                 )}
               </dl>
+              <p>Режимы: {(p.financing_modes ?? ["SINGLE"]).map((mode)=>mode==="SINGLE"?"разовый кредит":"невозобновляемая линия").join(", ")}. {!!p.security_kinds?.length && `Обеспечение: ${p.security_kinds.map((kind)=>kind==="GUARANTEE"?"поручительство":"залог").join(", ")}.`}</p>
               <p className="product-purposes">Цели: {purposeOrder.filter((t) => p.purpose_tags.includes(t)).map((t) => purposeLabel[t].toLowerCase()).join(", ")}</p>
               <p className="product-docs">
                 {p.required_document_types.length

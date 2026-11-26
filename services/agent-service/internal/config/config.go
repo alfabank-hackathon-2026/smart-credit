@@ -14,11 +14,62 @@ import (
 
 type Config struct {
 	HTTP               HTTPConfig
+	JWT                JWTConfig
 	Database           DatabaseConfig
+	Outbox             OutboxConfig
+	Activation         ActivationConfig
+	Expiration         ExpirationConfig
+	Dispatch           DispatchConfig
+	ClientAccess       ClientAccessConfig
 	KafkaBrokers       string        `env:"AGENT_KAFKA_BROKERS" env-default:"127.0.0.1:9092" validate:"required"`
 	KafkaConsumerGroup string        `env:"AGENT_KAFKA_CONSUMER_GROUP" env-default:"agent-service" validate:"required"`
 	ReadinessTimeout   time.Duration `env:"AGENT_READINESS_TIMEOUT" env-default:"2s" validate:"gt=0,ltcsfield=HTTP.WriteTimeout"`
 	ShutdownTimeout    time.Duration `env:"AGENT_SHUTDOWN_TIMEOUT" env-default:"10s" validate:"gt=0"`
+}
+
+type ClientAccessConfig struct {
+	BaseURL        string        `env:"AGENT_CLIENT_SERVICE_URL" env-default:"http://127.0.0.1:8083" validate:"required,http_url"`
+	Timeout        time.Duration `env:"AGENT_CLIENT_ACCESS_TIMEOUT" env-default:"2s" validate:"gt=0"`
+	ReadTimeout    time.Duration `env:"AGENT_ASSIGNMENT_READ_TIMEOUT" env-default:"5s" validate:"gt=0"`
+	PrivateKeyPath string        `env:"AGENT_SERVICE_JWT_PRIVATE_KEY_PATH"`
+	KeyID          string        `env:"AGENT_SERVICE_JWT_KEY_ID"`
+	Issuer         string        `env:"AGENT_SERVICE_JWT_ISSUER" env-default:"agent-service" validate:"required"`
+}
+
+type DispatchConfig struct {
+	Capacity         int           `env:"AGENT_CAPACITY" env-default:"5" validate:"gt=0"`
+	OfferTTL         time.Duration `env:"AGENT_OFFER_TTL" env-default:"5m" validate:"gt=0"`
+	RetryDelay       time.Duration `env:"AGENT_DISPATCH_RETRY_DELAY" env-default:"5s" validate:"gt=0"`
+	PollInterval     time.Duration `env:"AGENT_DISPATCH_POLL_INTERVAL" env-default:"1s" validate:"gt=0"`
+	OperationTimeout time.Duration `env:"AGENT_DISPATCH_OPERATION_TIMEOUT" env-default:"5s" validate:"gt=0"`
+}
+
+type ActivationConfig struct {
+	PollInterval     time.Duration `env:"AGENT_ACTIVATION_POLL_INTERVAL" env-default:"1s" validate:"gt=0"`
+	OperationTimeout time.Duration `env:"AGENT_ACTIVATION_OPERATION_TIMEOUT" env-default:"10s" validate:"gt=0"`
+	LeaseDuration    time.Duration `env:"AGENT_ACTIVATION_LEASE_DURATION" env-default:"30s" validate:"gt=0"`
+	RetryDelay       time.Duration `env:"AGENT_ACTIVATION_RETRY_DELAY" env-default:"2s" validate:"gt=0"`
+}
+
+type ExpirationConfig struct {
+	PollInterval     time.Duration `env:"AGENT_EXPIRATION_POLL_INTERVAL" env-default:"1s" validate:"gt=0"`
+	OperationTimeout time.Duration `env:"AGENT_EXPIRATION_OPERATION_TIMEOUT" env-default:"5s" validate:"gt=0"`
+}
+
+type OutboxConfig struct {
+	PollInterval     time.Duration `env:"AGENT_OUTBOX_POLL_INTERVAL" env-default:"500ms" validate:"gt=0"`
+	OperationTimeout time.Duration `env:"AGENT_OUTBOX_OPERATION_TIMEOUT" env-default:"15s" validate:"gt=0"`
+	FinishTimeout    time.Duration `env:"AGENT_OUTBOX_FINISH_TIMEOUT" env-default:"5s" validate:"gt=0"`
+	LeaseDuration    time.Duration `env:"AGENT_OUTBOX_LEASE_DURATION" env-default:"30s" validate:"gt=0"`
+	RetryDelay       time.Duration `env:"AGENT_OUTBOX_RETRY_DELAY" env-default:"2s" validate:"gt=0"`
+}
+
+type JWTConfig struct {
+	JWKSURL  string        `env:"AGENT_JWKS_URL" env-default:"http://127.0.0.1:8082/.well-known/jwks.json" validate:"required,http_url"`
+	Issuer   string        `env:"AGENT_JWT_ISSUER" env-default:"smart-credit-auth" validate:"required"`
+	Audience string        `env:"AGENT_JWT_AUDIENCE" env-default:"smart-credit" validate:"required"`
+	Timeout  time.Duration `env:"AGENT_JWKS_TIMEOUT" env-default:"2s" validate:"gt=0"`
+	CacheTTL time.Duration `env:"AGENT_JWKS_CACHE_TTL" env-default:"5m" validate:"gt=0"`
 }
 
 type HTTPConfig struct {
@@ -50,6 +101,28 @@ func Load() (Config, error) {
 	if err := validator.New(validator.WithRequiredStructEnabled()).Struct(cfg); err != nil {
 		return Config{}, errors.New("invalid agent-service configuration limits")
 	}
+	if cfg.Dispatch.OfferTTL < time.Microsecond || cfg.Dispatch.RetryDelay < time.Microsecond {
+		return Config{}, errors.New("agent dispatch offer TTL and retry delay must be at least one microsecond")
+	}
+	if cfg.ClientAccess.ReadTimeout >= cfg.HTTP.WriteTimeout || cfg.ClientAccess.Timeout > cfg.ClientAccess.ReadTimeout {
+		return Config{}, errors.New("agent access deadlines must fit within the assignment read and HTTP write timeouts")
+	}
+	if err := validateOutbox(cfg.Outbox, cfg.ShutdownTimeout); err != nil {
+		return Config{}, err
+	}
+	if cfg.Activation.RetryDelay < time.Microsecond ||
+		cfg.Activation.LeaseDuration-cfg.Activation.OperationTimeout <= time.Second {
+		return Config{}, errors.New("activation retry must be at least one microsecond and lease must cover the operation timeout with overhead")
+	}
+	accessURL, err := url.Parse(cfg.ClientAccess.BaseURL)
+	if err != nil || accessURL.User != nil || accessURL.RawQuery != "" || accessURL.Fragment != "" ||
+		(accessURL.Path != "" && accessURL.Path != "/") {
+		return Config{}, errors.New("AGENT_CLIENT_SERVICE_URL must be an HTTP origin without credentials, path, query or fragment")
+	}
+	if (cfg.ClientAccess.PrivateKeyPath == "") != (cfg.ClientAccess.KeyID == "") {
+		return Config{}, errors.New("agent service JWT private key path and key ID must be configured together")
+	}
+
 	parsed, err := url.Parse(cfg.Database.URL)
 
 	if err != nil || (parsed.Scheme != "postgres" && parsed.Scheme != "postgresql") || parsed.Hostname() == "" || parsed.Path == "" || parsed.Path == "/" {
@@ -81,4 +154,25 @@ func validAddress(value string, requireHost bool) bool {
 	number, err := strconv.Atoi(port)
 
 	return err == nil && number > 0 && number <= 65535
+}
+
+func validateOutbox(cfg OutboxConfig, shutdown time.Duration) error {
+	if cfg.OperationTimeout < time.Second {
+		return errors.New("outbox publish timeout must be at least one second")
+	}
+
+	if cfg.RetryDelay < time.Microsecond {
+		return errors.New("outbox retry delay must be at least one microsecond")
+	}
+
+	remaining := cfg.LeaseDuration - cfg.OperationTimeout
+	if remaining <= cfg.FinishTimeout || remaining-cfg.FinishTimeout <= time.Second {
+		return errors.New("outbox lease must cover publishing, request overhead and acknowledgement")
+	}
+
+	if cfg.FinishTimeout >= shutdown {
+		return errors.New("outbox finish timeout must fit within shutdown timeout")
+	}
+
+	return nil
 }

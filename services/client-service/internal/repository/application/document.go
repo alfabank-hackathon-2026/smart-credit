@@ -1,13 +1,13 @@
 package application
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"path"
 	"strings"
 	"time"
 
@@ -41,6 +41,26 @@ func (r *Repository) AddDocument(ctx context.Context, params model.AddApplicatio
 		requestHash = sha256.Sum256([]byte(strings.Join(hashParts, ":")))
 	}
 
+	documentID := uuid.New()
+	if r.storage == nil {
+		return model.ApplicationDocument{}, storage.ErrUnavailable
+	}
+	storageKey := "documents/" + uuid.NewString()
+	bucket := r.storage.Bucket()
+	contentType := mimetype.Detect(params.Content).String()
+	// Record the object before PUT, outside the metadata transaction. A crash
+	// leaves a discoverable orphan; the cleanup worker skips the locked row.
+	if _, err := r.db.Exec(ctx, `INSERT INTO document_objects(bucket,object_key,application_id,size_bytes,sha256,content_type) VALUES($1,$2,$3,$4,$5,$6)`, bucket, storageKey, params.ApplicationID, len(params.Content), hex.EncodeToString(contentHash[:]), contentType); err != nil {
+		return model.ApplicationDocument{}, fmt.Errorf("register document object: %w", err)
+	}
+	putAttempted := false
+	defer func() {
+		if !putAttempted {
+			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			defer cancel()
+			_, _ = r.db.Exec(cleanup, `DELETE FROM document_objects WHERE bucket=$1 AND object_key=$2`, bucket, storageKey)
+		}
+	}()
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return model.ApplicationDocument{}, fmt.Errorf("begin document upload: %w", err)
@@ -76,6 +96,10 @@ func (r *Repository) AddDocument(ctx context.Context, params model.AddApplicatio
 		if document.ID == uuid.Nil {
 			return model.ApplicationDocument{}, errors.New("decode document idempotency response: empty document id")
 		}
+		var owner uuid.UUID
+		if err := tx.QueryRow(ctx, `SELECT org_id FROM applications WHERE id=$1`, params.ApplicationID).Scan(&owner); err != nil || owner != params.OrgID {
+			return model.ApplicationDocument{}, domain.ErrApplicationNotFound
+		}
 		return document, nil
 	}
 	if err != nil {
@@ -86,48 +110,40 @@ func (r *Repository) AddDocument(ctx context.Context, params model.AddApplicatio
 		return model.ApplicationDocument{}, err
 	}
 
-	documentID := uuid.New()
-	document := model.ApplicationDocument{
-		ID: documentID, DocumentType: params.DocumentType, FileName: params.FileName,
-		Sha256: hex.EncodeToString(contentHash[:]), IsMock: true,
-		SizeBytes: int64(len(params.Content)), RequirementID: params.RequirementID, CoverageFrom: params.CoverageFrom, CoverageTo: params.CoverageTo,
+	var locked string
+	if err := tx.QueryRow(ctx, `SELECT object_key FROM document_objects WHERE bucket=$1 AND object_key=$2 FOR UPDATE`, bucket, storageKey).Scan(&locked); err != nil {
+		return model.ApplicationDocument{}, err
 	}
-	document.ObjectKey = documentObjectKey(params.OrgID, params.ApplicationID, documentID)
-	document.Bucket = r.bucket
-	document.ContentType = mimetype.Detect(params.Content).String()
-
-	// The object is written before the metadata row: a metadata row without an
-	// object would be worse than an orphan object, and orphans are swept later.
-	if err := r.store.Put(ctx, storage.Object{
-		Ref:         storage.Ref{Bucket: document.Bucket, Key: document.ObjectKey},
-		Content:     params.Content,
-		ContentType: document.ContentType,
-		SHA256Hex:   document.Sha256,
-	}); err != nil {
-		return model.ApplicationDocument{}, mapStorageError("store document", err)
-	}
-	keepObject := true
+	commitAttempted := false
+	putSucceeded := false
 	defer func() {
-		if !keepObject {
-			return
-		}
-		// Compensation runs in a context that survives the failed request.
-		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = tx.Rollback(cleanup)
-		if err := r.store.Delete(cleanup, storage.Ref{Bucket: document.Bucket, Key: document.ObjectKey}); err != nil {
-			r.enqueueDeleteJob(cleanup, params.OrgID, params.ApplicationID, document, "db_failure", err)
+		// A failed COMMIT can have an uncertain outcome. Leave its object for the
+		// worker to reconcile against durable metadata instead of deleting it.
+		if !commitAttempted && putSucceeded {
+			cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			defer cancel()
+			_ = r.storage.Delete(cleanupCtx, bucket, storageKey)
 		}
 	}()
+	putAttempted = true
+	if err := r.storage.Put(ctx, storageKey, bytes.NewReader(params.Content), int64(len(params.Content)), contentType); err != nil {
+		return model.ApplicationDocument{}, err
+	}
 
+	putSucceeded = true
+
+	document := model.ApplicationDocument{
+		ID: documentID, DocumentType: params.DocumentType, FileName: params.FileName,
+		Sha256: hex.EncodeToString(contentHash[:]), IsMock: true, StorageKey: storageKey, StorageBucket: bucket, ContentType: contentType,
+		SizeBytes: int64(len(params.Content)), RequirementID: params.RequirementID, CoverageFrom: params.CoverageFrom, CoverageTo: params.CoverageTo,
+	}
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO application_documents (
-			id, application_id, document_type, file_name, storage_key, bucket, content_type,
-			size_bytes, sha256, is_mock, uploaded_by, requirement_id, coverage_from, coverage_to
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true, $10, $11, $12, $13)
+			id, application_id, document_type, file_name, storage_key,
+			size_bytes, sha256, is_mock, uploaded_by, requirement_id, coverage_from, coverage_to, storage_bucket, content_type
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, true, $8, $9, $10, $11, $12, $13)
 		RETURNING uploaded_at`, document.ID, params.ApplicationID, document.DocumentType,
-		document.FileName, document.ObjectKey, document.Bucket, document.ContentType,
-		document.SizeBytes, document.Sha256, params.UserID, document.RequirementID, document.CoverageFrom, document.CoverageTo).Scan(&document.UploadedAt); err != nil {
+		document.FileName, document.StorageKey, document.SizeBytes, document.Sha256, params.UserID, document.RequirementID, document.CoverageFrom, document.CoverageTo, bucket, contentType).Scan(&document.UploadedAt); err != nil {
 		return model.ApplicationDocument{}, fmt.Errorf("save document metadata: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `
@@ -147,35 +163,11 @@ func (r *Repository) AddDocument(ctx context.Context, params model.AddApplicatio
 		params.UserID, idempotencyRoute, params.IdempotencyKey, responseBody, params.ApplicationID); err != nil {
 		return model.ApplicationDocument{}, fmt.Errorf("save document idempotency response: %w", err)
 	}
-	// A failed COMMIT response may mean the transaction committed. Never delete
-	// the object on an ambiguous outcome: offline reconciliation checks DB refs.
-	keepObject = false
+	commitAttempted = true
 	if err := tx.Commit(ctx); err != nil {
 		return model.ApplicationDocument{}, fmt.Errorf("commit document upload: %w", err)
 	}
 	return document, nil
-}
-
-// documentObjectKey is generated by the backend and never built from the
-// user-supplied file name. The key is immutable and unique.
-func documentObjectKey(orgID, applicationID, documentID uuid.UUID) string {
-	return path.Join("org", orgID.String(), "applications", applicationID.String(), "documents", documentID.String())
-}
-
-func mapStorageError(operation string, err error) error {
-	if errors.Is(err, storage.ErrUnavailable) || errors.Is(err, storage.ErrRejected) || errors.Is(err, storage.ErrNotFound) {
-		return fmt.Errorf("%w: %s: %v", domain.ErrStorageUnavailable, operation, err)
-	}
-	return fmt.Errorf("%s: %w", operation, err)
-}
-
-// enqueueDeleteJob records a failed compensation in a new transaction: it must
-// survive the rollback of the upload transaction.
-func (r *Repository) enqueueDeleteJob(ctx context.Context, orgID, applicationID uuid.UUID, document model.ApplicationDocument, reason string, cause error) {
-	_, _ = r.db.Exec(ctx, `
-		INSERT INTO document_delete_jobs (id, application_id, document_id, bucket, object_key, reason, last_error)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-		uuid.New(), applicationID, document.ID, document.Bucket, document.ObjectKey, reason, cause.Error())
 }
 
 func validateDocumentUpload(ctx context.Context, tx Tx, params model.AddApplicationDocumentParams) error {
@@ -218,6 +210,13 @@ func validateDocumentUpload(ctx context.Context, tx Tx, params model.AddApplicat
 	if err := json.Unmarshal(productRaw, &product); err != nil {
 		return err
 	}
+	if params.RequirementID == nil && params.CoverageFrom == nil && params.CoverageTo == nil {
+		for _, kind := range product.SecurityKinds {
+			if string(domain.SecurityDocumentType(kind)) == params.DocumentType {
+				return nil
+			}
+		}
+	}
 	if product.RequirementsPolicyVersion != nil {
 		if params.RequirementID == nil || params.CoverageFrom == nil || params.CoverageTo == nil || params.CoverageFrom.After(*params.CoverageTo) {
 			return &requirements.RuleError{Code: requirements.InvalidDocumentCoverage}
@@ -258,31 +257,6 @@ func validateDocumentUpload(ctx context.Context, tx Tx, params model.AddApplicat
 	return nil
 }
 
-//func writeDocument(path string, content []byte) error {
-//	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
-//		return err
-//	}
-//	temporary, err := os.CreateTemp(filepath.Dir(path), ".document-*")
-//	if err != nil {
-//		return err
-//	}
-//	temporaryPath := temporary.Name()
-//	defer func() {
-//		_ = temporary.Close()
-//		_ = os.Remove(temporaryPath)
-//	}()
-//	if err := temporary.Chmod(0o600); err != nil {
-//		return err
-//	}
-//	if _, err := temporary.Write(content); err != nil {
-//		return err
-//	}
-//	if err := temporary.Close(); err != nil {
-//		return err
-//	}
-//	return os.Rename(temporaryPath, path)
-//}
-
 func contains(values []string, target string) bool {
 	for _, value := range values {
 		if value == target {
@@ -302,4 +276,9 @@ func bytesEqual(left, right []byte) bool {
 		}
 	}
 	return true
+}
+
+// ValidateDocumentUpload shares document rules with staged agent uploads.
+func ValidateDocumentUpload(ctx context.Context, tx Tx, params model.AddApplicationDocumentParams) error {
+	return validateDocumentUpload(ctx, tx, params)
 }

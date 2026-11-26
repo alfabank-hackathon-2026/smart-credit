@@ -22,6 +22,9 @@ var _ receive.Events = &EventsMock{}
 //
 //		// make and configure a mocked receive.Events
 //		mockedEvents := &EventsMock{
+//			AssignmentActivationFinishedFunc: func(contextMoqParam context.Context, assignment domain.Assignment, timeMoqParam time.Time, eventMetadata model.EventMetadata) error {
+//				panic("mock out the AssignmentActivationFinished method")
+//			},
 //			AssignmentClosedFunc: func(contextMoqParam context.Context, assignment domain.Assignment, timeMoqParam time.Time, eventMetadata model.EventMetadata) error {
 //				panic("mock out the AssignmentClosed method")
 //			},
@@ -32,11 +35,25 @@ var _ receive.Events = &EventsMock{}
 //
 //	}
 type EventsMock struct {
+	// AssignmentActivationFinishedFunc mocks the AssignmentActivationFinished method.
+	AssignmentActivationFinishedFunc func(contextMoqParam context.Context, assignment domain.Assignment, timeMoqParam time.Time, eventMetadata model.EventMetadata) error
+
 	// AssignmentClosedFunc mocks the AssignmentClosed method.
 	AssignmentClosedFunc func(contextMoqParam context.Context, assignment domain.Assignment, timeMoqParam time.Time, eventMetadata model.EventMetadata) error
 
 	// calls tracks calls to the methods.
 	calls struct {
+		// AssignmentActivationFinished holds details about calls to the AssignmentActivationFinished method.
+		AssignmentActivationFinished []struct {
+			// ContextMoqParam is the contextMoqParam argument value.
+			ContextMoqParam context.Context
+			// Assignment is the assignment argument value.
+			Assignment domain.Assignment
+			// TimeMoqParam is the timeMoqParam argument value.
+			TimeMoqParam time.Time
+			// EventMetadata is the eventMetadata argument value.
+			EventMetadata model.EventMetadata
+		}
 		// AssignmentClosed holds details about calls to the AssignmentClosed method.
 		AssignmentClosed []struct {
 			// ContextMoqParam is the contextMoqParam argument value.
@@ -49,7 +66,52 @@ type EventsMock struct {
 			EventMetadata model.EventMetadata
 		}
 	}
-	lockAssignmentClosed sync.RWMutex
+	lockAssignmentActivationFinished sync.RWMutex
+	lockAssignmentClosed             sync.RWMutex
+}
+
+// AssignmentActivationFinished calls AssignmentActivationFinishedFunc.
+func (mock *EventsMock) AssignmentActivationFinished(contextMoqParam context.Context, assignment domain.Assignment, timeMoqParam time.Time, eventMetadata model.EventMetadata) error {
+	if mock.AssignmentActivationFinishedFunc == nil {
+		panic("EventsMock.AssignmentActivationFinishedFunc: method is nil but Events.AssignmentActivationFinished was just called")
+	}
+	callInfo := struct {
+		ContextMoqParam context.Context
+		Assignment      domain.Assignment
+		TimeMoqParam    time.Time
+		EventMetadata   model.EventMetadata
+	}{
+		ContextMoqParam: contextMoqParam,
+		Assignment:      assignment,
+		TimeMoqParam:    timeMoqParam,
+		EventMetadata:   eventMetadata,
+	}
+	mock.lockAssignmentActivationFinished.Lock()
+	mock.calls.AssignmentActivationFinished = append(mock.calls.AssignmentActivationFinished, callInfo)
+	mock.lockAssignmentActivationFinished.Unlock()
+	return mock.AssignmentActivationFinishedFunc(contextMoqParam, assignment, timeMoqParam, eventMetadata)
+}
+
+// AssignmentActivationFinishedCalls gets all the calls that were made to AssignmentActivationFinished.
+// Check the length with:
+//
+//	len(mockedEvents.AssignmentActivationFinishedCalls())
+func (mock *EventsMock) AssignmentActivationFinishedCalls() []struct {
+	ContextMoqParam context.Context
+	Assignment      domain.Assignment
+	TimeMoqParam    time.Time
+	EventMetadata   model.EventMetadata
+} {
+	var calls []struct {
+		ContextMoqParam context.Context
+		Assignment      domain.Assignment
+		TimeMoqParam    time.Time
+		EventMetadata   model.EventMetadata
+	}
+	mock.lockAssignmentActivationFinished.RLock()
+	calls = mock.calls.AssignmentActivationFinished
+	mock.lockAssignmentActivationFinished.RUnlock()
+	return calls
 }
 
 // AssignmentClosed calls AssignmentClosedFunc.

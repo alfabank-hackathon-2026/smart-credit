@@ -2,7 +2,7 @@ name: Bank service CI
 
 on:
   push:
-    branches: [main, "feat/bank-*"]
+    branches: [main, vps-ci, "feat/bank-*"]
     paths:
       - ".github/workflows/bank.yml"
       - ".env.example"
@@ -44,16 +44,19 @@ permissions:
 
 jobs:
   bank-service:
-    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: smart-credit-ci
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
           cache: true
       - name: Prepare local configuration
-        run: cp .env.example .env
+        run: sed "s/^COMPOSE_PROJECT_NAME=.*/COMPOSE_PROJECT_NAME=smart-credit-ci-bank-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/" .env.example > .env
       - name: Unit tests
         run: go test ./services/bank-service/... ./services/bureau-mocks/...
       - name: Go lint
@@ -122,8 +125,8 @@ jobs:
           verify_bank_integration("http://127.0.0.1:8080", token)
           PY
       - name: Container logs on failure
-        if: failure()
+        if: failure() && hashFiles('.env') != ''
         run: docker compose --env-file .env -f deploy/docker-compose.yml logs --no-color --tail=200 postgres kafka auth scoring bureau-mocks bank-service
       - name: Stop containers
-        if: always()
+        if: always() && hashFiles('.env') != ''
         run: docker compose --env-file .env -f deploy/docker-compose.yml down --volumes --remove-orphans

@@ -38,7 +38,7 @@ func New(db transaction.Queryer, tx *transaction.Manager, target string) *Handle
 func (h *Handler) Wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
-		if len(parts) != 4 || parts[0] != "backoffice" || parts[1] != "applications" || (parts[3] != "assessment" && parts[3] != "assessments" && parts[3] != "recheck" && parts[3] != "help") {
+		if len(parts) != 4 || parts[0] != "backoffice" || parts[1] != "applications" || (parts[3] != "assessment" && parts[3] != "assessments" && parts[3] != "recheck" && parts[3] != "help" && parts[3] != "credit-guidance") {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -54,6 +54,15 @@ func (h *Handler) Wrap(next http.Handler) http.Handler {
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		switch parts[3] {
+		case "credit-guidance":
+			analyst, ok := auth.AnalystID(r.Context())
+			if !ok {
+				httpjson.Problem(w, 403, "ANALYST_REQUIRED")
+				return
+			}
+			assistanthelp.ServeRecommendation(w, r, h.assistant, func(ctx context.Context) (assistanthelp.AnalystSnapshot, error) {
+				return h.guidance(ctx, id, analyst)
+			})
 		case "help":
 			assistanthelp.ServeHTTP(w, r, h.assistant, pb.Audience_AUDIENCE_ANALYST, func(ctx context.Context) (assistanthelp.View, error) { _, v, e := h.load(ctx, id); return v, e })
 		case "recheck":
@@ -148,6 +157,38 @@ func (h *Handler) load(ctx context.Context, id uuid.UUID) (Snapshot, assistanthe
 		}
 	}
 	return s, v, rows.Err()
+}
+
+func (h *Handler) guidance(ctx context.Context, id, analyst uuid.UUID) (assistanthelp.AnalystSnapshot, error) {
+	var s assistanthelp.AnalystSnapshot
+	var raw []byte
+	err := h.db.QueryRow(ctx, `
+		SELECT c.version, c.assessment_generation, c.status, a.result, COALESCE(q.id::text, ''), COALESCE(q.message, '')
+		FROM cases c
+		LEFT JOIN assessments a ON a.case_id = c.id AND a.input_revision = c.scoring_input_revision
+		  AND a.assessment_generation = c.assessment_generation
+		LEFT JOIN info_requests q ON q.case_id = c.id AND q.status = 'OPEN'
+		WHERE c.id = $1 AND (c.assignee_id = $2 OR c.status = 'NEEDS_INFO')`, id, analyst).
+		Scan(&s.Version, &s.Generation, &s.Input.Status, &raw, &s.Input.OpenRequestID, &s.Input.OpenRequestMessage)
+	if err != nil || len(raw) == 0 {
+		return s, err
+	}
+	if err = json.Unmarshal(raw, &s.Input.Result); err != nil || s.Input.Status != "MANUAL_REVIEW" || s.Input.Result == nil {
+		return s, err
+	}
+	in, err := repository.LoadInput(ctx, h.db, id)
+	if err != nil {
+		return s, err
+	}
+	if !assessment.IsCurrent(*s.Input.Result, in, time.Now()) {
+		s.Input.Result = nil
+		return s, nil
+	}
+	s.Input.Amount = in.RequestedAmount
+	s.Input.Term = in.RequestedTerm
+	s.Input.ProductID = in.RequestedProductID
+	s.Input.Preferences = in.Submission.Preferences
+	return s, nil
 }
 
 func (h *Handler) recheck(w http.ResponseWriter, r *http.Request, id uuid.UUID) {

@@ -16,26 +16,27 @@ import (
 
 func migration(t *testing.T) (string, string) {
 	t.Helper()
-	contents, err := os.ReadFile("00001_agent_init.sql")
+	files, err := os.ReadDir(".")
 	if err != nil {
 		t.Fatal(err)
 	}
-	up, down, ok := strings.Cut(string(contents), "-- +goose Down")
-
-	if !ok {
-		t.Fatal("migration must contain Up and Down sections")
+	var up, down string
+	for _, file := range files {
+		if !strings.HasSuffix(file.Name(), ".sql") {
+			continue
+		}
+		contents, err := os.ReadFile(file.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		migrationUp, migrationDown, ok := strings.Cut(string(contents), "-- +goose Down")
+		if !ok {
+			t.Fatal("migration must contain Up and Down sections")
+		}
+		up += migrationUp
+		down = migrationDown + down
 	}
-	contents, err = os.ReadFile("00002_inbox_payload_hash.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	secondUp, secondDown, ok := strings.Cut(string(contents), "-- +goose Down")
-
-	if !ok {
-		t.Fatal("migration must contain Up and Down sections")
-	}
-
-	return up + secondUp, secondDown + down
+	return up, down
 }
 
 func database(t *testing.T) *pgxpool.Pool {
@@ -383,4 +384,13 @@ func TestAcceptBundleRollbackAndCommit(t *testing.T) {
 			t.Fatalf("commit=%v: status=%s, bundle rows=%d", commit, status, count)
 		}
 	}
+}
+
+func TestScopeChangeAuditIsAllowed(t *testing.T) {
+	db := database(t)
+	agentID := agent(t, db, 5)
+	id := assignment(t, db, agentID, request(t, db, uuid.New(), nil), 1, "OFFERED")
+	exec(t, db, `INSERT INTO assignment_audit(id,assignment_id,assignment_version,action,actor_type) VALUES($1,$2,2,'SCOPE_CHANGED','SYSTEM')`, uuid.New(), id)
+	_, err := db.Exec(t.Context(), `INSERT INTO assignment_audit(id,assignment_id,assignment_version,action,actor_type) VALUES($1,$2,3,'UNKNOWN','SYSTEM')`, uuid.New(), id)
+	sqlState(t, err, "23514")
 }

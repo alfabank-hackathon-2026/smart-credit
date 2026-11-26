@@ -11,7 +11,9 @@ import (
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/config"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/consumer/agentevents"
 	bankevents "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/consumer/bankevents"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/consumer/stream"
 	httpapi "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http"
 	applicationcancel "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/application/cancel"
 	applicationcreate "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/application/create"
@@ -31,14 +33,19 @@ import (
 	assistancehandler "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/assistance"
 	companyget "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/company/get"
 	companyupdate "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/company/update"
+	loanhandler "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/loan"
 	productget "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/product/get"
 	productlist "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/product/list"
+	workflowhandler "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/workflow"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/infra/jwt"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/infra/postgres"
 	applicationrepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/application"
 	assistancerepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/assistance"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/company"
+	loanrepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/loan"
 	productrepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/product"
+	workflowrepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/workflow"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/storage"
 	cancelapplication "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/application/cancel"
 	createapplication "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/application/create"
 	deleteapplication "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/application/delete"
@@ -56,9 +63,10 @@ import (
 	useassistance "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/assistance"
 	getcompany "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/company/get"
 	updatecompany "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/company/update"
+	loanusecase "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/loan"
 	getproduct "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/product/get"
 	listproducts "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/product/list"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/storage"
+	workflowcase "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/workflow"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/worker/documentcleanup"
 	clientoutbox "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/worker/outbox"
 )
@@ -68,35 +76,33 @@ type Container struct {
 	HTTPHandler     http.Handler
 	DocumentCleanup *documentcleanup.Worker
 	Outbox          *clientoutbox.Worker
-	BankEvents      *bankevents.Consumer
+	BankEvents      *stream.Consumer
+	AgentEvents     *stream.Consumer
 }
 
 func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Container, error) {
+	serviceIdentity, err := jwt.NewServiceVerifier(cfg.AgentServiceJWT)
+	if err != nil {
+		return nil, fmt.Errorf("create agent service JWT verifier: %w", err)
+	}
+	userIdentity := jwt.New(cfg.JWT)
 	db, err := postgres.New(ctx, cfg.Database)
 	if err != nil {
 		return nil, fmt.Errorf("create postgres dependency: %w", err)
 	}
-	documentStore, err := storage.NewS3(ctx, storage.S3Config{
-		Endpoint:     cfg.S3.Endpoint,
-		Region:       cfg.S3.Region,
-		Bucket:       cfg.S3.Bucket,
-		AccessKey:    cfg.S3.AccessKey,
-		SecretKey:    cfg.S3.SecretKey,
-		UsePathStyle: cfg.S3.UsePathStyle,
-		ChecksumMode: cfg.S3.ChecksumMode,
-		Timeout:      cfg.S3.Timeout,
-		MaxAttempts:  cfg.S3.MaxAttempts,
-	})
+	documentStorage, err := storage.New(cfg.S3)
 	if err != nil {
 		db.Close()
-		return nil, fmt.Errorf("create document storage: %w", err)
+		return nil, err
 	}
-	applicationRepository := applicationrepo.New(applicationrepo.Adapt(db), documentStore, cfg.S3.Bucket)
+	applicationRepository := applicationrepo.New(applicationrepo.Adapt(db), documentStorage)
+	assistanceRepository := assistancerepo.New(db)
+	loanRepository := loanrepo.New(db)
 	brokers := strings.Split(cfg.KafkaBrokers, ",")
 	for index := range brokers {
 		brokers[index] = strings.TrimSpace(brokers[index])
 	}
-	outbox, err := clientoutbox.New(db, brokers)
+	outbox, err := clientoutbox.New(db, brokers, cfg.LoanEventsEnabled)
 	if err != nil {
 		db.Close()
 		return nil, fmt.Errorf("create client outbox relay: %w", err)
@@ -107,17 +113,28 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 		db.Close()
 		return nil, fmt.Errorf("create bank events consumer: %w", err)
 	}
+	agentEvents, err := agentevents.New(db, brokers, cfg.KafkaConsumerGroup+"-assignments")
+	if err != nil {
+		bankEvents.Close()
+		outbox.Close()
+		db.Close()
+		return nil, fmt.Errorf("create agent events consumer: %w", err)
+	}
 	return &Container{
+		AgentEvents:     agentEvents,
 		DB:              db,
-		DocumentCleanup: documentcleanup.New(db, documentStore),
+		DocumentCleanup: documentcleanup.New(db, documentStorage),
 		Outbox:          outbox,
 		BankEvents:      bankEvents,
 		HTTPHandler: telemetry.HTTP(httpapi.New(httpapi.Params{
 			DB:                      db,
+			Workflow:                workflowhandler.New(workflowcase.New(workflowrepo.New(db, documentStorage)), serviceIdentity, userIdentity),
+			Loans:                   loanhandler.New(loanusecase.New(loanRepository), loanusecase.NewWriter(loanRepository)),
 			Assessment:              assessmenthandler.New(db, cfg.AssistantTarget),
-			Assistance:              assistancehandler.New(useassistance.New(assistancerepo.New(db))),
+			Assistance:              assistancehandler.New(useassistance.New(assistanceRepository)),
+			AssistanceAccess:        assistancehandler.NewAccess(useassistance.NewAccessChecker(assistanceRepository), serviceIdentity, userIdentity),
 			ReadinessTimeout:        cfg.ReadinessTimeout,
-			Verifier:                jwt.New(cfg.JWT),
+			Verifier:                userIdentity,
 			CompanyGet:              companyget.New(getcompany.New(company.New(db))),
 			CompanyUpdate:           companyupdate.New(updatecompany.New(company.New(db))),
 			ApplicationCreate:       applicationcreate.New(createapplication.New(applicationRepository)),
@@ -143,6 +160,9 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 func (c *Container) Close() {
 	if c.Outbox != nil {
 		c.Outbox.Close()
+	}
+	if c.AgentEvents != nil {
+		c.AgentEvents.Close()
 	}
 	if c.BankEvents != nil {
 		c.BankEvents.Close()

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import type { components, operations } from "../../api/generated/agent";
 import { agentAssignmentApi } from "../../api/http";
 import { ApiError, assertPage, call } from "../../api/problem";
@@ -16,7 +17,7 @@ type Decision = "accept" | "decline";
 const statusCopy: Record<Assignment["status"], { label: string; tone: Tone; note?: string }> = {
   OFFERED: { label: "Ждёт ответа", tone: "attention" },
   PENDING_ACTIVATION: { label: "Ждёт доступа", tone: "progress", note: "Назначение принято. Ждём, когда откроется доступ к данным клиента." },
-  ACTIVE: { label: "В работе", tone: "progress", note: "Доступ подтверждён. Работа с заявкой пока недоступна в кабинете." },
+  ACTIVE: { label: "В работе", tone: "progress", note: "Доступ подтверждён. Откройте сопровождение для подготовки рекомендации или пакета." },
   DECLINED: { label: "Отклонено", tone: "muted" },
   EXPIRED: { label: "Срок истёк", tone: "muted", note: "Время на ответ закончилось. Следующее назначение появится в списке." },
   ACTIVATION_REJECTED: { label: "Доступ не открыт", tone: "muted", note: "Доступ к данным клиента подтвердить не удалось." },
@@ -86,6 +87,8 @@ function LiveAssignment({ assignment, now, onUpdate }: {
       </div>
       <p className="muted">Получено {dateTime(assignment.offered_at)}</p>
       {note && <p>{note}</p>}
+      {!!assignment.history?.length && <details><summary>История работы</summary>{assignment.history.map((entry)=><p key={entry.stage+":"+entry.resource_id}>{dateTime(entry.occurred_at)} · {{RECOMMENDATION_ACCEPTED:"Клиент подтвердил продукт",PACKAGE_APPLIED:"Клиент подтвердил пакет",APPLICATION_SUBMITTED:"Заявка отправлена в банк",INFO_PROVIDED:"Ответ отправлен банку",APPLICATION_TERMINAL:"Получен итог банка"}[entry.stage]}</p>)}</details>}
+      {status === "ACTIVE" && <Link className="btn btn-primary" to={`/agent/assignments/${assignmentId}/workspace`}>Открыть сопровождение</Link>}
       {status === "OFFERED" && (
         <>
           <p>Ответить за <strong>{remainingAssignmentTime(assignment.expires_at, now)}</strong></p>

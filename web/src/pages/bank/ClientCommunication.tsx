@@ -13,7 +13,7 @@ export function ClientCommunication({ kase }: { kase: BankCase }) {
   if (content.kind === "status") return status;
 
   return (
-    <section className="panel">
+    <section className="panel" id="bank-client-communication">
       <h2>Сообщение клиенту</h2>
       {status}
       {content.kind === "request" && (

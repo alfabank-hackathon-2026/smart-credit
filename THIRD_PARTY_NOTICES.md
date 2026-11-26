@@ -14,11 +14,6 @@
 
 Перед заменой тега модели проверьте лицензию новой версии тем же способом и обновите этот файл.
 
-## SeaweedFS
-
-- `chrislusf/seaweedfs:4.55`, Community, Apache License 2.0 — локальное S3-совместимое хранилище оригиналов. [Исходники и лицензия](https://github.com/seaweedfs/seaweedfs/tree/4.55).
-- AWS SDK for Go v2 — Apache License 2.0; версии модулей закреплены в `go.mod`. Для обращения к S3 не нужны аккаунт AWS или платное API.
-
 ## Ollama
 
 | Компонент | Лицензия | Назначение |
@@ -58,6 +53,7 @@
 | github.com/google/uuid | v1.6.0 | BSD-3-Clause | UUID |
 | github.com/ilyakaznacheev/cleanenv | v1.5.0 | MIT | конфигурация из переменных окружения |
 | github.com/jackc/pgx/v5 | v5.11.0 | MIT | драйвер PostgreSQL |
+| github.com/minio/minio-go/v7 | v7.4.1 | Apache-2.0 | клиент приватного S3-хранилища |
 | github.com/oapi-codegen/runtime | v1.7.0 | Apache-2.0 | runtime сгенерированного OpenAPI-кода |
 | github.com/twmb/franz-go | v1.22.2 | BSD-3-Clause | клиент Kafka |
 | golang.org/x/crypto | v0.57.0 | BSD-3-Clause | Argon2id |
@@ -108,6 +104,7 @@ Buf в проекте не используется.
 | `apache/kafka:3.9.2` | Apache-2.0 | compose |
 | `nginx:1.30.6-alpine` | BSD-2-Clause | `gateway`, `web` |
 | `docker.swagger.io/swaggerapi/swagger-ui:v5.33.1` | Apache-2.0 | `swagger-ui` |
+| MinIO (source revision pinned in `deploy/docker/minio.Dockerfile`) | AGPL-3.0-only | private document storage |
 | `golang:1.27.1-alpine` | BSD-3-Clause | стадия сборки Go-сервисов |
 | `alpine:3.22` | пакеты под собственными лицензиями (BusyBox — GPL-2.0, ca-certificates — MPL-2.0) | runtime Go-сервисов |
 | `node:22.12.0-alpine` | MIT | стадия сборки web |

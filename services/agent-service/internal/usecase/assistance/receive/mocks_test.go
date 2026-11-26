@@ -291,8 +291,14 @@ var _ Assignments = &AssignmentsMock{}
 //			LockLiveFunc: func(contextMoqParam context.Context, uUID uuid.UUID) ([]domain.Assignment, error) {
 //				panic("mock out the LockLive method")
 //			},
+//			LockOwnedFunc: func(contextMoqParam context.Context, uUID1 uuid.UUID, uUID2 uuid.UUID) (domain.Assignment, error) {
+//				panic("mock out the LockOwned method")
+//			},
 //			SaveClosedFunc: func(contextMoqParam context.Context, assignment domain.Assignment) (time.Time, error) {
 //				panic("mock out the SaveClosed method")
+//			},
+//			SaveGrantActivationFunc: func(contextMoqParam context.Context, assignment domain.Assignment) (time.Time, error) {
+//				panic("mock out the SaveGrantActivation method")
 //			},
 //		}
 //
@@ -304,8 +310,14 @@ type AssignmentsMock struct {
 	// LockLiveFunc mocks the LockLive method.
 	LockLiveFunc func(contextMoqParam context.Context, uUID uuid.UUID) ([]domain.Assignment, error)
 
+	// LockOwnedFunc mocks the LockOwned method.
+	LockOwnedFunc func(contextMoqParam context.Context, uUID1 uuid.UUID, uUID2 uuid.UUID) (domain.Assignment, error)
+
 	// SaveClosedFunc mocks the SaveClosed method.
 	SaveClosedFunc func(contextMoqParam context.Context, assignment domain.Assignment) (time.Time, error)
+
+	// SaveGrantActivationFunc mocks the SaveGrantActivation method.
+	SaveGrantActivationFunc func(contextMoqParam context.Context, assignment domain.Assignment) (time.Time, error)
 
 	// calls tracks calls to the methods.
 	calls struct {
@@ -316,6 +328,15 @@ type AssignmentsMock struct {
 			// UUID is the uUID argument value.
 			UUID uuid.UUID
 		}
+		// LockOwned holds details about calls to the LockOwned method.
+		LockOwned []struct {
+			// ContextMoqParam is the contextMoqParam argument value.
+			ContextMoqParam context.Context
+			// UUID1 is the uUID1 argument value.
+			UUID1 uuid.UUID
+			// UUID2 is the uUID2 argument value.
+			UUID2 uuid.UUID
+		}
 		// SaveClosed holds details about calls to the SaveClosed method.
 		SaveClosed []struct {
 			// ContextMoqParam is the contextMoqParam argument value.
@@ -323,9 +344,18 @@ type AssignmentsMock struct {
 			// Assignment is the assignment argument value.
 			Assignment domain.Assignment
 		}
+		// SaveGrantActivation holds details about calls to the SaveGrantActivation method.
+		SaveGrantActivation []struct {
+			// ContextMoqParam is the contextMoqParam argument value.
+			ContextMoqParam context.Context
+			// Assignment is the assignment argument value.
+			Assignment domain.Assignment
+		}
 	}
-	lockLockLive   sync.RWMutex
-	lockSaveClosed sync.RWMutex
+	lockLockLive            sync.RWMutex
+	lockLockOwned           sync.RWMutex
+	lockSaveClosed          sync.RWMutex
+	lockSaveGrantActivation sync.RWMutex
 }
 
 // LockLive calls LockLiveFunc.
@@ -361,6 +391,46 @@ func (mock *AssignmentsMock) LockLiveCalls() []struct {
 	mock.lockLockLive.RLock()
 	calls = mock.calls.LockLive
 	mock.lockLockLive.RUnlock()
+	return calls
+}
+
+// LockOwned calls LockOwnedFunc.
+func (mock *AssignmentsMock) LockOwned(contextMoqParam context.Context, uUID1 uuid.UUID, uUID2 uuid.UUID) (domain.Assignment, error) {
+	if mock.LockOwnedFunc == nil {
+		panic("AssignmentsMock.LockOwnedFunc: method is nil but Assignments.LockOwned was just called")
+	}
+	callInfo := struct {
+		ContextMoqParam context.Context
+		UUID1           uuid.UUID
+		UUID2           uuid.UUID
+	}{
+		ContextMoqParam: contextMoqParam,
+		UUID1:           uUID1,
+		UUID2:           uUID2,
+	}
+	mock.lockLockOwned.Lock()
+	mock.calls.LockOwned = append(mock.calls.LockOwned, callInfo)
+	mock.lockLockOwned.Unlock()
+	return mock.LockOwnedFunc(contextMoqParam, uUID1, uUID2)
+}
+
+// LockOwnedCalls gets all the calls that were made to LockOwned.
+// Check the length with:
+//
+//	len(mockedAssignments.LockOwnedCalls())
+func (mock *AssignmentsMock) LockOwnedCalls() []struct {
+	ContextMoqParam context.Context
+	UUID1           uuid.UUID
+	UUID2           uuid.UUID
+} {
+	var calls []struct {
+		ContextMoqParam context.Context
+		UUID1           uuid.UUID
+		UUID2           uuid.UUID
+	}
+	mock.lockLockOwned.RLock()
+	calls = mock.calls.LockOwned
+	mock.lockLockOwned.RUnlock()
 	return calls
 }
 
@@ -400,6 +470,42 @@ func (mock *AssignmentsMock) SaveClosedCalls() []struct {
 	return calls
 }
 
+// SaveGrantActivation calls SaveGrantActivationFunc.
+func (mock *AssignmentsMock) SaveGrantActivation(contextMoqParam context.Context, assignment domain.Assignment) (time.Time, error) {
+	if mock.SaveGrantActivationFunc == nil {
+		panic("AssignmentsMock.SaveGrantActivationFunc: method is nil but Assignments.SaveGrantActivation was just called")
+	}
+	callInfo := struct {
+		ContextMoqParam context.Context
+		Assignment      domain.Assignment
+	}{
+		ContextMoqParam: contextMoqParam,
+		Assignment:      assignment,
+	}
+	mock.lockSaveGrantActivation.Lock()
+	mock.calls.SaveGrantActivation = append(mock.calls.SaveGrantActivation, callInfo)
+	mock.lockSaveGrantActivation.Unlock()
+	return mock.SaveGrantActivationFunc(contextMoqParam, assignment)
+}
+
+// SaveGrantActivationCalls gets all the calls that were made to SaveGrantActivation.
+// Check the length with:
+//
+//	len(mockedAssignments.SaveGrantActivationCalls())
+func (mock *AssignmentsMock) SaveGrantActivationCalls() []struct {
+	ContextMoqParam context.Context
+	Assignment      domain.Assignment
+} {
+	var calls []struct {
+		ContextMoqParam context.Context
+		Assignment      domain.Assignment
+	}
+	mock.lockSaveGrantActivation.RLock()
+	calls = mock.calls.SaveGrantActivation
+	mock.lockSaveGrantActivation.RUnlock()
+	return calls
+}
+
 // Ensure, that EventsMock does implement Events.
 // If this is not the case, regenerate this file with moq.
 var _ Events = &EventsMock{}
@@ -410,6 +516,9 @@ var _ Events = &EventsMock{}
 //
 //		// make and configure a mocked Events
 //		mockedEvents := &EventsMock{
+//			AssignmentActivationFinishedFunc: func(contextMoqParam context.Context, assignment domain.Assignment, timeMoqParam time.Time, eventMetadata model.EventMetadata) error {
+//				panic("mock out the AssignmentActivationFinished method")
+//			},
 //			AssignmentClosedFunc: func(contextMoqParam context.Context, assignment domain.Assignment, timeMoqParam time.Time, eventMetadata model.EventMetadata) error {
 //				panic("mock out the AssignmentClosed method")
 //			},
@@ -420,11 +529,25 @@ var _ Events = &EventsMock{}
 //
 //	}
 type EventsMock struct {
+	// AssignmentActivationFinishedFunc mocks the AssignmentActivationFinished method.
+	AssignmentActivationFinishedFunc func(contextMoqParam context.Context, assignment domain.Assignment, timeMoqParam time.Time, eventMetadata model.EventMetadata) error
+
 	// AssignmentClosedFunc mocks the AssignmentClosed method.
 	AssignmentClosedFunc func(contextMoqParam context.Context, assignment domain.Assignment, timeMoqParam time.Time, eventMetadata model.EventMetadata) error
 
 	// calls tracks calls to the methods.
 	calls struct {
+		// AssignmentActivationFinished holds details about calls to the AssignmentActivationFinished method.
+		AssignmentActivationFinished []struct {
+			// ContextMoqParam is the contextMoqParam argument value.
+			ContextMoqParam context.Context
+			// Assignment is the assignment argument value.
+			Assignment domain.Assignment
+			// TimeMoqParam is the timeMoqParam argument value.
+			TimeMoqParam time.Time
+			// EventMetadata is the eventMetadata argument value.
+			EventMetadata model.EventMetadata
+		}
 		// AssignmentClosed holds details about calls to the AssignmentClosed method.
 		AssignmentClosed []struct {
 			// ContextMoqParam is the contextMoqParam argument value.
@@ -437,7 +560,52 @@ type EventsMock struct {
 			EventMetadata model.EventMetadata
 		}
 	}
-	lockAssignmentClosed sync.RWMutex
+	lockAssignmentActivationFinished sync.RWMutex
+	lockAssignmentClosed             sync.RWMutex
+}
+
+// AssignmentActivationFinished calls AssignmentActivationFinishedFunc.
+func (mock *EventsMock) AssignmentActivationFinished(contextMoqParam context.Context, assignment domain.Assignment, timeMoqParam time.Time, eventMetadata model.EventMetadata) error {
+	if mock.AssignmentActivationFinishedFunc == nil {
+		panic("EventsMock.AssignmentActivationFinishedFunc: method is nil but Events.AssignmentActivationFinished was just called")
+	}
+	callInfo := struct {
+		ContextMoqParam context.Context
+		Assignment      domain.Assignment
+		TimeMoqParam    time.Time
+		EventMetadata   model.EventMetadata
+	}{
+		ContextMoqParam: contextMoqParam,
+		Assignment:      assignment,
+		TimeMoqParam:    timeMoqParam,
+		EventMetadata:   eventMetadata,
+	}
+	mock.lockAssignmentActivationFinished.Lock()
+	mock.calls.AssignmentActivationFinished = append(mock.calls.AssignmentActivationFinished, callInfo)
+	mock.lockAssignmentActivationFinished.Unlock()
+	return mock.AssignmentActivationFinishedFunc(contextMoqParam, assignment, timeMoqParam, eventMetadata)
+}
+
+// AssignmentActivationFinishedCalls gets all the calls that were made to AssignmentActivationFinished.
+// Check the length with:
+//
+//	len(mockedEvents.AssignmentActivationFinishedCalls())
+func (mock *EventsMock) AssignmentActivationFinishedCalls() []struct {
+	ContextMoqParam context.Context
+	Assignment      domain.Assignment
+	TimeMoqParam    time.Time
+	EventMetadata   model.EventMetadata
+} {
+	var calls []struct {
+		ContextMoqParam context.Context
+		Assignment      domain.Assignment
+		TimeMoqParam    time.Time
+		EventMetadata   model.EventMetadata
+	}
+	mock.lockAssignmentActivationFinished.RLock()
+	calls = mock.calls.AssignmentActivationFinished
+	mock.lockAssignmentActivationFinished.RUnlock()
+	return calls
 }
 
 // AssignmentClosed calls AssignmentClosedFunc.

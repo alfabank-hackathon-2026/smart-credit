@@ -17,7 +17,6 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/consumer/bankevents"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/storage/storagetest"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/testutil"
 )
 
@@ -45,7 +44,6 @@ func TestEventEnums(t *testing.T) {
 type applicationFixture struct {
 	db     *pgxpool.Pool
 	repo   *Repository
-	store  *storagetest.Store
 	params model.CreateApplicationParams
 	draft  model.Application
 }
@@ -67,13 +65,12 @@ func newApplicationFixture(t *testing.T) applicationFixture {
 		    100, 100000000, 1, 36, ARRAY['BANK_STATEMENT', 'BUSINESS_PLAN'])`, params.ProductID); err != nil {
 		t.Fatal(err)
 	}
-	store := storagetest.New()
-	repo := New(Adapt(db), store, "test-bucket")
+	repo := New(Adapt(db), testutil.Documents(t))
 	draft, err := repo.Create(t.Context(), params)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return applicationFixture{db: db, repo: repo, store: store, params: params, draft: draft}
+	return applicationFixture{db: db, repo: repo, params: params, draft: draft}
 }
 
 func TestDraftWritesWithDatabaseClockBehindIntegration(t *testing.T) {
@@ -161,7 +158,7 @@ func TestCreateReadAndSubmitIntegration(t *testing.T) {
 		t.Fatalf("status = %s", got.Status)
 	}
 	submitted := f.event(t, "ApplicationSubmitted").GetApplicationSubmitted()
-	if submitted.GetCompany().GetInn() != stored.Company.INN || submitted.GetForm().GetPurpose() != commonpb.PurposeTag_PURPOSE_TAG_WORKING_CAPITAL {
+	if submitted.GetCompany().GetInn() != stored.Company.INN || submitted.GetForm().GetPurpose() != commonpb.PurposeTag_PURPOSE_TAG_WORKING_CAPITAL || submitted.GetForm().GetCreditRequest() != nil {
 		t.Fatalf("incorrect submitted snapshot: %v", submitted)
 	}
 	seen := make(map[commonpb.DocumentType]bool)

@@ -66,6 +66,72 @@ func (e BankStatus) Valid() bool {
 	}
 }
 
+// Defines values for ClientApplicationAllowedActions.
+const (
+	ClientApplicationAllowedActionsACCEPTOFFER    ClientApplicationAllowedActions = "ACCEPT_OFFER"
+	ClientApplicationAllowedActionsCANCEL         ClientApplicationAllowedActions = "CANCEL"
+	ClientApplicationAllowedActionsDECLINEOFFER   ClientApplicationAllowedActions = "DECLINE_OFFER"
+	ClientApplicationAllowedActionsDELETEDRAFT    ClientApplicationAllowedActions = "DELETE_DRAFT"
+	ClientApplicationAllowedActionsEDITDRAFT      ClientApplicationAllowedActions = "EDIT_DRAFT"
+	ClientApplicationAllowedActionsPROVIDEINFO    ClientApplicationAllowedActions = "PROVIDE_INFO"
+	ClientApplicationAllowedActionsSIGN           ClientApplicationAllowedActions = "SIGN"
+	ClientApplicationAllowedActionsSUBMIT         ClientApplicationAllowedActions = "SUBMIT"
+	ClientApplicationAllowedActionsUPLOADDOCUMENT ClientApplicationAllowedActions = "UPLOAD_DOCUMENT"
+)
+
+// Valid indicates whether the value is a known member of the ClientApplicationAllowedActions enum.
+func (e ClientApplicationAllowedActions) Valid() bool {
+	switch e {
+	case ClientApplicationAllowedActionsACCEPTOFFER:
+		return true
+	case ClientApplicationAllowedActionsCANCEL:
+		return true
+	case ClientApplicationAllowedActionsDECLINEOFFER:
+		return true
+	case ClientApplicationAllowedActionsDELETEDRAFT:
+		return true
+	case ClientApplicationAllowedActionsEDITDRAFT:
+		return true
+	case ClientApplicationAllowedActionsPROVIDEINFO:
+		return true
+	case ClientApplicationAllowedActionsSIGN:
+		return true
+	case ClientApplicationAllowedActionsSUBMIT:
+		return true
+	case ClientApplicationAllowedActionsUPLOADDOCUMENT:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ClientApplicationPendingAction.
+const (
+	ACCEPTPENDING  ClientApplicationPendingAction = "ACCEPT_PENDING"
+	CANCELPENDING  ClientApplicationPendingAction = "CANCEL_PENDING"
+	DECLINEPENDING ClientApplicationPendingAction = "DECLINE_PENDING"
+	INFOSENT       ClientApplicationPendingAction = "INFO_SENT"
+	SIGNPENDING    ClientApplicationPendingAction = "SIGN_PENDING"
+)
+
+// Valid indicates whether the value is a known member of the ClientApplicationPendingAction enum.
+func (e ClientApplicationPendingAction) Valid() bool {
+	switch e {
+	case ACCEPTPENDING:
+		return true
+	case CANCELPENDING:
+		return true
+	case DECLINEPENDING:
+		return true
+	case INFOSENT:
+		return true
+	case SIGNPENDING:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ClientStatus.
 const (
 	ClientStatusCLOSED         ClientStatus = "CLOSED"
@@ -503,19 +569,19 @@ func (e RequirementKind) Valid() bool {
 
 // Defines values for RequirementRequiredAt.
 const (
-	ASSESSMENT RequirementRequiredAt = "ASSESSMENT"
-	ONREQUEST  RequirementRequiredAt = "ON_REQUEST"
-	SUBMIT     RequirementRequiredAt = "SUBMIT"
+	RequirementRequiredAtASSESSMENT RequirementRequiredAt = "ASSESSMENT"
+	RequirementRequiredAtONREQUEST  RequirementRequiredAt = "ON_REQUEST"
+	RequirementRequiredAtSUBMIT     RequirementRequiredAt = "SUBMIT"
 )
 
 // Valid indicates whether the value is a known member of the RequirementRequiredAt enum.
 func (e RequirementRequiredAt) Valid() bool {
 	switch e {
-	case ASSESSMENT:
+	case RequirementRequiredAtASSESSMENT:
 		return true
-	case ONREQUEST:
+	case RequirementRequiredAtONREQUEST:
 		return true
-	case SUBMIT:
+	case RequirementRequiredAtSUBMIT:
 		return true
 	default:
 		return false
@@ -795,8 +861,88 @@ func (e TrancheRequestStatus) Valid() bool {
 	}
 }
 
+// ApplicationForm defines model for ApplicationForm.
+type ApplicationForm struct {
+	Amount Money `json:"amount"`
+
+	// CreditRequest Пожелания клиента; окончательные условия фиксирует банк в оферте.
+	CreditRequest *CreditRequest `json:"credit_request,omitempty"`
+
+	// Purpose WORKING_CAPITAL — goods and current expenses; EQUIPMENT — equipment and transport; EXPANSION — premises, opening a location or expansion project; OTHER — multiple purposes or another purpose, requiring purpose_description. Product purpose_tags are explicit eligibility restrictions, not suggestions.
+	Purpose PurposeTag `json:"purpose"`
+
+	// PurposeDescription Explain the intended spending. Required and nonblank for OTHER before submit. Optional for other purposes. PATCH omission preserves the value; empty string clears it.
+	PurposeDescription *PurposeDescription `json:"purpose_description,omitempty"`
+	TermMonths         int                 `json:"term_months"`
+}
+
+// ApplicationFormPatch Partial loan fields plus optional full company snapshot, DRAFT only. Identity must match organization and existing snapshot. Omitted company preserves snapshot. Financial omission inside supplied company means unknown.
+type ApplicationFormPatch struct {
+	Amount *Money `json:"amount,omitempty"`
+
+	// Company Absent profile_schema_version means legacy v1. For v2 submit requirements are validated by sme-profile-v1. Missing money is unknown, not zero. All client-entered facts are declared, not registry-verified.
+	Company *CompanyProfile `json:"company,omitempty"`
+
+	// CreditRequest Пожелания клиента; окончательные условия фиксирует банк в оферте.
+	CreditRequest *CreditRequest `json:"credit_request,omitempty"`
+
+	// Purpose WORKING_CAPITAL — goods and current expenses; EQUIPMENT — equipment and transport; EXPANSION — premises, opening a location or expansion project; OTHER — multiple purposes or another purpose, requiring purpose_description. Product purpose_tags are explicit eligibility restrictions, not suggestions.
+	Purpose *PurposeTag `json:"purpose,omitempty"`
+
+	// PurposeDescription Explain the intended spending. Required and nonblank for OTHER before submit. Optional for other purposes. PATCH omission preserves the value; empty string clears it.
+	PurposeDescription *PurposeDescription `json:"purpose_description,omitempty"`
+	TermMonths         *int                `json:"term_months,omitempty"`
+}
+
 // BankStatus defines model for BankStatus.
 type BankStatus string
+
+// ClientApplication defines model for ClientApplication.
+type ClientApplication struct {
+	// AllowedActions Вычисляются сервером из статуса и ожидающего действия.
+	AllowedActions []ClientApplicationAllowedActions `json:"allowed_actions"`
+
+	// Company Absent profile_schema_version means legacy v1. For v2 submit requirements are validated by sme-profile-v1. Missing money is unknown, not zero. All client-entered facts are declared, not registry-verified.
+	Company CompanyProfile `json:"company"`
+
+	// CreatedAt RFC 3339, UTC.
+	CreatedAt Timestamp          `json:"created_at"`
+	Documents []DocumentMetadata `json:"documents"`
+
+	// DraftFields Partial loan fields plus optional full company snapshot, DRAFT only. Identity must match organization and existing snapshot. Omitted company preserves snapshot. Financial omission inside supplied company means unknown.
+	DraftFields *ApplicationFormPatch `json:"draft_fields,omitempty"`
+	Form        *ApplicationForm      `json:"form,omitempty"`
+	Id          Id                    `json:"id"`
+
+	// InfoRequest Legacy uses required_fields/document_types; v2 uses nonempty requirements and both legacy arrays empty. PROVIDED means supplied, never verified.
+	InfoRequest    *InfoRequest                    `json:"info_request,omitempty"`
+	LoanId         *Id                             `json:"loan_id,omitempty"`
+	NextAction     string                          `json:"next_action"`
+	Offer          *Offer                          `json:"offer,omitempty"`
+	PendingAction  *ClientApplicationPendingAction `json:"pending_action,omitempty"`
+	ProductId      Id                              `json:"product_id"`
+	ProductVersion int64                           `json:"product_version"`
+	PublicReason   *string                         `json:"public_reason,omitempty"`
+
+	// PurposeDescription Explain the intended spending. Required and nonblank for OTHER before submit. Optional for other purposes. PATCH omission preserves the value; empty string clears it.
+	PurposeDescription *PurposeDescription `json:"purpose_description,omitempty"`
+	RequirementsPlan   *RequirementsPlan   `json:"requirements_plan,omitempty"`
+	Securities         *[]SecurityItem     `json:"securities,omitempty"`
+
+	// StageLabel Понятное клиенту название текущего этапа.
+	StageLabel string       `json:"stage_label"`
+	Status     ClientStatus `json:"status"`
+
+	// UpdatedAt RFC 3339, UTC.
+	UpdatedAt Timestamp `json:"updated_at"`
+	Version   int64     `json:"version"`
+}
+
+// ClientApplicationAllowedActions defines model for ClientApplication.AllowedActions.
+type ClientApplicationAllowedActions string
+
+// ClientApplicationPendingAction defines model for ClientApplication.PendingAction.
+type ClientApplicationPendingAction string
 
 // ClientStatus defines model for ClientStatus.
 type ClientStatus string
@@ -1026,6 +1172,9 @@ type Product struct {
 
 // ProductRequirementsPolicyVersion Absent means legacy required_document_types. Versioned with product. v2 requires required_document_types=[]; never combine both policies.
 type ProductRequirementsPolicyVersion string
+
+// PurposeDescription Explain the intended spending. Required and nonblank for OTHER before submit. Optional for other purposes. PATCH omission preserves the value; empty string clears it.
+type PurposeDescription = string
 
 // PurposeTag WORKING_CAPITAL — goods and current expenses; EQUIPMENT — equipment and transport; EXPANSION — premises, opening a location or expansion project; OTHER — multiple purposes or another purpose, requiring purpose_description. Product purpose_tags are explicit eligibility restrictions, not suggestions.
 type PurposeTag string

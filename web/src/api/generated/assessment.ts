@@ -4,6 +4,38 @@
  */
 
 export interface paths {
+    "/client/applications/{application_id}/credit-guidance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["clientCreditGuidance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backoffice/applications/{application_id}/credit-guidance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["analystCreditGuidance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/client/applications/{application_id}/assessment-input": {
         parameters: {
             query?: never;
@@ -721,6 +753,186 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    clientCreditGuidance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: int64 */
+                    version: number;
+                    /** Format: uuid */
+                    offer_id: string;
+                    description?: string;
+                    budget?: {
+                        /** Format: int64 */
+                        total_kopecks: number;
+                        /** Format: int64 */
+                        required_now_kopecks: number;
+                        /** Format: int64 */
+                        own_funds_kopecks: number;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Guidance for this application revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        source: "model" | "rules";
+                        coverage?: {
+                            /** Format: int64 */
+                            offer_amount_kopecks: number;
+                            /** Format: int64 */
+                            first_gap_kopecks: number;
+                            /** Format: int64 */
+                            total_gap_kopecks: number;
+                            /** @enum {string} */
+                            action: "COVERS_TOTAL" | "FUND_FIRST_STAGE" | "DISCUSS_GAP";
+                        };
+                        suggestion?: {
+                            /** Format: int64 */
+                            total_kopecks?: number;
+                            /** Format: int64 */
+                            required_now_kopecks?: number;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid guidance request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Analyst role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Offer or case unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Application or assessment changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid purchase budget */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    analystCreditGuidance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: int64 */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Guidance for this application revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        action: "APPROVE" | "COUNTER" | "WAIT_INFO" | "REVIEW" | "RECHECK";
+                        reasons: string[];
+                        /** @enum {string} */
+                        source: "model" | "rules";
+                        candidate_id?: string;
+                        assessment_id?: string;
+                    };
+                };
+            };
+            /** @description Invalid guidance request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Analyst role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Offer or case unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Application or assessment changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid purchase budget */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     getAssessmentInput: {
         parameters: {
             query?: never;

@@ -72,6 +72,59 @@ paths:
                 "$ref": "./common.yaml#/components/schemas/Problem"
         '503':
           "$ref": "#/components/responses/ServiceUnavailable"
+  "/client/applications/{application_id}/documents/{document_id}/content":
+    get:
+      tags:
+      - InternalDocuments
+      operationId: getApplicationDocumentContent
+      summary: Скачать оригинал документа своей заявки
+      servers:
+      - url: "/"
+      description: Требует роль CLIENT. org_id берётся из JWT; документ доступен только
+        владельцу заявки, включая черновик. Сбой S3 возвращает 503; bucket/key не публикуются.
+      parameters:
+      - "$ref": "./common.yaml#/components/parameters/ApplicationId"
+      - name: document_id
+        in: path
+        required: true
+        schema:
+          "$ref": "./common.yaml#/components/schemas/Id"
+      responses:
+        '200':
+          description: Исходное содержимое файла. Content-Type соответствует формату
+            (PDF, изображение, Office, CSV или TXT); для неизвестного формата — application/octet-stream.
+            Ответ не кешируется.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+            X-Content-Type-Options:
+              schema:
+                type: string
+          content:
+            "*/*":
+              schema:
+                type: string
+                format: binary
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/Forbidden"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '500':
+          description: Не удалось прочитать файл из хранилища.
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/Problem"
+        '503':
+          "$ref": "#/components/responses/ServiceUnavailable"
   "/healthz":
     get:
       operationId: clientHealth
@@ -670,140 +723,13 @@ components:
         profile:
           "$ref": "./common.yaml#/components/schemas/CompanyProfile"
     PurposeDescription:
-      type: string
-      maxLength: 1000
-      description: >-
-        Explain the intended spending. Required and nonblank for OTHER before submit.
-        Optional for other purposes. PATCH omission preserves the value; empty string clears it.
+      $ref: ./common.yaml#/components/schemas/PurposeDescription
     ApplicationForm:
-      type: object
-      additionalProperties: false
-      required:
-      - amount
-      - term_months
-      - purpose
-      properties:
-        amount:
-          "$ref": "./common.yaml#/components/schemas/Money"
-        term_months:
-          type: integer
-          minimum: 1
-          maximum: 2147483647
-        purpose:
-          "$ref": "./common.yaml#/components/schemas/PurposeTag"
-        purpose_description:
-          "$ref": "#/components/schemas/PurposeDescription"
-        credit_request:
-          $ref: ./common.yaml#/components/schemas/CreditRequest
+      $ref: ./common.yaml#/components/schemas/ApplicationForm
     ApplicationFormPatch:
-      type: object
-      additionalProperties: false
-      minProperties: 1
-      properties:
-        amount:
-          "$ref": "./common.yaml#/components/schemas/Money"
-        term_months:
-          type: integer
-          minimum: 1
-          maximum: 2147483647
-        purpose:
-          "$ref": "./common.yaml#/components/schemas/PurposeTag"
-        purpose_description:
-          "$ref": "#/components/schemas/PurposeDescription"
-        company:
-          "$ref": "./common.yaml#/components/schemas/CompanyProfile"
-        credit_request:
-          $ref: ./common.yaml#/components/schemas/CreditRequest
-      description: Partial loan fields plus optional full company snapshot, DRAFT
-        only. Identity must match organization and existing snapshot. Omitted company
-        preserves snapshot. Financial omission inside supplied company means unknown.
+      $ref: ./common.yaml#/components/schemas/ApplicationFormPatch
     ClientApplication:
-      type: object
-      additionalProperties: false
-      required:
-      - id
-      - product_id
-      - product_version
-      - company
-      - status
-      - stage_label
-      - next_action
-      - allowed_actions
-      - documents
-      - created_at
-      - updated_at
-      - version
-      properties:
-        purpose_description:
-          "$ref": "#/components/schemas/PurposeDescription"
-        id:
-          "$ref": "./common.yaml#/components/schemas/Id"
-        product_id:
-          "$ref": "./common.yaml#/components/schemas/Id"
-        product_version:
-          type: integer
-          format: int64
-          minimum: 1
-        company:
-          "$ref": "./common.yaml#/components/schemas/CompanyProfile"
-        form:
-          "$ref": "#/components/schemas/ApplicationForm"
-        status:
-          "$ref": "./common.yaml#/components/schemas/ClientStatus"
-        stage_label:
-          type: string
-          description: Понятное клиенту название текущего этапа.
-        next_action:
-          type: string
-        allowed_actions:
-          type: array
-          description: Вычисляются сервером из статуса и ожидающего действия.
-          items:
-            type: string
-            enum:
-            - EDIT_DRAFT
-            - DELETE_DRAFT
-            - UPLOAD_DOCUMENT
-            - SUBMIT
-            - PROVIDE_INFO
-            - ACCEPT_OFFER
-            - DECLINE_OFFER
-            - SIGN
-            - CANCEL
-        pending_action:
-          type: string
-          enum:
-          - INFO_SENT
-          - ACCEPT_PENDING
-          - DECLINE_PENDING
-          - SIGN_PENDING
-          - CANCEL_PENDING
-        documents:
-          type: array
-          items:
-            "$ref": "./common.yaml#/components/schemas/DocumentMetadata"
-        info_request:
-          "$ref": "./common.yaml#/components/schemas/InfoRequest"
-        offer:
-          "$ref": "./common.yaml#/components/schemas/Offer"
-        public_reason:
-          type: string
-        created_at:
-          "$ref": "./common.yaml#/components/schemas/Timestamp"
-        updated_at:
-          "$ref": "./common.yaml#/components/schemas/Timestamp"
-        version:
-          type: integer
-          format: int64
-          minimum: 1
-        requirements_plan:
-          "$ref": "./common.yaml#/components/schemas/RequirementsPlan"
-        loan_id:
-          $ref: ./common.yaml#/components/schemas/Id
-        securities:
-          type: array
-          items:
-            $ref: ./common.yaml#/components/schemas/SecurityItem
+      $ref: ./common.yaml#/components/schemas/ClientApplication
     ApplicationListItem:
       type: object
       required:
@@ -899,7 +825,6 @@ components:
         term_months:
           type: integer
           minimum: 1
-          maximum: 2147483647
         purpose:
           "$ref": "./common.yaml#/components/schemas/PurposeTag"
         purpose_description:

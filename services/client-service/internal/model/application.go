@@ -5,30 +5,34 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 )
 
 type Application struct {
-	PurposeDescription        string                     `json:"purpose_description,omitempty"`
-	RequirementsReferenceDate *time.Time                 `json:"requirements_reference_date,omitempty"`
-	RequirementsPlan          *commonpb.RequirementsPlan `json:"requirements_plan,omitempty"`
-	ID                        uuid.UUID                  `json:"id"`
-	ProductID                 uuid.UUID                  `json:"product_id"`
-	ProductVersion            int64                      `json:"product_version"`
-	Company                   Company                    `json:"company"`
-	Form                      *ApplicationForm           `json:"form,omitempty"`
-	Status                    string                     `json:"status"`
-	StageLabel                string                     `json:"stage_label"`
-	NextAction                string                     `json:"next_action"`
-	AllowedActions            []string                   `json:"allowed_actions"`
-	PendingAction             *string                    `json:"pending_action,omitempty"`
-	Documents                 []ApplicationDocument      `json:"documents"`
-	InfoRequest               *ApplicationInfoRequest    `json:"info_request,omitempty"`
-	Offer                     *ApplicationOffer          `json:"offer,omitempty"`
-	PublicReason              *string                    `json:"public_reason,omitempty"`
-	CreatedAt                 time.Time                  `json:"created_at"`
-	UpdatedAt                 time.Time                  `json:"updated_at"`
-	Version                   int64                      `json:"version"`
+	DraftFields               *common.ApplicationFormPatch `json:"draft_fields,omitempty"`
+	PurposeDescription        string                       `json:"purpose_description,omitempty"`
+	RequirementsReferenceDate *time.Time                   `json:"requirements_reference_date,omitempty"`
+	RequirementsPlan          *commonpb.RequirementsPlan   `json:"requirements_plan,omitempty"`
+	ID                        uuid.UUID                    `json:"id"`
+	ProductID                 uuid.UUID                    `json:"product_id"`
+	ProductVersion            int64                        `json:"product_version"`
+	Company                   Company                      `json:"company"`
+	Form                      *ApplicationForm             `json:"form,omitempty"`
+	Status                    string                       `json:"status"`
+	StageLabel                string                       `json:"stage_label"`
+	NextAction                string                       `json:"next_action"`
+	AllowedActions            []string                     `json:"allowed_actions"`
+	PendingAction             *string                      `json:"pending_action,omitempty"`
+	Documents                 []ApplicationDocument        `json:"documents"`
+	InfoRequest               *ApplicationInfoRequest      `json:"info_request,omitempty"`
+	Offer                     *ApplicationOffer            `json:"offer,omitempty"`
+	LoanID                    *uuid.UUID                   `json:"loan_id,omitempty"`
+	Securities                []common.SecurityItem        `json:"securities,omitempty"`
+	PublicReason              *string                      `json:"public_reason,omitempty"`
+	CreatedAt                 time.Time                    `json:"created_at"`
+	UpdatedAt                 time.Time                    `json:"updated_at"`
+	Version                   int64                        `json:"version"`
 }
 
 type ApplicationListItem struct {
@@ -41,10 +45,11 @@ type ApplicationListItem struct {
 }
 
 type ApplicationForm struct {
-	AmountKopecks      int64  `json:"amount_kopecks"`
-	TermMonths         int    `json:"term_months"`
-	Purpose            string `json:"purpose"`
-	PurposeDescription string `json:"purpose_description,omitempty"`
+	AmountKopecks      int64                 `json:"amount_kopecks"`
+	TermMonths         int                   `json:"term_months"`
+	Purpose            string                `json:"purpose"`
+	PurposeDescription string                `json:"purpose_description,omitempty"`
+	CreditRequest      *common.CreditRequest `json:"credit_request,omitempty"`
 }
 
 type ApplicationDocument struct {
@@ -57,10 +62,10 @@ type ApplicationDocument struct {
 	Sha256        string     `json:"sha256"`
 	IsMock        bool       `json:"is_mock"`
 	UploadedAt    time.Time  `json:"uploaded_at"`
-	ObjectKey     string     `json:"-"`
-	Bucket        string     `json:"-"`
-	ContentType   string     `json:"-"`
-	SizeBytes     int64      `json:"-"`
+	StorageBucket string     `json:"-"`
+	ContentType   string     `json:"content_type,omitempty"`
+	StorageKey    string     `json:"-"`
+	SizeBytes     int64      `json:"size_bytes,omitempty"`
 }
 
 type ApplicationInfoRequest struct {
@@ -73,16 +78,17 @@ type ApplicationInfoRequest struct {
 }
 
 type ApplicationOffer struct {
-	ID             uuid.UUID `json:"id"`
-	Kind           string    `json:"kind"`
-	ProductID      uuid.UUID `json:"product_id"`
-	ProductVersion int64     `json:"product_version"`
-	ProductName    string    `json:"product_name"`
-	AmountKopecks  int64     `json:"amount_kopecks"`
-	TermMonths     int       `json:"term_months"`
-	RateBps        int       `json:"rate_bps"`
-	Explanation    string    `json:"explanation"`
-	ExpiresAt      time.Time `json:"expires_at"`
+	ID             uuid.UUID           `json:"id"`
+	Kind           string              `json:"kind"`
+	ProductID      uuid.UUID           `json:"product_id"`
+	ProductVersion int64               `json:"product_version"`
+	ProductName    string              `json:"product_name"`
+	AmountKopecks  int64               `json:"amount_kopecks"`
+	TermMonths     int                 `json:"term_months"`
+	RateBps        int                 `json:"rate_bps"`
+	Explanation    string              `json:"explanation"`
+	ExpiresAt      time.Time           `json:"expires_at"`
+	CreditTerms    *common.CreditTerms `json:"credit_terms,omitempty"`
 }
 
 type CreateApplicationParams struct {
@@ -99,6 +105,7 @@ type ApplicationPatch struct {
 	TermMonths         *int
 	Purpose            *string
 	PurposeDescription *string
+	CreditRequest      *common.CreditRequest
 }
 
 type DeleteApplicationParams struct {

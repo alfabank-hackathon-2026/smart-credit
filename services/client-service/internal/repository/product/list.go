@@ -23,7 +23,7 @@ func (r *Repository) List(ctx context.Context, purpose *string) (model.ProductCa
 	rows, err := r.db.Query(ctx, `
 		SELECT id, version, code, name, description, purpose_tags,
 		       min_amount_kopecks, max_amount_kopecks, min_term_months,
-		       max_term_months, indicative_rate_bps, required_document_types, requirements_policy_version
+		       max_term_months, indicative_rate_bps, required_document_types, requirements_policy_version, financing_modes, security_kinds
 		FROM products
 		ORDER BY CASE WHEN $1::text IS NOT NULL AND $1 = ANY(purpose_tags) THEN 0 ELSE 1 END, code, id`, purposeArg)
 	if err != nil {
@@ -38,7 +38,7 @@ func (r *Repository) List(ctx context.Context, purpose *string) (model.ProductCa
 			&item.ID, &item.Version, &item.Code, &item.Name, &item.Description,
 			&item.PurposeTags, &item.MinAmountKopecks, &item.MaxAmountKopecks,
 			&item.MinTermMonths, &item.MaxTermMonths, &item.IndicativeRateBps,
-			&item.RequiredDocumentTypes, &item.RequirementsPolicyVersion,
+			&item.RequiredDocumentTypes, &item.RequirementsPolicyVersion, &item.FinancingModes, &item.SecurityKinds,
 		); err != nil {
 			return model.ProductCatalog{}, fmt.Errorf("scan product: %w", err)
 		}

@@ -18,6 +18,7 @@ OLLAMA_MODEL ?= qwen2.5:7b
 SWAGGER_PORT ?= 8081
 CLIENT_GATEWAY_PORT ?= $(or $(GATEWAY_PORT),8000)
 BACKOFFICE_GATEWAY_PORT ?= 8001
+AGENT_GATEWAY_PORT ?= 8002
 AUTH_DATABASE_URL ?= postgres://auth_user:$(AUTH_DB_PASSWORD)@127.0.0.1:$(POSTGRES_PORT)/auth_db?sslmode=disable
 WEB_PORT ?= 3000
 BANK_DATABASE_URL ?= postgres://bank_user:$(BANK_DB_PASSWORD)@127.0.0.1:$(POSTGRES_PORT)/bank_db?sslmode=disable
@@ -49,6 +50,11 @@ OPENAPI_OUTPUT_DIRS := \
 .PHONY: auth-up auth-down auth-logs auth-keygen auth-dev-seed auth-dev-seed-test auth-db-up auth-db-down auth-db-status auth-db-test auth-test auth-smoke-test
 
 .PHONY: agent-db-up agent-db-down agent-db-status agent-db-test agent-test agent-run agent-mocks
+Q1_LOAD_PROFILE ?= smoke
+Q1_NETWORK ?= $(or $(COMPOSE_PROJECT_NAME),smart-credit)_default
+Q1_RECOVERY_DEPENDENCY ?= postgres
+
+.PHONY: q1-smoke q1-recovery q1-load-http q1-load-credit q1-load-contract q1-load-grpc q1-load-kafka
 
 help:
 	@echo 'Сначала: cp .env.example .env'
@@ -103,6 +109,13 @@ help:
 	@echo 'make auth-db-test     Проверить миграции в изолированной схеме auth_db'
 	@echo 'make auth-test        Unit/SQL-тесты auth с race detector; нужен AUTH_TEST_DATABASE_URL'
 	@echo 'make auth-smoke-test  Docker smoke auth/client/gateway в отдельном временном проекте'
+	@echo 'make q1-smoke        Проверить доступ, восстановление, комментарии в БД и k6 smoke на изолированном стенде'
+	@echo 'make q1-recovery     Проверить восстановление PostgreSQL или bureau на изолированном стенде'
+	@echo 'make q1-load-http    Нагрузить HTTP API работающего Compose-стенда'
+	@echo 'make q1-load-credit Нагрузить кредитный конвейер на изолированном стенде'
+	@echo 'make q1-load-contract Проверить путь до подписания и демовыдачи'
+	@echo 'make q1-load-grpc   Нагрузить gRPC scoring, bureau и assistant'
+	@echo 'make q1-load-kafka  Проверить запись и чтение отдельного топика Kafka'
 	@echo 'make bank-db-up       Применить миграции bank_db'
 	@echo 'make bank-db-down     Откатить миграцию bank_db'
 	@echo 'make bank-db-status   Показать состояние миграций bank_db'
@@ -117,8 +130,6 @@ help:
 	@echo 'make bank-cancel-test  Проверить отзыв заявки и дедупликацию'
 	@echo 'make bank-signing-test Проверить подпись и демо-выдачу'
 	@echo 'make bank-offer-expiry-test Проверить автоматическое истечение оферт'
-	@echo 'make storage-smoke   Проверить реальные S3 PUT/GET/DELETE и приватность'
-	@echo 'make storage-logs    Логи SeaweedFS'
 	@echo 'make client-db-up     Применить миграции client_db'
 	@echo 'make client-up        Собрать и запустить client-service в Docker'
 	@echo 'make client-down      Остановить и удалить контейнер client-service'
@@ -242,6 +253,7 @@ scoring-evaluate:
 	PYTHONPATH=proto/gen/python $(SCORING_PY) python scripts/evaluate_scoring.py --target $(SCORING_TARGET) --output /tmp/smart-credit-scoring-evaluation.json
 
 gen-openapi:
+	@mkdir -p pkg/api/workflow
 	@mkdir -p services/client-service/internal/generated/credit services/bank-service/internal/generated/credit
 	@mkdir -p $(OPENAPI_OUTPUT_DIRS)
 	$(OAPI_CODEGEN) -config api/codegen/common.yaml api/common.yaml
@@ -254,9 +266,51 @@ gen-openapi:
 	$(OAPI_CODEGEN) -config api/codegen/agent.yaml api/agent.yaml
 	$(OAPI_CODEGEN) -config api/codegen/client-assistance.yaml api/client-assistance.yaml
 	$(OAPI_CODEGEN) -config api/codegen/client-assistance-internal.yaml api/client-assistance-internal.yaml
+	$(OAPI_CODEGEN) -config api/codegen/assistance-workflow.yaml api/assistance-workflow.yaml
 
 lint:
 	$(GOLANGCI_LINT) run ./...
+
+q1-smoke:
+	python3 scripts/profile_v2_docker_smoke.py --quality --k6-smoke $(Q1_SMOKE_ARGS)
+
+q1-recovery:
+	python3 scripts/profile_v2_docker_smoke.py --recovery "$(Q1_RECOVERY_DEPENDENCY)" $(Q1_SMOKE_ARGS)
+
+q1-load-http: require-env
+	@K6_CLIENT_PASSWORD="$${K6_CLIENT_PASSWORD:-$$AUTH_DEV_CLIENT_PASSWORD}" \
+	K6_ANALYST_PASSWORD="$${K6_ANALYST_PASSWORD:-$$AUTH_DEV_ANALYST_PASSWORD}" \
+	docker run --rm --network "$(Q1_NETWORK)" \
+	  -e BASE_URL=http://gateway:8080 -e LOAD_PROFILE="$(Q1_LOAD_PROFILE)" \
+	  -e K6_CLIENT_PASSWORD -e K6_ANALYST_PASSWORD -e K6_CLIENT_EMAILS -e K6_ANALYST_EMAIL \
+	  -e K6_HTTP_TIMEOUT \
+	  -e K6_ACTIVE_USERS -e Q1_LOAD_DURATION -e K6_THINK_TIME -e K6_HTTP_MODE -e K6_PRODUCT_ID -e K6_CREDIT_FLOW -e K6_CREDIT_FINISH -e K6_CREDIT_VUS \
+	  -v "$(CURDIR)/scripts/quality:/qa:ro" grafana/k6:1.4.0 run /qa/client-load.js
+
+q1-load-credit:
+	python3 scripts/profile_v2_docker_smoke.py --k6-flow "$(Q1_LOAD_PROFILE)" $(Q1_SMOKE_ARGS)
+
+q1-load-contract:
+	python3 scripts/profile_v2_docker_smoke.py --k6-flow "$(Q1_LOAD_PROFILE)" --k6-contract $(Q1_SMOKE_ARGS)
+
+q1-load-grpc:
+	docker run --rm --network "$(Q1_NETWORK)" \
+	  -e LOAD_PROFILE="$(Q1_LOAD_PROFILE)" -e K6_ACTIVE_USERS -e Q1_LOAD_DURATION -e K6_THINK_TIME \
+	  -e K6_GRPC_SERVICE -e K6_GRPC_TIMEOUT -e K6_SCORING_ADDR -e K6_BUREAU_ADDR -e K6_ASSISTANT_ADDR \
+	  -e K6_ASSISTANT_MODE \
+	  -v "$(CURDIR)/scripts/quality:/repo/scripts/quality:ro" -v "$(CURDIR)/proto:/repo/proto:ro" \
+	  -v "$(CURDIR)/seed/scoring:/repo/seed/scoring:ro" \
+	  -v "$(CURDIR)/ml/assistant/scenarios.json:/repo/ml/assistant/scenarios.json:ro" \
+	  -v "$(CURDIR)/ml/assistant/tests/fixtures/help-smoke.json:/repo/ml/assistant/tests/fixtures/help-smoke.json:ro" \
+	  -v "$(CURDIR)/pkg/assistanthelp/catalog.json:/repo/pkg/assistanthelp/catalog.json:ro" \
+	  grafana/k6:1.4.0 run /repo/scripts/quality/grpc-load.js
+
+q1-load-kafka:
+	docker run --rm --network "$(Q1_NETWORK)" \
+	  -e KAFKA_TOPIC=smart-credit-q1-$$(python3 -c 'import secrets; print(secrets.token_hex(8))') \
+	  -e KAFKA_BROKERS -e KAFKA_VUS -e KAFKA_BATCHES -e KAFKA_BATCH_SIZE -e KAFKA_BATCH_PAUSE \
+	  -e KAFKA_PARTITIONS -e KAFKA_PAYLOAD_BYTES \
+	  -v "$(CURDIR)/scripts/quality:/qa:ro" mostafamoradian/xk6-kafka:2.2.0 run /qa/kafka-load.js
 
 docs-up: require-env
 	$(COMPOSE) up -d --wait swagger-ui
@@ -269,22 +323,25 @@ docs-logs: require-env
 	$(COMPOSE) logs -f swagger-ui
 
 gateway-up: require-env
-	$(COMPOSE) up -d --wait swagger-ui client-gateway backoffice-gateway
+	$(COMPOSE) up -d --wait swagger-ui client-gateway backoffice-gateway agent-gateway
 	@echo 'Client Gateway: http://localhost:$(CLIENT_GATEWAY_PORT)/api/client/'
 	@echo 'Backoffice Gateway: http://localhost:$(BACKOFFICE_GATEWAY_PORT)/api/backoffice/'
+	@echo 'Agent Gateway: http://localhost:$(AGENT_GATEWAY_PORT)/api/agent/'
 	@echo 'Swagger UI: http://localhost:$(SWAGGER_PORT)'
 
 gateway-down: require-env
-	$(COMPOSE) rm -sf client-gateway backoffice-gateway
+	$(COMPOSE) rm -sf client-gateway backoffice-gateway agent-gateway
 
 gateway-reload: require-env
 	$(COMPOSE) exec client-gateway nginx -t
 	$(COMPOSE) exec backoffice-gateway nginx -t
+	$(COMPOSE) exec agent-gateway nginx -t
 	$(COMPOSE) exec client-gateway nginx -s reload
 	$(COMPOSE) exec backoffice-gateway nginx -s reload
+	$(COMPOSE) exec agent-gateway nginx -s reload
 
 gateway-logs: require-env
-	$(COMPOSE) logs -f client-gateway backoffice-gateway
+	$(COMPOSE) logs -f client-gateway backoffice-gateway agent-gateway
 
 .PHONY: gateway-smoke-test
 gateway-smoke-test:
@@ -353,16 +410,6 @@ bank-db-status: require-env
 
 bank-demo-seed: bank-db-up
 	$(COMPOSE) exec -T postgres sh -c 'PGPASSWORD="$$BANK_DB_PASSWORD" psql -h 127.0.0.1 -U bank_user -d bank_db -v ON_ERROR_STOP=1' < $(BANK_DEMO_SEED)
-
-# The real S3 adapter is tested against the same storage used by the app.
-.PHONY: storage-smoke storage-logs
-storage-smoke: require-env
-	$(COMPOSE) up -d --wait object-storage
-	$(COMPOSE) build client-service
-	$(COMPOSE) run --rm --no-deps -T --entrypoint /usr/local/bin/storage-maintenance client-service -mode smoke
-
-storage-logs: require-env
-	$(COMPOSE) logs -f object-storage
 
 client-up: auth-up
 	$(COMPOSE) up -d --wait postgres
@@ -478,4 +525,4 @@ agent-run: require-env
 	go run ./services/agent-service/cmd/service
 
 agent-mocks:
-	go generate ./services/agent-service/internal/repository/assistance ./services/agent-service/internal/usecase/assistance/receive ./services/agent-service/internal/consumer/clientassistance ./services/agent-service/internal/http/health
+	go generate ./services/agent-service/internal/repository/assistance ./services/agent-service/internal/usecase/assistance/receive ./services/agent-service/internal/consumer/clientassistance ./services/agent-service/internal/http/health ./services/agent-service/internal/http ./services/agent-service/internal/http/middleware/auth ./services/agent-service/internal/usecase/assignment/dispatch ./services/agent-service/internal/worker/dispatch ./services/agent-service/internal/usecase/assignment/read ./services/agent-service/internal/http/assignment ./services/agent-service/internal/client/clientservice ./services/agent-service/internal/usecase/assignment/respond ./services/agent-service/internal/usecase/assignment/expire ./services/agent-service/internal/worker/expiration ./services/agent-service/internal/worker/outbox ./services/agent-service/internal/infra/kafka ./services/agent-service/internal/usecase/assignment/activate ./services/agent-service/internal/worker/activation
