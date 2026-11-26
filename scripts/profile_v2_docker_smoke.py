@@ -66,7 +66,10 @@ def main():
                         help="run only the selected credit-flow load profile against this disposable project")
     parser.add_argument("--k6-contract", action="store_true", help="also accept, sign and wait for demo disbursement")
     parser.add_argument("--k6-report-dir", type=Path, help="save k6 and Prometheus results and expose a temporary Grafana")
+    parser.add_argument("--agent-telemetry", action="store_true", help="verify agent PostgreSQL integration, live telemetry export and Collector outage on disposable stack")
     args = parser.parse_args()
+    if args.agent_telemetry:
+        args.agent_workflow = True
     if args.k6_contract and not args.k6_flow:
         parser.error("--k6-contract requires --k6-flow")
     if args.k6_report_dir and not args.k6_flow:
@@ -107,7 +110,7 @@ def main():
         env_file.write_text("".join(f"{key}={value}\n" for key, value in settings.items()))
         compose = ["docker", "compose", "--env-file", str(env_file), "--project-name", project]
         base = compose + ["-f", str(ROOT / "deploy/docker-compose.yml")]
-        if args.quality or args.k6_flow:
+        if args.quality or args.k6_flow or args.agent_telemetry:
             base += ["-f", str(ROOT / "deploy/compose.observability.yml")]
         config = json.loads(run(base + ["config", "--format", "json"]))
         services = config["services"]
@@ -135,10 +138,19 @@ def main():
                 if volume["target"] == "/etc/nginx/nginx.conf": volume["source"] = str(agent_nginx)
             applications += ("agent-service",)
 
+        if args.agent_telemetry:
+            services["agent-service"]["environment"].update(
+                OTEL_EXPORTER_OTLP_ENDPOINT="http://otel-collector:4317", APP_VERSION="agent-telemetry-check",
+                APP_ENVIRONMENT="test", OTEL_TRACES_SAMPLER_ARG="1", LOG_LEVEL="DEBUG")
+            services["otel-collector"]["command"] = ["--config=/etc/smart-credit/collector.yml", "--config=/etc/smart-credit/collector.agent.yml"]
+            services["otel-collector"]["volumes"].append({"type":"bind", "source":str(ROOT/"deploy/observability/collector.agent.yml"), "target":"/etc/smart-credit/collector.agent.yml", "read_only":True})
         for service in services.values():
             service.pop("ports", None)
         for name, port in (("postgres", 5432), ("client-gateway", 8080), ("backoffice-gateway",8080)) + ((("agent-gateway",8080),) if args.agent_workflow else ()):
             services[name]["ports"] = [f"127.0.0.1::{port}"]
+        if args.agent_telemetry:
+            for name, port in (("prometheus",9090),("jaeger",16686),("loki",3100),("agent-service",8084)):
+                services[name]["ports"] = [f"127.0.0.1::{port}"]
         if report_dir:
             for name, port in (("grafana", 3000), ("prometheus", 9090)):
                 services[name]["ports"] = [f"127.0.0.1::{port}"]
@@ -149,6 +161,11 @@ def main():
             for name in applications:
                 if args.rebuild_workflows and name in ("client-service","agent-service"): continue
                 services[name].pop("build")
+                services[name]["image"] = f"{args.images_from}-{name}:latest"
+                services[name]["pull_policy"] = "never"
+        if args.agent_telemetry and args.images_from:
+            for name in ("minio", "document-storage-init"):
+                services[name].pop("build", None)
                 services[name]["image"] = f"{args.images_from}-{name}:latest"
                 services[name]["pull_policy"] = "never"
         if args.quality:
@@ -182,6 +199,9 @@ def main():
             print("Applying migrations and isolated fixtures", flush=True)
             run(["make", f"ENV_FILE={env_file}", *[f"{key}={value}" for key, value in db_urls.items()],
                  "auth-db-up", "client-db-up", "bank-db-up", "auth-dev-seed", *(["agent-db-up"] if args.agent_workflow else [])])
+            if args.agent_telemetry:
+                env["AGENT_TEST_DATABASE_URL"] = db_urls["AGENT_DATABASE_URL"]
+                print(run(["go","test","-race","-count=1","-timeout=3m","./services/agent-service/..."]), flush=True)
             if args.quality:
                 verify_comments = (ROOT / "scripts/quality/check_table_comments.sql").read_text()
                 for database in ("auth_db", "client_db", "bank_db"):
@@ -211,7 +231,7 @@ def main():
                                "kafka:19092", "--create", "--if-not-exists", "--topic", topic,
                                "--partitions", "1", "--replication-factor", "1"])
             print("Starting auth, client, and bank", flush=True)
-            if args.quality or args.k6_flow:
+            if args.quality or args.k6_flow or args.agent_telemetry:
                 run(compose + ["up", "-d", "otel-collector", "jaeger", "loki", "prometheus"])
             if report_dir:
                 run(compose + ["up", "-d", "grafana"])
@@ -475,7 +495,16 @@ def main():
                 print(f"Bureau recovery passed: both sources succeeded after recheck (generation {generation})", flush=True)
             if args.agent_workflow:
                 from client_agent_smoke import run_agent_workflow
+                if args.agent_telemetry:
+                    run(compose+["stop","otel-collector"])
                 run_agent_workflow(api,base,agent_base,client,login,sql,application_id)
+                if args.agent_telemetry:
+                    print("Full agent business workflow passed with Collector stopped",flush=True)
+                    run(compose+["start","otel-collector"])
+                    from agent_telemetry_smoke import verify
+                    def endpoint(service, port):
+                        return "http://127.0.0.1:"+run(compose+["port",service,str(port)]).rsplit(":",1)[1]
+                    verify(api,login,endpoint, control=lambda *command: run(compose+list(command)), agent_base=agent_base)
             if args.servicing:
                 from client_servicing_smoke import run_servicing
                 run_servicing(api, base, client, analyst, application_id)
@@ -489,7 +518,7 @@ def main():
             if not report_dir:
                 logs.append("--tail=20")
             try:
-                diagnostics = subprocess.run(logs + ["client-gateway", "client-service", "bank-service"],
+                diagnostics = subprocess.run(logs + ["client-gateway", "client-service", "bank-service", *(["agent-service", "otel-collector"] if args.agent_telemetry else [])],
                                              cwd=ROOT, env=env, text=True, capture_output=True, timeout=30)
                 if report_dir:
                     log_path = report_dir / "service-logs.txt"

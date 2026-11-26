@@ -9,6 +9,10 @@ import (
 	"time"
 
 	"github.com/twmb/franz-go/pkg/kgo"
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/model"
 )
@@ -132,5 +136,42 @@ func TestCancellationAfterPollReleasesRebalanceGate(t *testing.T) {
 	consumer.Run(ctx, nil)
 	if len(broker.AllowRebalanceCalls()) != 1 {
 		t.Fatal("cancelled final poll left rebalance gate locked")
+	}
+}
+
+func TestTelemetryLinksReceiveAndCommitToKafkaParent(t *testing.T) {
+	recorder := tracetest.NewSpanRecorder()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	old := otel.GetTracerProvider()
+	otel.SetTracerProvider(provider)
+	t.Cleanup(func() { otel.SetTracerProvider(old); _ = provider.Shutdown(context.Background()) })
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	const parent = "00-11111111111111111111111111111111-2222222222222222-01"
+	rec := record(t, fixture())
+	rec.Headers = append(rec.Headers, kgo.RecordHeader{Key: "traceparent", Value: []byte(parent)})
+	var received trace.SpanContext
+	receiver := &ReceiverMock{ExecuteFunc: func(ctx context.Context, _ model.AssistanceEvent) (model.ReceiveOutcome, error) {
+		received = trace.SpanContextFromContext(ctx)
+		return model.OutcomeApplied, nil
+	}}
+	broker := &BrokerMock{CommitRecordsFunc: func(ctx context.Context, _ ...*kgo.Record) error {
+		if !trace.SpanContextFromContext(ctx).Equal(received) {
+			t.Error("commit lost receive span")
+		}
+		cancel()
+		return nil
+	}}
+	consumer := &Consumer{client: broker, receiver: receiver, retryDelay: time.Millisecond}
+	consumer.process(ctx, rec, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	spans := recorder.Ended()
+	if len(spans) != 1 {
+		t.Fatalf("consumer spans=%d", len(spans))
+	}
+	if !received.IsValid() || received.TraceID().String() != "11111111111111111111111111111111" {
+		t.Fatalf("parent lost: %v", received)
+	}
+	if spans[0].Parent().SpanID().String() != "2222222222222222" {
+		t.Fatal("incorrect Kafka parent")
 	}
 }

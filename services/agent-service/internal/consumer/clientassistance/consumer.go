@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/twmb/franz-go/pkg/kgo"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 )
 
 const topic = "client.assistance.events"
@@ -84,28 +86,31 @@ func (c *Consumer) Run(ctx context.Context, logger *slog.Logger) {
 func (c *Consumer) process(ctx context.Context, record *kgo.Record, logger *slog.Logger) {
 	for ctx.Err() == nil {
 		started := time.Now()
+		attemptCtx, finish := telemetry.KafkaConsumer(ctx, record)
 		event, err := convert(record)
 		var outcome string
 
 		if err == nil {
-			result, receiveErr := c.receiver.Execute(ctx, event)
+			result, receiveErr := c.receiver.Execute(attemptCtx, event)
 			err = receiveErr
 			outcome = string(result)
 		}
 
 		if err == nil {
-			err = c.client.CommitRecords(ctx, record)
+			err = c.client.CommitRecords(attemptCtx, record)
 		}
+
+		finish(err)
 
 		if err == nil {
 			c.blocked.Store(false)
-			logger.Info("assistance event processed", "outcome", outcome, "event_id", event.Metadata.ID,
+			logger.InfoContext(attemptCtx, "assistance event processed", "outcome", outcome, "event_id", event.Metadata.ID,
 				"assistance_id", event.Snapshot.ID, "correlation_id", event.Metadata.CorrelationID,
 				"traceparent", event.Metadata.Traceparent, "duration", time.Since(started))
 			return
 		}
 		c.blocked.Store(true)
-		logger.Error("assistance event processing failed", "topic", record.Topic, "partition", record.Partition,
+		logger.ErrorContext(attemptCtx, "assistance event processing failed", "topic", record.Topic, "partition", record.Partition,
 			"offset", record.Offset, "event_id", event.Metadata.ID, "assistance_id", event.Snapshot.ID, "error", err)
 
 		if !pause(ctx, c.retryDelay) {
