@@ -140,6 +140,38 @@ INSERT INTO products (
 	if status != "MANUAL_REVIEW" || scheduled {
 		t.Fatalf("unknown product state = %s, scheduled=%v", status, scheduled)
 	}
+
+	policyProductID := uuid.New()
+	if _, err := tx.Exec(ctx, insertV2TestProductQuery, policyProductID, "RECEIVE-TEST-"+policyProductID.String()); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		name      string
+		productID uuid.UUID
+		status    string
+	}{
+		{"legacy product", productID, "VALIDATION"},
+		{"product with requirements policy", policyProductID, "MANUAL_REVIEW"},
+	} {
+		t.Run(test.name+" with v2 profile and no reference date", func(t *testing.T) {
+			input := input
+			input.EventID, input.ApplicationID, input.ProductID = uuid.New(), uuid.New(), test.productID
+			input.ProfileSchemaVersion = 2
+			input.CompanyJSON = []byte(`{"inn":"7707083893","name":"Test","registered_at":"2020-01-01","profile_schema_version":2}`)
+			if applied, err := repository.Apply(ctx, input); err != nil || !applied {
+				t.Fatalf("Apply = %v, %v", applied, err)
+			}
+			var status string
+			var scheduled bool
+			if err := tx.QueryRow(ctx, `SELECT status, next_run_at IS NOT NULL FROM cases WHERE id=$1`,
+				input.ApplicationID).Scan(&status, &scheduled); err != nil {
+				t.Fatal(err)
+			}
+			if status != test.status || scheduled != (test.status == "VALIDATION") {
+				t.Fatalf("case state = %s, scheduled=%v, want %s", status, scheduled, test.status)
+			}
+		})
+	}
 }
 
 func TestApplyInfoProvidedUpdatesCaseAndDeduplicates(t *testing.T) {
