@@ -24,8 +24,9 @@ type AccessChecker interface {
 }
 
 type Input struct {
-	AgentID uuid.UUID
-	Status  string
-	Cursor  *string
-	Limit   *int
+	AgentID     uuid.UUID
+	Status      string
+	Cursor      *string
+	Limit       *int
+	SkipRevoked bool
 }

@@ -55,38 +55,52 @@ func (uc *UseCase) List(ctx context.Context, input Input) (model.AssignmentPage,
 	ctx, cancel := context.WithTimeout(ctx, uc.timeout)
 	defer cancel()
 
-	assignments, err := uc.assignments.List(ctx, filter)
-	if err != nil {
-		return model.AssignmentPage{}, fmt.Errorf("list agent assignments: %w", err)
-	}
-
-	page := model.AssignmentPage{Items: assignments}
-	if len(assignments) > filter.Limit {
-		page.Items = assignments[:filter.Limit]
-		cursor, err := encodeCursor(page.Items[len(page.Items)-1], input)
+	page := model.AssignmentPage{Items: make([]domain.Assignment, 0, filter.Limit)}
+	for {
+		assignments, err := uc.assignments.List(ctx, filter)
 		if err != nil {
-			return model.AssignmentPage{}, err
+			return model.AssignmentPage{}, fmt.Errorf("list agent assignments: %w", err)
 		}
 
-		page.NextCursor = &cursor
-	}
+		for index, assignment := range assignments {
+			if len(page.Items) == filter.Limit {
+				cursor, err := encodeCursor(page.Items[len(page.Items)-1], input)
+				if err != nil {
+					return model.AssignmentPage{}, err
+				}
+				page.NextCursor = &cursor
 
-	for index := range page.Items {
-		assignment := &page.Items[index]
-		if assignment.AgentID != input.AgentID {
-			return model.AssignmentPage{}, domain.ErrAssignmentNotFound
+				return page, nil
+			}
+
+			if index == filter.Limit {
+				// The repository returns one lookahead row. If revocations left
+				// room on the page, continue scanning from the last scanned row.
+				// Keep this cursor internal: it may point at a revoked assignment.
+				last := assignments[index-1]
+				filter.After = &model.AssignmentCursor{OfferedAt: last.OfferedAt, ID: last.ID}
+
+				break
+			}
+
+			if assignment.AgentID != input.AgentID {
+				return model.AssignmentPage{}, domain.ErrAssignmentNotFound
+			}
+			if err := uc.checkProjection(ctx, &assignment); err != nil {
+				if input.SkipRevoked && errors.Is(err, domain.ErrAssignmentNotFound) {
+					continue
+				}
+
+				return model.AssignmentPage{}, err
+			}
+
+			page.Items = append(page.Items, assignment)
 		}
 
-		if err := uc.checkProjection(ctx, assignment); err != nil {
-			return model.AssignmentPage{}, err
+		if len(assignments) <= filter.Limit {
+			return page, nil
 		}
 	}
-
-	if page.Items == nil {
-		page.Items = []domain.Assignment{}
-	}
-
-	return page, nil
 }
 
 func (uc *UseCase) checkProjection(ctx context.Context, assignment *domain.Assignment) error {
