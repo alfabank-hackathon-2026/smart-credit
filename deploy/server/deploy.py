@@ -98,6 +98,25 @@ def apply_patches(release, patches):
         os.umask(previous_mask)
 
 
+def ensure_agent_identity(directory):
+    # Only the individual files are bind-mounted. The host directory stays root-only.
+    if not directory.exists():
+        with tempfile.TemporaryDirectory(dir=directory.parent) as temporary:
+            pair = Path(temporary) / "pair"
+            pair.mkdir(mode=0o700)
+            private, public = pair / "private.pem", pair / "public.pem"
+            run(["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:3072",
+                 "-out", private], quiet=True)
+            run(["openssl", "pkey", "-in", private, "-pubout", "-out", public], quiet=True)
+            for path in (private, public):
+                path.chmod(0o444)
+            pair.rename(directory)
+    public = directory / "public.pem"
+    derived = run(["openssl", "pkey", "-in", directory / "private.pem", "-pubout"], quiet=True)
+    if derived != public.read_text().strip():
+        raise RuntimeError("Agent delegation keys do not match")
+
+
 def merge_env(release, final=False):
     global settings
     existing = read_env(SHARED / "runtime.env")
@@ -108,6 +127,16 @@ def merge_env(release, final=False):
     required = ["POSTGRES_SUPERUSER_PASSWORD", "AUTH_DB_PASSWORD", "CLIENT_DB_PASSWORD", "BANK_DB_PASSWORD",
                 "AUTH_DEV_CLIENT_PASSWORD", "AUTH_DEV_ANALYST_PASSWORD", "AUTH_DEV_ADMIN_PASSWORD"]
     if final:
+        ensure_agent_identity(SHARED / "agent-identity")
+        signing_path = settings.get("AGENT_SERVICE_JWT_PRIVATE_KEY_PATH")
+        verification_path = settings.get("CLIENT_AGENT_SERVICE_JWT_PUBLIC_KEY_PATH")
+        if not signing_path and not verification_path:
+            settings.update(AGENT_SERVICE_JWT_PRIVATE_KEY_PATH="/run/agent-delegation-private.pem",
+                            CLIENT_AGENT_SERVICE_JWT_PUBLIC_KEY_PATH="/run/agent-delegation-public.pem",
+                            AGENT_SERVICE_JWT_KEY_ID="agent-final",
+                            CLIENT_AGENT_SERVICE_JWT_KEY_ID="agent-final")
+        elif not signing_path or not verification_path:
+            raise RuntimeError("Incomplete agent delegation configuration")
         required.extend(("AGENT_DB_PASSWORD", "OBS_GRAFANA_PASSWORD"))
     for key in required:
         if not existing.get(key) or existing[key] == defaults.get(key):
@@ -224,6 +253,7 @@ def backup(old_compose, tag, databases=DATABASES, final=False):
                            check=True, timeout=60)
     shutil.copy2(SHARED / "runtime.env", destination / "runtime.env")
     if final:
+        shutil.copytree(SHARED / "agent-identity", destination / "agent-identity")
         for service, name, directory in (("auth", "auth-keys", "auth"), ("client-service", "documents", "documents")):
             archive = destination / (name + ".tar.gz")
             with archive.open("wb") as stream:
@@ -249,7 +279,7 @@ def prepare_final_infra(compose, bootstrap):
         phase("Starting PostgreSQL, Kafka and Ollama")
         run([compose, "up", "-d", "--wait", "--wait-timeout", "180", "postgres", "kafka", "ollama"], timeout=300)
     phase("Creating Kafka topics")
-    for topic in ("client.events", "bank.events", "client.assistance.events"):
+    for topic in ("client.events", "bank.events", "client.assistance.events", "agent.events"):
         run([compose, "exec", "-T", "kafka", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "kafka:19092",
              "--create", "--if-not-exists", "--topic", topic, "--partitions", "1", "--replication-factor", "1"])
     if bootstrap:

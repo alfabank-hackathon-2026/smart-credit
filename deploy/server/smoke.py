@@ -40,6 +40,8 @@ def run():
     handlers = []
     if ca_file := os.environ.get("PUBLIC_CA_FILE"):
         handlers = [ProxyHandler({}), HTTPSHandler(context=ssl.create_default_context(cafile=ca_file))]
+        with open_checked(build_opener(*handlers), BASE + "/api/agent/assignments", "agent gateway", 401):
+            pass
         with open_checked(build_opener(*handlers), BASE + "/cabinet", "GET /cabinet") as response:
             if response.headers.get_content_type() != "text/html":
                 raise SmokeCheckError("GET /cabinet did not return HTML")
