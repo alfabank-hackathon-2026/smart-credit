@@ -1,8 +1,10 @@
 import { useState } from "react";
 import type { DocumentType, InfoField, PurposeTag } from "../../api/types";
 import type { AssistanceApplication, AssistanceCase, ChangeSet, PackagePatch } from "../../assistance/model";
+import { DOCUMENT_ACCEPT } from "../../assistance/documentUpload";
+import { changeSetStatus } from "../../assistance/rules";
 import { demoAssistance } from "../../assistance/useDemo";
-import { MoneyInput } from "../../components/inputs";
+import { MoneyInput, BoundedInput, TERM_INPUT_LIMIT } from "../../components/inputs";
 import { Badge, ErrorNote, Field, Select, useAction } from "../../components/ui";
 import { limitCodePoints, PURPOSE_DESCRIPTION_MAX, validateInfoValue, validatePurposeDescription } from "../../lib/applicationValidation";
 import { documentLabel, infoFieldLabel, purposeLabel, purposeOrder } from "../../lib/labels";
@@ -17,7 +19,6 @@ const FIELD_KEYS = {
 } satisfies Record<InfoField, keyof PackagePatch>;
 
 const DRAFT_FIELDS = Object.keys(FIELD_KEYS) as InfoField[];
-const ACCEPTED_FILES = ".pdf,.png,.jpg,.jpeg,.xlsx,.xls,.csv,.txt,.doc,.docx";
 
 type FieldValue = PackagePatch[keyof PackagePatch] | null;
 type Values = Partial<Record<InfoField, FieldValue>>;
@@ -30,12 +31,6 @@ function applicationValues(application: AssistanceApplication): PackagePatch {
     purposeDescription: application.form?.purpose_description,
     ...application.profile,
   };
-}
-
-function currentDraft(item: AssistanceCase, application: AssistanceApplication) {
-  const changeSet = item.changeSet;
-  if (changeSet?.status !== "DRAFT" || changeSet.applicationVersion !== application.version) return undefined;
-  return changeSet;
 }
 
 function PackageFiles({ files }: { files: ChangeSet["documents"] }) {
@@ -62,12 +57,11 @@ function ProposedField({ name, value, setValue, error, disabled }: {
           {purposeOrder.map((entry) => <option key={entry} value={entry}>{purposeLabel[entry]}</option>)}
         </Select>
       ) : name === "APPLICATION_TERM_MONTHS" ? (
-        <input
+        <BoundedInput
           id={id}
-          type="number"
-          min={1}
-          max={2147483647}
-          step={1}
+          limit={TERM_INPUT_LIMIT}
+          digitsOnly
+          inputMode="numeric"
           value={(value as number) ?? ""}
           disabled={disabled}
           aria-invalid={Boolean(error)}
@@ -82,26 +76,34 @@ function ProposedField({ name, value, setValue, error, disabled }: {
 
 export function PackageEditor({ item, application, refresh }: { item: AssistanceCase; application: AssistanceApplication; refresh: () => void }) {
   const changeSet = item.changeSet;
-  const draft = currentDraft(item, application);
-  const waiting = changeSet?.status === "AWAITING_CLIENT" && changeSet.applicationVersion === application.version;
-  const stale = changeSet?.status === "STALE" || (changeSet?.status === "AWAITING_CLIENT" && !waiting);
   const request = application.status === "NEEDS_INFO" ? application.infoRequest : undefined;
+  const status = changeSet && changeSetStatus(changeSet, application.version, request?.id);
+  const draft = status === "DRAFT" ? changeSet : undefined;
+  const waiting = status === "AWAITING_CLIENT";
+  const stale = status === "STALE";
   const requestedFields = request?.fields ?? DRAFT_FIELDS;
   const types = request?.documentTypes ?? application.documentTypes;
   const before = applicationValues(application);
-  const [values, setValues] = useState<Values>(() => {
+  function readValues(): Values {
     const initial = { ...before, ...draft?.patch };
     return Object.fromEntries(requestedFields.map((name) => [name, initial[FIELD_KEYS[name]]]));
-  });
-  const [description, setDescription] = useState(draft?.patch.purposeDescription ?? before.purposeDescription ?? "");
+  }
+  const initialDescription = draft?.patch.purposeDescription ?? before.purposeDescription ?? "";
+  const [values, setValues] = useState(readValues);
+  const [description, setDescription] = useState(initialDescription);
+  const [reviewedVersion, setReviewedVersion] = useState(changeSet?.version);
+  const [formRevision, setFormRevision] = useState(0);
   const [attempted, setAttempted] = useState(false);
   const [notice, setNotice] = useState("");
   const save = useAction();
+  const versionChanged = reviewedVersion !== changeSet?.version;
+  const formDisabled = save.busy || versionChanged;
 
   const files = draft?.documents ?? [];
   const includesPurpose = requestedFields.includes("APPLICATION_PURPOSE");
   const purpose = values.APPLICATION_PURPOSE as PurposeTag | undefined;
-  const descriptionError = includesPurpose ? validatePurposeDescription(purpose, description) : null;
+  const editsPurpose = includesPurpose && (request || purpose !== before.purpose || description !== (before.purposeDescription ?? ""));
+  const descriptionError = editsPurpose ? validatePurposeDescription(purpose, description) : null;
   const errors = requestedFields.map((name) => {
     const value = values[name];
     return value !== undefined || request ? validateInfoValue(name, value) : null;
@@ -117,13 +119,27 @@ export function PackageEditor({ item, application, refresh }: { item: Assistance
     !files.some((file) => file.document_type === type) && !application.documents.some((file) => file.document_type === type),
   );
   const packageHasContent = Object.keys(patch).length > 0 || files.length > 0;
+  const canSaveDraft = packageHasContent || Boolean(draft && Object.keys(draft.patch).length);
+
+  function readLatest() {
+    setReviewedVersion(changeSet?.version);
+    setValues(readValues());
+    setDescription(initialDescription);
+    setFormRevision((revision) => revision + 1);
+    setAttempted(false);
+    setNotice("");
+    save.setError(null);
+  }
 
   async function persist(publish: boolean) {
+    if (formDisabled) return;
     setAttempted(publish);
     if (malformed || (publish && (errors.some(Boolean) || descriptionError || missingFiles.length || (!request && !packageHasContent)))) return;
+    setNotice("");
     await save.run(async () => {
       try {
-        await demoAssistance.savePackage(item.id, application.version, patch, publish, changeSet?.version);
+        const next = await demoAssistance.savePackage(item.id, application.version, patch, publish, reviewedVersion);
+        setReviewedVersion(next.changeSet?.version);
         setNotice(publish ? "Передано клиенту." : "Черновик сохранён.");
       } finally {
         await refresh();
@@ -132,9 +148,12 @@ export function PackageEditor({ item, application, refresh }: { item: Assistance
   }
 
   async function upload(type: DocumentType, file: File) {
+    if (formDisabled) return;
+    setNotice("");
     await save.run(async () => {
       try {
-        await demoAssistance.uploadPackageDocument(item.id, application.version, type, file, changeSet?.version);
+        const next = await demoAssistance.uploadPackageDocument(item.id, application.version, type, file, reviewedVersion);
+        setReviewedVersion(next.changeSet?.version);
         setNotice("Файл добавлен в пакет.");
       } finally {
         await refresh();
@@ -143,10 +162,12 @@ export function PackageEditor({ item, application, refresh }: { item: Assistance
   }
 
   async function remove(documentId: string) {
-    if (!draft) return;
+    if (formDisabled || reviewedVersion === undefined) return;
+    setNotice("");
     await save.run(async () => {
       try {
-        await demoAssistance.removePackageDocument(item.id, draft.version, documentId);
+        const next = await demoAssistance.removePackageDocument(item.id, reviewedVersion, documentId);
+        setReviewedVersion(next.changeSet?.version);
         setNotice("Файл удалён из пакета.");
       } finally {
         await refresh();
@@ -174,7 +195,13 @@ export function PackageEditor({ item, application, refresh }: { item: Assistance
           )}
           {changeSet?.status === "APPLIED" && <p className="muted">Клиент подтвердил прошлые изменения.</p>}
           <p className="muted">{request ? "Подготовьте ответ. Клиент проверит его и отправит в банк." : "Предложенные правки появятся в заявке после подтверждения клиента."}</p>
-          <form className="agent-section" onSubmit={(event) => { event.preventDefault(); void persist(true); }}>
+          {versionChanged && !save.busy && (
+            <div className="note">
+              <p role="status">Пакет обновился. Загрузите новую версию, чтобы продолжить работу.</p>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={readLatest}>Загрузить новую версию</button>
+            </div>
+          )}
+          <form key={formRevision} className="agent-section" onSubmit={(event) => { event.preventDefault(); void persist(true); }}>
             {requestedFields.length > 0 && (
               <div className="form-grid">
                 {requestedFields.map((name, index) => (
@@ -184,7 +211,7 @@ export function PackageEditor({ item, application, refresh }: { item: Assistance
                     value={values[name]}
                     setValue={(value) => setValues((previous) => ({ ...previous, [name]: value }))}
                     error={attempted || values[name] !== undefined ? errors[index] : null}
-                    disabled={save.busy}
+                    disabled={formDisabled}
                   />
                 ))}
               </div>
@@ -196,7 +223,7 @@ export function PackageEditor({ item, application, refresh }: { item: Assistance
                   rows={3}
                   maxLength={2 * PURPOSE_DESCRIPTION_MAX}
                   value={description}
-                  disabled={save.busy}
+                  disabled={formDisabled}
                   onChange={(event) => setDescription(limitCodePoints(event.target.value, PURPOSE_DESCRIPTION_MAX))}
                 />
               </Field>
@@ -214,8 +241,8 @@ export function PackageEditor({ item, application, refresh }: { item: Assistance
                         {file ? <small>{file.file_name}</small> : attached && <small>Уже в заявке</small>}
                         <input
                           type="file"
-                          accept={ACCEPTED_FILES}
-                          disabled={save.busy}
+                          accept={DOCUMENT_ACCEPT}
+                          disabled={formDisabled}
                           aria-label={"Приложить " + documentLabel[type].toLowerCase()}
                           onChange={(event) => {
                             const selected = event.currentTarget.files?.[0];
@@ -224,7 +251,7 @@ export function PackageEditor({ item, application, refresh }: { item: Assistance
                           }}
                         />
                       </label>
-                      {file && <button type="button" className="btn btn-quiet btn-sm" disabled={save.busy} onClick={() => void remove(file.id)}>Убрать файл</button>}
+                      {file && <button type="button" className="btn btn-quiet btn-sm" disabled={formDisabled} onClick={() => void remove(file.id)}>Убрать файл</button>}
                     </div>
                   );
                 })}
@@ -236,8 +263,8 @@ export function PackageEditor({ item, application, refresh }: { item: Assistance
             {save.error ? <ErrorNote error={save.error} /> : null}
             {notice && <p className="muted" role="status">{notice}</p>}
             <div className="form-actions">
-              <button type="button" className="btn btn-secondary" disabled={save.busy || malformed || !packageHasContent} onClick={() => void persist(false)}>Сохранить черновик</button>
-              <button type="submit" className="btn btn-primary" disabled={save.busy || (!request && !packageHasContent)}>
+              <button type="button" className="btn btn-secondary" disabled={formDisabled || malformed || !canSaveDraft} onClick={() => void persist(false)}>Сохранить черновик</button>
+              <button type="submit" className="btn btn-primary" disabled={formDisabled || (!request && !packageHasContent)}>
                 {request ? "Передать ответ клиенту" : "Передать пакет клиенту"}
               </button>
             </div>

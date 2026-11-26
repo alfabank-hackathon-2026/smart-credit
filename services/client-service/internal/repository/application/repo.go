@@ -1,18 +1,20 @@
 package application
 
-import "strings"
+import (
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/storage"
+)
 
-const defaultDocumentStorageDir = ".data/client-documents"
-
+// Repository persists applications and keeps document originals in object
+// storage. There is no local filesystem fallback: a storage outage surfaces
+// as domain.ErrStorageUnavailable and maps to 503.
 type Repository struct {
-	db         DB
-	storageDir string
+	db     DB
+	store  storage.Store
+	bucket string
 }
 
-func New(db DB, storageDirs ...string) *Repository {
-	storageDir := defaultDocumentStorageDir
-	if len(storageDirs) > 0 && strings.TrimSpace(storageDirs[0]) != "" {
-		storageDir = storageDirs[0]
-	}
-	return &Repository{db: db, storageDir: storageDir}
+// New builds the repository. The bucket is part of the S3 configuration and
+// is recorded next to every object key.
+func New(db DB, store storage.Store, bucket string) *Repository {
+	return &Repository{db: db, store: store, bucket: bucket}
 }

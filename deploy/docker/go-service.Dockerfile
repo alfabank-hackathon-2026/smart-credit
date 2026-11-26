@@ -45,6 +45,25 @@ EXPOSE 8080
 
 ENTRYPOINT ["/usr/local/bin/service"]
 
+FROM builder AS storage-maintenance-builder
+
+RUN CGO_ENABLED=0 GOOS=linux go build \
+      -trimpath \
+      -ldflags="-s -w" \
+      -o /out/storage-maintenance \
+      ./services/client-service/cmd/storage-maintenance
+
+FROM runtime-base AS client
+
+COPY --from=builder /out/service /usr/local/bin/service
+COPY --from=storage-maintenance-builder /out/storage-maintenance /usr/local/bin/storage-maintenance
+
+USER app
+
+EXPOSE 8080
+
+ENTRYPOINT ["/usr/local/bin/service"]
+
 FROM runtime-base AS service
 
 COPY --from=builder /out/service /usr/local/bin/service

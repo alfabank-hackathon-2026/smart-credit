@@ -17,7 +17,7 @@ export function ClientCommunication({ kase }: { kase: BankCase }) {
       <h2>Сообщение клиенту</h2>
       {status}
       {content.kind === "request" && (
-        <div className="sub">
+        <div className="sub" id="requirements" tabIndex={-1}>
           <h3>Запрос данных</h3>
           <p>{content.request.message}</p>
           <p className="field-hint">Запрос от {dateTime(content.request.created_at)}</p>
@@ -39,7 +39,7 @@ export function ClientCommunication({ kase }: { kase: BankCase }) {
         </div>
       )}
       {content.kind === "offer" && (
-        <div className="sub">
+        <div className="sub" id="offer" tabIndex={-1}>
           <h3>{content.offer.kind === "COUNTER_OFFER" ? "Другие условия кредита" : "Предложение банка"}</h3>
           <p>{productName(content.offer.product_name)}: {money(content.offer.amount)} на {months(content.offer.term_months)} под {rate(content.offer.rate_bps)}.</p>
           <p className="field-hint">Предложение действует до {dateTime(content.offer.expires_at)}</p>

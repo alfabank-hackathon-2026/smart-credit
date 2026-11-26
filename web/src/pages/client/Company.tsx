@@ -1,18 +1,19 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { clientApi, isMock } from "../../api/http";
 import { ApiError, call } from "../../api/problem";
 import type { CompanyProfile, LegalForm, TaxRegime } from "../../api/types";
 import { useSession } from "../../auth/session";
-import { MoneyInput } from "../../components/inputs";
+import { MoneyInput, BoundedInput } from "../../components/inputs";
 import { Select, Choices, ErrorNote, Field, Loading, useAction, useTitle } from "../../components/ui";
 import { limitCodePoints } from "../../lib/applicationValidation";
+import { COMPANY_DATE_MIN, companyDateErrors, companyProfileFieldErrors } from "../../lib/companyDates";
 import { demoCompany, demoProfile } from "../../lib/demoCompanies";
 import { rub } from "../../lib/format";
 import { registryLinks } from "../../lib/external";
 import { financialBasisLabel, legalFormLabel, taxRegimeLabel, taxRegimesFor, vatStatusLabel } from "../../lib/labels";
 import { etag, isValidInn, useIntent } from "../../lib/util";
-import { createDraft, loadProducts, prefillFromParams } from "./products";
+import { createDraft, prefillFromParams, prefillToParams } from "./products";
 
 type Basis = NonNullable<CompanyProfile["financial_basis"]>;
 type Vat = "UNKNOWN" | "EXEMPT" | "PAYER";
@@ -84,15 +85,7 @@ function validate(d: Draft): Errors {
   if (!d.name.trim()) e.name = d.legal_form === "IP" ? "Укажите ФИО предпринимателя, как в ЕГРИП." : "Укажите название, как в ЕГРЮЛ.";
   else if ([...d.name.trim()].length > COMPANY_NAME_MAX_LENGTH) e.name = `Не больше ${COMPANY_NAME_MAX_LENGTH} символов.`;
   if (!/^\d{2}(\.\d{1,2}){0,2}$/.test(d.okved.trim())) e.okved = "Код вида деятельности в формате 10.71 или 47.";
-  if (!d.registered_at) e.registered_at = "Укажите дату регистрации.";
-  else if (d.registered_at > today()) e.registered_at = "Дата регистрации не может быть в будущем.";
-  if (!isMock) {
-    if (!d.regimes.length) e.regimes = "Отметьте хотя бы один налоговый режим или «Не знаю».";
-    if (!d.regime_since) e.regime_since = "Укажите, с какой даты действует режим.";
-    else if (d.regime_since > today()) e.regime_since = "Дата не может быть в будущем.";
-    if (!d.period_from || !d.period_to || d.period_from >= d.period_to) e.period_to = "Конец периода должен быть позже начала.";
-    if (!d.obligations_as_of || d.obligations_as_of > today()) e.obligations_as_of = "Укажите дату не позже сегодняшней.";
-  }
+  if (!isMock && !d.regimes.length) e.regimes = "Отметьте хотя бы один налоговый режим или «Не знаю».";
   for (const field of ["revenue", "profit", "obligations"] as const) {
     if (isMock && d[field] == null) e[field] = "Укажите сумму числом.";
     else if (d[field] === null) e[field] = "Введите сумму числом или оставьте поле пустым.";
@@ -145,6 +138,7 @@ export function CompanyPage() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [version, setVersion] = useState<number | null>(null);
   const [errors, setErrors] = useState<Errors>({});
+  const [showDateErrors, setShowDateErrors] = useState(false);
   const [loadError, setLoadError] = useState<unknown>(null);
   const [saved, setSaved] = useState(false);
   const save = useAction();
@@ -189,8 +183,18 @@ export function CompanyPage() {
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
     setDraft((d) => (d ? { ...d, [key]: value } : d));
     setSaved(false);
-    if (errors[key]) setErrors({ ...errors, [key]: undefined });
+    setErrors((previous) => ({
+      ...previous,
+      [key]: undefined,
+      ...(key === "registered_at" && { regime_since: undefined }),
+      ...(key === "period_from" && { period_to: undefined }),
+    }));
   };
+
+  const latestDate = today();
+  const dateErrors = companyDateErrors(draft, latestDate, !isMock);
+  const dateError = (field: keyof typeof dateErrors) =>
+    errors[field] ?? (draft[field] || showDateErrors ? dateErrors[field] : undefined);
 
   const scenario = isMock ? undefined : demoCompany(user?.organization?.inn);
   const innLocked = version !== null;
@@ -209,21 +213,45 @@ export function CompanyPage() {
     set("regimes", next);
   }
 
-  async function submit(e: FormEvent) {
+  async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!draft) return;
+    if (!draft || save.busy) return;
+    const form = e.currentTarget;
+    const focusInvalid = () => requestAnimationFrame(() => form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
     const found = validate(draft);
     setErrors(found);
-    if (Object.keys(found).length) return;
+    setShowDateErrors(true);
+    if (Object.keys(found).length || Object.keys(companyDateErrors(draft, today(), !isMock)).length) {
+      focusInvalid();
+      return;
+    }
     const result = await save.run(async () => {
-      const company = await call(
-        clientApi.PUT("/client/company", { params: { header: version ? { "If-Match": etag(version) } : {} }, body: toProfile(draft) }),
-      );
-      setVersion(company.version);
-      if (!productId) return null;
-      const product = (await loadProducts()).find((p) => p.id === productId);
-      if (!product) throw new ApiError(404, "Продукт больше не доступен. Выберите другой в каталоге.");
-      return draftIntent.send((key) => createDraft(product, prefillFromParams(params), key));
+      try {
+        const company = await call(
+          clientApi.PUT("/client/company", { params: { header: version ? { "If-Match": etag(version) } : {} }, body: toProfile(draft) }),
+        );
+        setVersion(company.version);
+        if (!productId) return null;
+        const product = await call(clientApi.GET("/client/products/{product_id}", { params: { path: { product_id: productId } } })).catch((error: unknown) => {
+          if (error instanceof ApiError && error.status === 404) {
+            throw new ApiError(404, "Продукт больше недоступен. Выберите другой в каталоге.", "PRODUCT_UNAVAILABLE");
+          }
+          throw error;
+        });
+        return await draftIntent.send((key) => createDraft(product, prefillFromParams(params), key));
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 422) throw error;
+        const fields = companyProfileFieldErrors(error.code, error.message);
+        if (fields) {
+          setErrors(fields);
+          focusInvalid();
+          return;
+        }
+        if (error.code === "INVALID_PROFILE") {
+          throw new ApiError(422, "Проверьте сведения о компании и попробуйте сохранить снова.", error.code, error.traceId);
+        }
+        throw error;
+      }
     });
     if (result) navigate(`/cabinet/applications/${result.id}`);
     else if (result === null) setSaved(true);
@@ -278,13 +306,14 @@ export function CompanyPage() {
           <fieldset className="panel form-grid">
             <legend>Реквизиты</legend>
             <Field label="ИНН" htmlFor="inn" error={errors.inn} hint={innLocked ? "ИНН сохранённого профиля не меняется" : form === "IP" ? "12 цифр" : "10 цифр"}>
-              <input
+              <BoundedInput
                 id="inn"
                 inputMode="numeric"
-                maxLength={form === "IP" ? 12 : 10}
+                limit={form === "IP" ? 12 : 10}
+                digitsOnly
                 value={draft.inn}
                 readOnly={innLocked}
-                onChange={(e) => set("inn", e.target.value.replace(/\D/g, ""))}
+                onChange={(e) => set("inn", e.target.value)}
                 aria-invalid={!!errors.inn}
               />
             </Field>
@@ -292,10 +321,10 @@ export function CompanyPage() {
               <input id="name" placeholder={copy.namePlaceholder} maxLength={2 * COMPANY_NAME_MAX_LENGTH} value={draft.name} onChange={(e) => set("name", limitCodePoints(e.target.value, COMPANY_NAME_MAX_LENGTH))} aria-invalid={!!errors.name} />
             </Field>
             <Field label="Код деятельности (ОКВЭД)" htmlFor="okved" error={errors.okved} hint="Например, 10.71 — производство хлеба">
-              <input id="okved" maxLength={OKVED_MAX_LENGTH} value={draft.okved} onChange={(e) => set("okved", e.target.value)} aria-invalid={!!errors.okved} />
+              <BoundedInput id="okved" limit={OKVED_MAX_LENGTH} value={draft.okved} onChange={(e) => set("okved", e.target.value)} aria-invalid={!!errors.okved} />
             </Field>
-            <Field label={copy.registered} htmlFor="registered_at" error={errors.registered_at}>
-              <input id="registered_at" type="date" max={today()} value={draft.registered_at} onChange={(e) => set("registered_at", e.target.value)} aria-invalid={!!errors.registered_at} />
+            <Field label={copy.registered} htmlFor="registered_at" error={dateError("registered_at")}>
+              <input id="registered_at" type="date" required min={COMPANY_DATE_MIN} max={latestDate} value={draft.registered_at} onChange={(e) => set("registered_at", e.target.value)} aria-invalid={!!dateError("registered_at")} />
             </Field>
             <p className="field-hint registry-links">
               Сверить реквизиты:{" "}
@@ -317,17 +346,17 @@ export function CompanyPage() {
                 <div className="regimes">
                   {taxRegimesFor[form].map((r) => (
                     <label key={r} className={`check regime${draft.regimes.includes(r as TaxRegime) ? " on" : ""}`}>
-                      <input type="checkbox" checked={draft.regimes.includes(r as TaxRegime)} onChange={() => toggleRegime(r as TaxRegime)} />
+                      <input type="checkbox" checked={draft.regimes.includes(r as TaxRegime)} onChange={() => toggleRegime(r as TaxRegime)} aria-invalid={!!errors.regimes} />
                       {taxRegimeLabel[r]}
                     </label>
                   ))}
                 </div>
               </Field>
-              <Field label="Режим действует с" htmlFor="regime_since" error={errors.regime_since}>
-                <input id="regime_since" type="date" max={today()} value={draft.regime_since} onChange={(e) => set("regime_since", e.target.value)} aria-invalid={!!errors.regime_since} />
+              <Field label="Режим действует с" htmlFor="regime_since" error={dateError("regime_since")}>
+                <input id="regime_since" type="date" required min={dateErrors.registered_at ? COMPANY_DATE_MIN : draft.registered_at} max={latestDate} value={draft.regime_since} onChange={(e) => set("regime_since", e.target.value)} aria-invalid={!!dateError("regime_since")} />
               </Field>
-              <Field label="НДС" htmlFor="vat">
-                <Select id="vat" value={draft.vat_status} onChange={(e) => set("vat_status", e.target.value as Vat)}>
+              <Field label="НДС" htmlFor="vat" error={errors.vat_status}>
+                <Select id="vat" value={draft.vat_status} onChange={(e) => set("vat_status", e.target.value as Vat)} aria-invalid={!!errors.vat_status}>
                   {Object.entries(vatStatusLabel).map(([k, v]) => (
                     <option key={k} value={k}>
                       {v}
@@ -347,11 +376,11 @@ export function CompanyPage() {
             </p>
             {!isMock && (
               <>
-                <Field label="Период данных: с" htmlFor="period_from">
-                  <input id="period_from" type="date" value={draft.period_from} onChange={(e) => set("period_from", e.target.value)} />
+                <Field label="Начало периода" htmlFor="period_from" error={dateError("period_from")}>
+                  <input id="period_from" type="date" required min={COMPANY_DATE_MIN} max={latestDate} value={draft.period_from} onChange={(e) => set("period_from", e.target.value)} aria-invalid={!!dateError("period_from")} />
                 </Field>
-                <Field label="по" htmlFor="period_to" error={errors.period_to}>
-                  <input id="period_to" type="date" value={draft.period_to} onChange={(e) => set("period_to", e.target.value)} aria-invalid={!!errors.period_to} />
+                <Field label="Конец периода" htmlFor="period_to" error={dateError("period_to")}>
+                  <input id="period_to" type="date" required min={dateErrors.period_from ? COMPANY_DATE_MIN : draft.period_from} max={latestDate} value={draft.period_to} onChange={(e) => set("period_to", e.target.value)} aria-invalid={!!dateError("period_to")} />
                 </Field>
                 <Field label="Откуда цифры" htmlFor="basis">
                   <Select id="basis" value={draft.financial_basis} onChange={(e) => set("financial_basis", e.target.value as Basis)}>
@@ -374,8 +403,8 @@ export function CompanyPage() {
               <MoneyInput id="obligations" value={draft.obligations ?? undefined} onChange={(v) => set("obligations", v)} invalid={!!errors.obligations} />
             </Field>
             {!isMock && (
-              <Field label="Долг указан на дату" htmlFor="obligations_as_of" error={errors.obligations_as_of}>
-                <input id="obligations_as_of" type="date" max={today()} value={draft.obligations_as_of} onChange={(e) => set("obligations_as_of", e.target.value)} aria-invalid={!!errors.obligations_as_of} />
+              <Field label="Долг указан на дату" htmlFor="obligations_as_of" error={dateError("obligations_as_of")}>
+                <input id="obligations_as_of" type="date" required min={COMPANY_DATE_MIN} max={latestDate} value={draft.obligations_as_of} onChange={(e) => set("obligations_as_of", e.target.value)} aria-invalid={!!dateError("obligations_as_of")} />
               </Field>
             )}
           </fieldset>
@@ -383,6 +412,9 @@ export function CompanyPage() {
       )}
 
       <ErrorNote error={save.error} />
+      {save.error instanceof ApiError && (save.error.code === "PRODUCT_UNAVAILABLE" || save.error.code === "PRODUCT_DOES_NOT_FIT") && (
+        <Link to={`/cabinet/products?${new URLSearchParams(prefillToParams(prefillFromParams(params)))}`}>Вернуться к подбору кредита</Link>
+      )}
       <div className="form-actions">
         <button className="btn btn-primary" disabled={save.busy || !form}>
           {save.busy ? "Сохраняем…" : productId ? "Сохранить и перейти к заявке" : "Сохранить"}

@@ -14,13 +14,14 @@ services:
       - postgres_data:/var/lib/postgresql/data
       - ./postgres/init-dbs.sh:/docker-entrypoint-initdb.d/01-init-dbs.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      test: [ "CMD-SHELL", "pg_isready -U postgres -d postgres" ]
       interval: 5s
       timeout: 3s
       retries: 20
     restart: unless-stopped
 
   kafka:
+    hostname: kafka
     image: apache/kafka:3.9.2
     environment:
       CLUSTER_ID: 4L6g3nShT-eMCtK--X86sw
@@ -40,7 +41,7 @@ services:
     ports:
       - "127.0.0.1:${KAFKA_PORT:-9092}:9092"
     healthcheck:
-      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:19092 >/dev/null 2>&1"]
+      test: [ "CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:19092 >/dev/null 2>&1" ]
       interval: 10s
       timeout: 5s
       retries: 20
@@ -90,7 +91,7 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1"]
+      test: [ "CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1" ]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -147,7 +148,7 @@ services:
     cap_drop:
       - ALL
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/readyz || exit 1"]
+      test: [ "CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/readyz || exit 1" ]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -155,17 +156,50 @@ services:
     stop_grace_period: 30s
     restart: unless-stopped
 
+  object-storage:
+    image: chrislusf/seaweedfs:4.55
+    command: [ "mini", "-dir=/data" ]
+    environment:
+      AWS_ACCESS_KEY_ID: ${CLIENT_S3_ACCESS_KEY:?Set CLIENT_S3_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${CLIENT_S3_SECRET_KEY:?Set CLIENT_S3_SECRET_KEY}
+      S3_BUCKET: ${CLIENT_S3_BUCKET:-smart-credit-documents}
+    volumes:
+      - object_storage_data:/data
+    networks:
+      - documents
+    healthcheck:
+      test: [ "CMD", "wget", "-q", "--spider", "http://127.0.0.1:8333/healthz" ]
+      interval: 5s
+      timeout: 3s
+      start_period: 15s
+      retries: 30
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   client-service:
     build:
       context: ..
       dockerfile: deploy/docker/go-service.Dockerfile
       args:
         SERVICE_PATH: services/client-service
+      target: client
     environment:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       CLIENT_HTTP_ADDR: ":8080"
       CLIENT_DATABASE_URL: postgres://client_user:${CLIENT_DB_PASSWORD}@postgres:5432/client_db?sslmode=disable
-      CLIENT_DOCUMENT_STORAGE_PATH: /var/lib/smart-credit/documents
+      CLIENT_S3_ENDPOINT: ${CLIENT_S3_ENDPOINT:-http://object-storage:8333}
+      CLIENT_S3_REGION: ${CLIENT_S3_REGION:-us-east-1}
+      CLIENT_S3_BUCKET: ${CLIENT_S3_BUCKET:-smart-credit-documents}
+      CLIENT_S3_ACCESS_KEY: ${CLIENT_S3_ACCESS_KEY:?Set CLIENT_S3_ACCESS_KEY}
+      CLIENT_S3_SECRET_KEY: ${CLIENT_S3_SECRET_KEY:?Set CLIENT_S3_SECRET_KEY}
+      CLIENT_S3_USE_PATH_STYLE: ${CLIENT_S3_USE_PATH_STYLE:-true}
+      CLIENT_S3_CHECKSUM_MODE: ${CLIENT_S3_CHECKSUM_MODE:-sha256}
+      CLIENT_S3_TIMEOUT: ${CLIENT_S3_TIMEOUT:-10s}
+      CLIENT_S3_MAX_ATTEMPTS: ${CLIENT_S3_MAX_ATTEMPTS:-3}
       CLIENT_ASSISTANT_TARGET: assistant:50052
       ASSISTANT_HELP_TIMEOUT: ${ASSISTANT_HELP_TIMEOUT:-5s}
       CLIENT_KAFKA_BROKERS: kafka:19092
@@ -189,6 +223,8 @@ services:
       CLIENT_READINESS_TIMEOUT: ${CLIENT_READINESS_TIMEOUT}
       CLIENT_SHUTDOWN_TIMEOUT: ${CLIENT_SHUTDOWN_TIMEOUT}
     depends_on:
+      object-storage:
+        condition: service_healthy
       auth:
         condition: service_healthy
       postgres:
@@ -197,10 +233,11 @@ services:
         condition: service_healthy
     ports:
       - "127.0.0.1:8083:8080"
-    volumes:
-      - client_documents:/var/lib/smart-credit/documents
+    networks:
+      - default
+      - documents
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/readyz || exit 1"]
+      test: [ "CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/readyz || exit 1" ]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -226,7 +263,7 @@ services:
       - ../api:/usr/share/nginx/html/api:ro
       - ./nginx/swagger.conf:/etc/nginx/nginx.conf:ro
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1"]
+      test: [ "CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1" ]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -239,7 +276,7 @@ services:
     volumes:
       - ./nginx/client.conf:/etc/nginx/nginx.conf:ro
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/gateway/healthz || exit 1"]
+      test: [ "CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/gateway/healthz || exit 1" ]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -252,7 +289,7 @@ services:
     volumes:
       - ./nginx/backoffice.conf:/etc/nginx/nginx.conf:ro
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/gateway/healthz || exit 1"]
+      test: [ "CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/gateway/healthz || exit 1" ]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -306,7 +343,7 @@ services:
     cap_drop:
       - ALL
     healthcheck:
-      test: ["CMD", "/usr/local/bin/service", "healthcheck"]
+      test: [ "CMD", "/usr/local/bin/service", "healthcheck" ]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -355,7 +392,7 @@ services:
     ports:
       - "127.0.0.1:${WEB_PORT:-3000}:8080"
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1"]
+      test: [ "CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1" ]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -363,5 +400,10 @@ services:
 
 volumes:
   postgres_data:
-  client_documents:
+  client_documents: # Legacy volume; retain until migration is verified.
+  object_storage_data:
   auth_keys:
+
+networks:
+  documents:
+    internal: true

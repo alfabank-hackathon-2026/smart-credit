@@ -113,6 +113,10 @@ code {
   z-index: 10;
 }
 
+:is(#assessment, #options, #offer, #timeline, #requirements) {
+  scroll-margin-block-start: 80px;
+}
+
 .topbar-inner {
   position: relative;
   max-width: var(--page);
@@ -512,10 +516,6 @@ legend {
   background: var(--warn-tint);
   color: var(--warn);
   display: block;
-}
-
-.problems {
-  padding-left: 32px;
 }
 
 .loading,
@@ -1222,8 +1222,17 @@ legend {
   margin-top: 16px;
 }
 
+.application-progress {
+  margin-bottom: 20px;
+}
+
+.application-progress h2 {
+  margin: 0 0 14px;
+  font-size: 1rem;
+}
+
 .application-progress .track {
-  margin: 16px 0 0;
+  margin: 0;
 }
 
 .assessment-details > summary,
@@ -1763,6 +1772,10 @@ legend {
 }
 
 @media (max-width: 960px) {
+  :is(#assessment, #options, #offer, #timeline, #requirements) {
+    scroll-margin-block-start: 108px;
+  }
+
   .case-grid {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "request" "actions" "details";
@@ -1788,6 +1801,10 @@ legend {
 }
 
 @media (max-width: 720px) {
+  :is(#assessment, #options, #offer, #timeline, #requirements) {
+    scroll-margin-block-start: 16px;
+  }
+
   .page {
     padding: 20px 16px 64px;
   }
@@ -1800,12 +1817,14 @@ legend {
     padding: 10px 16px;
   }
 
-  .whoami > span {
+  .whoami-name {
     display: none;
   }
 
   .nav {
+    flex-wrap: wrap;
     gap: 0;
+    overflow-x: visible;
   }
 
   .nav a {
@@ -1860,6 +1879,15 @@ legend {
     right: auto;
     width: 4px;
     height: 14px;
+  }
+
+  .application-progress .track {
+    gap: 8px;
+  }
+
+  .application-progress .station::before {
+    top: -8px;
+    height: 8px;
   }
 
   .offer-grid,
@@ -2389,6 +2417,12 @@ fieldset.group > legend {
   }
 }
 
+@media (max-width: 480px) {
+  .login .hero-card {
+    display: none;
+  }
+}
+
 .compare {
   margin: 4px 0 0;
   display: grid;
@@ -2664,7 +2698,7 @@ fieldset.group > legend {
   font-size: 0.82rem;
   padding: 6px 10px;
   border-radius: var(--r-sm);
-  white-space: nowrap;
+  max-width: calc(100% - 48px);
 }
 
 .rule {

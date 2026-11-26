@@ -32,8 +32,7 @@ func ValidateCompanyAt(c model.Company, referenceDate time.Time) error {
 	if c.Revenue12mKopecks == nil || c.Profit12mKopecks == nil || c.ObligationsKopecks == nil {
 		return ErrInvalidCompanyProfile
 	}
-	if !validINN(c.INN) || c.RegisteredAt.IsZero() || utf8.RuneCountInString(strings.TrimSpace(c.Name)) < 1 || utf8.RuneCountInString(c.Name) > 256 ||
-		utf8.RuneCountInString(c.OKVED) < 2 || utf8.RuneCountInString(c.OKVED) > 16 ||
+	if !validINN(c.INN) || !requirements.ValidCompanyDate(c.RegisteredAt, referenceDate) || !validCompanyText(c.Name, 1, 256) || !validCompanyText(c.OKVED, 2, 16) ||
 		*c.Revenue12mKopecks < 0 || *c.Revenue12mKopecks > maxSafeInteger ||
 		*c.Profit12mKopecks < -maxSafeInteger || *c.Profit12mKopecks > maxSafeInteger ||
 		*c.ObligationsKopecks < 0 || *c.ObligationsKopecks > maxSafeInteger {
@@ -70,8 +69,13 @@ func checksum(digits, weights []int) int {
 	return sum % 11 % 10
 }
 
+func validCompanyText(value string, minLength, maxLength int) bool {
+	return utf8.ValidString(value) && !strings.ContainsRune(value, 0) &&
+		utf8.RuneCountInString(strings.TrimSpace(value)) >= minLength && utf8.RuneCountInString(value) <= maxLength
+}
+
 func knownProfileValues(c model.Company) bool {
-	if utf8.RuneCountInString(strings.TrimSpace(c.Name)) < 1 || utf8.RuneCountInString(c.Name) > 256 || len(c.OKVED) < 2 || len(c.OKVED) > 16 {
+	if !validCompanyText(c.Name, 1, 256) || !validCompanyText(c.OKVED, 2, 16) {
 		return false
 	}
 	for _, n := range []*int64{c.Revenue12mKopecks, c.Profit12mKopecks, c.ObligationsKopecks} {

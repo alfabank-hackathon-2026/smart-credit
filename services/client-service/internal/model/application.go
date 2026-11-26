@@ -57,7 +57,9 @@ type ApplicationDocument struct {
 	Sha256        string     `json:"sha256"`
 	IsMock        bool       `json:"is_mock"`
 	UploadedAt    time.Time  `json:"uploaded_at"`
-	StorageKey    string     `json:"-"`
+	ObjectKey     string     `json:"-"`
+	Bucket        string     `json:"-"`
+	ContentType   string     `json:"-"`
 	SizeBytes     int64      `json:"-"`
 }
 

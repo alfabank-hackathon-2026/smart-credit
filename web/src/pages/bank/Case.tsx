@@ -4,12 +4,12 @@ import { bankApi, isMock } from "../../api/http";
 import { ApiError, call } from "../../api/problem";
 import type { AnalystDecisionRequest, AuditEntry, BankCase, Candidate, CaseSummary, DocumentType, InfoField, Product } from "../../api/types";
 import { ClientCommunication } from "./ClientCommunication";
-import { MoneyInput } from "../../components/inputs";
+import { MoneyInput, BoundedInput, TERM_INPUT_LIMIT } from "../../components/inputs";
 import { HelpPanel, analystModes } from "../../components/HelpPanel";
 import { BankAssessmentPanel, type OfferBasis } from "./AssessmentPanel";
 import { BankPipeline } from "../../components/Pipeline";
 import { Select, Badge, Choices, Dl, ErrorNote, Field, Loading, useAction, useTitle } from "../../components/ui";
-import { INFO_REQUEST_MESSAGE_MAX, limitCodePoints } from "../../lib/applicationValidation";
+import { BANK_DECISION_COMMENT_MAX, BANK_PUBLIC_REASON_MAX, INFO_REQUEST_MESSAGE_MAX, limitCodePoints } from "../../lib/applicationValidation";
 import { date, dateTime, money, months, rate, rub, caseNumber } from "../../lib/format";
 import {
   actorLabel,
@@ -26,6 +26,7 @@ import { appendPage, etag, isUuid, useIntent, usePolling } from "../../lib/util"
 import { ScorePanel } from "./Score";
 import { productName, systemMessage } from "../../lib/presentation";
 import { CaseRequest } from "./CaseRequest";
+import "./bank.css";
 
 const automatic = new Set(["SUBMITTED", "VALIDATION", "ENRICHMENT", "SCORING", "DECISION", "OFFER_ACCEPTED", "SIGNING"]);
 const settled = new Set(["DISBURSED", "REJECTED", "CANCELLED", "EXPIRED"]);
@@ -80,10 +81,7 @@ export function CasePage() {
           <Badge tone={bankStatusTone[kase.status]}>{bankStatusLabel[kase.status]}</Badge>
         </span>
       </section>
-      <details className="panel summary application-progress">
-        <summary>Этапы заявки</summary>
-        <BankPipeline status={kase.status} />
-      </details>
+      <BankPipeline status={kase.status} />
       <ErrorNote error={error} />
 
       <div className="case-grid">
@@ -96,7 +94,7 @@ export function CasePage() {
         <div className="case-main">
           <BankAssessmentPanel kase={kase} onUse={(c) => setPrefill({ candidate: c, nonce: Date.now() })} onChanged={() => void load()} onBasis={setBasis} />
 
-          <AssistantSummary id={kase.id} />
+          <AssistantSummary key={kase.version} id={kase.id} />
           {!isMock && <HelpPanel applicationId={kase.id} audience="analyst" modes={analystModes} />}
 
           <section className="panel">
@@ -203,6 +201,7 @@ function Audit({ id, refreshKey }: { id: string; refreshKey: number }) {
   const [items, setItems] = useState<AuditEntry[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
+  const [attempt, setAttempt] = useState(0);
   const shown = useRef(0);
   const pager = useAction();
 
@@ -230,7 +229,7 @@ function Audit({ id, refreshKey }: { id: string; refreshKey: number }) {
     return () => {
       cancelled = true;
     };
-  }, [page, refreshKey]);
+  }, [page, refreshKey, attempt]);
 
   function more() {
     if (!cursor || pager.busy) return;
@@ -246,9 +245,13 @@ function Audit({ id, refreshKey }: { id: string; refreshKey: number }) {
   }
 
   return (
-    <section className="panel">
-      <h2>История дела</h2>
-      <ErrorNote error={error} />
+    <section className="panel" id="timeline" tabIndex={-1} aria-labelledby="timeline-title">
+      <h2 id="timeline-title">История дела</h2>
+      <ErrorNote error={error} onRetry={() => {
+        setError(null);
+        setAttempt((previous) => previous + 1);
+      }} />
+      {!items && !error && <Loading label="Загружаем историю…" />}
       {items && items.length === 0 && <p className="muted">Записей пока нет.</p>}
       {items && (
         <ol className="audit">
@@ -342,6 +345,10 @@ const outcomes: { value: Outcome; label: string; hint: string }[] = [
 const infoFields = Object.keys(infoFieldLabel) as InfoField[];
 const documentTypes: DocumentType[] = ["BANK_STATEMENT", "BUSINESS_PLAN"];
 
+function limitDecisionText(value: string, max: number): string {
+  return limitCodePoints(value.replaceAll("\0", ""), max);
+}
+
 function parsePercent(text: string): number | null {
   const m = /^(\d{1,3})(?:[.,](\d{1,2}))?$/.exec(text.trim());
   return m ? Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0")) : null;
@@ -352,6 +359,7 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
   const [products, setProducts] = useState<Product[] | null>(null);
   const [requirementIds, setRequirementIds] = useState<string[]>([]);
   const plan = kase.requirements_plan;
+  const selectedRequirements = plan?.items.filter((item) => requirementIds.includes(item.id)).map((item) => item.id);
   const [productId, setProductId] = useState(kase.product_id);
   const [otherProduct, setOtherProduct] = useState("");
   const [amount, setAmount] = useState<number | null>(kase.application.amount.amount_kopecks);
@@ -389,12 +397,23 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
   useEffect(() => {
     if (prefill && basis?.candidates.some((c) => c.candidate_id === prefill.candidate.candidate_id)) {
       applyCandidate(prefill.candidate);
-      document.getElementById("bank-decision")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+      document.getElementById("bank-decision")?.scrollIntoView({ behavior, block: "start" });
     }
   }, [prefill?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const candidates = basis?.candidates ?? [];
   const picked = candidates.find((c) => c.candidate_id === candidateId) ?? null;
+  const missingTaxHistory = kase.triggered_rules?.includes("TAX_HISTORY_INCOMPLETE");
+  const noCandidateMessage = basis?.freshness === "PENDING"
+    ? "Дождитесь завершения расчёта."
+    : basis?.freshness === "STALE"
+      ? "Оценка устарела. Пересчитайте её, чтобы получить актуальные варианты."
+      : missingTaxHistory
+        ? "Запросите у клиента сведения о налоговом режиме за пропущенный период."
+        : basis?.freshness === "NOT_RUN" || basis?.status === "MANUAL_REVIEW" || basis?.status === "NEEDS_INFO"
+          ? "Варианты для одобрения недоступны. Проверьте причины в оценке и при необходимости запросите данные."
+          : "Расчёт не нашёл подходящих условий. Проверьте долги, денежный поток и ограничения клиента.";
 
   const withOffer = outcome === "APPROVE" || outcome === "COUNTER";
   const needsReason = outcome === "REJECT" || outcome === "COUNTER";
@@ -403,27 +422,39 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
   const rateBps = parsePercent(ratePct);
   const termN = Number(term);
 
-  const problems: string[] = [];
-  if (!outcome) problems.push("Выберите решение.");
+  const problems: { field: string; message: string }[] = [];
+  if (!outcome) problems.push({ field: "d-outcome", message: "Выберите решение." });
   if (withOffer && basis) {
-    if (!candidates.length) problems.push("Предложить можно только рассчитанный вариант, а его сейчас нет: запросите данные или откажите.");
-    else if (!picked) problems.push("Выберите расчётный вариант.");
+    if (!candidates.length) problems.push({ field: "d-candidate", message: noCandidateMessage });
+    else if (!picked) problems.push({ field: "d-candidate", message: "Выберите расчётный вариант." });
   } else if (withOffer) {
-    if (!isUuid(finalProduct)) problems.push("Выберите продукт для предложения.");
-    if (amount === null || amount <= 0) problems.push("Укажите сумму оферты.");
-    if (!Number.isInteger(termN) || termN < 1) problems.push("Укажите срок в месяцах.");
-    if (rateBps === null) problems.push("Укажите ставку, например 19 или 18,5.");
+    if (!isUuid(finalProduct)) problems.push({ field: selectedProduct === "other" ? "d-other" : "d-product", message: "Выберите продукт для предложения." });
+    if (amount === null || amount <= 0) problems.push({ field: "d-amount", message: "Укажите сумму предложения." });
+    if (!/^\d+$/.test(term) || termN < 1 || termN > 2147483647) problems.push({ field: "d-term", message: "Укажите целый положительный срок в месяцах." });
+    if (rateBps === null) problems.push({ field: "d-rate", message: "Укажите ставку, например 19 или 18,5." });
   }
   if (outcome === "REQUEST_INFO") {
-    if (!message.trim()) problems.push("Напишите клиенту, что нужно уточнить.");
-    if (plan ? !requirementIds.length : !fields.length && !docs.length) problems.push("Отметьте хотя бы одно поле или документ.");
+    if (!message.trim()) problems.push({ field: "d-msg", message: "Напишите клиенту, что нужно уточнить." });
+    if (selectedRequirements ? !selectedRequirements.length : !fields.length && !docs.length) {
+      problems.push({ field: "d-requirements", message: "Отметьте хотя бы одно поле или документ." });
+    }
   }
-  if (needsReason && !publicReason.trim()) problems.push("Для клиента нужна понятная причина решения.");
-  if (!comment.trim()) problems.push("Добавьте внутренний комментарий.");
+  if (needsReason && !publicReason.trim()) problems.push({ field: "d-public", message: "Для клиента нужна понятная причина решения." });
+  if (!comment.trim()) problems.push({ field: "d-comment", message: "Добавьте внутренний комментарий." });
+  const fieldError = (field: string) => shown ? problems.find((problem) => problem.field === field)?.message : undefined;
 
-  async function submit() {
+  async function submit(form: HTMLFormElement) {
+    if (act.busy) return;
     setShown(true);
-    if (problems.length || !outcome) return;
+    const first = problems[0];
+    if (first) {
+      requestAnimationFrame(() => {
+        const field = form.querySelector<HTMLElement>(`#${first.field}`);
+        (field?.querySelector<HTMLElement>("input:enabled") ?? field)?.focus();
+      });
+      return;
+    }
+    if (!outcome) return;
     const body: AnalystDecisionRequest = {
       outcome,
       comment: comment.trim(),
@@ -431,8 +462,8 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
       ...(withOffer ? { offer: { product_id: finalProduct, amount: { amount_kopecks: amount!, currency: "RUB" }, term_months: termN, rate_bps: rateBps! } } : {}),
       ...(outcome === "REQUEST_INFO"
         ? {
-            info_request: plan
-              ? { message: message.trim(), required_fields: [], required_document_types: [], requirement_ids: requirementIds }
+            info_request: selectedRequirements
+              ? { message: message.trim(), required_fields: [], required_document_types: [], requirement_ids: selectedRequirements }
               : { message: message.trim(), required_fields: fields, required_document_types: docs },
           }
         : {}),
@@ -461,12 +492,13 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
     <form
       id="bank-decision"
       className="panel side-panel decision"
+      noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        void submit();
+        void submit(e.currentTarget);
       }}
     >
-      <fieldset className="group">
+      <fieldset id="d-outcome" className="group" aria-describedby={fieldError("d-outcome") ? "d-outcome-note" : undefined}>
         <legend>
           <h2>Решение</h2>
         </legend>
@@ -478,10 +510,11 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
           optionClassName={(value, on) => `outcome-opt outcome-${value}${on ? " on" : ""}`}
           onChange={setOutcome}
         />
+        {fieldError("d-outcome") && <p id="d-outcome-note" className="field-error">{fieldError("d-outcome")}</p>}
       </fieldset>
 
       {withOffer && basis && (
-        <fieldset className="sub-form">
+        <fieldset id="d-candidate" className="sub-form" tabIndex={-1} aria-describedby={!candidates.length || fieldError("d-candidate") ? "d-candidate-note" : undefined}>
           <legend>Расчётный вариант</legend>
           {candidates.length > 0 ? (
             <>
@@ -503,24 +536,17 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
               <p className="field-hint">Банк принимает оферту только с продуктом, суммой, сроком и ставкой из актуального расчёта.</p>
             </>
           ) : (
-            <p className="note note-attention">
-              {basis.stale
-                ? "Оценка устарела: пересчитайте её, чтобы получить актуальные варианты."
-                : basis.status === "MANUAL_REVIEW"
-                  ? "Проверки или категория риска требуют ручного разбора. Уточните причины в оценке; оферта станет доступна только после допустимого расчёта."
-                  : basis.status === "NEEDS_INFO"
-                    ? "Для расчёта не хватает данных. Запросите указанные в оценке сведения."
-                    : "Расчёт не нашёл условий с посильным платежом. Проверьте долги, денежный поток и ограничения клиента."}
-            </p>
+            <p id="d-candidate-note" className="note note-attention">{noCandidateMessage}</p>
           )}
+          {candidates.length > 0 && fieldError("d-candidate") && <p id="d-candidate-note" className="field-error">{fieldError("d-candidate")}</p>}
         </fieldset>
       )}
 
       {withOffer && !basis && (
         <fieldset className="sub-form">
           <legend>Условия оферты</legend>
-          <Field label="Продукт" htmlFor="d-product" hint={selectedProduct ? undefined : "Продукт из заявки сейчас недоступен. Выберите другой из списка."}>
-            <Select id="d-product" value={selectedProduct} onChange={(e) => setProductId(e.target.value)}>
+          <Field label="Продукт" htmlFor="d-product" hint={selectedProduct ? undefined : "Продукт из заявки сейчас недоступен. Выберите другой из списка."} error={fieldError("d-product")}>
+            <Select id="d-product" value={selectedProduct} aria-invalid={!!fieldError("d-product")} onChange={(e) => setProductId(e.target.value)}>
               <option value="" disabled>{products?.length === 0 ? "Нет доступных продуктов" : "Выберите продукт"}</option>
               {products ? (
                 products.map((p) => (
@@ -539,19 +565,19 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
             </Select>
           </Field>
           {selectedProduct === "other" && (
-            <Field label="ID продукта" htmlFor="d-other" hint="UUID продукта из каталога банка">
-              <input id="d-other" value={otherProduct} onChange={(e) => setOtherProduct(e.target.value)} />
+            <Field label="ID продукта" htmlFor="d-other" hint="UUID продукта из каталога банка" error={fieldError("d-other")}>
+              <BoundedInput id="d-other" limit={36} value={otherProduct} aria-invalid={!!fieldError("d-other")} onChange={(e) => setOtherProduct(e.target.value)} />
             </Field>
           )}
-          <Field label="Сумма" htmlFor="d-amount">
-            <MoneyInput id="d-amount" value={amount ?? undefined} onChange={(v) => setAmount(v ?? null)} />
+          <Field label="Сумма" htmlFor="d-amount" error={fieldError("d-amount")}>
+            <MoneyInput id="d-amount" value={amount ?? undefined} invalid={!!fieldError("d-amount")} onChange={(v) => setAmount(v ?? null)} />
           </Field>
           <div className="form-row">
-            <Field label="Срок, мес." htmlFor="d-term">
-              <input id="d-term" type="number" min={1} value={term} onChange={(e) => setTerm(e.target.value)} />
+            <Field label="Срок, мес." htmlFor="d-term" error={fieldError("d-term")}>
+              <BoundedInput id="d-term" limit={TERM_INPUT_LIMIT} digitsOnly inputMode="numeric" value={term} aria-invalid={!!fieldError("d-term")} onChange={(e) => setTerm(e.target.value)} />
             </Field>
-            <Field label="Ставка, %" htmlFor="d-rate">
-              <input id="d-rate" inputMode="decimal" placeholder="19" value={ratePct} onChange={(e) => setRatePct(e.target.value)} />
+            <Field label="Ставка, %" htmlFor="d-rate" error={fieldError("d-rate")}>
+              <BoundedInput id="d-rate" limit={6} inputMode="decimal" placeholder="19" value={ratePct} aria-invalid={!!fieldError("d-rate")} onChange={(e) => setRatePct(e.target.value)} />
             </Field>
           </div>
         </fieldset>
@@ -560,19 +586,29 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
       {outcome === "REQUEST_INFO" && (
         <fieldset className="sub-form">
           <legend>Что запросить</legend>
-          <Field label="Сообщение клиенту" htmlFor="d-msg" hint={`${[...message].length} из ${INFO_REQUEST_MESSAGE_MAX} символов`}>
+          <Field label="Сообщение клиенту" htmlFor="d-msg" hint={`${[...message].length} из ${INFO_REQUEST_MESSAGE_MAX} символов`} error={fieldError("d-msg")}>
             <textarea
               id="d-msg"
               rows={3}
               maxLength={2 * INFO_REQUEST_MESSAGE_MAX}
               value={message}
-              onChange={(e) => setMessage(limitCodePoints(e.target.value, INFO_REQUEST_MESSAGE_MAX))}
+              required
+              aria-invalid={!!fieldError("d-msg")}
+              onChange={(e) => setMessage(limitDecisionText(e.target.value, INFO_REQUEST_MESSAGE_MAX))}
               placeholder="Пришлите, пожалуйста, выписку за последние 12 месяцев"
             />
           </Field>
-          {plan ? (
-            <div className="checks">
-              {plan.items.map((r) => (
+          <div
+            id="d-requirements"
+            className="checks"
+            role="group"
+            aria-label="Поля и документы"
+            tabIndex={-1}
+            aria-describedby={fieldError("d-requirements") ? "d-requirements-note" : undefined}
+          >
+            {fieldError("d-requirements") && <p id="d-requirements-note" className="field-error">{fieldError("d-requirements")}</p>}
+            {plan ? (
+              plan.items.map((r) => (
                 <label key={r.id} className="check">
                   <input type="checkbox" checked={requirementIds.includes(r.id)} onChange={() => setRequirementIds(toggle(requirementIds, r.id))} />
                   <span>
@@ -581,45 +617,41 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
                     {r.status === "PROVIDED" && <em className="tag tag-ok">есть</em>}
                   </span>
                 </label>
-              ))}
-            </div>
-          ) : (
-          <div className="checks">
-            {infoFields.map((f) => (
-              <label key={f} className="check">
-                <input type="checkbox" checked={fields.includes(f)} onChange={() => setFields(toggle(fields, f))} />
-                {infoFieldLabel[f]}
-              </label>
-            ))}
-            {documentTypes.map((d) => (
-              <label key={d} className="check">
-                <input type="checkbox" checked={docs.includes(d)} onChange={() => setDocs(toggle(docs, d))} />
-                {documentLabel[d]}
-              </label>
-            ))}
+              ))
+            ) : (
+              <>
+                {infoFields.map((f) => (
+                  <label key={f} className="check">
+                    <input type="checkbox" checked={fields.includes(f)} onChange={() => setFields(toggle(fields, f))} />
+                    {infoFieldLabel[f]}
+                  </label>
+                ))}
+                {documentTypes.map((d) => (
+                  <label key={d} className="check">
+                    <input type="checkbox" checked={docs.includes(d)} onChange={() => setDocs(toggle(docs, d))} />
+                    {documentLabel[d]}
+                  </label>
+                ))}
+              </>
+            )}
           </div>
-          )}
         </fieldset>
       )}
 
       {outcome && outcome !== "REQUEST_INFO" && (
-        <Field label={needsReason ? "Причина для клиента" : "Пояснение для клиента, необязательно"} htmlFor="d-public" hint="Клиент увидит этот текст. Не упоминайте score и внутренние правила.">
-          <textarea id="d-public" rows={3} maxLength={500} value={publicReason} onChange={(e) => setPublicReason(e.target.value)} />
+        <Field label={needsReason ? "Причина для клиента" : "Пояснение для клиента, необязательно"} htmlFor="d-public" hint={`${[...publicReason].length} из ${BANK_PUBLIC_REASON_MAX} символов. Клиент увидит этот текст. Внутренние детали укажите в комментарии.`} error={fieldError("d-public")}>
+          <textarea id="d-public" rows={3} maxLength={2 * BANK_PUBLIC_REASON_MAX} value={publicReason} required={needsReason} aria-invalid={!!fieldError("d-public")} onChange={(e) => setPublicReason(limitDecisionText(e.target.value, BANK_PUBLIC_REASON_MAX))} />
         </Field>
       )}
-      <Field label="Внутренний комментарий" htmlFor="d-comment" hint="Останется в истории дела, клиент его не видит.">
-        <textarea id="d-comment" rows={3} maxLength={2000} value={comment} onChange={(e) => setComment(e.target.value)} />
+      <Field label="Внутренний комментарий" htmlFor="d-comment" hint={`${[...comment].length} из ${BANK_DECISION_COMMENT_MAX} символов. Только для банка.`} error={fieldError("d-comment")}>
+        <textarea id="d-comment" rows={3} maxLength={2 * BANK_DECISION_COMMENT_MAX} value={comment} required aria-invalid={!!fieldError("d-comment")} onChange={(e) => setComment(limitDecisionText(e.target.value, BANK_DECISION_COMMENT_MAX))} />
       </Field>
 
       {shown && problems.length > 0 && (
-        <ul className="note note-attention problems">
-          {problems.map((p) => (
-            <li key={p}>{p}</li>
-          ))}
-        </ul>
+        <p className="note note-attention" role="status">Проверьте отмеченные поля.</p>
       )}
       <ErrorNote error={act.error} />
-      <button className="btn btn-primary btn-block" disabled={act.busy}>
+      <button type="submit" className="btn btn-primary btn-block" disabled={act.busy}>
         {act.busy ? "Сохраняем…" : "Зафиксировать решение"}
       </button>
     </form>

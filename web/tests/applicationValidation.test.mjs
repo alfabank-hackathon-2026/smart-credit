@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { latestDocuments, limitCodePoints, validateInfoValue } from "../src/lib/applicationValidation.ts";
+import { acceptsRawInput, isBoundedText, latestDocuments, limitCodePoints, validateInfoValue } from "../src/lib/applicationValidation.ts";
 
 test("a text limit counts a supplementary Unicode character once", () => {
   assert.equal(limitCodePoints("А🧾", 2), "А🧾");
@@ -35,4 +35,18 @@ test("attachments survive reload and retain every required type", () => {
   assert.deepEqual(latestDocuments(JSON.parse(JSON.stringify(serverDocuments))), [recent, plan]);
   assert.deepEqual(latestDocuments([]), []);
   assert.equal(serverDocuments.length, 3);
+});
+
+test("text limit rejects NUL and isolated surrogates while accepting valid supplementary characters", () => {
+  assert.equal(isBoundedText("🌿".repeat(1000), 1000), true);
+  assert.equal(isBoundedText("🌿".repeat(1001), 1000), false);
+  assert.equal(isBoundedText("a\u0000", 1000), false);
+  assert.equal(isBoundedText("\ud800", 1000), false);
+});
+
+test("numeric edits accept the boundary and reject complete invalid values rather than truncating them", () => {
+  for (const value of ["", "0", "2147483647"]) assert.equal(acceptsRawInput(value, 10, true), true);
+  for (const value of ["21474836470", "1e2", "1.5", "-1", "1 2"]) assert.equal(acceptsRawInput(value, 10, true), false);
+  assert.equal(acceptsRawInput("1".repeat(24), 24), true);
+  assert.equal(acceptsRawInput("1".repeat(25), 24), false);
 });

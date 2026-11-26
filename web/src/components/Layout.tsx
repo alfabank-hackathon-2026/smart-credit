@@ -1,5 +1,5 @@
-import { Suspense, useState } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { NavLink, Outlet, useLocation, useNavigationType } from "react-router-dom";
 import { useSession } from "../auth/session";
 import { Loading } from "./ui";
 
@@ -22,6 +22,18 @@ const workspaces = {
 export function Layout() {
   const { user, logout } = useSession();
   const [logoutFailed, setLogoutFailed] = useState(false);
+  const main = useRef<HTMLElement>(null);
+  const lastPath = useRef<string>(undefined);
+  const { pathname, hash } = useLocation();
+  const navigationType = useNavigationType();
+  useEffect(() => {
+    if (lastPath.current === pathname) return;
+    lastPath.current = pathname;
+    if (navigationType !== "POP" && !hash) {
+      main.current?.focus({ preventScroll: true });
+      window.scrollTo({ top: 0 });
+    }
+  }, [pathname, hash, navigationType]);
   if (!user) return null;
   const workspace = workspaces[user.role];
   const roleLabel = "roleLabel" in workspace ? workspace.roleLabel : user.organization?.name;
@@ -47,7 +59,7 @@ export function Layout() {
             ))}
           </nav>
           <div className="whoami">
-            <span>
+            <span className="whoami-name">
               {user.full_name}
               <small>{roleLabel}</small>
             </span>
@@ -62,7 +74,7 @@ export function Layout() {
           </div>
         </div>
       </header>
-      <main className="page" id="main" tabIndex={-1}>
+      <main ref={main} className="page" id="main" tabIndex={-1}>
         <Suspense fallback={<Loading />}>
           <Outlet />
         </Suspense>

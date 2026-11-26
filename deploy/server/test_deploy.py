@@ -38,6 +38,21 @@ class ArchiveTests(unittest.TestCase):
             self.assertEqual((server / "compose.yml").read_text(), f"release: {release}\ntag: smoke-release\n")
             self.assertTrue(wrapper.stat().st_mode & stat.S_IXUSR)
 
+    def test_s3_credentials_are_generated_once_and_not_logged(self):
+        defaults = {"CLIENT_S3_ACCESS_KEY": "smart-credit-local", "CLIENT_S3_SECRET_KEY": "local-example-secret"}
+        first = deploy.s3_credentials(defaults, {})
+        self.assertNotEqual(first["CLIENT_S3_SECRET_KEY"], defaults["CLIENT_S3_SECRET_KEY"])
+        self.assertEqual(deploy.s3_credentials(defaults, first), first)
+        with patch.object(deploy, "settings", first):
+            self.assertEqual(deploy.redact(first["CLIENT_S3_ACCESS_KEY"]), "[REDACTED]")
+
+    def test_s3_credentials_reject_partial_demo_and_missing_external_keys(self):
+        defaults = {"CLIENT_S3_ACCESS_KEY": "smart-credit-local", "CLIENT_S3_SECRET_KEY": "local-example-secret"}
+        for existing in ({"CLIENT_S3_ACCESS_KEY": "custom"}, defaults,
+                         {"CLIENT_S3_ENDPOINT": "https://external.example"}):
+            with self.subTest(existing=existing), self.assertRaises(RuntimeError):
+                deploy.s3_credentials(defaults, existing)
+
     def archive(self, folder, name="proto/generated/file.py", revision="a" * 40):
         path = folder / "source.tar"
         with tarfile.open(path, "w", pax_headers={"comment": revision}) as archive:

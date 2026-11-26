@@ -2,6 +2,7 @@ import type { components } from "../../api/generated/assistance-common";
 import type { PurposeTag } from "../../api/types";
 
 type NeedFields = components["schemas"]["CreateNeed"];
+export const MAX_NEED_TERM_MONTHS = 120;
 
 export type NeedInput = {
   purpose?: PurposeTag;
@@ -29,12 +30,10 @@ export function normalizeNeed(input: NeedInput): { fields: NeedFields; errors: N
   const fields: NeedFields = {};
   const errors: NeedErrors = {};
   if (input.purpose) fields.purpose = input.purpose;
-  const description = input.description?.trim();
-  if (description) {
-    if (Array.from(description).length > 1000 || description.includes("\u0000")) {
-      errors.description = "В пояснении должно быть не больше 1000 символов.";
-    } else fields.purpose_description = description;
-  }
+  const description = input.description ?? "";
+  if (Array.from(description).length > 1000 || /[\u0000\uD800-\uDFFF]/u.test(description)) {
+    errors.description = "В пояснении должно быть не больше 1000 допустимых символов.";
+  } else if (description.trim()) fields.purpose_description = description.trim();
   const amounts = [
     ["amount", "requested_amount_kopecks"],
     ["payment", "max_payment_kopecks"],
@@ -43,15 +42,17 @@ export function normalizeNeed(input: NeedInput): { fields: NeedFields; errors: N
   for (const [key, field] of amounts) {
     const amount = input[key];
     if (amount === undefined) continue;
-    if (amount === null || amount <= 0 || !Number.isSafeInteger(amount)) errors[key] = "Укажите положительную сумму.";
+    if (amount === null || !Number.isSafeInteger(amount)) errors[key] = "Проверьте сумму.";
+    else if (amount <= 0) errors[key] = "Укажите положительную сумму.";
     else fields[field] = amount;
   }
   const term = input.term.trim();
   if (term) {
     const months = Number(term);
-    if (!/^\d+$/.test(term) || months <= 0 || months > 2_147_483_647) {
-      errors.term = "Укажите целое положительное число месяцев.";
-    } else fields.requested_term_months = months;
+    if (!/^\d+$/.test(term) || months <= 0 || months > MAX_NEED_TERM_MONTHS) {
+      errors.term = `Укажите срок от 1 до ${MAX_NEED_TERM_MONTHS} месяцев.`;
+    }
+    else fields.requested_term_months = months;
   }
   if (fields.minimum_useful_amount_kopecks !== undefined && fields.requested_amount_kopecks !== undefined &&
       fields.minimum_useful_amount_kopecks > fields.requested_amount_kopecks) {

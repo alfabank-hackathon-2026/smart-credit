@@ -3,8 +3,6 @@ package application
 import (
 	"bytes"
 	"errors"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -12,6 +10,7 @@ import (
 
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/storage"
 	getdocumentcontent "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/application/document/content"
 )
 
@@ -75,71 +74,63 @@ func TestDocumentContentStorageFailuresIntegration(t *testing.T) {
 	}
 	documentID := card.Documents[0].ID
 	params := model.GetDocumentContentParams{ApplicationID: f.draft.ID, DocumentID: documentID}
-	key := filepath.Join(f.draft.ID.String(), documentID.String())
-	path := filepath.Join(f.repo.storageDir, key)
-	original, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
+	ref := storage.Ref{Bucket: "test-bucket", Key: documentObjectKey(f.params.OrgID, f.draft.ID, documentID)}
+	if _, ok := f.store.Content(ref); !ok {
+		t.Fatal("fixture document is missing from the store")
+	}
+	reset := func(t *testing.T) {
+		t.Helper()
+		if _, err := f.db.Exec(t.Context(), "UPDATE application_documents SET bucket=$2, storage_key=$3 WHERE id=$1", documentID, ref.Bucket, ref.Key); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for _, tc := range []struct {
 		name string
 		set  func(*testing.T)
 	}{
-		{"missing file", func(t *testing.T) {
+		{"missing object", func(t *testing.T) {
 			t.Helper()
-			if err := os.Remove(path); err != nil {
-				t.Fatal(err)
-			}
-		}},
-		{"directory instead of file", func(t *testing.T) {
-			t.Helper()
-			if err := os.Remove(path); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Mkdir(path, 0o700); err != nil {
-				t.Fatal(err)
-			}
-		}},
-		{"symlink outside volume", func(t *testing.T) {
-			t.Helper()
-			if err := os.Remove(path); err != nil {
-				t.Fatal(err)
-			}
-			outside := filepath.Join(t.TempDir(), "private.txt")
-			if err := os.WriteFile(outside, []byte("private"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Symlink(outside, path); err != nil {
+			if err := f.store.Delete(t.Context(), ref); err != nil {
 				t.Fatal(err)
 			}
 		}},
 		{"unsafe storage key", func(t *testing.T) {
 			t.Helper()
-			if _, err := f.db.Exec(t.Context(), "UPDATE application_documents SET storage_key = '../private.txt' WHERE id = $1", documentID); err != nil {
+			if _, err := f.db.Exec(t.Context(), "UPDATE application_documents SET storage_key='../private.txt' WHERE id=$1", documentID); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"foreign application key", func(t *testing.T) {
+			t.Helper()
+			foreign := storage.Ref{Bucket: "test-bucket", Key: "org/other/applications/" + uuid.NewString() + "/documents/" + uuid.NewString()}
+			if err := f.store.Put(t.Context(), storage.Object{Ref: foreign, Content: []byte("private"), ContentType: "text/plain"}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.db.Exec(t.Context(), "UPDATE application_documents SET storage_key=$2 WHERE id=$1", documentID, foreign.Key); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"legacy row without bucket", func(t *testing.T) {
+			t.Helper()
+			if _, err := f.db.Exec(t.Context(), "UPDATE application_documents SET bucket=NULL WHERE id=$1", documentID); err != nil {
 				t.Fatal(err)
 			}
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if err := os.RemoveAll(path); err != nil {
-				t.Fatal(err)
-			}
-			// #nosec G703 -- Fixture path is contained in the test document volume.
-			if err := os.WriteFile(path, original, 0o600); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := f.db.Exec(t.Context(), "UPDATE application_documents SET storage_key = $2 WHERE id = $1", documentID, filepath.ToSlash(key)); err != nil {
+			reset(t)
+			if err := f.store.Put(t.Context(), storage.Object{Ref: ref, Content: []byte("statement"), ContentType: "text/plain"}); err != nil {
 				t.Fatal(err)
 			}
 			tc.set(t)
 			if got, err := f.repo.GetDocumentContent(t.Context(), params); !errors.Is(err, domain.ErrDocumentNotFound) || len(got.Content) != 0 {
-				t.Fatalf("unsafe or missing file was served: content=%+v, err=%v", got, err)
+				t.Fatalf("unsafe or missing object was served: content=%+v, err=%v", got, err)
 			}
 		})
 	}
 }
 
-func TestDocumentContentDetectsTruncatedFileIntegration(t *testing.T) {
+func TestDocumentContentDetectsTruncatedObjectIntegration(t *testing.T) {
 	f := newApplicationFixture(t)
 	f.submit(t)
 	card, err := f.repo.Get(t.Context(), f.params.OrgID, f.draft.ID)
@@ -147,11 +138,47 @@ func TestDocumentContentDetectsTruncatedFileIntegration(t *testing.T) {
 		t.Fatalf("documents=%v, err=%v", card.Documents, err)
 	}
 	documentID := card.Documents[0].ID
-	path := filepath.Join(f.repo.storageDir, f.draft.ID.String(), documentID.String())
-	if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	f.store.OpenHook(func(_ storage.Ref, content []byte) []byte {
+		if len(content) > 1 {
+			return content[:1]
+		}
+		return content
+	})
 	if _, err := f.repo.GetDocumentContent(t.Context(), model.GetDocumentContentParams{ApplicationID: f.draft.ID, DocumentID: documentID}); err == nil || errors.Is(err, domain.ErrDocumentNotFound) {
 		t.Fatalf("truncated content did not produce a storage error: err=%v", err)
+	}
+}
+
+func TestDocumentContentReportsUnavailableStorageIntegration(t *testing.T) {
+	f := newApplicationFixture(t)
+	f.submit(t)
+	card, err := f.repo.Get(t.Context(), f.params.OrgID, f.draft.ID)
+	if err != nil || len(card.Documents) == 0 {
+		t.Fatalf("documents=%v, err=%v", card.Documents, err)
+	}
+	f.store.FailOpen(storage.ErrUnavailable)
+	if _, err := f.repo.GetDocumentContent(t.Context(), model.GetDocumentContentParams{ApplicationID: f.draft.ID, DocumentID: card.Documents[0].ID}); !errors.Is(err, domain.ErrStorageUnavailable) {
+		t.Fatalf("storage outage must map to ErrStorageUnavailable, got %v", err)
+	}
+}
+
+func TestDocumentUploadCompensatesFailedMetadataIntegration(t *testing.T) {
+	f := newApplicationFixture(t)
+	store := f.store
+	if _, err := f.db.Exec(t.Context(), `ALTER TABLE application_documents ADD CONSTRAINT test_reject_document CHECK (false) NOT VALID`); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = f.db.Exec(t.Context(), `ALTER TABLE application_documents DROP CONSTRAINT IF EXISTS test_reject_document`)
+	})
+	_, err := f.repo.AddDocument(t.Context(), model.AddApplicationDocumentParams{
+		OrgID: f.params.OrgID, UserID: f.params.UserID, ApplicationID: f.draft.ID,
+		IdempotencyKey: uuid.New(), DocumentType: "BANK_STATEMENT", FileName: "statement.txt", Content: []byte("statement"),
+	})
+	if err == nil {
+		t.Fatal("metadata insert should fail")
+	}
+	if keys := store.Keys(); len(keys) != 0 {
+		t.Fatalf("failed upload left an object behind: %v", keys)
 	}
 }

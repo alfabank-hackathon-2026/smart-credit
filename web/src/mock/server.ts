@@ -15,12 +15,16 @@ import type {
   TimelineEntry,
 } from "../api/types";
 import { clientStatusLabel } from "../lib/labels";
-import { INFO_REQUEST_MESSAGE_MAX, validateInfoValue, validatePurposeDescription } from "../lib/applicationValidation";
+import {
+  BANK_DECISION_COMMENT_MAX, BANK_PUBLIC_REASON_MAX, CANCEL_REASON_MAX, INFO_REQUEST_MESSAGE_MAX,
+  PURPOSE_DESCRIPTION_MAX, isBoundedText, validateInfoValue, validatePurposeDescription,
+} from "../lib/applicationValidation";
 import { uuid } from "../lib/util";
 import { hasLegacyFinancials, hasProfileV2Fields, type FinancialCompany } from "../lib/profileCompatibility";
 import { ApiError } from "../api/problem";
 import type { AssistanceApplication, ChangeSet, NeedFields, PackageReview } from "../assistance/model";
 import { submitProblems } from "../assistance/rules";
+import { documentFileName, documentUploadError } from "../assistance/documentUpload";
 import { createAssistanceCommands, type StoredAssistance } from "./assistance";
 
 const STEP_MS = 1500;
@@ -169,6 +173,8 @@ type BankPart = {
   nextAt: number | null;
   version: number;
   assignee?: string;
+  // The case leaves the pool while the client answers, then returns to this analyst.
+  infoAssignee?: string;
   checks?: BankCase["checks"];
   score?: ScoreResult;
   triggered_rules: string[];
@@ -419,6 +425,10 @@ function deliver(m: MockApp, now: number) {
   if (e.type === "INFO" && b.status === "NEEDS_INFO") {
     m.app.info_request = undefined;
     b.score = undefined;
+    // The answer returns the case to the analyst who asked for the data,
+    // so they can decide without taking it from the pool again.
+    if (b.infoAssignee) b.assignee = b.infoAssignee;
+    b.infoAssignee = undefined;
     move(m, "VALIDATION", "InfoProvided: клиент ответил на запрос", "CLIENT");
   } else if (e.type === "ACCEPT" && (b.status === "OFFER" || b.status === "COUNTER_OFFER")) {
     move(m, "OFFER_ACCEPTED", "OfferAccepted: клиент принял оферту", "CLIENT");
@@ -870,12 +880,22 @@ const routes: [string, RegExp, Handler][] = [
       const m = ownApp(requireClient(r), id);
       if (!m.draft) return problem(409, "NOT_DRAFT", "Заявка уже отправлена, её нельзя изменить.");
       checkVersion(r, m.app.version);
-      const patch = (await r.json()) as Partial<NonNullable<ClientApplication["form"]>> & { company?: CompanyProfile };
-      if (patch.company !== undefined) return problem(422, "PROFILE_V2_NOT_ENABLED", "Этап 1 ещё не подключён.");
+      const { company, ...patch } = (await r.json()) as Partial<NonNullable<ClientApplication["form"]>> & { company?: CompanyProfile };
       const current = m.app.form ?? ({} as NonNullable<ClientApplication["form"]>);
-      if ((patch.purpose_description?.length ?? 0) > 1000) return problem(422, "INVALID_APPLICATION", "Пояснение цели — не больше 1000 символов.");
-      m.app.form = { ...current, ...patch } as ClientApplication["form"];
-      if (patch.purpose_description === "") delete m.app.form!.purpose_description;
+      if (patch.purpose_description !== undefined && !isBoundedText(patch.purpose_description, PURPOSE_DESCRIPTION_MAX)) {
+        return problem(422, "INVALID_APPLICATION", `Проверьте пояснение цели. Допустимо до ${PURPOSE_DESCRIPTION_MAX} символов.`);
+      }
+      if (company !== undefined) {
+        if (hasProfileV2Fields(company)) return problem(422, "PROFILE_V2_NOT_ENABLED", "Этап 1 ещё не подключён.");
+        if (company.inn !== m.app.company.inn || !hasLegacyFinancials(company)) {
+          return problem(422, "INVALID_COMPANY_PROFILE", "Проверьте ИНН и финансовые показатели компании.");
+        }
+        m.app.company = company;
+      }
+      if (Object.keys(patch).length) {
+        m.app.form = { ...current, ...patch } as ClientApplication["form"];
+        if (patch.purpose_description === "") delete m.app.form!.purpose_description;
+      }
       touch(m);
       return json(200, view(m));
     },
@@ -905,10 +925,11 @@ const routes: [string, RegExp, Handler][] = [
       const type = form.get("document_type") as DocumentType;
       const file = form.get("file");
       if (!(file instanceof File)) return problem(400, "FILE_REQUIRED", "Файл не передан.");
-      if (file.size > 5 * 1024 * 1024) return problem(422, "FILE_TOO_LARGE", "Файл больше 5 МБ.");
       const allowed = m.draft ? productOf(m).required_document_types : m.bank?.status === "NEEDS_INFO" ? (m.app.info_request?.required_document_types ?? []) : [];
       if (!allowed.includes(type)) return problem(422, "DOCUMENT_TYPE_NOT_ALLOWED", "Этот документ сейчас не требуется.");
-      const doc: DocumentMetadata = { id: uuid(), document_type: type, file_name: file.name, sha256: await sha256(file), uploaded_at: new Date().toISOString(), is_mock: true };
+      const error = await documentUploadError(file);
+      if (error) return problem(422, "INVALID_DOCUMENT", error);
+      const doc: DocumentMetadata = { id: uuid(), document_type: type, file_name: documentFileName(file.name), sha256: await sha256(file), uploaded_at: new Date().toISOString(), is_mock: true };
       if (m.draft) m.app.documents = m.app.documents.filter((d) => d.document_type !== type);
       m.app.documents.push(doc);
       touch(m);
@@ -944,6 +965,9 @@ const routes: [string, RegExp, Handler][] = [
       if (m.bank?.status !== "NEEDS_INFO" || m.app.info_request?.id !== body.request_id) return problem(409, "INFO_REQUEST_MISMATCH", "Запрос банка уже закрыт или изменился.");
       if (body.company && hasProfileV2Fields(body.company)) return problem(422, "PROFILE_V2_NOT_ENABLED", "Этап 1 ещё не подключён.");
       if (body.company && !hasLegacyFinancials(body.company)) return problem(422, "INVALID_COMPANY_PROFILE", "Укажите финансовые показатели.");
+      if (body.fields?.purpose_description !== undefined && !isBoundedText(body.fields.purpose_description, PURPOSE_DESCRIPTION_MAX)) {
+        return problem(422, "INVALID_INFO_RESPONSE", `Проверьте пояснение цели. Допустимо до ${PURPOSE_DESCRIPTION_MAX} символов.`);
+      }
       if (body.company) m.app.company = body.company;
       if (body.fields) m.app.form = { ...m.app.form!, ...body.fields };
       m.event = { type: "INFO", at: later() };
@@ -979,6 +1003,9 @@ const routes: [string, RegExp, Handler][] = [
     async (r, [id]) => {
       const m = ownApp(requireClient(r), id);
       const body = (await r.json().catch(() => ({}))) as { reason?: string };
+      if (body.reason !== undefined && !isBoundedText(body.reason, CANCEL_REASON_MAX)) {
+        return problem(422, "INVALID_CANCEL_ACTION", `Проверьте причину отзыва. Допустимо до ${CANCEL_REASON_MAX} символов.`);
+      }
       if (!m.bank || m.event || ["SIGNING", "DISBURSED", "REJECTED", "CANCELLED", "EXPIRED"].includes(m.bank.status)) {
         return problem(409, "CANNOT_CANCEL", "Заявку уже нельзя отозвать.");
       }
@@ -1004,10 +1031,12 @@ const routes: [string, RegExp, Handler][] = [
       const me = requireAnalyst(r);
       const q = new URL(r.url).searchParams;
       const status = q.get("status");
+      const productId = q.get("product_id");
       const assignee = q.get("assignee");
       const items = state.apps
         .filter((m) => m.bank)
         .filter((m) => !status || m.bank!.status === status)
+        .filter((m) => !productId || m.app.product_id === productId)
         .filter((m) => !assignee || (assignee === "me" ? m.bank!.assignee === me.id : assignee === "unassigned" ? !m.bank!.assignee : m.bank!.assignee === assignee))
         .sort((a, b) => Number(b.bank!.status === "MANUAL_REVIEW") - Number(a.bank!.status === "MANUAL_REVIEW") || a.app.created_at.localeCompare(b.app.created_at))
         .map((m) => ({
@@ -1056,18 +1085,30 @@ const routes: [string, RegExp, Handler][] = [
       checkVersion(r, b.version);
       if (b.status !== "MANUAL_REVIEW" || b.assignee !== me.id) return problem(409, "NOT_ASSIGNED", "Решение может принять только назначенный аналитик.");
       const d = (await r.json()) as AnalystDecisionRequest;
+      if (!["APPROVE", "COUNTER", "REQUEST_INFO", "REJECT"].includes(d.outcome)) return problem(422, "INVALID_DECISION", "Неизвестное решение.");
       if (d.info_request?.requirement_ids !== undefined) return problem(422, "PROFILE_V2_NOT_ENABLED", "Этап 1 ещё не подключён.");
+      if (!isBoundedText(d.comment, BANK_DECISION_COMMENT_MAX) || !d.comment.trim()) {
+        return problem(422, "INVALID_DECISION", `Проверьте внутренний комментарий. Допустимо от 1 до ${BANK_DECISION_COMMENT_MAX} символов.`);
+      }
+      if (d.public_reason !== undefined && !isBoundedText(d.public_reason, BANK_PUBLIC_REASON_MAX)) {
+        return problem(422, "INVALID_DECISION", `Проверьте пояснение для клиента. Допустимо до ${BANK_PUBLIC_REASON_MAX} символов.`);
+      }
       if (d.outcome === "REQUEST_INFO") {
         const message = d.info_request?.message ?? "";
-        if (!message.trim() || [...message].length > INFO_REQUEST_MESSAGE_MAX) {
+        if (!isBoundedText(message, INFO_REQUEST_MESSAGE_MAX) || !message.trim()) {
           return problem(422, "INVALID_DECISION", `Сообщение должно содержать от 1 до ${INFO_REQUEST_MESSAGE_MAX} символов.`);
         }
       }
-      if ((d.outcome === "REJECT" || d.outcome === "COUNTER") && !d.public_reason) return problem(422, "PUBLIC_REASON_REQUIRED", "Нужна причина для клиента.");
+      if ((d.outcome === "REJECT" || d.outcome === "COUNTER") && !d.public_reason?.trim()) return problem(422, "PUBLIC_REASON_REQUIRED", "Нужна причина для клиента.");
       if (d.outcome === "APPROVE" || d.outcome === "COUNTER") {
         const product = PRODUCTS.find((p) => p.id === d.offer?.product_id);
         if (!product || !d.offer) return problem(422, "PRODUCT_NOT_FOUND", "Продукт оферты не найден.");
         const o = d.offer;
+        if (!o.amount || o.amount.currency !== "RUB" || !Number.isSafeInteger(o.amount.amount_kopecks) || o.amount.amount_kopecks <= 0 ||
+            !Number.isInteger(o.term_months) || o.term_months < 1 || o.term_months > 2147483647 ||
+            !Number.isInteger(o.rate_bps) || o.rate_bps < 0 || o.rate_bps > 2147483647) {
+          return problem(422, "INVALID_DECISION", "Некорректные условия предложения.");
+        }
         if (o.amount.amount_kopecks < product.min_amount.amount_kopecks || o.amount.amount_kopecks > product.max_amount.amount_kopecks) {
           return problem(422, "OFFER_AMOUNT_OUT_OF_RANGE", `Сумма вне диапазона продукта «${product.name}».`);
         }
@@ -1081,6 +1122,7 @@ const routes: [string, RegExp, Handler][] = [
         move(m, kind, "Решение аналитика", "ANALYST", me.id);
       } else if (d.outcome === "REQUEST_INFO") {
         b.public_reason = d.public_reason;
+        b.infoAssignee = me.id;
         m.app.info_request = { id: uuid(), created_at: new Date().toISOString(), ...d.info_request! };
         audit(m, "ANALYST_DECISION", "ANALYST", undefined, undefined, `REQUEST_INFO: ${d.comment}`, me.id);
         move(m, "NEEDS_INFO", "Аналитик запросил данные", "ANALYST", me.id);

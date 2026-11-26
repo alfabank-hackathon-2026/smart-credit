@@ -60,6 +60,7 @@ func TestInvalidLoginRequests(t *testing.T) {
 		{`{}`, "application/json"},
 		{`{"email":"user@example.test"}`, "application/json"},
 		{`{"email":"bad","password":"pw"}`, "application/json"},
+		{`{"email":"` + strings.Repeat("a", 64) + "@" + strings.Repeat("b", 63) + "." + strings.Repeat("c", 63) + "." + strings.Repeat("d", 58) + `.test","password":"pw"}`, "application/json"},
 		{`{"email":null,"password":"pw"}`, "application/json"},
 		{`{"email":"user@example.test","password":""}`, "application/json"},
 		{`{"email":"user@example.test","password":null}`, "application/json"},

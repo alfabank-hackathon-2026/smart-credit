@@ -18,6 +18,7 @@ import (
 	assistancehandler "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/assistance"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	applicationrepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/application"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/storage/storagetest"
 	assistancerepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/assistance"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/testutil"
 	useassistance "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/assistance"
@@ -158,7 +159,7 @@ func TestAssistanceFromDraftAndDeletion(t *testing.T) {
 	if event.GetAssistanceRequested().GetAssistance().GetScope().GetApplicationId() != draft.String() {
 		t.Fatalf("unexpected opening event: %v", event)
 	}
-	repo := applicationrepo.New(applicationrepo.Adapt(f.db), t.TempDir())
+	repo := applicationrepo.New(applicationrepo.Adapt(f.db), storagetest.New(), "test-bucket")
 	if err := repo.Delete(t.Context(), model.DeleteApplicationParams{OrgID: f.org, ApplicationID: draft, ExpectedVersion: 2}); err != nil {
 		t.Fatal(err)
 	}

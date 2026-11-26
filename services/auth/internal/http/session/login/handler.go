@@ -20,7 +20,12 @@ type Handler struct {
 func New(params Params) *Handler { return &Handler{params: params, validate: validator.New()} }
 
 func (h *Handler) Login(ctx context.Context, request generated.LoginRequestObject) (generated.LoginResponseObject, error) {
-	if request.Body == nil || request.Body.Password == "" || h.validate.Var(strings.TrimSpace(string(request.Body.Email)), "required,email") != nil {
+	if request.Body == nil || request.Body.Password == "" {
+		return nil, domain.ErrInvalidRequest
+	}
+	email := strings.TrimSpace(string(request.Body.Email))
+	const maxEmailBytes = 254
+	if len(email) > maxEmailBytes || h.validate.Var(email, "required,email") != nil {
 		return nil, domain.ErrInvalidRequest
 	}
 	if h.params.Usecase == nil || h.params.Cookies == nil {

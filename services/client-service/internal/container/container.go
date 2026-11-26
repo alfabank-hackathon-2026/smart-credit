@@ -58,6 +58,7 @@ import (
 	updatecompany "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/company/update"
 	getproduct "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/product/get"
 	listproducts "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/product/list"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/storage"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/worker/documentcleanup"
 	clientoutbox "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/worker/outbox"
 )
@@ -75,7 +76,22 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 	if err != nil {
 		return nil, fmt.Errorf("create postgres dependency: %w", err)
 	}
-	applicationRepository := applicationrepo.New(applicationrepo.Adapt(db), cfg.DocumentStoragePath)
+	documentStore, err := storage.NewS3(ctx, storage.S3Config{
+		Endpoint:     cfg.S3.Endpoint,
+		Region:       cfg.S3.Region,
+		Bucket:       cfg.S3.Bucket,
+		AccessKey:    cfg.S3.AccessKey,
+		SecretKey:    cfg.S3.SecretKey,
+		UsePathStyle: cfg.S3.UsePathStyle,
+		ChecksumMode: cfg.S3.ChecksumMode,
+		Timeout:      cfg.S3.Timeout,
+		MaxAttempts:  cfg.S3.MaxAttempts,
+	})
+	if err != nil {
+		db.Close()
+		return nil, fmt.Errorf("create document storage: %w", err)
+	}
+	applicationRepository := applicationrepo.New(applicationrepo.Adapt(db), documentStore, cfg.S3.Bucket)
 	brokers := strings.Split(cfg.KafkaBrokers, ",")
 	for index := range brokers {
 		brokers[index] = strings.TrimSpace(brokers[index])
@@ -93,7 +109,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 	}
 	return &Container{
 		DB:              db,
-		DocumentCleanup: documentcleanup.New(db, cfg.DocumentStoragePath),
+		DocumentCleanup: documentcleanup.New(db, documentStore),
 		Outbox:          outbox,
 		BankEvents:      bankEvents,
 		HTTPHandler: telemetry.HTTP(httpapi.New(httpapi.Params{

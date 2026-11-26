@@ -50,6 +50,7 @@ func Postgres(t *testing.T) *pgxpool.Pool {
 	applyMigration(t, pool, "00005_financing_purposes.sql")
 	applyMigration(t, pool, "00006_outbox_trace_context.sql")
 	applyMigration(t, pool, "00007_credit_assistance.sql")
+	applyMigration(t, pool, "00008_document_storage_s3.sql")
 	return pool
 }
 

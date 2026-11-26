@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { clientApi } from "../../api/http";
-import { call } from "../../api/problem";
+import { ApiError, call } from "../../api/problem";
 import type { ApplicationFormPatch, ClientApplication, Offer, Product, PurposeTag } from "../../api/types";
 import { parseRubles, rub } from "../../lib/format";
 import { purposeOrder } from "../../lib/labels";
+import { misfit } from "../../lib/productFit";
 
-export { misfit } from "../../lib/productFit";
+export { misfit };
 
 let cache: Promise<Product[]> | null = null;
 
@@ -100,6 +101,8 @@ export function recallOffer(applicationId: string): Offer | undefined {
 }
 
 export async function createDraft(product: Product, prefill: Prefill, key: string): Promise<ClientApplication> {
+  const limitation = misfit(product, prefill.amount, prefill.term, prefill.purpose);
+  if (limitation) throw new ApiError(422, `Продукт больше не подходит под запрос. ${limitation}.`, "PRODUCT_DOES_NOT_FIT");
   const draft = await call(
     clientApi.POST("/client/applications", { params: { header: { "Idempotency-Key": key } }, body: { product_id: product.id } }),
   );

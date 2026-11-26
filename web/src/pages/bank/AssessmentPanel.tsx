@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { assessmentApi } from "../../api/http";
 import { ApiError, call } from "../../api/problem";
 import type { AssessmentFactor, AssessmentResult, BankAssessment, BankCase, Candidate } from "../../api/types";
@@ -12,6 +12,7 @@ import {
   checkCodeLabel,
   conclusionLabel,
   freshnessLabel,
+  planReasonLabel,
   sourceKindLabel,
   sourceStatusLabel,
   subjectRoleLabel,
@@ -141,8 +142,6 @@ function OptionRow({ c, selected, onSelect, onUse, canUse, requested }: { c: Can
   );
 }
 
-const inPipeline = new Set<string>(["SUBMITTED", "VALIDATION", "ENRICHMENT", "SCORING", "DECISION"]);
-
 export function BankAssessmentPanel({ kase, onUse, onChanged, onBasis }: { kase: BankCase; onUse: (c: Candidate) => void; onChanged: () => void; onBasis: (b: OfferBasis) => void }) {
   const [data, setData] = useState<BankAssessment | null>(null);
   const [missing, setMissing] = useState(false);
@@ -167,14 +166,19 @@ export function BankAssessmentPanel({ kase, onUse, onChanged, onBasis }: { kase:
   }, [kase.id]);
 
   useEffect(() => void load(), [load, kase.version, kase.audit_version]);
-  useEffect(() => onBasis(missing ? null : offerBasis(data, now)), [data, missing, now]); // eslint-disable-line react-hooks/exhaustive-deps
-  usePolling(load, 3000, data?.freshness === "PENDING");
+  const basis = useMemo(() => missing ? null : offerBasis(data, now), [data, missing, now]);
+  useEffect(() => onBasis(basis), [basis, onBasis]);
+  usePolling(load, 3000, basis?.freshness === "PENDING");
 
   if (missing || (!data && !error)) return null;
   if (error) return <ErrorNote error={error} onRetry={load} />;
   const result = data!.assessment;
   const canDecide = kase.allowed_actions.includes("DECIDE");
-  const fresh = data!.freshness === "CURRENT" && !!result && Date.parse(result.valid_until) > now;
+  const freshness = basis?.freshness ?? "NOT_RUN";
+  const fresh = freshness === "CURRENT";
+  const pending = freshness === "PENDING";
+  const stopped = freshness === "NOT_RUN" && kase.status === "MANUAL_REVIEW";
+  const stopReason = (kase.triggered_rules ?? []).map((code) => planReasonLabel[code]).filter(Boolean).join(". ");
   const canUse = canDecide && fresh;
   const canRecheck = canDecide && (kase.status === "MANUAL_REVIEW" || kase.status === "NEEDS_INFO");
 
@@ -210,24 +214,22 @@ export function BankAssessmentPanel({ kase, onUse, onChanged, onBasis }: { kase:
       <div className="assess-head">
         <div>
           <h2 id="v2-title">Оценка денежного потока</h2>
-          <p className="muted">
-            {result ? `Расчёт от ${dateTime(result.as_of)}` : "Ожидаем результаты расчёта"}
-          </p>
+          {result && <p className="muted">Расчёт от {dateTime(result.as_of)}</p>}
         </div>
         <span className="v2-badges">
-          <Badge tone={fresh ? "success" : data!.freshness === "PENDING" ? "progress" : "attention"}>{freshnessLabel[data!.freshness === "CURRENT" && result && !fresh ? "STALE" : data!.freshness]}</Badge>
+          <Badge tone={fresh ? "success" : pending ? "progress" : "attention"}>{stopped ? "Расчёт остановлен" : freshnessLabel[freshness]}</Badge>
           {result && <Badge tone={result.status === "REJECT" ? "danger" : result.status === "READY_FOR_CONFIRMATION" ? "success" : "attention"}>{assessmentStatusLabel[result.status] ?? "Оценка заявки"}</Badge>}
         </span>
       </div>
 
       {!result &&
-        (inPipeline.has(kase.status) ? (
+        (pending ? (
           <p className="pending">
             <span className="spinner" aria-hidden />
             Оценка выполняется…
           </p>
         ) : (
-          <p className="muted">Расчёт денежного потока пока не получен. Проверьте результаты получения данных и причины остановки обработки в карточке дела.</p>
+          <p className="muted">{stopReason ? `${stopReason}.` : stopped ? "Заявка передана на ручной разбор до расчёта." : "Расчёт денежного потока не выполнен."}</p>
         ))}
 
       {result && (

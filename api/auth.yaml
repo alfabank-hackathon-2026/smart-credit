@@ -162,8 +162,8 @@ components:
       additionalProperties: false
       required: [email, password]
       properties:
-        email: { type: string, format: email }
-        password: { type: string, minLength: 1 }
+        email: { type: string, format: email, maxLength: 254, description: Не более 254 байт UTF-8 без крайних пробелов. }
+        password: { type: string, minLength: 1, description: Весь JSON-запрос ограничен 64 КиБ. }
     AccessTokenResponse:
       type: object
       additionalProperties: false

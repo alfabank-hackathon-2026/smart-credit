@@ -319,7 +319,7 @@ export function AgentCasePage() {
                 <RecommendationEditor key={item.id + ":" + item.needVersion} item={item} refresh={refresh} />
               )}
               {canPrepare && (
-                <PackageEditor key={app.id + ":" + app.version} item={item} application={app} refresh={refresh} />
+                <PackageEditor key={app.id + ":" + app.version + ":" + (app.infoRequest?.id ?? "")} item={item} application={app} refresh={refresh} />
               )}
             </>
           )}

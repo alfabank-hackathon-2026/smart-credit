@@ -48,6 +48,15 @@ func (r *Repository) Delete(ctx context.Context, params model.DeleteApplicationP
 	if _, err = tx.Exec(ctx, `UPDATE idempotency_keys SET application_id=NULL, response_status=410, response_body='{}'::jsonb, response_headers='{}'::jsonb WHERE application_id=$1`, params.ApplicationID); err != nil {
 		return fmt.Errorf("tombstone draft creation keys: %w", err)
 	}
+	// Capture object keys before the metadata rows disappear: the worker can
+	// then delete S3 objects idempotently, even if the storage is down now.
+	if _, err = tx.Exec(ctx, `
+		INSERT INTO document_delete_jobs (id, application_id, document_id, bucket, object_key, reason)
+		SELECT gen_random_uuid(), application_id, id, bucket, storage_key, 'draft_deleted'
+		FROM application_documents
+		WHERE application_id = $1 AND bucket IS NOT NULL`, params.ApplicationID); err != nil {
+		return fmt.Errorf("queue draft document deletion: %w", err)
+	}
 	if _, err = tx.Exec(ctx, `DELETE FROM application_documents WHERE application_id=$1`, params.ApplicationID); err != nil {
 		return fmt.Errorf("delete draft document metadata: %w", err)
 	}

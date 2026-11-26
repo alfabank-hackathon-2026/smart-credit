@@ -17,6 +17,7 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/consumer/bankevents"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/storage/storagetest"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/testutil"
 )
 
@@ -44,6 +45,7 @@ func TestEventEnums(t *testing.T) {
 type applicationFixture struct {
 	db     *pgxpool.Pool
 	repo   *Repository
+	store  *storagetest.Store
 	params model.CreateApplicationParams
 	draft  model.Application
 }
@@ -65,12 +67,13 @@ func newApplicationFixture(t *testing.T) applicationFixture {
 		    100, 100000000, 1, 36, ARRAY['BANK_STATEMENT', 'BUSINESS_PLAN'])`, params.ProductID); err != nil {
 		t.Fatal(err)
 	}
-	repo := New(Adapt(db), t.TempDir())
+	store := storagetest.New()
+	repo := New(Adapt(db), store, "test-bucket")
 	draft, err := repo.Create(t.Context(), params)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return applicationFixture{db: db, repo: repo, params: params, draft: draft}
+	return applicationFixture{db: db, repo: repo, store: store, params: params, draft: draft}
 }
 
 func TestDraftWritesWithDatabaseClockBehindIntegration(t *testing.T) {

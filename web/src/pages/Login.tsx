@@ -56,8 +56,14 @@ export function LoginPage() {
   }
 
   async function signIn(address: string, secret: string) {
+    if (busy) return;
     const normalizedEmail = address.trim();
-    if (new TextEncoder().encode(JSON.stringify({ email: normalizedEmail, password: secret })).length > LOGIN_REQUEST_MAX_BYTES) {
+    const encoder = new TextEncoder();
+    if (encoder.encode(normalizedEmail).length > EMAIL_MAX_LENGTH) {
+      setError("Адрес электронной почты слишком длинный.");
+      return;
+    }
+    if (encoder.encode(JSON.stringify({ email: normalizedEmail, password: secret })).length > LOGIN_REQUEST_MAX_BYTES) {
       setError("Пароль слишком длинный для входа.");
       return;
     }
@@ -107,7 +113,7 @@ export function LoginPage() {
   );
 
   return (
-    <div className="login">
+    <main className="login">
       <section className="login-hero">
         <div className="login-brand">
           <img src="/favicon.svg" alt="" width={36} height={36} />
@@ -205,6 +211,6 @@ export function LoginPage() {
           </div>
         )}
       </section>
-    </div>
+    </main>
   );
 }

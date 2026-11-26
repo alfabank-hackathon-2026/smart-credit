@@ -688,6 +688,7 @@ components:
         term_months:
           type: integer
           minimum: 1
+          maximum: 2147483647
         purpose:
           "$ref": "./common.yaml#/components/schemas/PurposeTag"
         purpose_description:
@@ -704,6 +705,7 @@ components:
         term_months:
           type: integer
           minimum: 1
+          maximum: 2147483647
         purpose:
           "$ref": "./common.yaml#/components/schemas/PurposeTag"
         purpose_description:
@@ -897,6 +899,7 @@ components:
         term_months:
           type: integer
           minimum: 1
+          maximum: 2147483647
         purpose:
           "$ref": "./common.yaml#/components/schemas/PurposeTag"
         purpose_description:

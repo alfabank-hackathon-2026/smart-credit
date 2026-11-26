@@ -21,6 +21,7 @@ import (
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	auth "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/middleware/auth"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
 	repository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/assessment"
 )
 
@@ -85,6 +86,21 @@ type Snapshot struct {
 	Baseline      json.RawMessage    `json:"baseline_v1"`
 }
 
+func assessmentFreshness(status string, result *assessment.Result, now time.Time) string {
+	if result != nil {
+		if !result.ValidUntil.After(now) {
+			return "STALE"
+		}
+		return "CURRENT"
+	}
+	switch model.CaseStatus(status) {
+	case model.CaseStatusSubmitted, model.CaseStatusValidation, model.CaseStatusEnrichment, model.CaseStatusScoring, model.CaseStatusDecision:
+		return "PENDING"
+	default:
+		return "NOT_RUN"
+	}
+}
+
 func (h *Handler) load(ctx context.Context, id uuid.UUID) (Snapshot, assistanthelp.View, error) {
 	var s Snapshot
 	var raw []byte
@@ -93,19 +109,15 @@ func (h *Handler) load(ctx context.Context, id uuid.UUID) (Snapshot, assistanthe
 	if err != nil {
 		return s, assistanthelp.View{}, err
 	}
-	s.Freshness = "PENDING"
 	if len(raw) > 0 {
 		var result assessment.Result
 		if err = json.Unmarshal(raw, &result); err != nil {
 			return s, assistanthelp.View{}, err
 		}
 		s.Assessment = &result
-		s.Freshness = "CURRENT"
-		if !result.ValidUntil.After(time.Now()) {
-			s.Freshness = "STALE"
-		}
 	}
-	v := assistanthelp.View{ApplicationID: id.String(), Revision: fmt.Sprintf("bank:%d:%d:%d", s.Version, s.InputRevision, s.Generation), Status: s.Status, Reason: reason, Pending: s.Freshness != "CURRENT"}
+	s.Freshness = assessmentFreshness(s.Status, s.Assessment, time.Now())
+	v := assistanthelp.View{ApplicationID: id.String(), Revision: fmt.Sprintf("bank:%d:%d:%d", s.Version, s.InputRevision, s.Generation), Status: s.Status, Reason: reason, Pending: s.Freshness == "PENDING"}
 	if s.Assessment != nil {
 		p := assessment.Public(*s.Assessment)
 		p.Changes = s.Assessment.Changes

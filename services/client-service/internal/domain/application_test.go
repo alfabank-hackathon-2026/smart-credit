@@ -2,6 +2,7 @@ package domain
 
 import (
 	"errors"
+	"math"
 	"strings"
 	"testing"
 
@@ -34,6 +35,19 @@ func TestValidateApplicationPatch(t *testing.T) {
 				t.Fatalf("err = %v", err)
 			}
 		})
+	}
+}
+
+func TestApplicationPatchTermMustFitDatabaseInteger(t *testing.T) {
+	limit := int(math.MaxInt32)
+	if err := ValidateApplicationPatch(model.ApplicationPatch{TermMonths: &limit}); err != nil {
+		t.Fatalf("maximum term: %v", err)
+	}
+	if int64(^uint(0)>>1) > math.MaxInt32 {
+		overflow := limit + 1
+		if err := ValidateApplicationPatch(model.ApplicationPatch{TermMonths: &overflow}); !errors.Is(err, ErrInvalidApplicationPatch) {
+			t.Fatalf("out of range term: %v", err)
+		}
 	}
 }
 

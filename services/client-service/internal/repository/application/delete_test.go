@@ -2,8 +2,6 @@ package application
 
 import (
 	"errors"
-	"os"
-	"path/filepath"
 	"slices"
 	"testing"
 
@@ -11,6 +9,7 @@ import (
 
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/storage"
 	listapplication "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/application/list"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/worker/documentcleanup"
 )
@@ -35,6 +34,7 @@ func TestDeleteDraftAndCleanupIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	ref := storage.Ref{Bucket: "test-bucket", Key: documentObjectKey(f.params.OrgID, f.draft.ID, doc.ID)}
 	current, err := f.repo.Get(t.Context(), f.params.OrgID, f.draft.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -62,19 +62,23 @@ func TestDeleteDraftAndCleanupIntegration(t *testing.T) {
 	if err = f.db.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM application_documents)+(SELECT count(*) FROM timeline_entries)+(SELECT count(*) FROM outbox)`).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("remaining dependencies=%d err=%v", count, err)
 	}
-	path := filepath.Join(f.repo.storageDir, filepath.FromSlash(doc.StorageKey))
-	if _, err = os.Stat(path); err != nil {
-		t.Fatal("files removed before durable cleanup", err)
+	// The object outlives the metadata until the durable worker runs.
+	if !f.store.Has(ref) {
+		t.Fatal("object removed before durable cleanup")
 	}
-	worker := documentcleanup.New(f.db, f.repo.storageDir)
+	worker := documentcleanup.New(f.db, f.store)
 	if done, err := worker.CleanOne(t.Context()); err != nil || !done {
 		t.Fatalf("cleanup done=%v err=%v", done, err)
 	}
-	if _, err = os.Stat(path); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("file still exists: %v", err)
+	if f.store.Has(ref) {
+		t.Fatal("object still exists after cleanup")
 	}
 	if done, err := worker.CleanOne(t.Context()); err != nil || done {
 		t.Fatalf("second cleanup done=%v err=%v", done, err)
+	}
+	var cleaned bool
+	if err := f.db.QueryRow(t.Context(), `SELECT documents_cleaned_at IS NOT NULL FROM deleted_drafts WHERE application_id=$1`, f.draft.ID).Scan(&cleaned); err != nil || !cleaned {
+		t.Fatalf("tombstone not closed: cleaned=%v err=%v", cleaned, err)
 	}
 }
 
@@ -165,6 +169,7 @@ func TestDeleteDraftRollbackAndCleanupRetryIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	ref := storage.Ref{Bucket: "test-bucket", Key: documentObjectKey(f.params.OrgID, f.draft.ID, doc.ID)}
 	current, err := f.repo.Get(t.Context(), f.params.OrgID, f.draft.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -182,8 +187,8 @@ func TestDeleteDraftRollbackAndCleanupRetryIntegration(t *testing.T) {
 	if err = f.db.QueryRow(t.Context(), `SELECT count(*) FROM deleted_drafts`).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("tombstones=%d err=%v", count, err)
 	}
-	if _, err = os.Stat(filepath.Join(f.repo.storageDir, filepath.FromSlash(doc.StorageKey))); err != nil {
-		t.Fatal(err)
+	if !f.store.Has(ref) {
+		t.Fatal("object removed by a rolled back deletion")
 	}
 	if _, err = f.db.Exec(t.Context(), `DROP TABLE deletion_guard`); err != nil {
 		t.Fatal(err)
@@ -191,14 +196,30 @@ func TestDeleteDraftRollbackAndCleanupRetryIntegration(t *testing.T) {
 	if err = f.repo.Delete(t.Context(), deleteParams(f, current.Version)); err != nil {
 		t.Fatal(err)
 	}
-	invalidRoot := filepath.Join(t.TempDir(), "file")
-	if err = os.WriteFile(invalidRoot, []byte("file"), 0o600); err != nil {
+
+	// The storage is down: the job must be rescheduled, not lost.
+	worker := documentcleanup.New(f.db, f.store)
+	f.store.FailDelete(storage.ErrUnavailable)
+	if done, err := worker.CleanOne(t.Context()); err != nil || !done {
+		t.Fatalf("outage cleanup done=%v err=%v", done, err)
+	}
+	if !f.store.Has(ref) {
+		t.Fatal("object removed despite storage outage")
+	}
+	var attempts int
+	if err := f.db.QueryRow(t.Context(), `SELECT attempts FROM document_delete_jobs WHERE application_id=$1`, f.draft.ID).Scan(&attempts); err != nil || attempts != 1 {
+		t.Fatalf("attempts=%d err=%v", attempts, err)
+	}
+
+	// Storage is back: force the retry and expect the object to disappear.
+	f.store.FailDelete(nil)
+	if _, err := f.db.Exec(t.Context(), `UPDATE document_delete_jobs SET next_attempt_at=now() WHERE application_id=$1`, f.draft.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = documentcleanup.New(f.db, invalidRoot).CleanOne(t.Context()); err == nil {
-		t.Fatal("expected cleanup failure")
-	}
-	if done, err := documentcleanup.New(f.db, f.repo.storageDir).CleanOne(t.Context()); err != nil || !done {
+	if done, err := worker.CleanOne(t.Context()); err != nil || !done {
 		t.Fatalf("retry cleanup=%v err=%v", done, err)
+	}
+	if f.store.Has(ref) {
+		t.Fatal("object survived the retry")
 	}
 }

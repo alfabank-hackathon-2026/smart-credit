@@ -13,11 +13,13 @@ import (
 )
 
 type Config struct {
-	AssistantTarget     string `env:"CLIENT_ASSISTANT_TARGET" env-default:""`
-	JWT                 JWTConfig
-	HTTP                HTTPConfig
-	Database            DatabaseConfig
-	DocumentStoragePath string        `env:"CLIENT_DOCUMENT_STORAGE_PATH" env-default:".data/client-documents" validate:"required"`
+	AssistantTarget string `env:"CLIENT_ASSISTANT_TARGET" env-default:""`
+	JWT             JWTConfig
+	HTTP            HTTPConfig
+	Database        DatabaseConfig
+	// DocumentStoragePath is used only by the one-off migration command.
+	DocumentStoragePath string `env:"CLIENT_DOCUMENT_STORAGE_PATH" env-default:".data/client-documents"`
+	S3                  S3Config
 	KafkaBrokers        string        `env:"CLIENT_KAFKA_BROKERS" env-default:"127.0.0.1:9092" validate:"required"`
 	KafkaConsumerGroup  string        `env:"CLIENT_KAFKA_CONSUMER_GROUP" env-default:"client-service" validate:"required"`
 	ReadinessTimeout    time.Duration `env:"CLIENT_READINESS_TIMEOUT" env-required:"true" validate:"gt=0,ltcsfield=HTTP.WriteTimeout"`
@@ -30,6 +32,20 @@ type JWTConfig struct {
 	Audience string        `env:"CLIENT_JWT_AUDIENCE" env-default:"smart-credit" validate:"required"`
 	Timeout  time.Duration `env:"CLIENT_JWKS_TIMEOUT" env-default:"2s" validate:"gt=0"`
 	CacheTTL time.Duration `env:"CLIENT_JWKS_CACHE_TTL" env-default:"5m" validate:"gt=0"`
+}
+
+// S3Config points the service at a private S3-compatible bucket. Runtime
+// always uses S3; the local filesystem is not a fallback.
+type S3Config struct {
+	Endpoint     string        `env:"CLIENT_S3_ENDPOINT" env-required:"true" validate:"required,http_url"`
+	Region       string        `env:"CLIENT_S3_REGION" env-default:"us-east-1" validate:"required"`
+	Bucket       string        `env:"CLIENT_S3_BUCKET" env-required:"true" validate:"required"`
+	AccessKey    string        `env:"CLIENT_S3_ACCESS_KEY" env-required:"true" validate:"required"`
+	SecretKey    string        `env:"CLIENT_S3_SECRET_KEY" env-required:"true" validate:"required"`
+	UsePathStyle bool          `env:"CLIENT_S3_USE_PATH_STYLE" env-default:"true"`
+	ChecksumMode string        `env:"CLIENT_S3_CHECKSUM_MODE" env-default:"sha256" validate:"oneof=sha256 md5 off"`
+	Timeout      time.Duration `env:"CLIENT_S3_TIMEOUT" env-default:"10s" validate:"gt=0"`
+	MaxAttempts  int           `env:"CLIENT_S3_MAX_ATTEMPTS" env-default:"3" validate:"gt=0,lte=10"`
 }
 
 type HTTPConfig struct {

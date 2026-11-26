@@ -5,13 +5,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/google/uuid"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/storage"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/storage/storagetest"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	documentusecase "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/application/document"
 )
@@ -19,8 +19,8 @@ import (
 func TestDocumentUploadPreservesOriginalIntegration(t *testing.T) {
 	f := newApplicationFixture(t)
 	content := []byte("Демо-выписка\r\nВходящий остаток: 1000.00\r\nИсходящий остаток: 1500.00\r\n")
-	storage := t.TempDir()
-	repo := New(Adapt(f.db), storage)
+	store := storagetest.New()
+	repo := New(Adapt(f.db), store, "test-bucket")
 	usecase := documentusecase.New(repo)
 	params := model.AddApplicationDocumentParams{
 		OrgID: f.params.OrgID, UserID: f.params.UserID, ApplicationID: f.draft.ID,
@@ -30,9 +30,9 @@ func TestDocumentUploadPreservesOriginalIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stored, err := os.ReadFile(filepath.Join(storage, filepath.FromSlash(document.StorageKey)))
-	if err != nil || !bytes.Equal(stored, content) {
-		t.Fatalf("original bytes were not preserved: err=%v", err)
+	stored, ok := store.Content(storage.Ref{Bucket: "test-bucket", Key: document.ObjectKey})
+	if !ok || !bytes.Equal(stored, content) {
+		t.Fatalf("original bytes were not preserved: found=%v", ok)
 	}
 	hash := sha256.Sum256(content)
 	if document.SizeBytes != int64(len(content)) || document.Sha256 != hex.EncodeToString(hash[:]) || !document.IsMock {
@@ -62,8 +62,7 @@ func TestDocumentUploadPreservesOriginalIntegration(t *testing.T) {
 	if err != nil || len(card.Documents) != 1 || card.Documents[0].ID != document.ID || card.Documents[0].Sha256 != document.Sha256 {
 		t.Fatalf("uploaded document missing from card: %+v, err=%v", card.Documents, err)
 	}
-	files, err := os.ReadDir(filepath.Join(storage, f.draft.ID.String()))
-	if err != nil || len(files) != 1 {
-		t.Fatalf("upload/replay/rejection left extra files: files=%d, err=%v", len(files), err)
+	if keys := store.Keys(); len(keys) != 1 {
+		t.Fatalf("upload/replay/rejection left extra objects: keys=%v", keys)
 	}
 }

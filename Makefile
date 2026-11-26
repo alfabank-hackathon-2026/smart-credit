@@ -117,6 +117,8 @@ help:
 	@echo 'make bank-cancel-test  Проверить отзыв заявки и дедупликацию'
 	@echo 'make bank-signing-test Проверить подпись и демо-выдачу'
 	@echo 'make bank-offer-expiry-test Проверить автоматическое истечение оферт'
+	@echo 'make storage-smoke   Проверить реальные S3 PUT/GET/DELETE и приватность'
+	@echo 'make storage-logs    Логи SeaweedFS'
 	@echo 'make client-db-up     Применить миграции client_db'
 	@echo 'make client-up        Собрать и запустить client-service в Docker'
 	@echo 'make client-down      Остановить и удалить контейнер client-service'
@@ -351,6 +353,16 @@ bank-db-status: require-env
 
 bank-demo-seed: bank-db-up
 	$(COMPOSE) exec -T postgres sh -c 'PGPASSWORD="$$BANK_DB_PASSWORD" psql -h 127.0.0.1 -U bank_user -d bank_db -v ON_ERROR_STOP=1' < $(BANK_DEMO_SEED)
+
+# The real S3 adapter is tested against the same storage used by the app.
+.PHONY: storage-smoke storage-logs
+storage-smoke: require-env
+	$(COMPOSE) up -d --wait object-storage
+	$(COMPOSE) build client-service
+	$(COMPOSE) run --rm --no-deps -T --entrypoint /usr/local/bin/storage-maintenance client-service -mode smoke
+
+storage-logs: require-env
+	$(COMPOSE) logs -f object-storage
 
 client-up: auth-up
 	$(COMPOSE) up -d --wait postgres

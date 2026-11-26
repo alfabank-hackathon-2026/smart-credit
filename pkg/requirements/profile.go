@@ -16,6 +16,12 @@ func dateOnly(t time.Time) time.Time {
 	y, m, d := t.UTC().Date()
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
+
+func ValidCompanyDate(value, referenceDate time.Time) bool {
+	date := dateOnly(value)
+	return date.Year() >= 1900 && !date.After(dateOnly(referenceDate))
+}
+
 func issue(path, code, message string) Issue { return Issue{path, code, message} }
 
 func validINN(inn string) bool {
@@ -86,7 +92,7 @@ func ValidateProfile(company *commonpb.CompanySnapshot, referenceDate time.Time)
 		out = append(out, issue("company", InvalidProfile, "Название и ОКВЭД обязательны"))
 	}
 	registered, ok := day(company.GetRegisteredAt())
-	if !ok || registered.After(ref) {
+	if !ok || !ValidCompanyDate(registered, ref) {
 		out = append(out, issue("company.registered_at", InvalidProfile, "Некорректная дата регистрации"))
 	}
 	if company.ProfileSchemaVersion != nil && company.GetProfileSchemaVersion() != 2 {
@@ -105,13 +111,13 @@ func ValidateProfile(company *commonpb.CompanySnapshot, referenceDate time.Time)
 	if fp := company.GetFinancialPeriod(); fp != nil && func() bool {
 		f, a := day(fp.GetFrom())
 		t, b := day(fp.GetTo())
-		return !a || !b || t.Before(f) || t.After(ref)
+		return !a || !b || !ValidCompanyDate(f, ref) || !ValidCompanyDate(t, ref) || t.Before(f)
 	}() {
 		out = append(out, issue("company.financial_period", InvalidProfile, "Некорректный финансовый период"))
 	}
 	if company.GetObligationsAsOf() != "" {
 		d, valid := day(company.GetObligationsAsOf())
-		if !valid || d.After(ref) {
+		if !valid || !ValidCompanyDate(d, ref) {
 			out = append(out, issue("company.obligations_as_of", InvalidProfile, "Некорректная дата обязательств"))
 		}
 	}
@@ -119,6 +125,9 @@ func ValidateProfile(company *commonpb.CompanySnapshot, referenceDate time.Time)
 }
 
 func appendTaxPeriodIssues(out []Issue, company *commonpb.CompanySnapshot, ref, registered time.Time, ok bool) []Issue {
+	if len(company.GetTaxPeriods()) > 24 {
+		return append(out, issue("company.tax_periods", InvalidTaxPeriod, "Укажите не более 24 налоговых периодов"))
+	}
 	var previousEnd time.Time
 	for i, p := range company.GetTaxPeriods() {
 		path := "company.tax_periods[" + strconv.Itoa(i) + "]"
@@ -132,7 +141,7 @@ func appendTaxPeriodIssues(out []Issue, company *commonpb.CompanySnapshot, ref, 
 		if p.To != nil {
 			to, toOK = day(p.GetTo())
 		}
-		if !fromOK || !toOK || to.Before(from) || from.After(ref) || to.After(ref) || ok && from.Before(registered) || !previousEnd.IsZero() && !from.After(previousEnd) || i > 0 && company.TaxPeriods[i-1] != nil && company.TaxPeriods[i-1].To == nil {
+		if !fromOK || !toOK || !ValidCompanyDate(from, ref) || !ValidCompanyDate(to, ref) || to.Before(from) || ok && from.Before(registered) || !previousEnd.IsZero() && !from.After(previousEnd) || i > 0 && company.TaxPeriods[i-1] != nil && company.TaxPeriods[i-1].To == nil {
 			out = append(out, issue(path, InvalidTaxPeriod, "Неверные или пересекающиеся даты"))
 		}
 		if !taxCombination(company.GetLegalForm(), p.GetRegimes()) {

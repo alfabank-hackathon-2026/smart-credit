@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from "react";
 import type { NeedFields } from "../../assistance/model";
-import { MoneyInput } from "../../components/inputs";
+import { MoneyInput, BoundedInput } from "../../components/inputs";
 import { Dl, Field, Select } from "../../components/ui";
-import { caseNumber, money, months, rub } from "../../lib/format";
+import { PURPOSE_DESCRIPTION_MAX, limitCodePoints } from "../../lib/applicationValidation";
+import { caseNumber, money, moneyInputIssueMessage, months, rub, type MoneyInputIssue } from "../../lib/format";
 import { purposeLabel, purposeOrder } from "../../lib/labels";
-import { needInput, normalizeNeed } from "./clientAssistanceState";
+import { MAX_NEED_TERM_MONTHS, needInput, normalizeNeed } from "./clientAssistanceState";
 
 export function NeedSummary({ need }: { need: NeedFields }) {
   const sum = (value?: number) => value === undefined ? "Пока неизвестно" : money(rub(value), true);
@@ -30,10 +31,19 @@ type NeedFormProps = {
 
 export function AssistanceNeedForm({ initial, busy, disabled, button, onSubmit, children }: NeedFormProps) {
   const [input, setInput] = useState(() => needInput(initial));
+  const [moneyIssues, setMoneyIssues] = useState<Partial<Record<"amount" | "payment" | "minimum", MoneyInputIssue>>>({});
   const { fields, errors } = normalizeNeed(input);
   const hasErrors = Object.keys(errors).length > 0;
   function change(changes: Partial<typeof input>) {
     setInput((prev) => ({ ...prev, ...changes }));
+  }
+  function changeMoney(key: "amount" | "payment" | "minimum", value: number | null | undefined, issue?: MoneyInputIssue) {
+    change({ [key]: value });
+    setMoneyIssues((previous) => ({ ...previous, [key]: issue }));
+  }
+  function moneyError(key: "amount" | "payment" | "minimum") {
+    const issue = moneyIssues[key];
+    return issue ? moneyInputIssueMessage(issue) : errors[key];
   }
 
   return (
@@ -49,25 +59,25 @@ export function AssistanceNeedForm({ initial, busy, disabled, button, onSubmit, 
               {purposeOrder.map((p) => <option key={p} value={p}>{purposeLabel[p]}</option>)}
             </Select>
           </Field>
-          <Field label="Желаемая сумма" htmlFor="help-amount" error={errors.amount}>
-            <MoneyInput id="help-amount" value={input.amount ?? undefined} invalid={!!errors.amount} onChange={(amount) => change({ amount })} />
+          <Field label="Желаемая сумма" htmlFor="help-amount" error={moneyError("amount")}>
+            <MoneyInput id="help-amount" value={input.amount ?? undefined} invalid={!!errors.amount} onChange={(value, issue) => changeMoney("amount", value, issue)} />
           </Field>
           <Field label="Срок, месяцев" htmlFor="help-term" error={errors.term}>
-            <input id="help-term" inputMode="numeric" maxLength={10} aria-invalid={!!errors.term} value={input.term} onChange={(e) => change({ term: e.target.value })} />
+            <BoundedInput id="help-term" inputMode="numeric" limit={String(MAX_NEED_TERM_MONTHS).length} digitsOnly aria-invalid={!!errors.term} value={input.term} onChange={(e) => change({ term: e.target.value })} />
           </Field>
         </div>
         <Field label="На что пойдут деньги" htmlFor="help-description" error={errors.description}>
-          <textarea id="help-description" rows={2} maxLength={1000} aria-invalid={!!errors.description} value={input.description ?? ""}
-            onChange={(e) => change({ description: e.target.value })} placeholder="Например, закупка оборудования" />
+          <textarea id="help-description" rows={2} maxLength={PURPOSE_DESCRIPTION_MAX * 2} aria-invalid={!!errors.description} value={input.description ?? ""}
+            onChange={(e) => change({ description: limitCodePoints(e.target.value, PURPOSE_DESCRIPTION_MAX) })} placeholder="Например, закупка оборудования" />
         </Field>
         <details className="assistance-detail" open={initial.max_payment_kopecks !== undefined || initial.minimum_useful_amount_kopecks !== undefined || undefined}>
           <summary>Удобный платёж и минимальная сумма</summary>
           <div className="form-grid">
-            <Field label="Удобный платёж в месяц" htmlFor="help-payment" error={errors.payment}>
-              <MoneyInput id="help-payment" value={input.payment ?? undefined} invalid={!!errors.payment} onChange={(payment) => change({ payment })} />
+            <Field label="Удобный платёж в месяц" htmlFor="help-payment" error={moneyError("payment")}>
+              <MoneyInput id="help-payment" value={input.payment ?? undefined} invalid={!!errors.payment} onChange={(value, issue) => changeMoney("payment", value, issue)} />
             </Field>
-            <Field label="Минимальная сумма" htmlFor="help-minimum" error={errors.minimum}>
-              <MoneyInput id="help-minimum" value={input.minimum ?? undefined} invalid={!!errors.minimum} onChange={(minimum) => change({ minimum })} />
+            <Field label="Минимальная сумма" htmlFor="help-minimum" error={moneyError("minimum")}>
+              <MoneyInput id="help-minimum" value={input.minimum ?? undefined} invalid={!!errors.minimum} onChange={(value, issue) => changeMoney("minimum", value, issue)} />
             </Field>
           </div>
         </details>

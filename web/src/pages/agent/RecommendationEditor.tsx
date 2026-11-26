@@ -3,7 +3,7 @@ import type { ProductMatch, AssistanceCase, Recommendation } from "../../assista
 import type { PurposeTag } from "../../api/types";
 import { demoAssistance } from "../../assistance/useDemo";
 import { Badge, Dl, ErrorNote, Field, Loading, Select, useAction } from "../../components/ui";
-import { limitCodePoints } from "../../lib/applicationValidation";
+import { isBoundedText, limitCodePoints } from "../../lib/applicationValidation";
 import { money, months, rate } from "../../lib/format";
 import { documentLabel, purposeLabel, purposeOrder } from "../../lib/labels";
 import { productName } from "../../lib/presentation";
@@ -88,7 +88,7 @@ export function RecommendationEditor({ item, refresh }: { item: AssistanceCase; 
   const fitCompared = comparedRows.filter((entry) => !entry.limitation);
   const pick = fitCompared.find((entry) => entry.product.id === selected) ?? fitCompared[0];
   const noMatch = catalog !== undefined && gaps.length === 0 && catalog.every((entry) => Boolean(entry.limitation));
-  const canSend = gaps.length === 0 && reason.trim() !== "" && (noMatch || pick !== undefined);
+  const canSend = gaps.length === 0 && reason.trim() !== "" && isBoundedText(reason, MAX_REASON) && (noMatch || pick !== undefined);
 
   async function publish(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

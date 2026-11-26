@@ -1,12 +1,11 @@
 import type { Money, SignedMoney } from "../api/types";
 
 const rubFmt = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
-const rubExact = new Intl.NumberFormat("ru-RU", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
 export function money(value: Money | SignedMoney | undefined, exact = false): string {
   if (!value) return "—";
-  const rubles = value.amount_kopecks / 100;
-  return `${(exact ? rubExact : rubFmt).format(rubles)} ₽`;
+  const amount = exact ? rublesInput(value.amount_kopecks).replace(/(,\d)0$/, "$1") : rubFmt.format(value.amount_kopecks / 100);
+  return `${amount} ₽`;
 }
 
 export function moneyShort(value: Money | undefined): string {
@@ -25,14 +24,28 @@ export function rub(amountKopecks: number): Money {
   return { amount_kopecks: amountKopecks, currency: "RUB" };
 }
 
-export function parseRubles(input: string, allowNegative = false): number | null {
-  const cleaned = input.replace(/[\s₽]/g, "").replace(",", ".");
+export const MONEY_INPUT_MAX_LENGTH = 24;
+
+export type MoneyInputIssue = "format" | "tooLarge";
+
+export function readRubles(input: string, allowNegative = false): number | MoneyInputIssue {
+  if (input.length > MONEY_INPUT_MAX_LENGTH) return "tooLarge";
+  const cleaned = input.trim().replace(/₽$/, "").replace(/[ \u00a0\u202f]/g, "").replace(",", ".");
   const match = (allowNegative ? /^(-?)(\d+)(?:\.(\d{1,2}))?$/ : /^()(\d+)(?:\.(\d{1,2}))?$/).exec(cleaned);
-  if (!match) return null;
+  if (!match) return "format";
   const [, sign, whole, fraction = ""] = match;
   const kopecks = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
-  if (!Number.isSafeInteger(kopecks)) return null;
+  if (!Number.isSafeInteger(kopecks)) return "tooLarge";
   return sign === "-" ? -kopecks : kopecks;
+}
+
+export function parseRubles(input: string, allowNegative = false): number | null {
+  const result = readRubles(input, allowNegative);
+  return typeof result === "number" ? result : null;
+}
+
+export function moneyInputIssueMessage(issue: MoneyInputIssue): string {
+  return issue === "tooLarge" ? "Сумма слишком большая. Укажите меньшую сумму." : "Проверьте формат суммы. Например, 1 500 000 или 1 500 000,50.";
 }
 
 export function rublesInput(amountKopecks: number | undefined): string {

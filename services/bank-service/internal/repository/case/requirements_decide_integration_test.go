@@ -107,6 +107,8 @@ func TestV2ManualRequestSelectsFreshRequirementsAndReplays(t *testing.T) {
 	if result.Status != "NEEDS_INFO" || result.InfoRequest == nil || len(result.InfoRequest.Requirements) != 1 {
 		t.Fatalf("result=%+v", result)
 	}
+	// While the client is answering, the case leaves the analyst queue; the receive
+	// repository returns it to the same analyst when the answer arrives.
 	var assignee *uuid.UUID
 	if err = tx.QueryRow(ctx, `SELECT assignee_id FROM cases WHERE id=$1`, caseID).Scan(&assignee); err != nil || assignee != nil {
 		t.Fatalf("assignee after REQUEST_INFO=%v err=%v", assignee, err)

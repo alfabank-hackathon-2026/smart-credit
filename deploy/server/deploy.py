@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -43,7 +44,7 @@ def read_env(path):
 
 def redact(value):
     for key, secret in settings.items():
-        if secret and any(word in key for word in ("PASSWORD", "TOKEN", "SECRET", "API_KEY", "DATABASE_URL")):
+        if secret and any(word in key for word in ("PASSWORD", "TOKEN", "SECRET", "API_KEY", "ACCESS_KEY", "DATABASE_URL")):
             value = value.replace(secret, "[REDACTED]")
     return value
 
@@ -92,11 +93,24 @@ def apply_patches(release, patches):
         os.umask(previous_mask)
 
 
+def s3_credentials(defaults, existing):
+    keys = ("CLIENT_S3_ACCESS_KEY", "CLIENT_S3_SECRET_KEY")
+    if not any(existing.get(key) for key in keys):
+        if existing.get("CLIENT_S3_ENDPOINT", "http://object-storage:8333") != "http://object-storage:8333":
+            raise RuntimeError("External S3 requires explicit credentials")
+        return dict(zip(keys, ("sc-" + secrets.token_hex(12), secrets.token_hex(32))))
+    if any(not existing.get(key) or existing[key] == defaults.get(key) for key in keys):
+        raise RuntimeError("Incomplete or unsafe S3 credentials in runtime.env")
+    return {key: existing[key] for key in keys}
+
+
 def merge_env(release):
     global settings
     existing = read_env(SHARED / "runtime.env")
     defaults = read_env(release / ".env.example")
     settings = defaults | existing
+    if "CLIENT_S3_ACCESS_KEY" in defaults:
+        settings.update(s3_credentials(defaults, existing))
     required = ["POSTGRES_SUPERUSER_PASSWORD", "AUTH_DB_PASSWORD", "CLIENT_DB_PASSWORD", "BANK_DB_PASSWORD",
                 "AUTH_DEV_CLIENT_PASSWORD", "AUTH_DEV_ANALYST_PASSWORD", "AUTH_DEV_ADMIN_PASSWORD"]
     for key in required:
@@ -221,6 +235,16 @@ def deploy(archive_source, sha):
         for name in ("auth", "client", "bank"):
             run([compose, "run", "--rm", "--no-deps", "-T", "ops", "sh", "-ec",
                  f'exec goose -dir /migrations/{name} postgres "${name.upper()}_DATABASE_URL" up'])
+        if "CLIENT_S3_ACCESS_KEY" in read_env(release / ".env.example"):
+            phase("Checking S3 storage before switching client-service")
+            run([compose, "up", "-d", "--wait", "object-storage"], timeout=180)
+            run([compose, "run", "--rm", "--no-deps", "-T", "--entrypoint", "/usr/local/bin/storage-maintenance",
+                 "client-service", "-mode", "smoke"], timeout=120)
+            # Stop old document writers before verifying the migration gate.
+            changed = True
+            run([compose, "stop", "client-service"])
+            run([compose, "run", "--rm", "--no-deps", "-T", "--entrypoint", "/usr/local/bin/storage-maintenance",
+                 "client-service", "-mode", "legacy-check"], timeout=120)
         phase("Switching services and waiting for health checks")
         changed = True
         run([compose, "up", "-d", "--no-build", "--wait", "--wait-timeout", "180"], timeout=300)
