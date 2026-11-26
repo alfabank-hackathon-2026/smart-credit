@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12.0"
   },
   "scripts": {
     "dev": "vite",
@@ -16,6 +16,7 @@
     "e2e:report": "playwright show-report",
     "build": "tsc -b && vite build",
     "build:mock": "tsc -b && vite build --mode mock",
+    "bundle:report": "node scripts/bundle-report.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

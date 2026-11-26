@@ -7,6 +7,7 @@
   --muted: #61666f;
   --line: #dfe2e7;
   --line-strong: #c4c9d1;
+  --control-border: #828a97;
   --bg: #f3f4f6;
   --paper: #ffffff;
   --ok: #0f7451;
@@ -83,7 +84,7 @@ code {
 }
 
 :focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--info) 55%, transparent);
+  outline: 3px solid var(--info);
   outline-offset: 2px;
 }
 
@@ -320,7 +321,7 @@ textarea {
   font: inherit;
   color: inherit;
   width: 100%;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--control-border);
   border-radius: var(--r-md);
   background: var(--paper);
   padding: 10px 12px;
@@ -1012,6 +1013,10 @@ legend {
   color: var(--ok);
 }
 
+.autosave-dirty {
+  color: var(--warn);
+}
+
 .autosave-error {
   color: var(--danger);
 }
@@ -1290,6 +1295,10 @@ legend {
 
 .app-bank {
   --page: 1280px;
+}
+
+@media (min-width: 1600px) {
+  .app-bank { --page: 1440px; }
 }
 
 .filters {
@@ -1851,7 +1860,9 @@ legend {
   }
 
   .app-row-date {
-    display: none;
+    grid-column: 1 / -1;
+    grid-row: 3;
+    text-align: left;
   }
 
   .app-head,
@@ -1969,7 +1980,7 @@ legend {
 }
 
 .choice:has(input:focus-visible) {
-  outline: 3px solid color-mix(in srgb, var(--info) 55%, transparent);
+  outline: 3px solid var(--info);
   outline-offset: 2px;
 }
 

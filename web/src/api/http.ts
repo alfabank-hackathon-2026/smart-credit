@@ -1,4 +1,6 @@
 import createClient from "openapi-fetch";
+import { createSessionTokens } from "./sessionTokens";
+import { ApiError } from "./problem";
 import type { paths as AuthPaths } from "./generated/auth";
 import type { paths as ClientPaths } from "./generated/client";
 import type { paths as ClientAssistancePaths } from "./generated/client-assistance";
@@ -19,51 +21,52 @@ function transport(request: Request): Promise<Response> {
   return fetch(request);
 }
 
-let accessToken: string | null = null;
-let refreshing: Promise<boolean> | null = null;
+const tokens = createSessionTokens(async (signal) => {
+  const response = await transport(new Request("/api/auth/refresh", { method: "POST", credentials: "same-origin", signal }));
+  if (response.status === 401 || response.status === 403) return null;
+  if (!response.ok) throw new ApiError(response.status, "Не удалось обновить сессию.");
+  const body = (await response.json()) as Partial<AccessToken> | null;
+  if (!body || typeof body.access_token !== "string" || !body.access_token) throw new ApiError(502, "Некорректный токен.");
+  return body.access_token;
+});
+export const getSessionEpoch = tokens.epoch;
+export const setAccessToken = tokens.replace;
+export const refreshAccessToken = tokens.refresh;
+export const refreshFailure = tokens.failure;
 let onSessionLost: (() => void) | null = null;
-
-export function setAccessToken(token: string | null) {
-  accessToken = token;
-}
 
 export function onSessionExpired(handler: () => void) {
   onSessionLost = handler;
-}
-
-export function refreshAccessToken(): Promise<boolean> {
-  refreshing ??= transport(new Request("/api/auth/refresh", { method: "POST", credentials: "same-origin" }))
-    .then(async (response) => {
-      if (!response.ok) return false;
-      const body = (await response.json()) as AccessToken;
-      accessToken = body.access_token;
-      return true;
-    })
-    .catch(() => false)
-    .finally(() => {
-      refreshing = null;
-    });
-  return refreshing;
+  return () => { if (onSessionLost === handler) onSessionLost = null; };
 }
 
 function withToken(request: Request): Request {
   const next = new Request(request, { credentials: "same-origin" });
-  if (accessToken) next.headers.set("Authorization", `Bearer ${accessToken}`);
+  const token = tokens.token();
+  if (token) next.headers.set("Authorization", `Bearer ${token}`);
   return next;
 }
 
 async function authFetch(request: Request): Promise<Response> {
+  const epoch = getSessionEpoch();
   const retry = request.clone();
   const response = await transport(withToken(request));
+  if (epoch !== getSessionEpoch()) throw new DOMException("Сессия изменилась", "AbortError");
   if (response.status !== 401 || new URL(request.url).pathname.startsWith("/api/auth/")) {
     return response;
   }
-  if (!(await refreshAccessToken())) {
-    accessToken = null;
+  if (epoch !== getSessionEpoch() || request.signal.aborted) return response;
+  const refreshed = await refreshAccessToken();
+  if (epoch !== getSessionEpoch() || request.signal.aborted) return response;
+  if (!refreshed) {
+    if (tokens.failure() === "transient") throw new ApiError(503, "Не удалось обновить сессию. Проверьте подключение и повторите.");
+    setAccessToken(null);
     onSessionLost?.();
     return response;
   }
-  return transport(withToken(retry));
+  const result = await transport(withToken(retry));
+  if (epoch !== getSessionEpoch()) throw new DOMException("Сессия изменилась", "AbortError");
+  return result;
 }
 
 const options = { baseUrl: "/api", fetch: authFetch };

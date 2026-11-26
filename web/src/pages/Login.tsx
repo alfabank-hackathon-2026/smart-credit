@@ -170,7 +170,7 @@ export function LoginPage() {
             {busy ? "Входим…" : "Войти"}
           </button>
         </form>
-        {!isMock && (
+        {!isMock && import.meta.env.VITE_SHOW_DEMO_ACCOUNTS === "true" && (
           <div className="demo-accounts">
             <p>
               Выберите учётную запись и введите пароль.

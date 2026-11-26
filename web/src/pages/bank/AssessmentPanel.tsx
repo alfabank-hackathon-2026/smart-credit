@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { assessmentApi } from "../../api/http";
 import { ApiError, call } from "../../api/problem";
 import type { AssessmentFactor, AssessmentResult, BankAssessment, BankCase, Candidate } from "../../api/types";
@@ -153,19 +153,26 @@ export function BankAssessmentPanel({ kase, onUse, onChanged, onBasis }: { kase:
   const recheck = useAction();
   const recheckIntent = useIntent();
 
+  const assessmentRequest = useRef<AbortController | null>(null);
   const load = useCallback(async () => {
+    assessmentRequest.current?.abort();
+    const request = new AbortController();
+    assessmentRequest.current = request;
     try {
-      const d = await call(assessmentApi.GET("/backoffice/applications/{application_id}/assessment", { params: { path: { application_id: kase.id } } }));
+      const d = await call(assessmentApi.GET("/backoffice/applications/{application_id}/assessment", { params: { path: { application_id: kase.id } }, signal: request.signal }));
+      if (request.signal.aborted) return;
       setData(d);
       setMissing(false);
       setError(null);
     } catch (e) {
-      if (e instanceof ApiError && e.status === 404) setMissing(true);
-      else setError(e);
+      if (request.signal.aborted) return;
+      setData(null);
+      setMissing(e instanceof ApiError && e.status === 404);
+      setError(e instanceof ApiError && e.status === 404 ? null : e);
     }
   }, [kase.id]);
 
-  useEffect(() => void load(), [load, kase.version, kase.audit_version]);
+  useEffect(() => { void load(); return () => assessmentRequest.current?.abort(); }, [load, kase.version, kase.audit_version]);
   const basis = useMemo(() => missing ? null : offerBasis(data, now), [data, missing, now]);
   useEffect(() => onBasis(basis), [basis, onBasis]);
   usePolling(load, 3000, basis?.freshness === "PENDING");

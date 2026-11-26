@@ -87,5 +87,9 @@ export function mergeFirstPage<T extends { id: string }>(prev: T[] | null, first
 
 export function appendPage<T extends { id: string }>(prev: T[] | null, next: T[]): T[] {
   const seen = new Set((prev ?? []).map((i) => i.id));
-  return [...(prev ?? []), ...next.filter((i) => !seen.has(i.id))];
+  return [...(prev ?? []), ...next.filter((i) => {
+    if (seen.has(i.id)) return false;
+    seen.add(i.id);
+    return true;
+  })];
 }

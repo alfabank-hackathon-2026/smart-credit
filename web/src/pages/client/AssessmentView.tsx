@@ -59,15 +59,19 @@ export function AssessmentView({ app }: { app: ClientApplication }) {
   const now = useNow();
 
   useEffect(() => {
-    call(assessmentApi.GET("/client/applications/{application_id}/assessment", { params: { path: { application_id: app.id } } }))
+    const request = new AbortController();
+    call(assessmentApi.GET("/client/applications/{application_id}/assessment", { params: { path: { application_id: app.id } }, signal: request.signal }))
       .then((d) => {
+        if (request.signal.aborted) return;
         setData(d);
         setError(null);
       })
       .catch((e) => {
-        if (e instanceof ApiError && (e.status === 404 || e.status === 501)) setData(null);
+        if (request.signal.aborted) return;
+        if (e instanceof ApiError && (e.status === 404 || e.status === 501)) { setData(null); setError(null); }
         else setError(e);
       });
+    return () => request.abort();
   }, [app.id, app.version]);
 
   if (error) return <ErrorNote error={error} />;

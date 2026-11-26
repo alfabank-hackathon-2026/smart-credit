@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { clientApi } from "../../api/http";
-import { call } from "../../api/problem";
+import { assertPage, call } from "../../api/problem";
 import type { ApplicationListItem } from "../../api/types";
 import { Badge, ErrorNote, Loading, useAction, useTitle } from "../../components/ui";
 import { date, moneyShort } from "../../lib/format";
 import { clientStatusLabel, clientStatusTone } from "../../lib/labels";
-import { appendPage, mergeFirstPage, usePolling } from "../../lib/util";
+import { appendPage, usePolling } from "../../lib/util";
 import { useProductNames } from "./products";
 import { productName, systemMessage } from "../../lib/presentation";
 
@@ -20,40 +20,55 @@ export function ApplicationsPage() {
   const products = useProductNames();
   useTitle("Мои заявки");
 
-  const extended = useRef(false);
+  const loadedPages = useRef(1);
+  const sequence = useRef(0);
+  const loadingMore = useRef(false);
   const pager = useAction();
 
+  const fetchPage = useCallback((cursor?: string) => call(clientApi.GET("/client/applications", { params: { query: { limit: 50, cursor } } })).then(assertPage), []);
   const load = useCallback(async () => {
+    if (loadingMore.current) return;
+    const request = ++sequence.current;
     try {
-      const page = await call(clientApi.GET("/client/applications", { params: { query: { limit: 50 } } }));
-      setItems((prev) => (extended.current ? mergeFirstPage(prev, page.items) : page.items));
-      if (!extended.current) setCursor(page.next_cursor ?? null);
+      let page = await fetchPage();
+      let fresh = page.items;
+      for (let index = 1; index < loadedPages.current && page.next_cursor && request === sequence.current; index++) {
+        page = await fetchPage(page.next_cursor);
+        fresh = appendPage(fresh, page.items);
+      }
+      if (request !== sequence.current) return;
+      setItems(fresh);
+      setCursor(page.next_cursor ?? null);
       setError(null);
     } catch (e) {
-      setError(e);
+      if (request === sequence.current) setError(e);
     }
-  }, []);
+  }, [fetchPage]);
 
-  useEffect(() => void load(), [load]);
+  useEffect(() => { void load(); return () => { sequence.current++; }; }, [load]);
   usePolling(load, 5000, !!items?.some((i) => !settled.has(i.status)));
 
   function more() {
-    if (!cursor || pager.busy) return;
+    if (!cursor || loadingMore.current) return;
+    loadingMore.current = true;
+    const request = ++sequence.current;
     void pager.run(async () => {
-      const page = await call(clientApi.GET("/client/applications", { params: { query: { limit: 50, cursor } } }));
-      extended.current = true;
+      const page = await fetchPage(cursor);
+      if (request !== sequence.current) return;
+      loadedPages.current++;
       setItems((prev) => appendPage(prev, page.items));
       setCursor(page.next_cursor ?? null);
-    });
+    }).finally(() => { loadingMore.current = false; });
   }
 
   return (
     <>
       <div className="page-head">
         <h1>Мои заявки</h1>
-        <Link to="/cabinet/products" className="btn btn-primary">
-          Новая заявка
-        </Link>
+        <div className="form-actions">
+          <button type="button" className="btn btn-secondary" disabled={pager.busy} onClick={() => void load()}>Обновить</button>
+          <Link to="/cabinet/products" className="btn btn-primary">Новая заявка</Link>
+        </div>
       </div>
       <ErrorNote error={error} onRetry={load} />
       <ErrorNote error={pager.error} onRetry={more} />

@@ -1,21 +1,30 @@
 import { useEffect, useState } from "react";
-import { clientApi } from "../../api/http";
+import { clientApi, getSessionEpoch, isMock } from "../../api/http";
 import { ApiError, call } from "../../api/problem";
 import type { ApplicationFormPatch, ClientApplication, Offer, Product, PurposeTag } from "../../api/types";
 import { parseRubles, rub } from "../../lib/format";
 import { purposeOrder } from "../../lib/labels";
 import { misfit } from "../../lib/productFit";
 
+import { decodeDraft, isRecord, positiveInteger, type DraftValues } from "./draftRecovery";
+
 export { misfit };
 
-let cache: Promise<Product[]> | null = null;
+const CATALOG_TTL = 60_000;
+let cache: { epoch: number; expires: number; promise: Promise<Product[]> } | null = null;
 
-export function loadProducts(): Promise<Product[]> {
-  cache ??= call(clientApi.GET("/client/products")).then((r) => r.items).catch((e) => {
-    cache = null;
-    throw e;
+export function loadProducts(force = false): Promise<Product[]> {
+  const epoch = getSessionEpoch();
+  if (!force && cache?.epoch === epoch && Date.now() < cache.expires) return cache.promise;
+  const promise = call(clientApi.GET("/client/products")).then((r) => {
+    if (!Array.isArray(r.items)) throw new ApiError(502, "Некорректный каталог продуктов.");
+    return r.items;
+  }).catch((error) => {
+    if (cache?.promise === promise) cache = null;
+    throw error;
   });
-  return cache;
+  cache = { epoch, expires: Date.now() + CATALOG_TTL, promise };
+  return promise;
 }
 
 export function useProductNames(): Record<string, Product> {
@@ -56,45 +65,48 @@ export function prefillToParams(p: Prefill): Record<string, string> {
   return out;
 }
 
-export type DraftValues = { amount?: number | null; term?: number; purpose?: PurposeTag; description?: string; pendingPrefill?: ApplicationFormPatch };
-
-const draftKey = (id: string) => `smart-credit:draft:${id}`;
+const DRAFT_TTL = 24 * 60 * 60 * 1000;
+const draftKey = (id: string) => `smart-credit:draft-v2:${id}`;
 
 export function rememberDraft(id: string, values: DraftValues) {
   try {
-    localStorage.setItem(draftKey(id), JSON.stringify(values));
+    sessionStorage.setItem(draftKey(id), JSON.stringify({ ...values, expiresAt: Date.now() + DRAFT_TTL }));
   } catch {
+    // Storage may be disabled. The editor still warns about unsaved data.
   }
 }
 
 export function forgetDraft(id: string) {
-  try {
-    localStorage.removeItem(draftKey(id));
-  } catch {
-  }
+  try { sessionStorage.removeItem(draftKey(id)); } catch { /* storage unavailable */ }
 }
 
 export function recallDraft(id: string): DraftValues {
   try {
-    return JSON.parse(localStorage.getItem(draftKey(id)) ?? "{}") as DraftValues;
-  } catch {
-    return {};
-  }
+    const value = decodeDraft(JSON.parse(sessionStorage.getItem(draftKey(id)) ?? "null"));
+    if (!value) forgetDraft(id);
+    return value ?? {};
+  } catch { forgetDraft(id); return {}; }
 }
 
 const offerKey = (id: string) => `smart-credit:accepted-offer:${id}`;
 
 export function rememberOffer(applicationId: string, offer: Offer) {
+  if (!isMock) return;
   try {
-    localStorage.setItem(offerKey(applicationId), JSON.stringify(offer));
+    sessionStorage.setItem(offerKey(applicationId), JSON.stringify(offer));
   } catch {
   }
 }
 
 export function recallOffer(applicationId: string): Offer | undefined {
+  if (!isMock) return undefined;
   try {
-    const raw = localStorage.getItem(offerKey(applicationId));
-    return raw ? (JSON.parse(raw) as Offer) : undefined;
+    const raw = sessionStorage.getItem(offerKey(applicationId));
+    const value: unknown = raw ? JSON.parse(raw) : null;
+    if (!isRecord(value) || typeof value.id !== "string" || typeof value.product_id !== "string" ||
+        typeof value.product_name !== "string" || !positiveInteger(value.term_months) || typeof value.rate_bps !== "number" ||
+        !isRecord(value.amount) || value.amount.currency !== "RUB" || !positiveInteger(value.amount.amount_kopecks)) return undefined;
+    return value as Offer;
   } catch {
     return undefined;
   }
@@ -113,7 +125,7 @@ export async function createDraft(product: Product, prefill: Prefill, key: strin
   if (purpose) patch.purpose = purpose;
   if (!Object.keys(patch).length) return draft;
   const values = { amount: prefill.amount, term: prefill.term, purpose };
-  rememberDraft(draft.id, { ...values, pendingPrefill: patch });
+  rememberDraft(draft.id, { ...values, pendingPrefill: patch, baseVersion: draft.version });
   try {
     const saved = await call(
       clientApi.PATCH("/client/applications/{application_id}", {
@@ -122,7 +134,7 @@ export async function createDraft(product: Product, prefill: Prefill, key: strin
         headers: { "Content-Type": "application/merge-patch+json" },
       }),
     );
-    rememberDraft(draft.id, values);
+    rememberDraft(draft.id, { ...values, baseVersion: saved.version });
     return saved;
   } catch {
     return draft;

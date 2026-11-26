@@ -1,4 +1,4 @@
-import { cloneElement, Component, isValidElement, useEffect, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
+import { cloneElement, Component, isValidElement, useEffect, useId, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { errorMessage } from "../api/problem";
 import type { Tone } from "../lib/labels";
 
@@ -48,7 +48,8 @@ export function Field({
   htmlFor?: string;
   group?: boolean;
 }) {
-  const noteId = htmlFor ? `${htmlFor}-note` : undefined;
+  const generatedId = useId();
+  const noteId = htmlFor ? `${htmlFor}-note` : generatedId;
   const note = error ? (
     <p id={noteId} className="field-error">
       {error}
@@ -59,12 +60,15 @@ export function Field({
     </p>
   ) : null;
   const control =
-    note && noteId && isValidElement<{ "aria-describedby"?: string }>(children)
-      ? cloneElement(children, { "aria-describedby": noteId })
+    !group && isValidElement<{ "aria-describedby"?: string; "aria-invalid"?: boolean | "true" | "false" }>(children)
+      ? cloneElement(children, {
+          "aria-describedby": [children.props["aria-describedby"], note && noteId].filter(Boolean).join(" ") || undefined,
+          "aria-invalid": error ? true : children.props["aria-invalid"],
+        })
       : children;
   if (group) {
     return (
-      <fieldset className={`field group${error ? " field-invalid" : ""}`}>
+      <fieldset className={`field group${error ? " field-invalid" : ""}`} aria-describedby={note ? noteId : undefined} aria-invalid={error ? true : undefined}>
         <legend>{label}</legend>
         {control}
         {note}
@@ -123,7 +127,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, BoundarySt
     return (
       <div className="crash panel" role="alert">
         <h1>Экран не открылся</h1>
-        <p>Ваши данные сохранены на сервере. Обновите страницу; если ошибка повторится, вернитесь на главную.</p>
+        <p>Обновите страницу. Несохранённые изменения могут быть потеряны; если ошибка повторится, вернитесь на главную.</p>
         <div className="form-actions">
           <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>
             Обновить страницу
@@ -153,7 +157,10 @@ export function Dl({ items }: { items: [string, ReactNode][] }) {
 export function useAction() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const active = useRef(false);
   async function run<T>(fn: () => Promise<T>): Promise<T | undefined> {
+    if (active.current) return undefined;
+    active.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -162,6 +169,7 @@ export function useAction() {
       setError(e);
       return undefined;
     } finally {
+      active.current = false;
       setBusy(false);
     }
   }

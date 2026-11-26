@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { assessmentApi, clientApi } from "../../api/http";
+import { assessmentApi, clientApi, getSessionEpoch } from "../../api/http";
 import { ApiError, call } from "../../api/problem";
 import type { AssessmentPreferences, ApplicationFormPatch, DocumentMetadata, Requirement, ClientApplication, CompanyProfile, InfoField, Offer, Product, PurposeTag, TimelineEntry } from "../../api/types";
 import { useSession } from "../../auth/session";
@@ -12,6 +12,7 @@ import { date, dateTime, money, moneyShort, monthlyPayment, months, rate, rub, t
 import { clientStatusLabel, clientStatusTone, documentLabel, infoFieldLabel, legalFormLabel, purposeLabel, purposeOrder, taxRegimeLabel } from "../../lib/labels";
 import { CANCEL_REASON_MAX, PURPOSE_DESCRIPTION_MAX, isBoundedText, latestDocuments, limitCodePoints, validateInfoValue, validatePurposeDescription } from "../../lib/applicationValidation";
 import { usePolling, useIntent } from "../../lib/util";
+import { hasDraftConflict } from "./draftRecovery";
 import { forgetDraft, loadProducts, recallDraft, recallOffer, rememberDraft, rememberOffer } from "./products";
 import { HintsPanel, PreferencesSection, RequirementsSection } from "./DraftExtras";
 import { AssessmentView } from "./AssessmentView";
@@ -23,8 +24,22 @@ import { isCompanyReplyField, mergeRequestedProfile } from "./clientInfoReply";
 
 const settled = new Set(["DRAFT", "DISBURSED", "REJECTED", "CLOSED"]);
 
+function checkApplication(value: ClientApplication, id: string): ClientApplication {
+  if (value.id !== id || !Number.isSafeInteger(value.version) || typeof value.product_id !== "string" ||
+      !Object.hasOwn(clientStatusLabel, value.status) || !Array.isArray(value.documents) ||
+      !Array.isArray(value.allowed_actions) || !value.company || typeof value.company !== "object" ||
+      (value.form != null && (typeof value.form !== "object" || (value.form.amount != null && typeof value.form.amount.amount_kopecks !== "number")))) {
+    throw new ApiError(502, "Сервер вернул некорректную карточку заявки. Повторите позже.");
+  }
+  return value;
+}
+
 export function ApplicationPage() {
   const { id = "" } = useParams();
+  return <ApplicationDetails key={id} id={id} />;
+}
+
+function ApplicationDetails({ id }: { id: string }) {
   const [app, setApp] = useState<ClientApplication | null>(null);
   const [product, setProduct] = useState<Product | null>(null);
   const [productError, setProductError] = useState<unknown>(null);
@@ -35,7 +50,7 @@ export function ApplicationPage() {
   }, []);
 
   const fetchApp = useCallback(
-    () => call(clientApi.GET("/client/applications/{application_id}", { params: { path: { application_id: id } } })),
+    () => call(clientApi.GET("/client/applications/{application_id}", { params: { path: { application_id: id } } })).then(value => checkApplication(value, id)),
     [id],
   );
 
@@ -54,18 +69,21 @@ export function ApplicationPage() {
   }, [load]);
 
   const productId = app?.product_id;
-  const loadProduct = useCallback(() => {
+  const productRequest = useRef(0);
+  const loadProduct = useCallback((force = false) => {
+    const request = ++productRequest.current;
     if (!productId) return;
     setProductError(null);
-    loadProducts()
+    loadProducts(force)
       .then((items) => {
+        if (request !== productRequest.current) return;
         const found = items.find((p) => p.id === productId);
         setProduct(found ?? null);
         if (!found) setProductError(new ApiError(404, "Продукт этой заявки больше не в каталоге. Создайте заявку по другому продукту."));
       })
-      .catch(setProductError);
+      .catch((error) => { if (request === productRequest.current) setProductError(error); });
   }, [productId]);
-  useEffect(loadProduct, [loadProduct]);
+  useEffect(() => { loadProduct(); return () => { productRequest.current++; }; }, [loadProduct]);
 
   const waiting = !!app && (!settled.has(app.status) || !!app.pending_action);
   useTitle(app ? `Заявка: ${clientStatusLabel[app.status].toLowerCase()}` : "Заявка");
@@ -101,8 +119,8 @@ export function ApplicationPage() {
       <ErrorNote error={error} onRetry={load} />
       {isDraft ? (
         <>
-          <ErrorNote error={productError} onRetry={loadProduct} />
-          <DraftEditor app={app} product={product} onChange={apply} fetchApp={fetchApp} />
+          <ErrorNote error={productError} onRetry={() => loadProduct(true)} />
+          <DraftEditor key={app.id} app={app} product={product} onChange={apply} fetchApp={fetchApp} />
         </>
       ) : (
         <>
@@ -175,19 +193,24 @@ type FormState = { amount: number | null | undefined; term: number | undefined; 
 
 function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "reload">) {
   const { user } = useSession();
-  const [form, setForm] = useState<FormState>(() => {
-    const saved = recallDraft(app.id);
-    return {
-      amount: app.form?.amount?.amount_kopecks ?? saved.amount ?? undefined,
-      term: app.form?.term_months ?? saved.term,
-      purpose: app.form?.purpose ?? saved.purpose ?? (product?.purpose_tags.length === 1 ? product.purpose_tags[0] : undefined),
-      description: app.form?.purpose_description ?? app.purpose_description ?? saved.description,
-    };
-  });
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [recovered] = useState(() => recallDraft(app.id));
+  const hasRecovered = !!(recovered.pendingPrefill || recovered.pendingPrefs);
+  const recoveredConflict = hasDraftConflict(recovered, app.version);
+  const matchingRecovery = recovered.baseVersion === app.version;
+  const [form, setForm] = useState<FormState>(() => ({
+    amount: recovered.pendingPrefill?.amount?.amount_kopecks ?? app.form?.amount?.amount_kopecks ?? (matchingRecovery ? recovered.amount : undefined),
+    term: recovered.pendingPrefill?.term_months ?? app.form?.term_months ?? (matchingRecovery ? recovered.term : undefined),
+    purpose: recovered.pendingPrefill?.purpose ?? app.form?.purpose ?? (matchingRecovery ? recovered.purpose : undefined) ?? (product?.purpose_tags.length === 1 ? product.purpose_tags[0] : undefined),
+    description: recovered.pendingPrefill?.purpose_description ?? app.form?.purpose_description ?? app.purpose_description ?? (matchingRecovery ? recovered.description : undefined),
+  }));
+  const formRef = useRef(form);
+  const [saveState, setSaveState] = useState<"idle" | "dirty" | "saving" | "saved" | "error">(recoveredConflict ? "error" : hasRecovered ? "dirty" : "idle");
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const navigate = useNavigate();
-  const [saveError, setSaveError] = useState<unknown>(null);
+  const conflictMessage = "Черновик изменился на сервере. Локальные изменения сохранены в этой вкладке, но не отправлены. Скопируйте нужные значения и загрузите серверную версию; автоматическая перезапись отключена.";
+  const [saveError, setSaveError] = useState<unknown>(recoveredConflict ? new ApiError(409, conflictMessage) : null);
+  const [conflict, setConflict] = useState(recoveredConflict);
+  const conflictRef = useRef(recoveredConflict);
   const submit = useAction();
   const help = useAction();
   const companyUpdate = useAction();
@@ -195,14 +218,31 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
   const submitIntent = useIntent();
   const latest = useRef(app);
   if (app.version >= latest.current.version) latest.current = app;
-  const [pendingPrefill] = useState(() => app.form ? undefined : recallDraft(app.id).pendingPrefill);
-  const queue = useRef<ApplicationFormPatch | null>(pendingPrefill ?? null);
-  const [prefs, setPrefs] = useState<AssessmentPreferences | null>(null);
+  const epoch = useRef(getSessionEpoch());
+  const baseVersion = useRef(recovered.baseVersion ?? app.version);
+  const queue = useRef<ApplicationFormPatch | null>(recovered.pendingPrefill ?? null);
+  const [prefs, setPrefs] = useState<AssessmentPreferences | null>(recovered.pendingPrefs ?? null);
   const [prefsInvalid, setPrefsInvalid] = useState(false);
-  const prefsQueue = useRef<AssessmentPreferences | null>(null);
+  const prefsQueue = useRef<AssessmentPreferences | null>(recovered.pendingPrefs ?? null);
+  const prefsEdited = useRef(!!recovered.pendingPrefs);
+  const sendingPatch = useRef<ApplicationFormPatch | null>(null);
+  const sendingPrefs = useRef<AssessmentPreferences | null>(null);
   const inflight = useRef<Promise<boolean> | null>(null);
-  const failed = useRef(false);
+  const failed = useRef(recoveredConflict);
   const timer = useRef<number | undefined>(undefined);
+  const invalidFields = useRef(new Set<keyof FormState>());
+  const activeEditor = useRef(true);
+  useEffect(() => { activeEditor.current = true; return () => { activeEditor.current = false; }; }, []);
+
+  const persist = useCallback(() => {
+    if (!activeEditor.current || epoch.current !== getSessionEpoch()) return;
+    const combined = { ...sendingPatch.current, ...queue.current };
+    // Store only editable scalar fields, not the company profile or documents.
+    const patch: ApplicationFormPatch = { amount: combined.amount, term_months: combined.term_months, purpose: combined.purpose, purpose_description: combined.purpose_description };
+    const pendingPrefill = Object.values(patch).some(value => value !== undefined) ? patch : undefined;
+    const pendingPrefs = prefsQueue.current ?? sendingPrefs.current ?? undefined;
+    rememberDraft(app.id, { ...formRef.current, pendingPrefill, pendingPrefs, baseVersion: baseVersion.current });
+  }, [app.id]);
 
   const refresh = useCallback(async () => {
     const fresh = await fetchApp();
@@ -210,151 +250,162 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
     onChange(fresh);
   }, [fetchApp, onChange]);
 
-  const patchOnce = useCallback(
-    (patch: ApplicationFormPatch) =>
-      call(
-        clientApi.PATCH("/client/applications/{application_id}", {
-          params: { path: { application_id: latest.current.id }, header: { "If-Match": `"${latest.current.version}"` } },
-          body: patch,
-          headers: { "Content-Type": "application/merge-patch+json" },
-        }),
-      ),
-    [],
-  );
+  const failSave = useCallback((error: unknown) => {
+    failed.current = true;
+    const isConflict = error instanceof ApiError && error.status === 409;
+    if (isConflict) { conflictRef.current = true; setConflict(true); }
+    setSaveState("error");
+    setSaveError(isConflict ? new ApiError(409, conflictMessage) : error);
+    persist();
+  }, [persist, conflictMessage]);
 
-  const save = useCallback(
-    async (patch: ApplicationFormPatch): Promise<boolean> => {
-      setSaveState("saving");
-      try {
-        let next: ClientApplication;
-        try {
-          next = await patchOnce(patch);
-        } catch (e) {
-          if (!(e instanceof ApiError && e.status === 409)) throw e;
-          await refresh();
-          next = await patchOnce(patch);
-        }
-        latest.current = next;
-        onChange(next);
-        const { pendingPrefill: savedPrefill, ...values } = recallDraft(app.id);
-        if (savedPrefill) rememberDraft(app.id, values);
-        setSaveState("saved");
-        setSavedAt(new Date());
-        setSaveError(null);
-        return true;
-      } catch (e) {
-        queue.current = { ...patch, ...queue.current };
-        failed.current = true;
-        setSaveState("error");
-        setSaveError(e);
-        return false;
-      }
-    },
-    [app.id, onChange, patchOnce, refresh],
-  );
+  const save = useCallback(async (patch: ApplicationFormPatch): Promise<boolean> => {
+    setSaveState("saving");
+    try {
+      const next = checkApplication(await call(clientApi.PATCH("/client/applications/{application_id}", {
+        params: { path: { application_id: app.id }, header: { "If-Match": `"${baseVersion.current}"` } },
+        body: patch, headers: { "Content-Type": "application/merge-patch+json" },
+      })), app.id);
+      if (!activeEditor.current || epoch.current !== getSessionEpoch()) return false;
+      if (next.version >= latest.current.version) latest.current = next;
+      baseVersion.current = next.version;
+      onChange(next);
+      sendingPatch.current = null;
+      persist();
+      return true;
+    } catch (error) {
+      queue.current = { ...patch, ...queue.current };
+      sendingPatch.current = null;
+      if (activeEditor.current && epoch.current === getSessionEpoch()) failSave(error);
+      return false;
+    }
+  }, [app.id, onChange, persist, failSave]);
 
-  const putPrefs = useCallback(
-    (preferences: AssessmentPreferences) =>
-      call(
-        assessmentApi.PUT("/client/applications/{application_id}/assessment-input", {
-          params: { path: { application_id: latest.current.id }, header: { "If-Match": `"${latest.current.version}"` } },
-          body: { schema_version: 1, preferences },
-        }),
-      ),
-    [],
-  );
-
-  const savePrefs = useCallback(
-    async (preferences: AssessmentPreferences): Promise<boolean> => {
-      setSaveState("saving");
-      try {
-        let saved;
-        try {
-          saved = await putPrefs(preferences);
-        } catch (e) {
-          if (!(e instanceof ApiError && e.status === 409)) throw e;
-          await refresh();
-          saved = await putPrefs(preferences);
-        }
+  const savePrefs = useCallback(async (preferences: AssessmentPreferences): Promise<boolean> => {
+    setSaveState("saving");
+    try {
+      const saved = await call(assessmentApi.PUT("/client/applications/{application_id}/assessment-input", {
+        params: { path: { application_id: app.id }, header: { "If-Match": `"${baseVersion.current}"` } },
+        body: { schema_version: 1, preferences },
+      }));
+      if (!activeEditor.current || epoch.current !== getSessionEpoch()) return false;
+      if (!Number.isSafeInteger(saved.version)) throw new ApiError(502, "Сервер не подтвердил версию сохранённых параметров.");
+      baseVersion.current = saved.version;
+      if (saved.version >= latest.current.version) {
         latest.current = { ...latest.current, version: saved.version };
         onChange(latest.current);
-        setSaveState("saved");
-        setSavedAt(new Date());
-        setSaveError(null);
-        return true;
-      } catch (e) {
-        prefsQueue.current ??= preferences;
-        failed.current = true;
-        setSaveState("error");
-        setSaveError(e);
-        return false;
       }
-    },
-    [onChange, putPrefs, refresh],
-  );
+      sendingPrefs.current = null;
+      persist();
+      return true;
+    } catch (error) {
+      prefsQueue.current ??= preferences;
+      sendingPrefs.current = null;
+      if (activeEditor.current && epoch.current === getSessionEpoch()) failSave(error);
+      return false;
+    }
+  }, [app.id, onChange, persist, failSave]);
 
   const flush = useCallback(async (): Promise<boolean> => {
     window.clearTimeout(timer.current);
-    while (!failed.current && (inflight.current || queue.current || prefsQueue.current)) {
+    let wrote = false;
+    while (activeEditor.current && !failed.current && epoch.current === getSessionEpoch() && (inflight.current || queue.current || prefsQueue.current)) {
       if (inflight.current) {
-        await inflight.current;
+        if (!(await inflight.current)) return false;
+        wrote = true;
         continue;
       }
       if (queue.current) {
         const patch = queue.current;
         queue.current = null;
+        sendingPatch.current = patch;
         inflight.current = save(patch);
       } else {
         const preferences = prefsQueue.current!;
         prefsQueue.current = null;
+        sendingPrefs.current = preferences;
         inflight.current = savePrefs(preferences);
       }
-      inflight.current = inflight.current.finally(() => {
-        inflight.current = null;
-      });
+      inflight.current = inflight.current.finally(() => { inflight.current = null; });
     }
-    return !failed.current;
+    if (!activeEditor.current || failed.current || epoch.current !== getSessionEpoch()) return false;
+    if (invalidFields.current.size) { setSaveState("dirty"); return false; }
+    if (wrote) { setSaveState("saved"); setSavedAt(new Date()); setSaveError(null); }
+    return true;
   }, [save, savePrefs]);
 
   useEffect(() => {
-    call(assessmentApi.GET("/client/applications/{application_id}/assessment-input", { params: { path: { application_id: app.id } } }))
-      .then((env) => setPrefs(env.assessment_input.preferences ?? {}))
-      .catch(() => setPrefs(null));
+    const request = new AbortController();
+    call(assessmentApi.GET("/client/applications/{application_id}/assessment-input", { params: { path: { application_id: app.id } }, signal: request.signal }))
+      .then((env) => { if (!request.signal.aborted && !prefsEdited.current) setPrefs(env.assessment_input.preferences ?? {}); })
+      .catch(() => { if (!request.signal.aborted && !prefsEdited.current) setPrefs(null); });
+    return () => request.abort();
   }, [app.id]);
 
+  const startDirty = useCallback(() => {
+    if (!queue.current && !prefsQueue.current && !inflight.current && !conflictRef.current) baseVersion.current = latest.current.version;
+    if (!conflictRef.current) { failed.current = false; setSaveState("dirty"); setSaveError(null); }
+  }, []);
+
   const updatePrefs = useCallback((next: AssessmentPreferences) => {
+    startDirty();
+    prefsEdited.current = true;
     setPrefs(next);
     prefsQueue.current = next;
-    failed.current = false;
+    persist();
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => void flush(), 900);
-  }, [flush]);
+    if (!conflictRef.current) timer.current = window.setTimeout(() => void flush(), 900);
+  }, [flush, persist, startDirty]);
 
   const retry = () => {
+    if (conflictRef.current) return;
     failed.current = false;
     void flush();
   };
 
-  useEffect(() => () => void flush(), [flush]);
   useEffect(() => {
-    if (pendingPrefill) void flush();
-  }, [flush, pendingPrefill]);
+    if (hasRecovered && !conflictRef.current) void flush();
+    return () => window.clearTimeout(timer.current);
+  }, [flush, hasRecovered]);
+
+  useEffect(() => {
+    function warn(event: BeforeUnloadEvent) {
+      if (queue.current || prefsQueue.current || inflight.current || invalidFields.current.size) { event.preventDefault(); event.returnValue = ""; }
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, []);
+
+  const update = useCallback((next: Partial<FormState>, patch: ApplicationFormPatch | null) => {
+    startDirty();
+    formRef.current = { ...formRef.current, ...next };
+    setForm(formRef.current);
+    for (const key of Object.keys(next) as (keyof FormState)[]) {
+      if (patch) invalidFields.current.delete(key);
+      else invalidFields.current.add(key);
+    }
+    if (patch) queue.current = { ...queue.current, ...patch };
+    else if (queue.current) {
+      const keys = { amount: "amount", term: "term_months", purpose: "purpose", description: "purpose_description" } as const;
+      for (const key of Object.keys(next) as (keyof FormState)[]) delete queue.current[keys[key]];
+      if (!Object.keys(queue.current).length) queue.current = null;
+    }
+    persist();
+    window.clearTimeout(timer.current);
+    if (queue.current && !conflictRef.current) timer.current = window.setTimeout(() => void flush(), 700);
+  }, [flush, persist, startDirty]);
 
   useEffect(() => {
     if (form.purpose === undefined && product?.purpose_tags.length === 1) update({ purpose: product.purpose_tags[0] }, { purpose: product.purpose_tags[0] });
-  }, [product]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [form.purpose, product, update]);
 
-  function update(next: Partial<FormState>, patch: ApplicationFormPatch | null) {
-    setForm((f) => {
-      const merged = { ...f, ...next };
-      rememberDraft(app.id, { ...merged, pendingPrefill: recallDraft(app.id).pendingPrefill });
-      return merged;
-    });
-    if (!patch) return;
-    queue.current = { ...queue.current, ...patch };
-    failed.current = false;
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => void flush(), 700);
+  function discardConflict() {
+    if (!window.confirm("Отбросить локальные изменения и загрузить серверную версию?")) return;
+    queue.current = null;
+    prefsQueue.current = null;
+    invalidFields.current.clear();
+    forgetDraft(app.id);
+    window.location.reload();
   }
 
   const purposes = product ? purposeOrder.filter((p) => product.purpose_tags.includes(p)) : purposeOrder;
@@ -426,7 +477,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
         call(clientApi.POST("/client/applications/{application_id}/submit", { params: { path: { application_id: latest.current.id }, header: { "Idempotency-Key": key } } })),
       );
     });
-    if (result) onChange(result);
+    if (result) { forgetDraft(app.id); onChange(result); }
   }
 
   function openAssistance() {
@@ -441,8 +492,9 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
     setCompanyUpdated(false);
     const updated = await companyUpdate.run(async () => {
       const { profile } = await call(clientApi.GET("/client/company"));
+      if (conflictRef.current) return false;
+      startDirty();
       queue.current = { ...queue.current, company: profile };
-      failed.current = false;
       return flush();
     });
     if (updated) setCompanyUpdated(true);
@@ -504,7 +556,8 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
         saveState={saveState}
         savedAt={savedAt}
         saveError={saveError}
-        onRetry={retry}
+        onRetry={conflict ? undefined : retry}
+        onDiscardConflict={conflict ? discardConflict : undefined}
         onDelete={remove}
         onAssistance={openAssistance}
         assistanceBusy={help.busy}
@@ -647,25 +700,35 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
 
 type ToolbarProps = {
   canDelete: boolean;
-  saveState: "idle" | "saving" | "saved" | "error";
+  saveState: "idle" | "dirty" | "saving" | "saved" | "error";
   savedAt: Date | null;
   saveError: unknown;
-  onRetry: () => void;
+  onRetry?: () => void;
+  onDiscardConflict?: () => void;
   onDelete: () => Promise<string | null>;
   onAssistance: () => void;
   assistanceBusy: boolean;
   assistanceError: unknown;
 };
 
-function DraftToolbar({ canDelete, saveState, savedAt, saveError, onRetry, onDelete, onAssistance, assistanceBusy, assistanceError }: ToolbarProps) {
+function DraftToolbar({ canDelete, saveState, savedAt, saveError, onRetry, onDiscardConflict, onDelete, onAssistance, assistanceBusy, assistanceError }: ToolbarProps) {
   const [confirming, setConfirming] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const del = useAction();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
+  useEffect(() => {
+    if (confirming) { cancel.current?.focus(); restoreFocus.current = true; }
+    else if (restoreFocus.current) { trigger.current?.focus(); restoreFocus.current = false; }
+  }, [confirming]);
   const status =
     saveState === "saving"
       ? "Сохраняем…"
-      : saveState === "error"
-        ? "Изменения не сохранились"
+      : saveState === "dirty"
+        ? "Есть несохранённые изменения"
+        : saveState === "error"
+          ? "Изменения не сохранились"
         : savedAt
           ? `Сохранено в ${savedAt.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}`
           : "Изменения сохраняются автоматически";
@@ -691,16 +754,17 @@ function DraftToolbar({ canDelete, saveState, savedAt, saveError, onRetry, onDel
             </button>
           )}
           {canDelete && !confirming && (
-            <button type="button" className="btn btn-quiet btn-sm" onClick={() => setConfirming(true)}>
+            <button type="button" ref={trigger} className="btn btn-quiet btn-sm" onClick={() => setConfirming(true)}>
               Удалить черновик
             </button>
           )}
         </div>
       </div>
       {saveState === "error" && <ErrorNote error={saveError} onRetry={onRetry} />}
+      {onDiscardConflict && <button type="button" className="btn btn-secondary btn-sm" onClick={onDiscardConflict}>Загрузить серверную версию</button>}
       <ErrorNote error={assistanceError} onRetry={onAssistance} />
       {confirming && (
-        <div className="note note-danger" role="alertdialog" aria-labelledby="delete-draft-title">
+        <div className="note note-danger" role="group" aria-labelledby="delete-draft-title">
           <p id="delete-draft-title">
             <strong>Удалить черновик?</strong> Черновик и приложенные файлы удалятся без возможности восстановления.
           </p>
@@ -708,7 +772,7 @@ function DraftToolbar({ canDelete, saveState, savedAt, saveError, onRetry, onDel
             <button type="button" className="btn btn-danger btn-sm" disabled={del.busy} onClick={() => void confirmDelete()}>
               {del.busy ? "Удаляем…" : "Удалить"}
             </button>
-            <button type="button" className="btn btn-quiet btn-sm" disabled={del.busy} onClick={() => setConfirming(false)}>
+            <button type="button" ref={cancel} className="btn btn-quiet btn-sm" disabled={del.busy} onClick={() => setConfirming(false)}>
               Отмена
             </button>
           </div>

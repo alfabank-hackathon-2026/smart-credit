@@ -1,13 +1,14 @@
 import type { Problem } from "./types";
 
 export class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-    readonly code?: string,
-    readonly traceId?: string,
-  ) {
+  readonly status: number;
+  readonly code?: string;
+  readonly traceId?: string;
+  constructor(status: number, message: string, code?: string, traceId?: string) {
     super(message);
+    this.status = status;
+    this.code = code;
+    this.traceId = traceId;
   }
 }
 
@@ -47,7 +48,11 @@ const codeMessages: Record<string, string> = {
 };
 
 function isProblem(value: unknown): value is Problem {
-  return typeof value === "object" && value !== null && "status" in value && "title" in value;
+  if (typeof value !== "object" || value === null) return false;
+  const p = value as Record<string, unknown>;
+  return typeof p.status === "number" && Number.isInteger(p.status) && typeof p.title === "string" &&
+    typeof p.code === "string" && typeof p.trace_id === "string" &&
+    (p.detail === undefined || typeof p.detail === "string");
 }
 
 export function toApiError(error: unknown, response?: Response): ApiError {
@@ -70,10 +75,22 @@ export async function call<T>(request: Promise<Result<T>>): Promise<T> {
   try {
     result = await request;
   } catch (error) {
+    if (error instanceof SyntaxError) throw new ApiError(502, "Сервер вернул некорректный JSON. Повторите позже.");
     throw toApiError(error);
   }
   if (!result.response.ok) throw toApiError(result.error, result.response);
+  if (result.response.status !== 204 && result.response.status !== 205 &&
+      (result.data === undefined || result.data === null || typeof result.data !== "object")) {
+    throw new ApiError(502, "Сервер вернул некорректный ответ. Повторите позже.");
+  }
   return result.data as T;
+}
+
+export function assertPage<T extends { items: unknown[]; next_cursor?: string | null }>(page: T): T {
+  if (!Array.isArray(page.items) || (page.next_cursor != null && typeof page.next_cursor !== "string")) {
+    throw new ApiError(502, "Сервер вернул некорректный список. Повторите позже.");
+  }
+  return page;
 }
 
 export function errorMessage(error: unknown): string {

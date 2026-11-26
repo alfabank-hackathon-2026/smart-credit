@@ -46,7 +46,9 @@ export function AssistanceRequestStart({ draftId, initial, request, children }: 
         .then((envelope) => envelope.assessment_input.preferences).catch(() => undefined),
     ]).then(([application, preferences]) => {
       if (!current) return;
-      const unsaved = recallDraft(application.id);
+      const cached = recallDraft(application.id);
+      if (cached.pendingPrefill || cached.pendingPrefs) throw new ApiError(409, "В черновике есть несохранённые изменения. Вернитесь к заявке и завершите сохранение перед запросом помощи.");
+      const unsaved = cached.baseVersion === application.version ? cached : {};
       const need = {
         purpose: unsaved.purpose,
         purpose_description: application.purpose_description ?? unsaved.description,

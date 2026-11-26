@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { bankApi } from "../../api/http";
-import { call } from "../../api/problem";
+import { assertPage, call } from "../../api/problem";
 import type { BankStatus, CaseListItem, Product } from "../../api/types";
 import { useSession } from "../../auth/session";
 import { Select, Badge, ErrorNote, Loading, useAction, useTitle } from "../../components/ui";
@@ -31,14 +31,14 @@ export function QueuePage() {
 
   const loadOverview = useCallback(async () => {
     try {
-      const overview = await call(bankApi.GET("/backoffice/applications", { params: { query: { limit: 100 } } }));
+      const overview = assertPage(await call(bankApi.GET("/backoffice/applications", { params: { query: { limit: 100 } } })));
       setAll({ items: overview.items, partial: !!overview.next_cursor });
     } catch {
       // The list remains usable while an overview request fails.
     }
   }, []);
   useEffect(() => void loadOverview(), [loadOverview]);
-  usePolling(loadOverview, 8000, true);
+  usePolling(loadOverview, 30_000, true);
 
   const loadProducts = useCallback(async () => {
     try {
@@ -121,12 +121,13 @@ function QueueResults({ status, assignee, productId, stale, me }: { status?: Ban
   const [cursor, setCursor] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
   const loadedPages = useRef(1);
+  const [pollInterval, setPollInterval] = useState(8_000);
   const requestVersion = useRef(0);
   const loadingMore = useRef(false);
   const pager = useAction();
 
   const fetchPage = useCallback((cursor?: string) =>
-    call(bankApi.GET("/backoffice/applications", { params: { query: { limit: 50, status, assignee, product_id: productId, cursor } } })),
+    call(bankApi.GET("/backoffice/applications", { params: { query: { limit: 50, status, assignee, product_id: productId, cursor } } })).then(assertPage),
   [status, assignee, productId]);
 
   const load = useCallback(async () => {
@@ -152,7 +153,7 @@ function QueueResults({ status, assignee, productId, stale, me }: { status?: Ban
     void load();
     return () => { requestVersion.current += 1; };
   }, [load]);
-  usePolling(load, 8000, true);
+  usePolling(load, pollInterval, true);
 
   function more() {
     if (!cursor || loadingMore.current) return;
@@ -161,6 +162,7 @@ function QueueResults({ status, assignee, productId, stale, me }: { status?: Ban
     void pager.run(async () => {
       const page = await fetchPage(cursor);
       loadedPages.current += 1;
+      setPollInterval(Math.min(60_000, 8_000 * loadedPages.current));
       setItems((prev) => appendPage(prev, page.items));
       setCursor(page.next_cursor ?? null);
     }).finally(() => { loadingMore.current = false; });
@@ -173,6 +175,7 @@ function QueueResults({ status, assignee, productId, stale, me }: { status?: Ban
       <ErrorNote error={pager.error} onRetry={more} />
       {!items && !error && <Loading />}
       {rows && rows.length === 0 && <p className="empty panel">Под эти фильтры дел нет.</p>}
+      {items && <div className="form-actions"><button type="button" className="btn btn-secondary btn-sm" disabled={pager.busy} onClick={() => void load()}>Обновить очередь</button><span className="muted">Показано {rows?.length ?? 0}{cursor ? "; есть ещё дела" : ""}. Автообновление до {pollInterval / 1000} сек. при открытой вкладке.</span></div>}
       {rows && rows.length > 0 && (
         <div className="table-wrap panel">
           <table className="cases">

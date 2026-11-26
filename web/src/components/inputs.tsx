@@ -7,7 +7,7 @@ import { acceptsRawInput } from "../lib/applicationValidation";
 import { date, dateTime, MONEY_INPUT_MAX_LENGTH, parseRubles, readRubles, rublesInput, type MoneyInputIssue } from "../lib/format";
 import { documentSource } from "../lib/external";
 import { documentHint, documentLabel } from "../lib/labels";
-import { uuid } from "../lib/util";
+import { makeIntent, type Intent } from "../lib/util";
 import { ErrorNote, Select, useAction } from "./ui";
 
 type BoundedInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "maxLength" | "type"> & {
@@ -53,10 +53,11 @@ type MoneyInputProps = {
   allowNegative?: boolean;
   disabled?: boolean;
   invalid?: boolean;
+  "aria-invalid"?: InputHTMLAttributes<HTMLInputElement>["aria-invalid"];
   "aria-describedby"?: string;
 };
 
-export function MoneyInput({ id, value, onChange, allowNegative, disabled, invalid, "aria-describedby": describedBy }: MoneyInputProps) {
+export function MoneyInput({ id, value, onChange, allowNegative, disabled, invalid, "aria-invalid": ariaInvalid, "aria-describedby": describedBy }: MoneyInputProps) {
   const [text, setText] = useState(rublesInput(value));
   const [rejected, setRejected] = useState<"limit" | "multiline">();
   const focused = useRef(false);
@@ -77,7 +78,7 @@ export function MoneyInput({ id, value, onChange, allowNegative, disabled, inval
           autoComplete="off"
           value={text}
           disabled={disabled}
-          aria-invalid={invalid || undefined}
+          aria-invalid={invalid || ariaInvalid || undefined}
           aria-describedby={description}
           onPaste={(event) => {
             const { value, selectionStart, selectionEnd } = event.currentTarget;
@@ -151,17 +152,22 @@ export function DocumentSlot({ applicationId, type, requirement, legalForm, docu
   const done = attached.length > 0 || requirement?.status === "PROVIDED";
   const source = docType ? documentSource(docType, legalForm) : null;
 
-  async function send(file: File) {
-    if (!docType) return;
+  const attempt = useRef<{ file: File; scope: string; intent: Intent } | null>(null);
+  const scope = JSON.stringify([applicationId, docType, requirement?.id, requirement?.period]);
+  async function send(file: File, retry = false) {
+    if (!docType || upload.busy) return;
+    if (!retry) attempt.current = null;
     const metadataError = documentMetadataError(file);
     if (metadataError) {
       upload.setError(new ApiError(422, metadataError));
       return;
     }
-    const doc = await upload.run(() =>
+    if (!retry || !attempt.current || attempt.current.scope !== scope) attempt.current = { file, scope, intent: makeIntent() };
+    const intent = attempt.current.intent;
+    const doc = await upload.run(() => intent.send((key) =>
       call(
         clientApi.POST("/client/applications/{application_id}/documents", {
-          params: { path: { application_id: applicationId }, header: { "Idempotency-Key": uuid() } },
+          params: { path: { application_id: applicationId }, header: { "Idempotency-Key": key } },
           body: { document_type: docType, file: file as unknown as string },
           bodySerializer: () => {
             const form = new FormData();
@@ -178,8 +184,8 @@ export function DocumentSlot({ applicationId, type, requirement, legalForm, docu
           },
         }),
       ),
-    );
-    if (doc) onUploaded(doc);
+    ));
+    if (doc) { attempt.current = null; onUploaded(doc); }
   }
 
   return (
@@ -222,7 +228,7 @@ export function DocumentSlot({ applicationId, type, requirement, legalForm, docu
             </span>
           ))}
         </div>
-        {upload.error ? <ErrorNote error={upload.error} /> : null}
+        {upload.error ? <ErrorNote error={upload.error} onRetry={attempt.current?.scope === scope ? () => { const current = attempt.current; if (current) void send(current.file, true); } : undefined} /> : null}
       </div>
       {enabled && docType && (
         <>

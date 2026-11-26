@@ -7,6 +7,7 @@ const clientNav = [
   { to: "/cabinet", label: "Мои заявки", end: true },
   { to: "/cabinet/products", label: "Подобрать кредит" },
   { to: "/cabinet/company", label: "Компания" },
+  { to: "/cabinet/assistance", label: "Сопровождение" },
 ];
 
 const bankNav = [{ to: "/bank", label: "Очередь дел", end: true }];
