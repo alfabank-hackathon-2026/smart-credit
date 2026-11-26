@@ -30,6 +30,7 @@ const demoClients = [
 const seedAccounts = [
   { email: "analyst@smart-credit.test", who: "Кредитный аналитик", outcome: "Очередь компаний, решения и история" },
   { email: "admin@smart-credit.test", who: "Администратор", outcome: "Управление заявками" },
+  { email: "agent@smart-credit.test", who: "Кредитный агент", outcome: "Сопровождения, рекомендации и подготовка документов" },
   ...demoCompanies.map((c) => ({ email: c.email, who: c.name, outcome: "Кабинет компании" })),
 ];
 

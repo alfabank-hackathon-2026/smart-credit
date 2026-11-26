@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	caserepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/case"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/audit"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/receive"
 )
 
@@ -207,7 +208,7 @@ func TestApplyInfoProvidedUpdatesCaseAndDeduplicates(t *testing.T) {
 		t.Fatal(err)
 	}
 	input := receive.Input{
-		InfoProvided: true, RequestID: requestID, EventID: eventID,
+		InfoProvided: true, RequestID: requestID, EventID: eventID, AgentParticipation: "CONFIRMED_PACKAGE",
 		ApplicationID: caseID, AggregateVersion: 3,
 		CompanyINN: "1234567890", CompanyName: "Updated",
 		CompanyJSON:   []byte(`{"inn":"1234567890","name":"Updated","revenue_12m":{"amount_kopecks":"500","currency":"RUB"}}`),
@@ -227,6 +228,10 @@ func TestApplyInfoProvidedUpdatesCaseAndDeduplicates(t *testing.T) {
 		t.Fatalf("replayed Apply = %v, %v", applied, err)
 	}
 	assertUpdatedInfoCase(t, ctx, tx, input)
+	items, err := caserepository.New(tx).ListAudit(ctx, audit.Query{CaseID: caseID, Limit: 10})
+	if err != nil || len(items) != 1 || items[0].AgentParticipation == nil || *items[0].AgentParticipation != "CONFIRMED_PACKAGE" || items[0].ActorType != "CLIENT" {
+		t.Fatalf("agent contribution after info replay: items=%+v err=%v", items, err)
+	}
 
 	var requestStatus string
 	var responded bool
@@ -273,12 +278,12 @@ func TestOtherPurposeReachesBankCaseIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	applied, err := New(tx).Apply(ctx, receive.Input{EventID: uuid.New(), ApplicationID: id, AggregateVersion: 1, OrgID: uuid.New(), ClientUserID: uuid.New(), ProductID: productID, ProductVersion: 1, CompanyINN: "7707083893", CompanyName: "Test", CompanyJSON: []byte(`{"inn":"7707083893","name":"Test","registered_at":"2020-01-01","okved":"47.11","revenue_12m":{"amount_kopecks":10000,"currency":"RUB"},"profit_12m":{"amount_kopecks":1000,"currency":"RUB"},"obligations":{"amount_kopecks":0,"currency":"RUB"}}`), FormJSON: formJSON, DocumentsJSON: []byte(`[]`), AmountKopecks: 1000, TermMonths: 12, PurposeTag: "OTHER"})
+	applied, err := New(tx).Apply(ctx, receive.Input{EventID: uuid.New(), ApplicationID: id, AggregateVersion: 1, OrgID: uuid.New(), ClientUserID: uuid.New(), ProductID: productID, ProductVersion: 1, CompanyINN: "7707083893", CompanyName: "Test", CompanyJSON: []byte(`{"inn":"7707083893","name":"Test","registered_at":"2020-01-01","okved":"47.11","revenue_12m":{"amount_kopecks":10000,"currency":"RUB"},"profit_12m":{"amount_kopecks":1000,"currency":"RUB"},"obligations":{"amount_kopecks":0,"currency":"RUB"}}`), FormJSON: formJSON, DocumentsJSON: []byte(`[]`), AmountKopecks: 1000, TermMonths: 12, PurposeTag: "OTHER", SubmissionChannel: "DIRECT"})
 	if err != nil || !applied {
 		t.Fatalf("applied=%v err=%v", applied, err)
 	}
 	got, found, err := caserepository.New(tx).GetCase(ctx, id)
-	if err != nil || !found || got.Application.Purpose != "OTHER" || got.Application.PurposeDescription != description {
+	if err != nil || !found || got.Application.Purpose != "OTHER" || got.Application.PurposeDescription != description || got.SubmissionChannel == nil || *got.SubmissionChannel != "DIRECT" {
 		t.Fatalf("bank application=%+v found=%v err=%v", got.Application, found, err)
 	}
 }

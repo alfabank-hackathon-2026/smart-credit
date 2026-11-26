@@ -13,6 +13,7 @@ import { rub } from "../../lib/format";
 import { registryLinks } from "../../lib/external";
 import { financialBasisLabel, legalFormLabel, taxRegimeLabel, taxRegimesFor, vatStatusLabel } from "../../lib/labels";
 import { etag, isValidInn, useIntent } from "../../lib/util";
+import { CompanyTaxHistory, regimeError, selectedRegimes, taxHistoryError } from "./CompanyTaxHistory";
 import { createDraft, prefillFromParams, prefillToParams } from "./products";
 
 type Basis = NonNullable<CompanyProfile["financial_basis"]>;
@@ -87,7 +88,14 @@ function validate(d: Draft): Errors {
   if (!d.name.trim()) e.name = d.legal_form === "IP" ? "Укажите ФИО предпринимателя, как в ЕГРИП." : "Укажите название, как в ЕГРЮЛ.";
   else if ([...d.name.trim()].length > COMPANY_NAME_MAX_LENGTH) e.name = `Не больше ${COMPANY_NAME_MAX_LENGTH} символов.`;
   if (!/^\d{2}(\.\d{1,2}){0,2}$/.test(d.okved.trim())) e.okved = "Код вида деятельности в формате 10.71 или 47.";
-  if (!isMock && !d.regimes.length) e.regimes = "Отметьте хотя бы один налоговый режим или «Не знаю».";
+  if (!isMock) {
+    const currentError = regimeError(d.legal_form, d.regimes);
+    if (currentError) e.regimes = currentError;
+    const historyError = taxHistoryError(d.tax_periods.slice(0, -1), d.legal_form, d.registered_at, today());
+    if (historyError) e.tax_periods = historyError;
+    const currentEnd = d.tax_periods.at(-1)?.to;
+    if (currentEnd && currentEnd > today()) e.tax_periods = "Окончание последнего налогового периода не может быть в будущем.";
+  }
   for (const field of ["revenue", "profit", "obligations"] as const) {
     if (isMock && d[field] == null) e[field] = "Укажите сумму числом.";
     else if (d[field] === null) e[field] = "Введите сумму числом или оставьте поле пустым.";
@@ -214,9 +222,7 @@ export function CompanyPage() {
   }
 
   function toggleRegime(regime: TaxRegime) {
-    const has = draft!.regimes.includes(regime);
-    const next = has ? draft!.regimes.filter((r) => r !== regime) : regime === "UNKNOWN" ? ["UNKNOWN" as TaxRegime] : [...draft!.regimes.filter((r) => r !== "UNKNOWN"), regime];
-    set("regimes", next);
+    set("regimes", selectedRegimes(draft!.regimes, regime));
   }
 
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -370,6 +376,16 @@ export function CompanyPage() {
                   ))}
                 </Select>
               </Field>
+              <label className="field">Окончание последнего периода, если режим больше не действует
+                <input type="date" min={draft.regime_since || COMPANY_DATE_MIN} max={latestDate} value={draft.tax_periods.at(-1)?.to ?? ""}
+                  onChange={e => set("tax_periods", [...draft.tax_periods.slice(0, -1), {
+                    from: draft.regime_since, regimes: draft.regimes, vat_status: draft.vat_status, to: e.target.value || undefined,
+                  }])} />
+              </label>
+              <CompanyTaxHistory periods={draft.tax_periods.slice(0, -1)} form={form} registered={draft.registered_at} today={latestDate}
+                error={errors.tax_periods} onChange={periods => set("tax_periods", [...periods,
+                  draft.tax_periods.at(-1) ?? { from: draft.regime_since, regimes: draft.regimes, vat_status: draft.vat_status },
+                ])} />
             </fieldset>
           )}
 

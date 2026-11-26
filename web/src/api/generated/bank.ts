@@ -208,6 +208,11 @@ export interface components {
         BankCase: {
             id: components["schemas"]["Id"];
             status: components["schemas"]["BankStatus"];
+            /**
+             * @description Канал первоначальной подачи. Для исторических дел источник может быть неизвестен.
+             * @enum {string}
+             */
+            submission_channel?: "DIRECT" | "AGENT";
             product_id: components["schemas"]["Id"];
             /** @description Снимок исходного продукта заявки. */
             product_name: string;
@@ -340,6 +345,11 @@ export interface components {
             action: string;
             /** @enum {string} */
             actor_type: "SYSTEM" | "ANALYST" | "CLIENT";
+            /**
+             * @description Активное сопровождение на момент события или пакет агента, отправку которого клиент подтвердил для этой операции.
+             * @enum {string}
+             */
+            agent_participation?: "ACTIVE_GRANT" | "CONFIRMED_PACKAGE";
             actor_id?: components["schemas"]["Id"];
             from_status?: components["schemas"]["BankStatus"];
             to_status?: components["schemas"]["BankStatus"];

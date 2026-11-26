@@ -71,7 +71,56 @@ p {
 }
 
 a {
-  color: var(--info);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+main details > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  list-style: none;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+main summary::-webkit-details-marker {
+  display: none;
+}
+
+main details > summary::after {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-inline: auto 4px;
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+main details[open] > summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+
+main a:not([class]) {
+  font-weight: 600;
+}
+
+main a:not([class])::after {
+  content: "";
+  display: inline-block;
+  width: .38em;
+  height: .38em;
+  margin: 0 .18em .1em .42em;
+  border: solid currentColor;
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+}
+
+main a:not([class]):hover {
+  color: var(--red-strong);
 }
 
 code {
@@ -273,7 +322,10 @@ main.page[tabindex="-1"]:focus {
   font: 600 0.95rem/1 var(--text);
   cursor: pointer;
   text-decoration: none;
-  white-space: nowrap;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.25;
   transition: background-color 0.15s, border-color 0.15s;
 }
 
@@ -327,7 +379,7 @@ main.page[tabindex="-1"]:focus {
   width: 100%;
 }
 
-input,
+input:where(:not([type="checkbox"], [type="radio"])),
 select,
 textarea {
   font: inherit;
@@ -403,12 +455,14 @@ textarea:focus-visible {
   border-color: var(--danger);
 }
 
-input[type="checkbox"] {
+input[type="checkbox"],
+.check input[type="radio"] {
   width: 18px;
   min-height: 18px;
   height: 18px;
   accent-color: var(--red-strong);
   margin: 0;
+  padding: 0;
   flex: none;
 }
 
@@ -438,12 +492,14 @@ input[type="checkbox"] {
 }
 
 .field > label {
-  font-weight: 500;
+  font-weight: 600;
   font-size: 0.92rem;
 }
 
 .field-hint,
 .field-error {
+  line-height: 1.45;
+  text-wrap: pretty;
   font-size: 0.85rem;
   color: var(--muted);
 }
@@ -731,20 +787,6 @@ legend {
   margin-top: 26px;
 }
 
-.product-more {
-  min-height: 44px;
-  border: 0;
-  padding: 4px;
-  background: none;
-  color: var(--info);
-  font: 500 0.95rem/1.3 var(--text);
-  cursor: pointer;
-}
-
-.product-more:hover {
-  text-decoration: underline;
-}
-
 .product-details {
   margin: 0;
   padding: 20px clamp(24px, 3vw, 40px) 28px;
@@ -823,6 +865,64 @@ legend {
 .app-row-urgent {
   border-color: color-mix(in srgb, var(--warn) 45%, transparent);
   box-shadow: inset 4px 0 0 var(--warn);
+}
+
+.archive {
+  margin-block: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.archive > summary {
+  padding-block: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.archive-items,
+.loan-list,
+.loan-details,
+.loan-summary,
+.loan-details > .panel,
+.loan-details form {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+}
+
+.loan-list,
+.loan-details {
+  gap: 22px;
+}
+
+.loan-summary,
+.loan-details > .panel {
+  overflow-wrap: anywhere;
+}
+
+.loan-summary > :is(h2, p),
+.loan-details > h1 {
+  text-wrap: balance;
+}
+
+.loan-list > .btn,
+.loan-details > :is(.btn, .back),
+.loan-details form > .btn {
+  justify-self: start;
+}
+
+.loan-filters {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.loan-filters .field {
+  width: min(100%, 16rem);
+}
+
+.loan-details > .back {
+  margin-bottom: 0;
 }
 
 .app-group + .app-group {
@@ -1443,7 +1543,7 @@ legend {
 }
 
 .cases td:first-child a:hover {
-  text-decoration: underline;
+  color: var(--red-strong);
 }
 
 .cases td small {

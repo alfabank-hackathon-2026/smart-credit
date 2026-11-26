@@ -1,6 +1,7 @@
 package receiverepository
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -68,28 +69,35 @@ func mergeDocumentSnapshots(stored, incoming []byte) ([]byte, []*commonpb.Docume
 	if previous == nil {
 		previous = []receive.DocumentSnapshot{}
 	}
-	index := map[string]receive.DocumentSnapshot{}
-	for _, d := range previous {
+	index := map[string]int{}
+	for i, d := range previous {
 		if d.DocumentID == "" {
 			return nil, nil, false, errors.New("stored document without ID")
 		}
-		if old, ok := index[d.DocumentID]; ok && !reflect.DeepEqual(old, d) {
+		if old, ok := index[d.DocumentID]; ok && !reflect.DeepEqual(previous[old], d) {
 			return nil, nil, true, nil
 		}
-		index[d.DocumentID] = d
+		index[d.DocumentID] = i
 	}
 	for _, d := range next {
 		if d.DocumentID == "" {
 			return nil, nil, false, errors.New("incoming document without ID")
 		}
-		if old, ok := index[d.DocumentID]; ok {
+		if i, ok := index[d.DocumentID]; ok {
+			old := previous[i]
+			// Earlier snapshots may lack file metadata that arrived in a later event.
+			old.ContentType = cmp.Or(old.ContentType, d.ContentType)
+			d.ContentType = cmp.Or(d.ContentType, old.ContentType)
+			old.SizeBytes = cmp.Or(old.SizeBytes, d.SizeBytes)
+			d.SizeBytes = cmp.Or(d.SizeBytes, old.SizeBytes)
 			if !reflect.DeepEqual(old, d) {
 				return nil, nil, true, nil
 			}
+			previous[i] = old
 			continue
 		}
+		index[d.DocumentID] = len(previous)
 		previous = append(previous, d)
-		index[d.DocumentID] = d
 	}
 	merged, err := json.Marshal(previous)
 	if err != nil {
@@ -101,7 +109,7 @@ func mergeDocumentSnapshots(stored, incoming []byte) ([]byte, []*commonpb.Docume
 		if !ok || value == 0 {
 			return nil, nil, false, fmt.Errorf("unknown stored document type %q", d.DocumentType)
 		}
-		documents = append(documents, &commonpb.DocumentMetadata{DocumentId: d.DocumentID, DocumentType: commonpb.DocumentType(value), FileName: d.FileName, Sha256: d.SHA256, UploadedAt: timestamppb.New(d.UploadedAt), IsMock: d.IsMock, RequirementId: d.RequirementID, CoveragePeriod: d.CoveragePeriod})
+		documents = append(documents, &commonpb.DocumentMetadata{DocumentId: d.DocumentID, DocumentType: commonpb.DocumentType(value), FileName: d.FileName, Sha256: d.SHA256, ContentType: d.ContentType, SizeBytes: d.SizeBytes, UploadedAt: timestamppb.New(d.UploadedAt), IsMock: d.IsMock, RequirementId: d.RequirementID, CoveragePeriod: d.CoveragePeriod})
 	}
 	return merged, documents, false, nil
 }
@@ -209,7 +217,7 @@ func (r *Repository) applyV2InfoProvided(ctx context.Context, q transaction.Quer
 	if err != nil {
 		return false, fmt.Errorf("update v2 case: %w", err)
 	}
-	if _, err := q.Exec(ctx, insertInfoProvidedAuditQuery, uuid.New(), input.ApplicationID, version, input.EventID.String(), input.RequestID.String()); err != nil {
+	if _, err := q.Exec(ctx, insertInfoProvidedAuditQuery, uuid.New(), input.ApplicationID, version, input.EventID.String(), input.RequestID.String(), input.AgentParticipation); err != nil {
 		return false, fmt.Errorf("audit v2 info: %w", err)
 	}
 	if status == statusValidation {
@@ -299,7 +307,7 @@ func (r *Repository) manualV2Info(ctx context.Context, q transaction.Queryer, in
 	if err != nil {
 		return false, err
 	}
-	if _, err := q.Exec(ctx, insertInfoProvidedAuditQuery, uuid.New(), input.ApplicationID, version, input.EventID.String(), input.RequestID.String()); err != nil {
+	if _, err := q.Exec(ctx, insertInfoProvidedAuditQuery, uuid.New(), input.ApplicationID, version, input.EventID.String(), input.RequestID.String(), input.AgentParticipation); err != nil {
 		return false, err
 	}
 	eventID := uuid.New()

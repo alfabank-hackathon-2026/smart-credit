@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { bankApi, isMock } from "../../api/http";
-import { ApiError, call } from "../../api/problem";
-import type { AnalystDecisionRequest, AuditEntry, BankCase, Candidate, CaseSummary, DocumentType, InfoField, Product } from "../../api/types";
+import { ApiError, assertPage, call } from "../../api/problem";
+import type { AnalystDecisionRequest, BankCase, Candidate, CaseSummary, DocumentType, InfoField, Product } from "../../api/types";
 import { CreditRecommendation } from "./CreditRecommendation";
 import { ClientCommunication } from "./ClientCommunication";
 import { MoneyInput, BoundedInput, TERM_INPUT_LIMIT } from "../../components/inputs";
@@ -11,7 +11,7 @@ import { BankAssessmentPanel, type OfferBasis } from "./AssessmentPanel";
 import { BankPipeline } from "../../components/Pipeline";
 import { Select, Badge, Choices, Dl, ErrorNote, Field, Loading, useAction, useTitle } from "../../components/ui";
 import { BANK_DECISION_COMMENT_MAX, BANK_PUBLIC_REASON_MAX, INFO_REQUEST_MESSAGE_MAX, limitCodePoints } from "../../lib/applicationValidation";
-import { date, dateTime, money, months, rate, rub, caseNumber } from "../../lib/format";
+import { date, dateTime, money, months, rate, rub } from "../../lib/format";
 import {
   actorLabel,
   auditActionLabel,
@@ -21,12 +21,15 @@ import {
   documentLabel,
   infoFieldLabel,
   recommendationLabel,
-  ruleLabel,
+  ruleLabel, financialBasisLabel, legalFormLabel, taxRegimeLabel, vatStatusLabel,
 } from "../../lib/labels";
-import { appendPage, etag, isUuid, useIntent, usePolling } from "../../lib/util";
+import { etag, isUuid, uuid, useIntent, usePolling } from "../../lib/util";
+import { initialTerms, OfferCreditTerms, offerTermsProblem, toOfferTerms } from "./OfferCreditTerms";
+import { useSession } from "../../auth/session";
 import { ScorePanel } from "./Score";
 import { productName, systemMessage } from "../../lib/presentation";
 import { BankCaseServicing } from "./LoanDecision";
+import { useBankPages } from "./useBankPages";
 import { CaseRequest } from "./CaseRequest";
 import "./bank.css";
 
@@ -35,6 +38,11 @@ const settled = new Set(["DISBURSED", "REJECTED", "CANCELLED", "EXPIRED"]);
 
 export function CasePage() {
   const { id = "" } = useParams();
+  return <CaseWorkspace key={id} id={id} />;
+}
+
+function CaseWorkspace({ id }: { id: string }) {
+  const { user } = useSession();
   const [kase, setCase] = useState<BankCase | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [prefill, setPrefill] = useState<Prefill | null>(null);
@@ -42,7 +50,7 @@ export function CasePage() {
 
   const apply = useCallback((next: BankCase) => {
     // A slow poll answer must not roll back a newer case, e.g. the one a decision just returned.
-    setCase((prev) => prev && prev.version > next.version ? prev : next);
+    setCase((prev) => prev && (prev.version > next.version || (prev.version === next.version && prev.audit_version > next.audit_version)) ? prev : next);
   }, []);
 
   const load = useCallback(async () => {
@@ -51,14 +59,12 @@ export function CasePage() {
       apply(next);
       setError(null);
     } catch (e) {
+      if (e instanceof ApiError && [401, 403, 404].includes(e.status)) setCase(null);
       setError(e);
     }
   }, [apply, id]);
 
   useEffect(() => {
-    setCase(null);
-    setPrefill(null);
-    setBasis(null);
     void load();
   }, [load]);
   usePolling(load, 4000, !!kase && !settled.has(kase.status));
@@ -76,7 +82,7 @@ export function CasePage() {
         <div>
           <h1>{kase.company.name}</h1>
           <p className="muted">
-            ИНН {kase.company.inn}, дело № {caseNumber(kase.id)}, получено {dateTime(kase.created_at)}
+            ИНН {kase.company.inn} · Получено {dateTime(kase.created_at)}
           </p>
         </div>
         <span aria-live="polite">
@@ -98,7 +104,7 @@ export function CasePage() {
 
           {!isMock && <BankCaseServicing kase={kase} reload={load} />}
           <AssistantSummary key={kase.version} id={kase.id} />
-          {!isMock && (kase.allowed_actions.includes("DECIDE") || kase.status === "NEEDS_INFO") && (
+          {!isMock && ((user && kase.assignee_id === user.id) || kase.status === "NEEDS_INFO") && (
             <CreditRecommendation
               key={kase.id + ":" + kase.version}
               kase={kase}
@@ -153,7 +159,7 @@ export function CasePage() {
                 <p className="muted">Внешние проверки ещё не выполнены.</p>
               )}
             </div>
-            <div>
+            <div id="case-company" tabIndex={-1}>
               <h2>Анкета клиента</h2>
               <Dl
                 items={[
@@ -162,8 +168,17 @@ export function CasePage() {
                   ["Выручка 12 мес.", money(kase.company.revenue_12m)],
                   ["Прибыль 12 мес.", money(kase.company.profit_12m)],
                   ["Заявленные обязательства", money(kase.company.obligations)],
+                  ...(kase.company.legal_form ? [["Форма бизнеса", legalFormLabel[kase.company.legal_form]] as [string, string]] : []),
+                  ...(kase.company.financial_period ? [["Отчётный период", `${date(kase.company.financial_period.from)} — ${date(kase.company.financial_period.to)}` ] as [string, string]] : []),
+                  ...(kase.company.financial_basis ? [["Основание финансовых данных", financialBasisLabel[kase.company.financial_basis]] as [string, string]] : []),
+                  ...(kase.company.obligations_as_of ? [["Обязательства на дату", date(kase.company.obligations_as_of)] as [string, string]] : []),
                 ]}
               />
+              {!!kase.company.tax_periods?.length && <details><summary>История налоговых режимов</summary>
+                <ul>{kase.company.tax_periods.map((period, i) => <li key={i}>
+                  {date(period.from)} — {period.to ? date(period.to) : "по настоящее время"} · {period.regimes.map(r => taxRegimeLabel[r]).join(", ")} · {vatStatusLabel[period.vat_status]}
+                </li>)}</ul>
+              </details>}
             </div>
           </section>
 
@@ -201,7 +216,7 @@ function AssistantSummary({ id }: { id: string }) {
       {summary && (
         <>
           <p className="assistant-text">{systemMessage(summary.text)}</p>
-          <p className="assistant-source">По данным заявки</p>
+          <p className="assistant-source">{summary.source === "assistant" ? "Подготовлено помощником" : "Подготовлено по шаблону банка"}</p>
         </>
       )}
     </section>
@@ -209,59 +224,18 @@ function AssistantSummary({ id }: { id: string }) {
 }
 
 function Audit({ id, refreshKey }: { id: string; refreshKey: number }) {
-  const [items, setItems] = useState<AuditEntry[] | null>(null);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [error, setError] = useState<unknown>(null);
-  const [attempt, setAttempt] = useState(0);
-  const shown = useRef(0);
-  const pager = useAction();
-
   const page = useCallback(
     (after?: string) =>
-      call(bankApi.GET("/backoffice/applications/{application_id}/audit", { params: { path: { application_id: id }, query: { limit: 100, ...(after ? { cursor: after } : {}) } } })),
+      call(bankApi.GET("/backoffice/applications/{application_id}/audit", { params: { path: { application_id: id }, query: { limit: 100, ...(after ? { cursor: after } : {}) } } })).then(assertPage),
     [id],
   );
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      let p = await page();
-      let all = p.items;
-      while (p.next_cursor && all.length < shown.current) {
-        p = await page(p.next_cursor);
-        all = appendPage(all, p.items);
-      }
-      if (cancelled) return;
-      shown.current = all.length;
-      setItems(all);
-      setCursor(p.next_cursor ?? null);
-      setError(null);
-    })().catch((e) => !cancelled && setError(e));
-    return () => {
-      cancelled = true;
-    };
-  }, [page, refreshKey, attempt]);
-
-  function more() {
-    if (!cursor || pager.busy) return;
-    void pager.run(async () => {
-      const p = await page(cursor);
-      setItems((prev) => {
-        const next = appendPage(prev, p.items);
-        shown.current = next.length;
-        return next;
-      });
-      setCursor(p.next_cursor ?? null);
-    });
-  }
+  const { items, cursor, error, load, more, pager } = useBankPages(page, 0, refreshKey);
 
   return (
     <section className="panel" id="timeline" tabIndex={-1} aria-labelledby="timeline-title">
       <h2 id="timeline-title">История дела</h2>
-      <ErrorNote error={error} onRetry={() => {
-        setError(null);
-        setAttempt((previous) => previous + 1);
-      }} />
+      <ErrorNote error={error} onRetry={load} />
       {!items && !error && <Loading label="Загружаем историю…" />}
       {items && items.length === 0 && <p className="muted">Записей пока нет.</p>}
       {items && (
@@ -273,12 +247,17 @@ function Audit({ id, refreshKey }: { id: string; refreshKey: number }) {
                 <strong>
                   {e.from_status && e.to_status
                     ? `${bankStatusLabel[e.from_status]} → ${bankStatusLabel[e.to_status]}`
-                    : (auditActionLabel[e.action] ?? (e.to_status ? bankStatusLabel[e.to_status] : "Заявка обновлена"))}
+                    : (auditActionLabel[e.action] ?? (e.to_status ? bankStatusLabel[e.to_status] : e.action === "SECURITY_REVIEWED" ? "Проверено обеспечение" : e.action))}
                 </strong>
                 <p>{e.actor_type === "ANALYST" ? e.reason : systemMessage(e.reason)}</p>
+                {e.agent_participation === "CONFIRMED_PACKAGE" && (
+                  <p>{e.action === "INFO_PROVIDED" ? "Клиент подтвердил отправку пакета агента для этого ответа." : "Клиент подтвердил подачу заявки с пакетом агента."}</p>
+                )}
+                {e.agent_participation === "ACTIVE_GRANT" && <p>В момент {e.action === "INFO_PROVIDED" ? "ответа" : "подачи"} действовало сопровождение агента.</p>}
                 <small>
                   {actorLabel[e.actor_type]}
                 </small>
+                {e.actor_id && <details><summary>Идентификатор участника</summary><code>{e.actor_id}</code></details>}
               </div>
             </li>
           ))}
@@ -354,7 +333,7 @@ const outcomes: { value: Outcome; label: string; hint: string }[] = [
 ];
 
 const infoFields = Object.keys(infoFieldLabel) as InfoField[];
-const documentTypes: DocumentType[] = ["BANK_STATEMENT", "BUSINESS_PLAN"];
+const documentTypes = Object.keys(documentLabel) as DocumentType[];
 
 function limitDecisionText(value: string, max: number): string {
   return limitCodePoints(value.replaceAll("\0", ""), max);
@@ -370,7 +349,10 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
   const [products, setProducts] = useState<Product[] | null>(null);
   const [requirementIds, setRequirementIds] = useState<string[]>([]);
   const plan = kase.requirements_plan;
-  const selectedRequirements = plan?.items.filter((item) => requirementIds.includes(item.id)).map((item) => item.id);
+  const requestable = (item: (NonNullable<BankCase["requirements_plan"]>)["items"][number]) => item.kind !== "DOCUMENT" || item.status === "MISSING";
+  const selectedRequirements = plan?.items.filter((item) => requestable(item) && requirementIds.includes(item.id)).map((item) => item.id);
+  const [terms, setTerms] = useState(() => initialTerms(kase));
+  const [productsError, setProductsError] = useState<unknown>(null);
   const [productId, setProductId] = useState(kase.product_id);
   const [otherProduct, setOtherProduct] = useState("");
   const [amount, setAmount] = useState<number | null>(kase.application.amount.amount_kopecks);
@@ -384,13 +366,17 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
   const [shown, setShown] = useState(false);
   const [candidateId, setCandidateId] = useState<string | null>(null);
   const act = useAction();
-  const decisionIntent = useIntent();
+  type DecisionAttempt = { body: AnalystDecisionRequest; version: number; key: string };
+  const [attempt, setAttempt] = useState<DecisionAttempt | null>(null);
 
-  useEffect(() => {
-    call(bankApi.GET("/backoffice/products"))
-      .then((r) => setProducts(r.items))
-      .catch(() => setProducts(null));
+  const loadProducts = useCallback(async () => {
+    try {
+      const { items } = await call(bankApi.GET("/backoffice/products"));
+      setProducts(items);
+      setProductsError(null);
+    } catch (e) { setProductsError(e); }
   }, []);
+  useEffect(() => { void loadProducts(); }, [loadProducts]);
 
   function applyCandidate(c: Candidate) {
     const s = c.schedule;
@@ -402,7 +388,7 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
     setTerm(String(s.term_months));
     setRatePct((s.rate_bps / 100).toLocaleString("ru-RU", { maximumFractionDigits: 2 }));
     setPublicReason((r) => r || (same ? "Банк одобрил заявку на запрошенных условиях." : "Банк рассчитал условия, которые бизнес сможет обслуживать по своему денежному потоку."));
-    setComment((cm) => cm || `Подтверждён расчётный вариант ${c.candidate_id.slice(0, 12)}.`);
+    setComment((cm) => cm || `Подтверждён вариант на ${money(rub(s.amount_kopecks), true)}.`);
   }
 
   useEffect(() => {
@@ -413,10 +399,11 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
     }
   }, [prefill?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const calculatedOffer = !!basis || !isMock;
   const candidates = basis?.candidates ?? [];
   const picked = candidates.find((c) => c.candidate_id === candidateId) ?? null;
   const missingTaxHistory = kase.triggered_rules?.includes("TAX_HISTORY_INCOMPLETE");
-  const noCandidateMessage = basis?.freshness === "PENDING"
+  const noCandidateMessage = !basis || basis.freshness === "PENDING"
     ? "Дождитесь завершения расчёта."
     : basis?.freshness === "STALE"
       ? "Оценка устарела. Пересчитайте её, чтобы получить актуальные варианты."
@@ -429,20 +416,25 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
   const withOffer = outcome === "APPROVE" || outcome === "COUNTER";
   const needsReason = outcome === "REJECT" || outcome === "COUNTER";
   const selectedProduct = !products || products.some((product) => product.id === productId) ? productId : "";
-  const finalProduct = selectedProduct === "other" ? otherProduct.trim() : selectedProduct;
+  const finalProduct = picked?.product_id ?? (selectedProduct === "other" ? otherProduct.trim() : selectedProduct);
   const rateBps = parsePercent(ratePct);
   const termN = Number(term);
 
   const problems: { field: string; message: string }[] = [];
   if (!outcome) problems.push({ field: "d-outcome", message: "Выберите решение." });
-  if (withOffer && basis) {
+  if (withOffer && calculatedOffer) {
     if (!candidates.length) problems.push({ field: "d-candidate", message: noCandidateMessage });
-    else if (!picked) problems.push({ field: "d-candidate", message: "Выберите расчётный вариант." });
+    else if (!picked || Date.parse(picked.valid_until) <= Date.now()) problems.push({ field: "d-candidate", message: "Выберите расчётный вариант." });
   } else if (withOffer) {
     if (!isUuid(finalProduct)) problems.push({ field: selectedProduct === "other" ? "d-other" : "d-product", message: "Выберите продукт для предложения." });
     if (amount === null || amount <= 0) problems.push({ field: "d-amount", message: "Укажите сумму предложения." });
-    if (!/^\d+$/.test(term) || termN < 1 || termN > 2147483647) problems.push({ field: "d-term", message: "Укажите целый положительный срок в месяцах." });
+    if (!/^\d+$/.test(term) || termN < 1 || termN > 60) problems.push({ field: "d-term", message: "Укажите срок от 1 до 60 месяцев." });
     if (rateBps === null) problems.push({ field: "d-rate", message: "Укажите ставку, например 19 или 18,5." });
+  }
+  const offerProduct = products?.find(p => p.id === finalProduct);
+  if (withOffer && !isMock) {
+    const problem = offerTermsProblem(terms, offerProduct, termN);
+    if (problem) problems.push({ field: "d-credit-terms", message: problem });
   }
   if (outcome === "REQUEST_INFO") {
     if (!message.trim()) problems.push({ field: "d-msg", message: "Напишите клиенту, что нужно уточнить." });
@@ -470,7 +462,13 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
       outcome,
       comment: comment.trim(),
       ...(outcome !== "REQUEST_INFO" && publicReason.trim() ? { public_reason: publicReason.trim() } : {}),
-      ...(withOffer ? { offer: { product_id: finalProduct, amount: { amount_kopecks: amount!, currency: "RUB" }, term_months: termN, rate_bps: rateBps! } } : {}),
+      ...(withOffer ? { offer: {
+        product_id: finalProduct,
+        amount: rub(picked?.schedule.amount_kopecks ?? amount!),
+        term_months: picked?.schedule.term_months ?? termN,
+        rate_bps: picked?.schedule.rate_bps ?? rateBps!,
+        ...(!isMock ? { credit_terms: toOfferTerms(terms) } : {}),
+      } } : {}),
       ...(outcome === "REQUEST_INFO"
         ? {
             info_request: selectedRequirements
@@ -479,23 +477,33 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
           }
         : {}),
     };
-    const next = await act.run(async () => {
+    await send({ body, version: kase.version, key: uuid() });
+  }
+
+  async function send(command: DecisionAttempt) {
+    await act.run(async () => {
+      setAttempt(command);
       try {
-        return await decisionIntent.send((key) =>
-          call(
-            bankApi.POST("/backoffice/applications/{application_id}/decision", {
-              params: { path: { application_id: kase.id }, header: { "Idempotency-Key": key, "If-Match": etag(kase.version) } },
-              body,
-            }),
-          ),
-        );
+        const next = await call(bankApi.POST("/backoffice/applications/{application_id}/decision", {
+          params: { path: { application_id: kase.id }, header: { "Idempotency-Key": command.key, "If-Match": etag(command.version) } },
+          body: command.body,
+        }));
+        onUpdated(next);
+        setAttempt(null);
       } catch (e) {
-        if (e instanceof ApiError && e.status === 409) void reload();
+        if (e instanceof ApiError && e.status >= 400 && e.status < 500) setAttempt(null);
+        if (e instanceof ApiError && [403, 404, 409, 422].includes(e.status)) void reload();
         throw e;
       }
     });
-    if (next) onUpdated(next);
   }
+
+  if (attempt) return <section className="panel side-panel" id="bank-decision">
+    <h2>Решение</h2>
+    <p role="status">{act.busy ? "Сохраняем решение…" : "Банк не подтвердил получение решения. Можно повторить отправку с теми же данными."}</p>
+    <ErrorNote error={act.error} />
+    {!act.busy && <button type="button" className="btn btn-primary" onClick={() => void send(attempt)}>Повторить отправку решения</button>}
+  </section>;
 
   const toggle = <T,>(list: T[], value: T) => (list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
 
@@ -519,12 +527,15 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
           options={outcomes}
           value={outcome}
           optionClassName={(value, on) => `outcome-opt outcome-${value}${on ? " on" : ""}`}
-          onChange={setOutcome}
+          onChange={value => {
+            setOutcome(value);
+            if (value !== outcome) setCandidateId(null);
+          }}
         />
         {fieldError("d-outcome") && <p id="d-outcome-note" className="field-error">{fieldError("d-outcome")}</p>}
       </fieldset>
 
-      {withOffer && basis && (
+      {withOffer && calculatedOffer && (
         <fieldset id="d-candidate" className="sub-form" tabIndex={-1} aria-describedby={!candidates.length || fieldError("d-candidate") ? "d-candidate-note" : undefined}>
           <legend>Расчётный вариант</legend>
           {candidates.length > 0 ? (
@@ -553,7 +564,7 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
         </fieldset>
       )}
 
-      {withOffer && !basis && (
+      {withOffer && !calculatedOffer && (
         <fieldset className="sub-form">
           <legend>Условия оферты</legend>
           <Field label="Продукт" htmlFor="d-product" hint={selectedProduct ? undefined : "Продукт из заявки сейчас недоступен. Выберите другой из списка."} error={fieldError("d-product")}>
@@ -594,6 +605,10 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
         </fieldset>
       )}
 
+      {withOffer && !isMock && <>
+        <ErrorNote error={productsError} onRetry={loadProducts} />
+        <OfferCreditTerms draft={terms} product={offerProduct} months={termN} error={fieldError("d-credit-terms")} onChange={setTerms} />
+      </>}
       {outcome === "REQUEST_INFO" && (
         <fieldset className="sub-form">
           <legend>Что запросить</legend>
@@ -621,7 +636,7 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
             {plan ? (
               plan.items.map((r) => (
                 <label key={r.id} className="check">
-                  <input type="checkbox" checked={requirementIds.includes(r.id)} onChange={() => setRequirementIds(toggle(requirementIds, r.id))} />
+                  <input type="checkbox" disabled={!requestable(r)} checked={requestable(r) && requirementIds.includes(r.id)} onChange={() => setRequirementIds(toggle(requirementIds, r.id))} />
                   <span>
                     {r.label}
                     {r.period ? ` (${r.period.from} — ${r.period.to})` : ""}

@@ -24,8 +24,9 @@ test.describe("сценарий банк ↔ клиент: запрос данн
     await page.getByRole("button", { name: "Выйти" }).click();
     await expect(page).toHaveURL(/\/login/);
     await loginAs(page, DEMO.clientWarehouse);
-    await expect(page.getByText("Нужны данные").first()).toBeVisible();
-    await page.getByRole("link", { name: /Экспресс-оборотный/ }).first().click();
+    const needsInfo = page.getByRole("link", { name: /Экспресс-оборотный.*Нужны данные/ });
+    await expect(needsInfo).toBeVisible();
+    await needsInfo.click();
     await expect(page.getByText("Пришлите выписку за последние 3 месяца.").first()).toBeVisible();
     await page.locator("#info-COMPANY_REVENUE_12M").fill("20000000");
     await page.getByRole("button", { name: "Отправить ответ банку" }).click();

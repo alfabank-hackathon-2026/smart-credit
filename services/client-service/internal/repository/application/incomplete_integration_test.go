@@ -69,10 +69,12 @@ func TestInfoAfterUploadRetainsFullDocumentSnapshotIntegration(t *testing.T) {
 	if err != nil || current.Status != "NEEDS_INFO" || current.PendingAction != nil {
 		t.Fatal("incomplete answer left NEEDS_INFO")
 	}
-	if _, err := f.repo.AddDocument(t.Context(), model.AddApplicationDocumentParams{
+	content := []byte("updated statement")
+	attached, err := f.repo.AddDocument(t.Context(), model.AddApplicationDocumentParams{
 		OrgID: f.params.OrgID, UserID: f.params.UserID,
-		ApplicationID: f.draft.ID, IdempotencyKey: uuid.New(), DocumentType: "BANK_STATEMENT", FileName: "updated.txt", Content: []byte("updated statement"),
-	}); err != nil {
+		ApplicationID: f.draft.ID, IdempotencyKey: uuid.New(), DocumentType: "BANK_STATEMENT", FileName: "updated.txt", Content: content,
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
 	current, err = f.repo.Get(t.Context(), f.params.OrgID, f.draft.ID)
@@ -88,11 +90,21 @@ func TestInfoAfterUploadRetainsFullDocumentSnapshotIntegration(t *testing.T) {
 	if len(info.GetDocuments()) != 3 || info.GetForm().GetTermMonths() != 18 {
 		t.Fatal("answer lost stored documents or the updated field")
 	}
+	foundUpload := false
 	hasPlan := false
 	for _, document := range info.GetDocuments() {
+		if document.GetDocumentId() == attached.ID.String() {
+			foundUpload = true
+			if document.GetSizeBytes() != int64(len(content)) || document.GetContentType() == "" || document.GetContentType() != attached.ContentType {
+				t.Fatalf("InfoProvided lost upload metadata: size=%d MIME=%q, want %d and %q", document.GetSizeBytes(), document.GetContentType(), len(content), attached.ContentType)
+			}
+		}
 		if document.GetDocumentType() == commonpb.DocumentType_DOCUMENT_TYPE_BUSINESS_PLAN {
 			hasPlan = true
 		}
+	}
+	if !foundUpload {
+		t.Fatal("answer discarded the newly uploaded document")
 	}
 	if !hasPlan {
 		t.Fatal("answer discarded the original business plan")

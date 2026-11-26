@@ -19,7 +19,7 @@ FROM cases
 WHERE id=$1`
 
 const listCaseAuditQuery = `
-SELECT id,action,actor_type,actor_id,details->>'from_status',details->>'to_status',reason,occurred_at
+SELECT id,action,actor_type,actor_id,details->>'from_status',details->>'to_status',reason,occurred_at,details->>'agent_participation'
 FROM audit_log
 WHERE case_id=$1 AND ($2::timestamptz IS NULL OR (occurred_at,id)>($2::timestamptz,$3::uuid))
 ORDER BY occurred_at,id
@@ -52,7 +52,7 @@ func (r *Repository) ListAudit(ctx context.Context, query auditcase.Query) ([]au
 	items := make([]auditcase.Entry, 0, query.Limit)
 	for rows.Next() {
 		var item auditcase.Entry
-		if err = rows.Scan(&item.ID, &item.Action, &item.ActorType, &item.ActorID, &item.FromStatus, &item.ToStatus, &item.Reason, &item.OccurredAt); err != nil {
+		if err = rows.Scan(&item.ID, &item.Action, &item.ActorType, &item.ActorID, &item.FromStatus, &item.ToStatus, &item.Reason, &item.OccurredAt, &item.AgentParticipation); err != nil {
 			return nil, fmt.Errorf("scan audit entry: %w", err)
 		}
 		items = append(items, item)

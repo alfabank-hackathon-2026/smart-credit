@@ -41,6 +41,8 @@ message ApplicationSubmitted {
   bytes assessment_input_json = 9;
   string requirements_reference_date = 8;
   smartcredit.common.AssistanceContext assistance_context = 10;
+  // Set when the client service verified the absence of an active assistance grant.
+  bool direct_submission = 11;
 }
 
 message InfoProvided {

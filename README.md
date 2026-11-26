@@ -7,7 +7,7 @@
 ### 1. Подготовьте компьютер
 
 - Установите и запустите **Docker** с плагином **Docker Compose v2** (Docker Desktop на macOS/Windows, Docker Engine с Compose на Linux). Выделите Docker не меньше 4 CPU и 8 ГБ памяти. На Windows команды ниже выполняйте в WSL2. Если Ollama работает на том же компьютере, ориентируйтесь на 16 ГБ общей памяти и более.
-- Установите **`make`** и **Go** с поддержкой toolchain `1.27.1` из [go.mod](go.mod). Makefile использует Go для миграций и создания демо-учёток. При первом запуске понадобятся интернет и время на образы, модули Go и сборку контейнеров. Node.js и Python отдельно устанавливать не нужно.
+- Установите **`make`** и **Go** с поддержкой toolchain `1.27.1` из [go.mod](go.mod). Makefile использует Go для миграций и создания демо-учёток. Для локальных ключей агента нужны `python3` и `openssl`. При первом запуске понадобятся интернет и время на образы, модули Go и сборку контейнеров.
 - Проверьте `docker compose version`, `go version` и `make --version`. Убедитесь, что доступны порты стенда: `3000` (web), `8000` (Client Gateway), `8001` (Backoffice Gateway), `8080`, `8081`, `8082`, `8083`, `5432`, `9092`, `50051`–`50053`. Их публикация задана в [Compose](deploy/docker-compose.yml); если порт занят, освободите его или измените соответствующую настройку.
 
 ### 2. Создайте локальный `.env`
@@ -33,6 +33,7 @@ AUTH_DEV_ANALYST_PASSWORD=analyst
 | Клиент, отказ | `closing@smart-credit.test` | `client` |
 | Администратор | `admin@smart-credit.test` | `admin` |
 | Аналитик | `analyst@smart-credit.test` | `analyst` |
+| Агент | `agent@smart-credit.test` | Значение `AUTH_DEV_AGENT_PASSWORD` из локального `.env`. Если оно пустое, `make demo-up` сохраняет пароль в `.data/demo-agent-identity/password`. |
 
 ### 3. Установите и проверьте Ollama
 
@@ -75,7 +76,7 @@ AUTH_DEV_ANALYST_PASSWORD=analyst
 make demo-up
 ```
 
-Команда поднимает инфраструктуру, сервисы, `web` и Swagger, применяет миграции и загружает демо-учётки и данные банка. Откройте [кабинет клиента](http://localhost:3000/cabinet), [рабочее место банка](http://localhost:3000/bank) или [Swagger](http://localhost:8081). Адреса соответствуют портам по умолчанию из `.env.example`.
+Команда поднимает инфраструктуру, сервисы, `web` и Swagger, применяет миграции и загружает демо-учётки и данные банка. Откройте [кабинет клиента](http://localhost:3000/cabinet), [сопровождения агента](http://localhost:3000/agent), [рабочее место банка](http://localhost:3000/bank) или [Swagger](http://localhost:8081). Адреса соответствуют портам по умолчанию из `.env.example`.
 
 **Показать полный путь** (так же он проходит на публичном стенде):
 

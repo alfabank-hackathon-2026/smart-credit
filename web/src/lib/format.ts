@@ -103,11 +103,3 @@ export function monthlyPayment(amount: Money, termMonths: number, rateBps: numbe
   const payment = r === 0 ? principal / termMonths : (principal * r) / (1 - Math.pow(1 + r, -termMonths));
   return rub(Math.round(payment));
 }
-
-export function shortId(id: string): string {
-  return id.slice(0, 8);
-}
-
-export function caseNumber(id: string): string {
-  return id.replace(/-/g, "").slice(-8);
-}

@@ -116,7 +116,10 @@ SELECT
     COALESCE(pinned_product.max_amount_kopecks, 0),
     COALESCE(pinned_product.min_term_months, 0),
     COALESCE(pinned_product.max_term_months, 0),
-    active_info_request.requirements
+    active_info_request.requirements,
+    (SELECT details->>'submission_channel' FROM audit_log
+     WHERE case_id=cases.id AND case_version=1 AND action='APPLICATION_SUBMITTED'
+     ORDER BY occurred_at,id LIMIT 1)
 FROM cases
 LEFT JOIN products AS pinned_product
     ON pinned_product.id = cases.product_id AND pinned_product.version = cases.product_version

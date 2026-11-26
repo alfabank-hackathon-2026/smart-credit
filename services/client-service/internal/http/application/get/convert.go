@@ -3,6 +3,7 @@ package get
 import (
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/generated"
+	producthttp "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/product"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
 )
@@ -25,6 +26,10 @@ func ToResponse(value model.Application) generated.ClientApplication {
 		Version:            value.Version,
 		PurposeDescription: &value.PurposeDescription,
 		LoanId:             value.LoanID,
+	}
+	if value.ProductSnapshot != nil {
+		product := producthttp.ToAPI(*value.ProductSnapshot)
+		response.ProductSnapshot = &product
 	}
 	if len(value.Securities) > 0 {
 		response.Securities = &value.Securities

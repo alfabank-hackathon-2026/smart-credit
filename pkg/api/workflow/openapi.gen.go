@@ -126,6 +126,30 @@ func (e RecommendationStatus) Valid() bool {
 	}
 }
 
+// Defines values for RecommendationCheckMissingFields.
+const (
+	Purpose                RecommendationCheckMissingFields = "purpose"
+	PurposeDescription     RecommendationCheckMissingFields = "purpose_description"
+	RequestedAmountKopecks RecommendationCheckMissingFields = "requested_amount_kopecks"
+	RequestedTermMonths    RecommendationCheckMissingFields = "requested_term_months"
+)
+
+// Valid indicates whether the value is a known member of the RecommendationCheckMissingFields enum.
+func (e RecommendationCheckMissingFields) Valid() bool {
+	switch e {
+	case Purpose:
+		return true
+	case PurposeDescription:
+		return true
+	case RequestedAmountKopecks:
+		return true
+	case RequestedTermMonths:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RecommendationInputKind.
 const (
 	NOMATCH  RecommendationInputKind = "NO_MATCH"
@@ -138,6 +162,33 @@ func (e RecommendationInputKind) Valid() bool {
 	case NOMATCH:
 		return true
 	case PRODUCTS:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RecommendationLimitationCode.
+const (
+	AMOUNTABOVEMAX     RecommendationLimitationCode = "AMOUNT_ABOVE_MAX"
+	AMOUNTBELOWMIN     RecommendationLimitationCode = "AMOUNT_BELOW_MIN"
+	PURPOSEUNSUPPORTED RecommendationLimitationCode = "PURPOSE_UNSUPPORTED"
+	TERMABOVEMAX       RecommendationLimitationCode = "TERM_ABOVE_MAX"
+	TERMBELOWMIN       RecommendationLimitationCode = "TERM_BELOW_MIN"
+)
+
+// Valid indicates whether the value is a known member of the RecommendationLimitationCode enum.
+func (e RecommendationLimitationCode) Valid() bool {
+	switch e {
+	case AMOUNTABOVEMAX:
+		return true
+	case AMOUNTBELOWMIN:
+		return true
+	case PURPOSEUNSUPPORTED:
+		return true
+	case TERMABOVEMAX:
+		return true
+	case TERMBELOWMIN:
 		return true
 	default:
 		return false
@@ -216,12 +267,24 @@ type Recommendation struct {
 	GrantId   openapi_types.UUID     `json:"grant_id"`
 	Id        openapi_types.UUID     `json:"id"`
 	Input     RecommendationInput    `json:"input"`
-	Status    RecommendationStatus   `json:"status"`
-	Version   int64                  `json:"version"`
+
+	// NoMatchProducts Причины несовместимости на момент публикации NO_MATCH.
+	NoMatchProducts *[]RecommendationProductMatch `json:"no_match_products,omitempty"`
+	Status          RecommendationStatus          `json:"status"`
+	Version         int64                         `json:"version"`
 }
 
 // RecommendationStatus defines model for Recommendation.Status.
 type RecommendationStatus string
+
+// RecommendationCheck defines model for RecommendationCheck.
+type RecommendationCheck struct {
+	MissingFields []RecommendationCheckMissingFields `json:"missing_fields"`
+	Products      []RecommendationProductMatch       `json:"products"`
+}
+
+// RecommendationCheckMissingFields defines model for RecommendationCheck.MissingFields.
+type RecommendationCheckMissingFields string
 
 // RecommendationInput defines model for RecommendationInput.
 type RecommendationInput struct {
@@ -236,6 +299,24 @@ type RecommendationInput struct {
 // RecommendationInputKind defines model for RecommendationInput.Kind.
 type RecommendationInputKind string
 
+// RecommendationLimitation defines model for RecommendationLimitation.
+type RecommendationLimitation struct {
+	Code RecommendationLimitationCode `json:"code"`
+
+	// Limit Граница суммы в копейках или срока в месяцах.
+	Limit *int64 `json:"limit,omitempty"`
+}
+
+// RecommendationLimitationCode defines model for RecommendationLimitation.Code.
+type RecommendationLimitationCode string
+
+// RecommendationProductMatch defines model for RecommendationProductMatch.
+type RecommendationProductMatch struct {
+	Limitations []RecommendationLimitation `json:"limitations"`
+	ProductId   openapi_types.UUID         `json:"product_id"`
+	ProductName string                     `json:"product_name"`
+}
+
 // RecommendationReview defines model for RecommendationReview.
 type RecommendationReview struct {
 	Comment               *string             `json:"comment,omitempty"`
@@ -245,6 +326,17 @@ type RecommendationReview struct {
 	RecommendationId      openapi_types.UUID  `json:"recommendation_id"`
 	RecommendationVersion int64               `json:"recommendation_version"`
 	Reject                *bool               `json:"reject,omitempty"`
+}
+
+// RecommendationValidationProblem defines model for RecommendationValidationProblem.
+type RecommendationValidationProblem struct {
+	Code                string               `json:"code"`
+	Detail              *string              `json:"detail,omitempty"`
+	RecommendationCheck *RecommendationCheck `json:"recommendation_check,omitempty"`
+	Status              int                  `json:"status"`
+	Title               string               `json:"title"`
+	TraceId             string               `json:"trace_id"`
+	Type                string               `json:"type"`
 }
 
 // Workspace defines model for Workspace.
@@ -265,6 +357,9 @@ type Workspace struct {
 	Profile        externalRef1.CompanyProfile `json:"profile"`
 	ProfileVersion int64                       `json:"profile_version"`
 	Recommendation *Recommendation             `json:"recommendation,omitempty"`
+
+	// RecommendationCheck Проверка текущей потребности по каталогу. Доступна назначенному агенту.
+	RecommendationCheck *RecommendationCheck `json:"recommendation_check,omitempty"`
 }
 
 // AgentStageDocumentMultipartBody defines parameters for AgentStageDocument.

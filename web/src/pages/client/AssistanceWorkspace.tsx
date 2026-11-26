@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { workflowApi } from "../../api/http";
 import type { components } from "../../api/generated/assistance-workflow";
@@ -8,8 +8,15 @@ import { MoneyInput, TermInput } from "../../components/inputs";
 import { Dl, ErrorNote, Field, Loading, Select, useAction, useTitle } from "../../components/ui";
 import { date, dateTime, money, months, rate, rub, moneyInputIssueMessage, type MoneyInputIssue } from "../../lib/format";
 import { limitCodePoints, PURPOSE_DESCRIPTION_MAX, validatePurposeDescription } from "../../lib/applicationValidation";
-import { assistanceHistoryLabel, documentLabel, purposeLabel, purposeOrder, legalFormLabel, taxRegimeLabel, financialBasisLabel } from "../../lib/labels";
+import { assistanceHistoryLabel, documentLabel, purposeLabel, purposeOrder, legalFormLabel, taxRegimeLabel, financialBasisLabel, infoFieldLabel } from "../../lib/labels";
+import { productName } from "../../lib/presentation";
 import { etag, useIntents, usePolling } from "../../lib/util";
+import { MAX_COMPARISON } from "../agent/agentWorkflow";
+import { AssistanceDocumentUpload } from "./AssistanceDocumentUpload";
+import { ReturnForm } from "./ReturnForm";
+import { CreditRequestEditor } from "./CreditRequest";
+import { isCompanyReplyField, mergeRequestedProfile } from "./clientInfoReply";
+import "./clientAssistance.css";
 import { AssistanceNeedForm, NeedSummary } from "./AssistanceNeedForm";
 
 type S = components["schemas"];
@@ -48,7 +55,7 @@ function WorkspaceContents({ id, agent }: { id: string; agent: boolean }) {
     }
   }, [id, agent]);
   useEffect(() => { setWorkspace(null); void load(); return () => { revision.current++; }; }, [load]);
-  usePolling(load, 5000, !action.busy);
+  usePolling(load, 5000, !action.busy && workspace?.assistance.lifecycle !== "CLOSED");
 
   const mutate: Mutation = async (operation, version, body) => {
     await action.run(async () => {
@@ -66,7 +73,7 @@ function WorkspaceContents({ id, agent }: { id: string; agent: boolean }) {
           }
         });
       } catch (e) {
-        if (e instanceof ApiError && [401, 403, 404, 409, 410, 412].includes(e.status)) await load();
+        if (e instanceof ApiError && ([401, 403, 404, 409, 410, 412].includes(e.status) || operation === "recommendations" && e.status === 422)) await load();
         throw e;
       }
       await load();
@@ -80,40 +87,80 @@ function WorkspaceContents({ id, agent }: { id: string; agent: boolean }) {
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
   }
-  if (!workspace) return error ? <ErrorNote error={error} onRetry={load} /> : <Loading label="Загружаем данные сопровождения…" />;
+  const profileIssue = [error, action.error].some(failure => failure instanceof ApiError &&
+    ["COMPANY_NOT_FOUND", "INVALID_PROFILE", "INVALID_COMPANY_PROFILE"].includes(failure.code ?? ""));
+  const profileLink = !agent && profileIssue && <Link to="/cabinet/company">Дополнить профиль компании</Link>;
+  if (!workspace) return error ? <><ErrorNote error={error} onRetry={load} />{profileLink}</> : <Loading label="Загружаем данные сопровождения…" />;
   const active = workspace.assistance.lifecycle === "OPEN";
   const busy = action.busy || !!error;
+  const app = workspace.application;
+  const editable = active && app && !app.pending_action && (app.status === "DRAFT" || app.status === "NEEDS_INFO" && !!app.info_request);
+  if (!active) return <section className="panel">
+    <h2>История работы</h2>
+    {workspace.history?.length ? <ul>{workspace.history.map(entry =>
+      <li key={entry.stage + ":" + entry.resource_id}>{dateTime(entry.occurred_at)} · {assistanceHistoryLabel[entry.stage]}</li>)}</ul>
+      : <p>Подтверждённых действий по заявке ещё нет.</p>}
+  </section>;
+  const recommendation = workspace.recommendation && <RecommendationReview key={workspace.recommendation.id} workspace={workspace} agent={agent} busy={busy} mutate={mutate} />;
   return <div className="assistance-workspace">
-    <ErrorNote error={error} onRetry={load} /><ErrorNote error={action.error} />
+    <ErrorNote error={error} onRetry={load} /><ErrorNote error={action.error} />{profileLink}
+    {workspace.recommendation?.status === "AWAITING_CLIENT" && recommendation}
+    {workspace.change_set && <PackageReview key={workspace.change_set.id} workspace={workspace} agent={agent} busy={busy} mutate={mutate} />}
+    {workspace.recommendation?.status !== "AWAITING_CLIENT" && recommendation}
     <section className="panel"><h2>{workspace.profile.name}</h2><NeedSummary need={workspace.need} />
-      {workspace.application && <p>{agent ? `Заявка № ${workspace.application.id.slice(0, 8)}` : <Link to={`/cabinet/applications/${workspace.application.id}`}>Открыть заявку</Link>} · {workspace.application.stage_label}</p>}
+      {agent && <details><summary>Сведения о компании</summary><Dl items={Object.entries(companyFields(workspace.profile))} /></details>}
+      {workspace.application && <p>{agent ? "Заявка" : <Link to={`/cabinet/applications/${workspace.application.id}`}>Открыть заявку</Link>} · {workspace.application.stage_label}</p>}
       {!agent && active && <details><summary>Уточнить потребность</summary><AssistanceNeedForm key={workspace.need.need_version} initial={workspace.need} busy={busy} button="Сохранить потребность" onSubmit={(need) => void mutate("need", workspace.need.need_version, need)} /></details>}
       {!agent && active && !workspace.application && <button className="btn btn-quiet" disabled={busy} onClick={() => void mutate("complete", workspace.assistance.request_version)}>Завершить подбор без заявки</button>}
     </section>
-    {workspace.recommendation && <RecommendationReview key={workspace.recommendation.id} workspace={workspace} agent={agent} busy={busy} mutate={mutate} />}
-    {agent && active && <RecommendationForm key={`${workspace.need.need_version}:${workspace.profile_version}`} workspace={workspace} busy={busy} mutate={mutate} />}
-    {workspace.change_set && <PackageReview key={workspace.change_set.id} workspace={workspace} agent={agent} busy={busy} mutate={mutate} />}
-    {agent && active && workspace.application && <PackageEditor key={workspace.application.id} workspace={workspace} busy={busy} mutate={mutate} />}
-    {!!workspace.history?.length && <section className="panel"><h2>История сопровождения</h2>{workspace.history.map((entry)=><p key={entry.stage+":"+entry.resource_id}>{dateTime(entry.occurred_at)} · {assistanceHistoryLabel[entry.stage]}</p>)}</section>}
-    {(workspace.application || workspace.prepared_documents.length > 0) && <section className="panel"><h2>Документы</h2>
+    {agent && (!app || app.status === "DRAFT" && !app.pending_action) && <RecommendationForm key={`${workspace.need.need_version}:${workspace.profile_version}`} workspace={workspace} busy={busy} mutate={mutate} />}
+    {agent && editable && <PackageEditor key={app.id} workspace={workspace} busy={busy} mutate={mutate} />}
+    {!!workspace.history?.length && <details className="panel"><summary>История сопровождения</summary>{workspace.history.map((entry)=><p key={entry.stage+":"+entry.resource_id}>{dateTime(entry.occurred_at)} · {assistanceHistoryLabel[entry.stage]}</p>)}</details>}
+    {(app?.documents.length || workspace.prepared_documents.length || (agent && editable)) ? <section className="panel"><h2>Документы</h2>
       {[...(workspace.application?.documents ?? []), ...workspace.prepared_documents].map((document) => <p key={document.id}><button className="btn btn-quiet" disabled={busy} onClick={() => void download(document)}>{document.file_name}</button> · {documentLabel[document.document_type]}{workspace.prepared_documents.some((d) => d.id === document.id) && " · Подготовлен агентом, ещё не применён"}</p>)}
-      {agent && active && workspace.application && <StageUpload disabled={busy} id={id} workspace={workspace} reload={load} />}
-    </section>}
+      {agent && editable && <AssistanceDocumentUpload key={`${app.id}:${app.info_request?.id ?? ""}`} disabled={busy} id={id} workspace={workspace} reload={load} />}
+    </section> : null}
   </div>;
 }
 
 function ProductSummary({ product }: { product: S["Product"] }) {
-  return <Dl items={[["Сумма", `${money(product.min_amount)} — ${money(product.max_amount)}`], ["Срок", `${product.min_term_months}–${months(product.max_term_months)}`], ["Ставка из каталога", product.indicative_rate_bps === undefined ? "Банк определит индивидуально" : `${rate(product.indicative_rate_bps)} годовых, предварительно`], ["Документы", product.required_document_types.map((type) => documentLabel[type]).join(", ") || "Банк уточнит требования"]]} />;
+  return <Dl items={[["Цели кредита", product.purpose_tags.map(p => purposeLabel[p]).join(", ")], ["Сумма", `${money(product.min_amount)} — ${money(product.max_amount)}`], ["Срок", `${product.min_term_months}–${months(product.max_term_months)}`], ["Ставка из каталога", product.indicative_rate_bps === undefined ? "Банк определит индивидуально" : `${rate(product.indicative_rate_bps)} годовых, предварительно`], ["Документы", product.required_document_types.map((type) => documentLabel[type]).join(", ") || "Банк уточнит требования"]]} />;
+}
+
+const needFieldLabel: Record<S["RecommendationCheck"]["missing_fields"][number], string> = {
+  purpose: "цель кредита", purpose_description: "на что пойдут деньги", requested_amount_kopecks: "сумма", requested_term_months: "срок",
+};
+
+function Limitations({ match }: { match: S["RecommendationProductMatch"] }) {
+  function label(item: S["RecommendationLimitation"]) {
+    switch (item.code) {
+      case "PURPOSE_UNSUPPORTED": return "Продукт не финансирует выбранную цель.";
+      case "AMOUNT_BELOW_MIN": return `Запрошенная сумма меньше минимума продукта${item.limit == null ? "" : ` (${money(rub(item.limit), true)})`}.`;
+      case "AMOUNT_ABOVE_MAX": return `Запрошенная сумма превышает максимум продукта${item.limit == null ? "" : ` (${money(rub(item.limit), true)})`}.`;
+      case "TERM_BELOW_MIN": return `Запрошенный срок короче минимального${item.limit == null ? "" : ` (${months(item.limit)})`}.`;
+      case "TERM_ABOVE_MAX": return `Запрошенный срок длиннее максимального${item.limit == null ? "" : ` (${months(item.limit)})`}.`;
+    }
+  }
+  return <ul>{match.limitations.map(item => <li key={item.code}>{label(item)}</li>)}</ul>;
 }
 function RecommendationForm({ workspace: w, busy, mutate }: { workspace: Workspace; busy: boolean; mutate: Mutation }) {
   const [selected, setSelected] = useState<S["ProductChoice"][]>([]);
   const [preferred, setPreferred] = useState("");
   const [kind, setKind] = useState<"PRODUCTS" | "NO_MATCH">("PRODUCTS");
   const [reason, setReason] = useState("");
+  const [matchFilter, setMatchFilter] = useState("all");
+  const check = w.recommendation_check;
+  const matches = new Map(check?.products.map(match => [match.product_id, match]));
+  const filteredProducts = w.products.filter(product => {
+    if (!check || matchFilter === "all") return true;
+    return matchFilter === "limited" ? !!matches.get(product.id)?.limitations.length : !matches.get(product.id)?.limitations.length;
+  });
   const options = selected.filter((choice) => w.products.some((p) =>
-    p.id === choice.product_id && p.version === choice.product_version));
+    p.id === choice.product_id && p.version === choice.product_version && !matches.get(p.id)?.limitations.length));
   const stale = options.length !== selected.length;
-  const canSend = !busy && !!reason.trim() && (kind === "NO_MATCH" || !stale && options.some((p) => p.product_id === preferred));
+  const hasMatch = check?.products.some(product => !product.limitations.length);
+  const canSend = !busy && !check?.missing_fields.length && !!reason.trim() &&
+    (kind === "NO_MATCH" ? !hasMatch : !stale && options.some((p) => p.product_id === preferred));
 
   function choose(next: S["ProductChoice"][]) {
     setSelected(next);
@@ -130,23 +177,47 @@ function RecommendationForm({ workspace: w, busy, mutate }: { workspace: Workspa
         ...(kind === "PRODUCTS" && { selected_product_id: preferred }),
       });
     }}>
+      {!!check?.missing_fields.length && <p className="note note-warn">Клиенту нужно уточнить потребность: {check.missing_fields.map(key => needFieldLabel[key]).join(", ")}.</p>}
+      {kind === "NO_MATCH" && hasMatch && <p className="note note-warn">В каталоге есть подходящие продукты. Выберите один для рекомендации.</p>}
       {kind === "PRODUCTS" && stale && <div className="note note-warn" role="status">
         Каталог изменился. Обновите сравнение и проверьте условия продуктов ещё раз.
         <button type="button" className="btn btn-quiet" onClick={() => choose(options)}>Обновить сравнение</button>
       </div>}
       <Field label="Результат подбора" htmlFor="recommendation-kind"><Select id="recommendation-kind" value={kind} disabled={busy} onChange={(e) => setKind(e.target.value as typeof kind)}><option value="PRODUCTS">Предложить продукты</option><option value="NO_MATCH">Подходящих продуктов нет</option></Select></Field>
-      {kind === "PRODUCTS" && w.products.map((product) => {
+      {kind === "PRODUCTS" && !!check && <Field label="Соответствие потребности" htmlFor="recommendation-filter">
+        <Select id="recommendation-filter" value={matchFilter} onChange={event => setMatchFilter(event.target.value)}>
+          <option value="all">Все продукты</option><option value="fit">Без выявленных ограничений</option><option value="limited">Есть ограничения</option>
+        </Select>
+      </Field>}
+      {kind === "PRODUCTS" && <div className="comparison-products">{!filteredProducts.length && <p>Продуктов для выбранных условий нет.</p>}{filteredProducts.map((product) => {
         const included = selected.some((choice) => choice.product_id === product.id);
-        return <details key={product.id}>
-          <summary>{product.name}</summary><ProductSummary product={product} />
-          <label className="check"><input type="checkbox" disabled={busy || selected.length >= 3 && !included} checked={included}
-            onChange={(e) => choose(e.target.checked
-              ? [...selected, { product_id: product.id, product_version: product.version }]
-              : selected.filter((p) => p.product_id !== product.id))} />Добавить в сравнение (до трёх)</label>
-          {included && <label className="check"><input type="radio" name="recommended-product" checked={preferred === product.id} onChange={() => setPreferred(product.id)} />Рекомендую этот продукт</label>}
+        const match = matches.get(product.id);
+        return <details className="comparison-product" key={product.id}>
+          <summary>
+            <span>{productName(product.name)}</span>
+            {included && <small>{preferred === product.id ? "Рекомендован" : "В сравнении"}</small>}
+            {!included && match && <small>{match.limitations.length ? "Есть ограничения" : check?.missing_fields.length ? "Нужно уточнить потребность" : "Подходит по каталогу"}</small>}
+          </summary>
+          <div className="comparison-body">
+            <ProductSummary product={product} />
+            {!!match?.limitations.length && <Limitations match={match} />}
+            <div className="comparison-choices">
+              <label className="check">
+                <input type="checkbox" disabled={busy || !included && (!!match?.limitations.length || selected.length >= MAX_COMPARISON)} checked={included}
+                  onChange={(e) => choose(e.target.checked
+                    ? [...selected, { product_id: product.id, product_version: product.version }]
+                    : selected.filter((p) => p.product_id !== product.id))} />
+                <span>Добавить в сравнение (до трёх)</span>
+              </label>
+              {included && <label className="check">
+                <input type="radio" name="recommended-product" disabled={busy} checked={preferred === product.id} onChange={() => setPreferred(product.id)} />
+                <span>Рекомендую этот продукт</span>
+              </label>}
+            </div>
+          </div>
         </details>;
-      })}
-      <Field label="Обоснование и ограничения" htmlFor="recommendation-reason"><textarea id="recommendation-reason" value={reason} maxLength={2000} required disabled={busy} onChange={(e) => setReason(limitCodePoints(e.target.value, 1000))} /></Field>
+      })}</div>}
+      <Field label={kind === "PRODUCTS" ? "Почему этот кредит подходит клиенту" : "Почему подходящих кредитов нет"} htmlFor="recommendation-reason" hint="Клиент увидит это пояснение. До 1000 символов."><textarea id="recommendation-reason" value={reason} maxLength={2000} required disabled={busy} onChange={(e) => setReason(limitCodePoints(e.target.value, 1000))} /></Field>
       <p>Рекомендация не означает одобрение банка. Неизвестные данные нужно уточнить у клиента.</p>
       <button className="btn btn-primary" disabled={!canSend}>Передать клиенту</button>
     </form>
@@ -156,17 +227,49 @@ function RecommendationReview({ workspace: w, agent, busy, mutate }: { workspace
   const rec = w.recommendation!;
   const [chosen, setChosen] = useState(rec.input.selected_product_id ?? "");
   const [move, setMove] = useState(false);
-  const [comment, setComment] = useState("");
+  const [returning, setReturning] = useState(false);
   const body = { recommendation_id: rec.id, recommendation_version: rec.version, need_version: w.need.need_version };
-  const different = !!w.application && chosen !== w.application.product_id;
-  return <section className="panel"><h2>Рекомендация · {status[rec.status]}</h2><p>{rec.input.reason}</p><p>Подготовлена {dateTime(rec.created_at)}</p>
-    {rec.input.kind === "NO_MATCH" && <p>Это результат подбора, а не отказ банка. Можно уточнить потребность или продолжить самостоятельно.</p>}
-    {rec.input.options.map((option) => { const product = w.products.find((p) => p.id === option.product_id); return <article key={option.product_id}><h3>{product?.name ?? "Продукт больше недоступен"}</h3>{product && <ProductSummary product={product} />}{!agent && rec.status === "AWAITING_CLIENT" && product && <label className="check"><input type="radio" name="client-product-choice" checked={chosen === option.product_id} onChange={() => setChosen(option.product_id)} />Выбрать этот продукт</label>}</article>; })}
-    {!agent && rec.status === "AWAITING_CLIENT" && <>
-      {different && <label className="check"><input type="checkbox" checked={move} onChange={(e) => setMove(e.target.checked)} />Создать новый черновик и перенести сопровождение. Исходный черновик сохранится; доступ агента к нему прекратится.</label>}
-      <Field label="Комментарий при возврате" htmlFor="recommendation-comment"><textarea id="recommendation-comment" value={comment} maxLength={2000} onChange={(e) => setComment(limitCodePoints(e.target.value, 1000))} /></Field>
-      <div className="form-actions">{rec.input.kind === "PRODUCTS" && <button className="btn btn-primary" disabled={busy || !w.products.some((p) => p.id === chosen) || different && !move} onClick={() => void mutate("recommendation-review", rec.version, { ...body, product_id: chosen, move_assistance: move })}>Подтвердить выбор продукта</button>}<button className="btn btn-secondary" disabled={busy} onClick={() => void mutate("recommendation-review", rec.version, { ...body, reject: true, comment })}>Вернуть агенту</button></div>
-      <p>Подтверждение создаёт или сохраняет черновик. Отправка в банк — отдельное действие.</p>
+  const chosenProduct = w.products.find(product => product.id === chosen);
+  const different = !!w.application && (chosen !== w.application.product_id || chosenProduct?.version !== w.application.product_version);
+  const canChoose = !agent && rec.status === "AWAITING_CLIENT";
+  const canConfirm = canChoose && (!w.application || w.application.status === "DRAFT" && !w.application.pending_action);
+  const hasProducts = rec.input.kind === "PRODUCTS";
+  return <section className="panel">
+    <header><h2>{hasProducts ? "Варианты от агента" : "Подходящих кредитов пока нет"}</h2>
+      <p className="muted">{status[rec.status]} · {dateTime(rec.created_at)}</p>
+    </header>
+    <p className="assistance-text">{rec.input.reason}</p>
+    {rec.status === "REJECTED" && rec.comment && <p className="assistance-text"><strong>Комментарий клиента</strong><br />{rec.comment}</p>}
+    {!hasProducts && <p>Можно уточнить сумму, срок или цель и попросить агента повторить подбор.</p>}
+    {!hasProducts && rec.no_match_products?.map(match => <div key={match.product_id}>
+      <strong>{productName(match.product_name)}</strong><Limitations match={match} />
+    </div>)}
+    {hasProducts && <div className="assistance-products">
+      {rec.input.options.map(option => {
+        const product = w.products.find(p => p.id === option.product_id);
+        return <article className="assistance-option" key={option.product_id}>
+          <h3>{product ? productName(product.name) : "Продукт больше недоступен"}</h3>
+          {option.product_id === rec.input.selected_product_id && <strong>Агент рекомендует</strong>}
+          {product && <ProductSummary product={product} />}
+          {canConfirm && product && <label className="check"><input type="radio" name="client-product-choice"
+            checked={chosen === option.product_id} onChange={() => { setChosen(option.product_id); setMove(false); }} />
+            Выбрать {productName(product.name)}
+          </label>}
+        </article>;
+      })}
+    </div>}
+    {canChoose && <>
+      {canConfirm && hasProducts && different && <label className="check"><input type="checkbox" checked={move} onChange={e => setMove(e.target.checked)} />
+        Создать новый черновик и перенести сопровождение. Старый черновик останется у вас.
+      </label>}
+      {canConfirm && hasProducts && <p className="field-hint">Выбранные условия сохранятся в черновике. Отправить заявку в банк можно отдельно.</p>}
+      <div className="form-actions">{canConfirm && hasProducts && <button className="btn btn-primary"
+        disabled={busy || !w.products.some(p => p.id === chosen) || different && !move}
+        onClick={() => void mutate("recommendation-review", rec.version, { ...body, product_id: chosen, move_assistance: move })}>Подтвердить выбор продукта</button>}
+        {!returning && <button className="btn btn-secondary" disabled={busy} onClick={() => setReturning(true)}>Вернуть агенту</button>}
+      </div>
+      {returning && <ReturnForm id="recommendation-comment" required={false} busy={busy} cancel={() => setReturning(false)}
+        submit={comment => void mutate("recommendation-review", rec.version, { ...body, reject: true, comment })} />}
     </>}
   </section>;
 }
@@ -191,6 +294,7 @@ type MoneyField = "amount" | "revenue" | "profit" | "obligations";
 
 function PackageForm({ workspace: w, busy, mutate, onEdit }: PackageProps & { onEdit: () => void }) {
   const [app] = useState(w.application!);
+  const source = app.form ?? app.draft_fields;
   const [values, setValues] = useState<Record<MoneyField, PackageMoney>>({
     amount: app.form?.amount.amount_kopecks ?? app.draft_fields?.amount?.amount_kopecks,
     revenue: app.company.revenue_12m?.amount_kopecks,
@@ -198,10 +302,13 @@ function PackageForm({ workspace: w, busy, mutate, onEdit }: PackageProps & { on
     obligations: app.company.obligations?.amount_kopecks,
   });
   const [term, setTerm] = useState(String(app.form?.term_months ?? app.draft_fields?.term_months ?? ""));
-  const [purpose, setPurpose] = useState(app.form?.purpose ?? app.draft_fields?.purpose ?? "WORKING_CAPITAL");
+  const [purpose, setPurpose] = useState<S["PurposeTag"] | "">(source?.purpose ?? "");
   const [description, setDescription] = useState(app.form?.purpose_description ?? app.draft_fields?.purpose_description ?? "");
   const [documents, setDocuments] = useState<string[]>([]);
   const [editFinancial, setEditFinancial] = useState(false);
+  const [credit, setCredit] = useState<S["CreditRequest"]>();
+  const [creditValid, setCreditValid] = useState(true);
+  const [copyProfile, setCopyProfile] = useState(false);
   const info = app.status === "NEEDS_INFO";
   if (app.status !== "DRAFT" && !info) return <p>Подготовка пакета доступна в черновике или при запросе данных банка.</p>;
 
@@ -221,12 +328,26 @@ function PackageForm({ workspace: w, busy, mutate, onEdit }: PackageProps & { on
   }
   const descriptionError = validatePurposeDescription(purpose, description);
   const product = w.products.find((p) => p.id === app.product_id);
-  const maxTerm = product?.max_term_months ?? 60;
+  const maxTerm = product?.max_term_months ?? 2147483647;
   const minTerm = product?.min_term_months ?? 1;
   const termError = term && (!/^\d+$/.test(term) || Number(term) < minTerm || Number(term) > maxTerm)
     ? `Укажите срок от ${minTerm} до ${months(maxTerm)}.` : undefined;
-  const invalid = !!(termError || descriptionError || issue("amount") || editFinancial && (issue("revenue") || issue("profit") || issue("obligations")));
-  return <section className="panel"><h2>Подготовить пакет изменений</h2>{app.info_request && <p>Банк запрашивает: {app.info_request.message}</p>}
+  const attachmentOptions = [...app.documents, ...w.prepared_documents];
+  const selectedDocuments = [...new Set([...documents, ...(credit?.securities.flatMap(security => security.document_ids) ?? [])])];
+  const lostAttachment = selectedDocuments.some(id => !attachmentOptions.some(doc => doc.id === id));
+  const profileFields = (app.info_request?.requirements ?? []).map(r => r.field_path).filter(isCompanyReplyField);
+  const requestedProfile = mergeRequestedProfile(app.company, w.profile, profileFields);
+  const company = copyProfile ? requestedProfile.company : app.company;
+  const includeDescription = !!description || !!source?.purpose_description;
+  const empty = !purpose && !includeDescription && values.amount === undefined && !term && !editFinancial && !copyProfile && !credit && !selectedDocuments.length;
+  const invalid = !!(empty || !creditValid || lostAttachment || termError || descriptionError || issue("amount") || editFinancial && (issue("revenue") || issue("profit") || issue("obligations")));
+  return <section className="panel"><h2>Подготовить пакет изменений</h2>{app.info_request && <>
+    <p>Банк запрашивает: {app.info_request.message}</p>
+    <ul>{(app.info_request.requirements?.map(item => item.label) ?? [
+      ...app.info_request.required_fields.map(field => infoFieldLabel[field]),
+      ...app.info_request.required_document_types.map(type => documentLabel[type]),
+    ]).map(label => <li key={label}>{label}</li>)}</ul>
+  </>}
     <form onChange={onEdit} onSubmit={(e) => {
       e.preventDefault();
       if (busy || invalid || app.version !== w.application?.version) return;
@@ -238,20 +359,25 @@ function PackageForm({ workspace: w, busy, mutate, onEdit }: PackageProps & { on
         patch: {
           ...(typeof amount === "number" && { amount: rub(amount) }),
           ...(term.trim() ? { term_months: Number(term) } : {}),
-          purpose, purpose_description: description,
-          ...(editFinancial && { company: {
-            ...app.company,
-            revenue_12m: typeof revenue === "number" ? rub(revenue) : undefined,
-            profit_12m: typeof profit === "number" ? rub(profit) : undefined,
-            obligations: typeof obligations === "number" ? rub(obligations) : undefined,
+          ...(purpose && { purpose }), ...(includeDescription && { purpose_description: description }),
+          ...(credit && { credit_request: credit }),
+          ...((editFinancial || copyProfile) && { company: {
+            ...company,
+            ...(editFinancial && {
+              revenue_12m: typeof revenue === "number" ? rub(revenue) : undefined,
+              profit_12m: typeof profit === "number" ? rub(profit) : undefined,
+              obligations: typeof obligations === "number" ? rub(obligations) : undefined,
+            }),
           } }),
         },
-        document_ids: documents,
+        document_ids: selectedDocuments,
       });
     }}>
-      {moneyField("amount", "Сумма, ₽")}
-      <Field label="Срок, месяцев" htmlFor="package-term" error={termError}><TermInput id="package-term" maxMonths={maxTerm} value={term} onChange={(e) => setTerm(e.target.value)} /></Field>
-      <Field label="Цель" htmlFor="package-purpose"><Select id="package-purpose" value={purpose} onChange={(e) => setPurpose(e.target.value as typeof purpose)}>{purposeOrder.map((key) => <option key={key} value={key}>{purposeLabel[key]}</option>)}</Select></Field>
+      <div className="form-grid">
+        {moneyField("amount", "Сумма, ₽")}
+        <Field label="Срок, месяцев" htmlFor="package-term" error={termError}><TermInput id="package-term" maxMonths={maxTerm} value={term} onChange={(e) => setTerm(e.target.value)} /></Field>
+      </div>
+      <Field label="Цель" htmlFor="package-purpose"><Select id="package-purpose" value={purpose} onChange={(e) => setPurpose(e.target.value as typeof purpose)}><option value="" disabled={!!source?.purpose}>Не указана</option>{purposeOrder.map((key) => <option key={key} value={key}>{purposeLabel[key]}</option>)}</Select></Field>
       <Field label="На что пойдут деньги" htmlFor="package-description" error={descriptionError}><textarea id="package-description" value={description} maxLength={2 * PURPOSE_DESCRIPTION_MAX} onChange={(e) => setDescription(limitCodePoints(e.target.value, PURPOSE_DESCRIPTION_MAX))} /></Field>
       <label className="check"><input type="checkbox" checked={editFinancial} onChange={(e) => setEditFinancial(e.target.checked)} />Предложить уточнение финансовых данных заявки</label>
       <div hidden={!editFinancial}><div className="form-grid">
@@ -259,7 +385,23 @@ function PackageForm({ workspace: w, busy, mutate, onEdit }: PackageProps & { on
         {moneyField("profit", "Прибыль / убыток, ₽")}
         {moneyField("obligations", "Обязательства, ₽")}
       </div></div>
-      {w.prepared_documents.map((document) => <label className="check" key={document.id}><input type="checkbox" checked={documents.includes(document.id)} onChange={(e) => setDocuments(e.target.checked ? [...documents, document.id] : documents.filter((id) => id !== document.id))} />{document.file_name}</label>)}
+      {profileFields.length > 0 && <label className="check">
+        <input type="checkbox" disabled={!!requestedProfile.missing.length} checked={copyProfile} onChange={event => setCopyProfile(event.target.checked)} />
+        {requestedProfile.missing.length ? "Клиенту нужно дополнить запрошенные сведения в профиле компании" : "Включить запрошенные сведения из текущего профиля компании"}
+      </label>}
+      {(source?.credit_request || !!product?.security_kinds?.length || (product?.financing_modes?.length ?? 0) > 1) && <CreditRequestEditor
+        product={product ?? null} request={source?.credit_request} documents={attachmentOptions}
+        onChange={(value, valid) => { onEdit(); setCredit(value); setCreditValid(valid); }} />}
+      {attachmentOptions.length > 0 && <fieldset><legend>Документы для пакета</legend>
+        {attachmentOptions.map(document => <label className="check" key={document.id}>
+          <input type="checkbox" checked={selectedDocuments.includes(document.id)} disabled={credit?.securities.some(security => security.document_ids.includes(document.id))}
+            onChange={e => setDocuments(e.target.checked ? [...documents, document.id] : documents.filter(id => id !== document.id))} />
+          {document.file_name} · {documentLabel[document.document_type]}
+        </label>)}
+      </fieldset>}
+      {lostAttachment && <div className="note note-warn">Один из выбранных документов больше недоступен. Обновите документы обеспечения или загрузите файл заново.
+        <button type="button" className="btn btn-quiet" onClick={() => setDocuments(documents.filter(id => attachmentOptions.some(doc => doc.id === id)))}>Убрать недоступные вложения</button>
+      </div>}
       <p>До подтверждения клиентом действующая заявка не изменится.</p>
       <button className="btn btn-primary" disabled={busy || invalid}>Передать пакет клиенту</button>
     </form>
@@ -267,60 +409,79 @@ function PackageForm({ workspace: w, busy, mutate, onEdit }: PackageProps & { on
 }
 function PackageReview({ workspace: w, agent, busy, mutate }: { workspace: Workspace; agent: boolean; busy: boolean; mutate: Mutation }) {
   const { user } = useSession();
-  const [comment, setComment] = useState("");
+  const [returning, setReturning] = useState(false);
   const p = w.change_set!;
   const a = w.application;
   const patch = p.input.patch ?? {};
-  const changes: [string, ReactNode][] = [];
-  if (patch.amount) changes.push(["Сумма", `${money(p.before.form?.amount ?? p.before.draft_fields?.amount, true)} → ${money(patch.amount, true)}`]);
-  if (patch.term_months !== undefined) changes.push(["Срок", `${months(p.before.form?.term_months ?? p.before.draft_fields?.term_months)} → ${months(patch.term_months)}`]);
-  if (patch.purpose) changes.push(["Цель", `${p.before.form?.purpose ? purposeLabel[p.before.form.purpose] : "Не указана"} → ${purposeLabel[patch.purpose]}`]);
-  if (patch.purpose_description !== undefined) changes.push(["На что пойдут деньги", `${p.before.form?.purpose_description || "Не указано"} → ${patch.purpose_description || "Не указано"}`]);
-  if (patch.company) for (const [field, label] of [["revenue_12m", "Выручка"], ["profit_12m", "Прибыль"], ["obligations", "Обязательства"]] as const) changes.push([label, `${money(p.before.company[field], true)} → ${money(patch.company[field], true)}`]);
-  const actionable = !agent && a && (p.status === "AWAITING_CLIENT" || p.status === "APPLIED" && p.applied_action === "APPLY");
-  function review(action: S["PackageReview"]["action"]) { if (a) void mutate("package-review", p.version, { change_set_id: p.id, change_set_version: p.version, application_version: a.version, action, comment }); }
-  return <section className="panel"><h2>Пакет изменений · {status[p.status]}</h2><Dl items={changes} />
-    {patch.company && <div className="form-grid"><section><h3>Данные компании до изменений</h3><PackageCompany profile={p.before.company} /></section><section><h3>Предлагаемые данные компании</h3><PackageCompany profile={patch.company} /></section></div>}
-    {patch.credit_request && <div className="form-grid"><section><h3>Финансирование и обеспечение до изменений</h3><PackageCredit value={p.before.form?.credit_request ?? p.before.draft_fields?.credit_request} /></section><section><h3>Предлагаемые финансирование и обеспечение</h3><PackageCredit value={patch.credit_request} /></section></div>}
-    {p.documents.map((d) => <p key={d.id}>Документ: {d.file_name} · {documentLabel[d.document_type]}</p>)}
+  const before = p.before.form ?? p.before.draft_fields;
+  const unknown = "Не указано";
+  const rows: [string, string, string][] = [];
+  function compare(label: string, oldValue: string, newValue: string) {
+    if (oldValue !== newValue) rows.push([label, oldValue, newValue]);
+  }
+  if (patch.amount) compare("Сумма кредита", money(before?.amount, true), money(patch.amount, true));
+  if (patch.term_months !== undefined) compare("Срок", months(before?.term_months), months(patch.term_months));
+  if (patch.purpose) compare("Цель", before?.purpose ? purposeLabel[before.purpose] : unknown, purposeLabel[patch.purpose]);
+  if (patch.purpose_description !== undefined) compare("На что пойдут деньги", before?.purpose_description || unknown, patch.purpose_description || unknown);
+  if (patch.company) {
+    const oldFields = companyFields(p.before.company);
+    for (const [label, value] of Object.entries(companyFields(patch.company))) compare(label, oldFields[label], value);
+  }
+  const waiting = p.status === "AWAITING_CLIENT";
+  const saved = p.status === "APPLIED" && p.applied_action === "APPLY";
+  const applicable = !a?.pending_action && (p.input.context === "INFO_RESPONSE"
+    ? a?.status === "NEEDS_INFO" && a.info_request?.id === p.input.request_id : a?.status === "DRAFT");
+  const actionable = !agent && a && applicable && (waiting || saved && p.applied_application_version === a.version);
+  const response = p.input.context === "INFO_RESPONSE";
+  const stateLabel = p.applied_action === "SUBMIT" ? "Заявка отправлена в банк" : p.applied_action === "ANSWER" ? "Ответ отправлен в банк" : status[p.status];
+  function review(action: S["PackageReview"]["action"], comment?: string) {
+    if (a) void mutate("package-review", p.version, { change_set_id: p.id, change_set_version: p.version, application_version: a.version, action, comment });
+  }
+  return <section className="panel">
+    <header><h2>{response ? "Ответ на запрос банка" : "Что предложил агент"}</h2>
+      <p className="muted">{stateLabel} · {dateTime(p.created_at)}</p>
+    </header>
+    {response && a?.info_request?.id === p.input.request_id && a?.info_request && <p className="assistance-text"><strong>Что запросил банк</strong><br />{a.info_request.message}</p>}
+    {p.comment && p.status === "REJECTED" && <p className="assistance-text"><strong>Комментарий клиента</strong><br />{p.comment}</p>}
+    {rows.length > 0 && <table className="assistance-comparison" aria-label="Изменения в заявке">
+      <thead><tr><th scope="col">Данные</th><th scope="col">Было</th><th scope="col">Станет</th></tr></thead>
+      <tbody>{rows.map(([label, oldValue, newValue]) => <tr key={label}><th scope="row">{label}</th><td>{oldValue}</td><td>{newValue}</td></tr>)}</tbody>
+    </table>}
+    {patch.credit_request && <div className="form-grid"><section><h3>Обеспечение и условия до изменений</h3><PackageCredit value={before?.credit_request} documents={p.before.documents} /></section>
+      <section><h3>Предлагаемые условия</h3><PackageCredit value={patch.credit_request} documents={[...p.before.documents, ...p.documents]} /></section></div>}
+    {p.documents.length > 0 && <section><h3>Приложенные документы</h3><ul className="assistance-files">
+      {p.documents.map(d => <li key={d.id}><strong>{d.file_name}</strong><span>{documentLabel[d.document_type]}</span></li>)}
+    </ul></section>}
+    {!rows.length && !patch.credit_request && !p.documents.length && <p>Агент предлагает оставить текущие данные заявки.</p>}
     {actionable && <>
-      <Field label="Комментарий при возврате" htmlFor="package-comment"><textarea id="package-comment" value={comment} maxLength={2000} onChange={(e) => setComment(limitCodePoints(e.target.value, 1000))} /></Field>
-      <div className="form-actions">{p.status === "AWAITING_CLIENT" && <><button className="btn btn-primary" disabled={busy} onClick={() => review("APPLY")}>Подтвердить изменения без отправки</button><button className="btn btn-secondary" disabled={busy} onClick={() => review("REJECT")}>Вернуть агенту</button></>}
-        {p.input.context === "SUBMISSION" ? <button className="btn btn-primary" disabled={busy || user?.can_submit !== true} onClick={() => review("SUBMIT")}>{p.status === "APPLIED" ? "Отправить подтверждённую заявку в банк" : "Подтвердить и отправить в банк"}</button> : <button className="btn btn-primary" disabled={busy} onClick={() => review("ANSWER")}>{p.status === "APPLIED" ? "Отправить подтверждённый ответ банку" : "Подтвердить и ответить банку"}</button>}
-      </div><p>Подтверждение без отправки сохраняет изменения в кабинете. Банк получит их только после явно выбранной отправки.</p>
+      <p className="field-hint">{saved ? (response ? "Пакет ответа подтверждён. Можно отправить его в банк." : "Изменения сохранены в заявке.") : "Можно сохранить изменения для проверки или сразу отправить их в банк."}
+        {!response && user?.can_submit !== true && " Отправка доступна уполномоченному сотруднику компании."}</p>
+      <div className="form-actions">
+        {waiting && <button className="btn btn-primary" disabled={busy} onClick={() => review("APPLY")}>Сохранить без отправки</button>}
+        <button className={saved ? "btn btn-primary" : "btn btn-secondary"} disabled={busy || !response && user?.can_submit !== true}
+          onClick={() => review(response ? "ANSWER" : "SUBMIT")}>{response ? "Отправить ответ в банк" : "Отправить заявку в банк"}</button>
+        {waiting && !returning && <button className="btn btn-quiet" disabled={busy} onClick={() => setReturning(true)}>Вернуть агенту</button>}
+      </div>
+      {waiting && returning && <ReturnForm id="package-comment" required={false} busy={busy} submit={comment => review("REJECT", comment)} cancel={() => setReturning(false)} />}
     </>}
   </section>;
 }
 
-function StageUpload({ id, workspace: w, reload, disabled }: { id: string; workspace: Workspace; reload: () => Promise<void>; disabled: boolean }) {
-  const upload = useAction();
-  const intents = useIntents();
-  const app = w.application!;
-  const types = [...new Set([...(w.products.find((p) => p.id === app.product_id)?.required_document_types ?? []), ...(app.info_request?.required_document_types ?? []), "GUARANTEE_AGREEMENT", "COLLATERAL_DOCUMENT"])] as S["DocumentMetadata"]["document_type"][];
-  const [kind, setKind] = useState(types[0] ?? "BANK_STATEMENT");
-  const [requirement, setRequirement] = useState("");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [file, setFile] = useState<File | null>(null);
-  return <form onSubmit={(e) => { e.preventDefault(); if (!file || disabled) return; void upload.run(async () => {
-    if (file.size === 0 || file.size > 5 * 1024 * 1024) throw new ApiError(422, "Выберите непустой файл до 5 MiB.");
-    await intents(`${kind}:${file.name}:${file.size}:${file.lastModified}:${requirement}:${from}:${to}`).send((key) => call(workflowApi.POST("/agent/assignments/{assignment_id}/workspace/documents", { params: { path: { assignment_id: id }, header: { "Idempotency-Key": key } }, body: { document_type: kind, file: file as unknown as string }, bodySerializer: () => { const form = new FormData(); form.append("document_type", kind); if (requirement) { form.append("requirement_id", requirement); form.append("coverage_from", from); form.append("coverage_to", to); } form.append("file", file); return form; } })));
-    setFile(null); await reload();
-  }); }}>
-    <h3>Подготовить документ для пакета</h3><p>Неподтверждённый документ хранится 24 часа. После истечения срока его нужно загрузить заново.</p>
-    <Field label="Тип документа" htmlFor="agent-document-type"><Select id="agent-document-type" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>{types.map((type) => <option key={type} value={type}>{documentLabel[type]}</option>)}</Select></Field>
-    {!!app.requirements_plan?.items.length && <Field label="Требование" htmlFor="agent-document-requirement"><Select id="agent-document-requirement" value={requirement} onChange={(e) => setRequirement(e.target.value)}><option value="">Документ обеспечения / без периода</option>{app.requirements_plan.items.filter((r) => r.kind === "DOCUMENT").map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}</Select></Field>}
-    {requirement && <><Field label="Период с" htmlFor="agent-document-from"><input type="date" id="agent-document-from" value={from} required onChange={(e) => setFrom(e.target.value)} /></Field><Field label="Период по" htmlFor="agent-document-to"><input type="date" id="agent-document-to" value={to} required onChange={(e) => setTo(e.target.value)} /></Field></>}
-    <input aria-label="Файл документа" type="file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /><ErrorNote error={upload.error} />
-    <button className="btn btn-secondary" disabled={disabled || upload.busy || !file}>Загрузить для подтверждения клиентом</button>
-  </form>;
+function companyFields(p: S["CompanyProfile"]): Record<string, string> {
+  const vat = { UNKNOWN: "не указан", EXEMPT: "освобождение", PAYER: "плательщик" };
+  return {
+    "Название компании": p.name, "ИНН": p.inn, "ОКВЭД": p.okved, "Дата регистрации": date(p.registered_at),
+    "Правовая форма": p.legal_form ? legalFormLabel[p.legal_form] : "Не указано",
+    "Выручка": money(p.revenue_12m, true), "Прибыль / убыток": money(p.profit_12m, true), "Обязательства": money(p.obligations, true),
+    "Долг на дату": date(p.obligations_as_of),
+    "Финансовый период": p.financial_period ? `${date(p.financial_period.from)} — ${date(p.financial_period.to)}` : "Не указан",
+    "Источник данных": p.financial_basis ? financialBasisLabel[p.financial_basis] : "Не указан",
+    "Налоговые периоды": p.tax_periods?.map(period =>
+      `${date(period.from)} — ${period.to ? date(period.to) : "по настоящее время"} · ${period.regimes.map(r => taxRegimeLabel[r]).join(", ")} · НДС: ${vat[period.vat_status]}`
+    ).join("\n") || "Не указаны",
+  };
 }
 
-function PackageCompany({ profile: p }: { profile: S["CompanyProfile"] }) {
-  const unknown = "Не указано";
-  return <><Dl items={[["ИНН", p.inn], ["Название", p.name], ["ОКВЭД", p.okved], ["Дата регистрации", date(p.registered_at)], ["Правовая форма", p.legal_form ? legalFormLabel[p.legal_form] : unknown], ["Выручка", money(p.revenue_12m, true)], ["Прибыль / убыток", money(p.profit_12m, true)], ["Обязательства", money(p.obligations, true)], ["Обязательства на дату", p.obligations_as_of ? date(p.obligations_as_of) : unknown], ["Период финансовых данных", p.financial_period ? `${date(p.financial_period.from)} — ${date(p.financial_period.to)}` : unknown], ["Источник финансовых данных", p.financial_basis ? financialBasisLabel[p.financial_basis] : unknown]]} />
-    <h4>Налоговые периоды</h4>{p.tax_periods?.length ? p.tax_periods.map((period, i) => <p key={i}>{date(period.from)} — {period.to ? date(period.to) : "по настоящее время"} · {period.regimes.map((r) => taxRegimeLabel[r]).join(", ")} · НДС: {{UNKNOWN:"не указан",EXEMPT:"освобождение",PAYER:"плательщик"}[period.vat_status]}</p>) : <p>{unknown}</p>}</>;
-}
-function PackageCredit({ value }: { value?: S["CreditRequest"] }) {
-  return <><p>{value?.financing_mode === "NON_REVOLVING_LINE" ? "Невозобновляемая кредитная линия" : "Разовый кредит"}</p>{value?.securities.map((s, i) => <article key={i}><h4>{s.kind === "GUARANTEE" ? "Поручительство" : "Залог"}</h4><p>{s.provider_name}{s.provider_inn && ` · ИНН ${s.provider_inn}`}</p><p>{s.description}</p><p>Покрытие: {money(s.coverage_amount, true)}</p><p>Документы: {s.document_ids.map((id) => id.slice(0,8)).join(", ") || "Не приложены"}</p></article>)}</>;
+function PackageCredit({ value, documents }: { value?: S["CreditRequest"]; documents: S["DocumentMetadata"][] }) {
+  return <><p>{value?.financing_mode === "NON_REVOLVING_LINE" ? "Невозобновляемая кредитная линия" : "Разовый кредит"}</p>{value?.securities.map((s, i) => <article key={i}><h4>{s.kind === "GUARANTEE" ? "Поручительство" : "Залог"}</h4><p>{s.provider_name}{s.provider_inn && ` · ИНН ${s.provider_inn}`}</p><p>{s.description}</p><p>Покрытие: {money(s.coverage_amount, true)}</p><p>Документы: {s.document_ids.map(id => documents.find(doc => doc.id === id)?.file_name ?? "Файл обеспечения").join(", ") || "Не приложены"}</p></article>)}</>;
 }

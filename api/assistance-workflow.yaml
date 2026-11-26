@@ -340,7 +340,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "./common.yaml#/components/schemas/Problem"
+                  "$ref": "#/components/schemas/RecommendationValidationProblem"
                 }
               }
             }
@@ -843,7 +843,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "./common.yaml#/components/schemas/Problem"
+                  "$ref": "#/components/schemas/RecommendationValidationProblem"
                 }
               }
             }
@@ -1301,7 +1301,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "./common.yaml#/components/schemas/Problem"
+                  "$ref": "#/components/schemas/RecommendationValidationProblem"
                 }
               }
             }
@@ -1677,6 +1677,13 @@
           "comment": {
             "type": "string",
             "maxLength": 1000
+          },
+          "no_match_products": {
+            "description": "Причины несовместимости на момент публикации NO_MATCH.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecommendationProductMatch"
+            }
           }
         },
         "required": [
@@ -1942,6 +1949,10 @@
             "items": {
               "$ref": "./assistance-common.yaml#/components/schemas/AssistanceHistoryItem"
             }
+          },
+          "recommendation_check": {
+            "description": "Проверка текущей потребности по каталогу. Доступна назначенному агенту.",
+            "$ref": "#/components/schemas/RecommendationCheck"
           }
         },
         "required": [
@@ -1951,6 +1962,119 @@
           "profile_version",
           "products",
           "prepared_documents"
+        ]
+      },
+      "RecommendationLimitation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "PURPOSE_UNSUPPORTED",
+              "AMOUNT_BELOW_MIN",
+              "AMOUNT_ABOVE_MAX",
+              "TERM_BELOW_MIN",
+              "TERM_ABOVE_MAX"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Граница суммы в копейках или срока в месяцах."
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "RecommendationProductMatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product_name": {
+            "type": "string"
+          },
+          "limitations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecommendationLimitation"
+            }
+          }
+        },
+        "required": [
+          "product_id",
+          "product_name",
+          "limitations"
+        ]
+      },
+      "RecommendationCheck": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "missing_fields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "purpose",
+                "purpose_description",
+                "requested_amount_kopecks",
+                "requested_term_months"
+              ]
+            }
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecommendationProductMatch"
+            }
+          }
+        },
+        "required": [
+          "missing_fields",
+          "products"
+        ]
+      },
+      "RecommendationValidationProblem": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri-reference"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 599
+          },
+          "code": {
+            "type": "string"
+          },
+          "trace_id": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "recommendation_check": {
+            "$ref": "#/components/schemas/RecommendationCheck"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "trace_id"
         ]
       }
     },

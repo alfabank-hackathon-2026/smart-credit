@@ -4,9 +4,9 @@ import { ApiError } from "../../api/problem";
 import type { AssistanceCase, ChangeSet, NeedFields, PackagePatch, PackageReview, Recommendation } from "../../assistance/model";
 import { demoAssistance, useAssistanceCases } from "../../assistance/useDemo";
 import { useSession } from "../../auth/session";
-import { ErrorNote, Field, Loading, useAction } from "../../components/ui";
-import { isBoundedText, limitCodePoints } from "../../lib/applicationValidation";
-import { caseNumber, dateTime, money, months, rate, rub } from "../../lib/format";
+import { Archive, ErrorNote, Loading, useAction } from "../../components/ui";
+import { ReturnForm } from "./ReturnForm";
+import { dateTime, money, months, rate, rub } from "../../lib/format";
 import { documentLabel, purposeLabel } from "../../lib/labels";
 import { productName } from "../../lib/presentation";
 import { AssistanceNeedForm, ConsentScope, NeedSummary } from "./AssistanceNeedForm";
@@ -24,7 +24,7 @@ export function DemoAssistanceLink({ applicationId }: { applicationId: string })
     <section className="panel next">
       <h2>Помощь агента</h2>
       <p className="next-action">{demoStatus(item)[0]}</p>
-      <Link to={assistanceHref({ id: item.id })}>Открыть запрос о помощи</Link>
+      <Link to={assistanceHref({ id: item.id })} className="btn btn-secondary">{item.stage === "CLOSED" ? "История сопровождения" : "Открыть сопровождение"}</Link>
     </section>
   );
 }
@@ -35,6 +35,18 @@ export function ClientAssistanceDemo({ id, draftId, initial, newRequest }: Assis
   const item = id
     ? cases.find((row) => row.id === id)
     : draftId && !newRequest ? cases.find((row) => row.application?.id === draftId && row.stage !== "CLOSED") : undefined;
+
+  function requestList(rows: AssistanceCase[]) {
+    if (!rows.length) return null;
+    return <ul className="assistance-history">
+      {rows.map((row) => (
+        <li key={row.id}>
+          <Link to={assistanceHref({ id: row.id })}>{row.application ? row.application.productName || "Помощь с заявкой" : "Подбор кредита"}</Link>
+          <span>{demoStatus(row)[0]}</span>
+        </li>
+      ))}
+    </ul>;
+  }
 
   if (loading && (id || draftId) && !item) return <Loading label="Проверяем статус помощи…" />;
   if (error && !item) return <ErrorNote error={error} onRetry={refresh} />;
@@ -51,14 +63,10 @@ export function ClientAssistanceDemo({ id, draftId, initial, newRequest }: Assis
       {!draftId && cases.length > 0 && (
         <section className="panel assistance-panel">
           <h2>Мои запросы</h2>
-          <ul className="assistance-history">
-            {cases.map((row) => (
-              <li key={row.id}>
-                <Link to={assistanceHref({ id: row.id })}>{row.application ? `Помощь с заявкой №${caseNumber(row.application.id)}` : "Подбор кредита"}</Link>
-                <span>{demoStatus(row)[0]}</span>
-              </li>
-            ))}
-          </ul>
+          {requestList(cases.filter(row => row.stage !== "CLOSED"))}
+          {cases.some(row => row.stage === "CLOSED") && <Archive label="Архив сопровождений">
+            {requestList(cases.filter(row => row.stage === "CLOSED"))}
+          </Archive>}
         </section>
       )}
     </AssistanceRequestStart>
@@ -333,8 +341,8 @@ function PackageConfirmation({ item, change, canSubmit, refresh }: { item: Assis
             {response
               ? <button type="button" className="btn btn-primary" disabled={action.busy} onClick={() => void confirm("answer")}>Отправить ответ банку</button>
               : <>
-                  <button type="button" className="btn btn-primary" disabled={action.busy} onClick={() => void confirm("apply")}>Подтвердить</button>
-                  {canSubmit && <button type="button" className="btn btn-secondary" disabled={action.busy} onClick={() => void confirm("submit")}>Подтвердить и отправить</button>}
+                  <button type="button" className="btn btn-primary" disabled={action.busy} onClick={() => void confirm("apply")}>Сохранить в черновике</button>
+                  {canSubmit && <button type="button" className="btn btn-secondary" disabled={action.busy} onClick={() => void confirm("submit")}>Отправить заявку в банк</button>}
                 </>}
             {!returning && <button type="button" className="btn btn-quiet" disabled={action.busy} onClick={() => setReturning(true)}>Вернуть агенту</button>}
           </div>
@@ -343,23 +351,5 @@ function PackageConfirmation({ item, change, canSubmit, refresh }: { item: Assis
       )}
       <ErrorNote error={action.error} />
     </section>
-  );
-}
-
-function ReturnForm({ id, busy, submit, cancel }: { id: string; busy: boolean; submit: (comment: string) => void; cancel: () => void }) {
-  const [comment, setComment] = useState("");
-  const commentMax = 1000;
-  const valid = !!comment.trim() && isBoundedText(comment, commentMax);
-  return (
-    <form className="assistance-confirm" onSubmit={(event) => { event.preventDefault(); if (valid && !busy) submit(comment.trim()); }}>
-      <Field htmlFor={id} label="Что нужно поправить" error={comment && !isBoundedText(comment, commentMax) ? "Проверьте комментарий, в нём должно быть до 1000 символов." : undefined}>
-        <textarea id={id} rows={2} maxLength={commentMax * 2} required disabled={busy} value={comment}
-          onChange={(e) => setComment(limitCodePoints(e.target.value, commentMax))} />
-      </Field>
-      <div className="form-actions">
-        <button type="submit" className="btn btn-secondary" disabled={busy || !valid}>Отправить на доработку</button>
-        <button type="button" className="btn btn-quiet" disabled={busy} onClick={cancel}>Отмена</button>
-      </div>
-    </form>
   );
 }

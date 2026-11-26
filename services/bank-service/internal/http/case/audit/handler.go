@@ -40,7 +40,7 @@ func (h *Handler) Handle(ctx context.Context, request generated.GetCaseAuditRequ
 	}
 	items := make([]generated.AuditEntry, 0, len(output.Items))
 	for _, item := range output.Items {
-		items = append(items, generated.AuditEntry{Id: item.ID, Action: item.Action, ActorType: generated.AuditEntryActorType(item.ActorType), ActorId: item.ActorID, FromStatus: bankStatus(item.FromStatus), ToStatus: bankStatus(item.ToStatus), Reason: item.Reason, OccurredAt: item.OccurredAt})
+		items = append(items, generated.AuditEntry{AgentParticipation: (*generated.AuditEntryAgentParticipation)(item.AgentParticipation), Id: item.ID, Action: item.Action, ActorType: generated.AuditEntryActorType(item.ActorType), ActorId: item.ActorID, FromStatus: bankStatus(item.FromStatus), ToStatus: bankStatus(item.ToStatus), Reason: item.Reason, OccurredAt: item.OccurredAt})
 	}
 	return generated.GetCaseAudit200JSONResponse{Items: items, NextCursor: output.NextCursor}, nil
 }

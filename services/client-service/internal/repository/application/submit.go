@@ -98,6 +98,7 @@ func (r *Repository) Submit(ctx context.Context, params model.SubmitApplicationP
 	newVersion := snapshot.application.Version + 1
 	newClientEventVersion := snapshot.clientEventVersion + 1
 	application := snapshot.application
+	application.ProductSnapshot = snapshot.product.forVersion(application.ProductID, application.ProductVersion)
 	application.Status = "SUBMITTED"
 	application.StageLabel = "Отправлена"
 	application.NextAction = "Ожидайте решения банка"
@@ -147,11 +148,12 @@ func (r *Repository) Submit(ctx context.Context, params model.SubmitApplicationP
 		return model.Application{}, err
 	}
 	event.GetApplicationSubmitted().AssessmentInputJson = assessmentInput
-	contextValue, err := assistance.CurrentContext(ctx, tx, params.ApplicationID)
+	contextValue, err := assistance.CurrentContext(ctx, tx, params.ApplicationID, params.ConfirmedChangeSetID)
 	if err != nil {
 		return model.Application{}, err
 	}
 	event.GetApplicationSubmitted().AssistanceContext = contextValue
+	event.GetApplicationSubmitted().DirectSubmission = contextValue == nil
 	payload, err := proto.Marshal(event)
 	if err != nil {
 		return model.Application{}, fmt.Errorf("marshal application submitted event: %w", err)
@@ -229,25 +231,9 @@ func (r *Repository) loadSubmitSnapshot(ctx context.Context, tx Tx, params model
 		return submitSnapshot{}, fmt.Errorf("decode product snapshot for submission: %w", err)
 	}
 	result.application.Form = &model.ApplicationForm{AmountKopecks: valueOrZero(amount), TermMonths: valueOrZero(term), Purpose: valueOrEmpty(purpose), PurposeDescription: result.application.PurposeDescription, CreditRequest: creditRequest}
-	rows, err := tx.Query(ctx, `
-		SELECT id, document_type, file_name, sha256, is_mock, uploaded_at, requirement_id, coverage_from, coverage_to, content_type, size_bytes
-		FROM application_documents
-		WHERE application_id = $1
-		ORDER BY uploaded_at, id`, params.ApplicationID)
+	result.documents, err = loadDocuments(ctx, tx, params.ApplicationID)
 	if err != nil {
-		return submitSnapshot{}, fmt.Errorf("load application documents for submission: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var document model.ApplicationDocument
-		if err := rows.Scan(&document.ID, &document.DocumentType, &document.FileName,
-			&document.Sha256, &document.IsMock, &document.UploadedAt, &document.RequirementID, &document.CoverageFrom, &document.CoverageTo, &document.ContentType, &document.SizeBytes); err != nil {
-			return submitSnapshot{}, fmt.Errorf("scan application document for submission: %w", err)
-		}
-		result.documents = append(result.documents, document)
-	}
-	if err := rows.Err(); err != nil {
-		return submitSnapshot{}, fmt.Errorf("iterate application documents for submission: %w", err)
+		return submitSnapshot{}, fmt.Errorf("load documents for submission: %w", err)
 	}
 	return result, nil
 }

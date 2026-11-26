@@ -4,6 +4,7 @@ import { clientCommunication } from "../../lib/clientCommunication";
 import { date, dateTime, money, months, rate } from "../../lib/format";
 import { clientStatusLabel, documentLabel, infoFieldLabel } from "../../lib/labels";
 
+import { CreditTermsView } from "../client/CreditTerms";
 import { productName } from "../../lib/presentation";
 
 export function ClientCommunication({ kase }: { kase: BankCase }) {
@@ -24,7 +25,7 @@ export function ClientCommunication({ kase }: { kase: BankCase }) {
           {(content.request.requirements?.length ?? 0) > 0 ? (
             <ul>
               {content.request.requirements!.map((requirement) => (
-                <li key={requirement.id}>
+                <li key={requirement.id} id={`help-target-requirement:${requirement.id}`}>
                   {requirement.label}
                   {requirement.period && <> · {date(requirement.period.from)} — {date(requirement.period.to)}</>}
                 </li>
@@ -46,6 +47,7 @@ export function ClientCommunication({ kase }: { kase: BankCase }) {
           {(content.offer.kind === "COUNTER_OFFER" || kase.application.amount.amount_kopecks !== content.offer.amount.amount_kopecks || kase.application.term_months !== content.offer.term_months) && (
             <CompareBars rows={offerRows(kase.application, content.offer)} />
           )}
+          <CreditTermsView terms={content.offer.credit_terms} />
           {content.offer.explanation && <p>{content.offer.explanation}</p>}
         </div>
       )}

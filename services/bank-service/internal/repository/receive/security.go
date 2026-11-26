@@ -34,6 +34,8 @@ func syncSecurity(ctx context.Context, q transaction.Queryer, in receive.Input) 
 			if err != nil {
 				return err
 			}
+			// Keep the review digest stable when a legacy document gains display metadata.
+			doc.ContentType, doc.SizeBytes = nil, nil
 			metadata[id] = doc
 		}
 		return nil

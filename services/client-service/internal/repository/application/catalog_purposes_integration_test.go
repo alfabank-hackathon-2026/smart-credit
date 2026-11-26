@@ -52,3 +52,28 @@ func TestCatalogAllFinancingPurposesIntegration(t *testing.T) {
 		t.Fatalf("invalid replacement damaged catalog: got=%v err=%v", got.PurposeTags, err)
 	}
 }
+
+func TestGetPreservesProductAtCreationAfterCatalogUpdate(t *testing.T) {
+	f := newApplicationFixture(t)
+	if _, err := f.db.Exec(t.Context(), `
+		UPDATE products SET version = version + 1, name = 'Updated product', max_term_months = 12,
+		      required_document_types = '{}' WHERE id = $1`, f.params.ProductID); err != nil {
+		t.Fatal(err)
+	}
+	application, err := f.repo.Get(t.Context(), f.params.OrgID, f.draft.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	product := application.ProductSnapshot
+	if product == nil || product.Version != 1 || product.ID != f.params.ProductID ||
+		product.MaxTermMonths != 36 || !slices.Equal(product.RequiredDocumentTypes, []string{"BANK_STATEMENT", "BUSINESS_PLAN"}) {
+		t.Fatalf("product snapshot after catalog change = %+v", product)
+	}
+	if _, err := f.db.Exec(t.Context(), "UPDATE applications SET product_snapshot = '{}' WHERE id = $1", f.draft.ID); err != nil {
+		t.Fatal(err)
+	}
+	legacy, err := f.repo.Get(t.Context(), f.params.OrgID, f.draft.ID)
+	if err != nil || legacy.ProductSnapshot != nil {
+		t.Fatalf("empty historical snapshot = %+v, err = %v", legacy.ProductSnapshot, err)
+	}
+}

@@ -30,6 +30,8 @@ var ErrEventSkipped = errors.New("client event skipped")
 var innPattern = regexp.MustCompile(`^[0-9]{10}([0-9]{2})?$`)
 
 type Input struct {
+	SubmissionChannel         string
+	AgentParticipation        string
 	CorrelationID             string
 	FinancingMode             string
 	Securities                []loandomain.Security
@@ -177,6 +179,13 @@ func parseApplicationSnapshots(event *eventspb.Event, input Input) (Input, error
 		if orgErr != nil || userErr != nil || productErr != nil || submitted.GetProductVersion() <= 0 {
 			return Input{}, fmt.Errorf("%w: identifiers", ErrInvalidEvent)
 		}
+		input.AgentParticipation = agentParticipation(submitted.GetAssistanceContext())
+		switch {
+		case input.AgentParticipation != "":
+			input.SubmissionChannel = "AGENT"
+		case submitted.GetAssistanceContext() == nil && submitted.GetDirectSubmission():
+			input.SubmissionChannel = "DIRECT"
+		}
 		input.ProductVersion = submitted.GetProductVersion()
 		company, form, documentsInput = submitted.GetCompany(), submitted.GetForm(), submitted.GetDocuments()
 		if value := submitted.GetRequirementsReferenceDate(); value != "" {
@@ -189,6 +198,7 @@ func parseApplicationSnapshots(event *eventspb.Event, input Input) (Input, error
 		}
 	} else {
 		input.InfoProvided = true
+		input.AgentParticipation = agentParticipation(provided.GetAssistanceContext())
 		requestID, err := nonzeroUUID(provided.GetRequestId())
 		if err != nil {
 			return Input{}, fmt.Errorf("%w: request_id", ErrInvalidEvent)
@@ -238,6 +248,21 @@ func parseApplicationSnapshots(event *eventspb.Event, input Input) (Input, error
 	}
 	input.AmountKopecks, input.TermMonths, input.PurposeTag = form.GetAmount().GetAmountKopecks(), form.GetTermMonths(), purpose
 	return input, nil
+}
+
+func agentParticipation(assistance *commonpb.AssistanceContext) string {
+	if assistance.GetGrantVersion() < 1 {
+		return ""
+	}
+	for _, id := range []string{assistance.GetAssistanceId(), assistance.GetAssignmentId(), assistance.GetGrantId(), assistance.GetAgentId()} {
+		if _, err := nonzeroUUID(id); err != nil {
+			return ""
+		}
+	}
+	if _, err := nonzeroUUID(assistance.GetEventChangeSetId()); err == nil {
+		return "CONFIRMED_PACKAGE"
+	}
+	return "ACTIVE_GRANT"
 }
 
 func parseEventHeader(event *eventspb.Event) (Input, error) {
@@ -298,12 +323,19 @@ func parseDocumentSnapshots(documentsInput []*commonpb.DocumentMetadata, tolerat
 			return nil, false, err
 		}
 		documentType := strings.TrimPrefix(document.GetDocumentType().String(), "DOCUMENT_TYPE_")
-		documents = append(documents, DocumentSnapshot{
+		snapshot := DocumentSnapshot{
 			DocumentID: document.GetDocumentId(), DocumentType: documentType,
 			FileName: document.GetFileName(), SHA256: document.GetSha256(),
 			UploadedAt: document.GetUploadedAt().AsTime().UTC(), IsMock: document.GetIsMock(),
 			RequirementID: document.GetRequirementId(), CoveragePeriod: document.GetCoveragePeriod(),
-		})
+		}
+		if document.GetContentType() != "" {
+			snapshot.ContentType = document.ContentType
+		}
+		if document.GetSizeBytes() > 0 && document.GetSizeBytes() <= 1<<53-1 {
+			snapshot.SizeBytes = document.SizeBytes
+		}
+		documents = append(documents, snapshot)
 	}
 	documentsJSON, err := json.Marshal(documents)
 	if err != nil {
@@ -354,6 +386,8 @@ func validateAssessmentInput(data []byte, amountKopecks int64) error {
 }
 
 type DocumentSnapshot struct {
+	ContentType    *string              `json:"content_type,omitempty"`
+	SizeBytes      *int64               `json:"size_bytes,omitempty"`
 	DocumentID     string               `json:"document_id"`
 	DocumentType   string               `json:"document_type"`
 	FileName       string               `json:"file_name"`

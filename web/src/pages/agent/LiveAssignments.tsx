@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import type { components, operations } from "../../api/generated/agent";
 import { agentAssignmentApi } from "../../api/http";
 import { ApiError, assertPage, call } from "../../api/problem";
-import { Badge, ErrorNote, Loading, useAction, useNow, useTitle } from "../../components/ui";
+import { Archive, Badge, ErrorNote, Loading, Select, useAction, useNow, useTitle } from "../../components/ui";
 import { dateTime } from "../../lib/format";
 import { assistanceHistoryLabel, type Tone } from "../../lib/labels";
 import { etag, useIntents, usePolling } from "../../lib/util";
@@ -25,6 +25,12 @@ const statusCopy: Record<Assignment["status"], { label: string; tone: Tone; note
   CLOSED: { label: "Завершено", tone: "muted" },
 };
 
+const assignmentStatuses = Object.keys(statusCopy) as Assignment["status"][];
+
+function visibleStatus(assignment: Assignment, now: number) {
+  return assignment.status === "OFFERED" && offerExpired(assignment.expires_at, now) ? "EXPIRED" : assignment.status;
+}
+
 function LiveAssignment({ assignment, now, onUpdate }: {
   assignment: Assignment;
   now: number;
@@ -35,7 +41,7 @@ function LiveAssignment({ assignment, now, onUpdate }: {
   const [readError, setReadError] = useState<unknown>(null);
   const [unavailable, setUnavailable] = useState(false);
   const assignmentId = assignment.assignment_id;
-  const status = assignment.status === "OFFERED" && offerExpired(assignment.expires_at, now) ? "EXPIRED" : assignment.status;
+  const status = visibleStatus(assignment, now);
 
   async function refresh() {
     try {
@@ -112,6 +118,31 @@ function LiveAssignment({ assignment, now, onUpdate }: {
 
 export function LiveAssignments() {
   useTitle("Кабинет агента");
+  const [params, setParams] = useSearchParams();
+  const status = assignmentStatuses.find(value => value === params.get("status"));
+  return <div className="agent-page">
+    <header className="page-head agent-head"><h1>Кабинет агента</h1></header>
+    <AgentCoinLedger />
+    <section className="agent-section" aria-labelledby="assignments-title">
+      <h2 id="assignments-title">Мои сопровождения</h2>
+      <label className="field assignment-filter">
+        Статус сопровождения
+        <Select value={status ?? ""} onChange={event => {
+          const next = new URLSearchParams(params);
+          if (event.target.value) next.set("status", event.target.value);
+          else next.delete("status");
+          setParams(next, { preventScrollReset: true });
+        }}>
+          <option value="">Все статусы</option>
+          {assignmentStatuses.map(value => <option key={value} value={value}>{statusCopy[value].label}</option>)}
+        </Select>
+      </label>
+      <AssignmentResults key={status ?? "all"} status={status} />
+    </section>
+  </div>;
+}
+
+function AssignmentResults({ status }: { status?: Assignment["status"] }) {
   const now = useNow(1000);
   const [page, setPage] = useState<AssignmentPage | null>(null);
   const [loading, setLoading] = useState(true);
@@ -127,7 +158,7 @@ export function LiveAssignments() {
     if (!background) setLoading(true);
     if (!background) setFailure(null);
     const fetchPage = (nextCursor?: string) => call(agentAssignmentApi.GET("/agent/assignments", {
-      params: { query: { limit: 20, cursor: nextCursor } }, signal: request.signal,
+      params: { query: { limit: 20, cursor: nextCursor, status, skip_revoked: true } }, signal: request.signal,
     })).then(assertPage);
     try {
       let next = await fetchPage(cursor);
@@ -165,7 +196,7 @@ export function LiveAssignments() {
         setLoading(false);
       }
     }
-  }, []);
+  }, [status]);
 
   useEffect(() => {
     void load();
@@ -182,26 +213,45 @@ export function LiveAssignments() {
     });
   }
 
+  const items = page?.items ?? [];
+  const archived = (item: Assignment) => !["OFFERED", "PENDING_ACTIVATION", "ACTIVE"].includes(visibleStatus(item, now));
+  const current = items.filter(item => status ? visibleStatus(item, now) === status : !archived(item));
+  const history = status ? [] : items.filter(archived);
+  const groups = new Map<string, Assignment[]>();
+  for (const item of current) {
+    const key = item.status === "ACTIVE" && item.org_id ? item.org_id : item.assignment_id;
+    const group = groups.get(key);
+    if (group) group.push(item);
+    else groups.set(key, [item]);
+  }
+  function assignmentCard(item: Assignment) {
+    return <LiveAssignment key={item.assignment_id} assignment={item} now={now} onUpdate={update} />;
+  }
+
   return (
-    <div className="agent-page">
-      <header className="page-head agent-head">
-        <h1>Кабинет агента</h1>
-        {page && !failure && <button type="button" className="btn btn-secondary" disabled={loading} onClick={() => void load()}>Обновить</button>}
-      </header>
-      <AgentCoinLedger />
+    <>
       {failure && <ErrorNote error={failure.error} onRetry={() => void load(failure.cursor)} />}
       {!page && loading && <Loading label="Загружаем назначения…" />}
       {page && (
-        <section className="agent-section" aria-label="Мои назначения">
-          {page.items.length === 0 && <p className="panel muted">Назначений пока нет.</p>}
-          {page.items.map((assignment) => <LiveAssignment key={assignment.assignment_id} assignment={assignment} now={now} onUpdate={update} />)}
-          {page.next_cursor && !failure && (
-            <div><button type="button" className="btn btn-secondary" disabled={loading} onClick={() => void load(page.next_cursor)}>
+        <>
+          {!current.length && !history.length && <p className="panel muted">{status
+            ? (page.next_cursor ? "На этой странице сопровождений с таким статусом нет." : "Сопровождений с таким статусом нет.")
+            : "Назначений пока нет."}</p>}
+          {[...groups.entries()].map(([key, group]) => group.length === 1 ? assignmentCard(group[0]) :
+            <section key={key} className="agent-section">
+              <h3>Сопровождения компании · {key.slice(0, 8)}</h3>
+              {group.map(assignmentCard)}
+            </section>)}
+          {!current.length && history.length > 0 && <p className="panel muted">{page.next_cursor ? "Среди загруженных назначений нет активных." : "Активных назначений нет."}</p>}
+          {history.length > 0 && <Archive label="Архив назначений">{history.map(assignmentCard)}</Archive>}
+          {!failure && <div className="agent-list-actions">
+            {page.next_cursor && <button type="button" className="btn btn-secondary" disabled={loading} onClick={() => void load(page.next_cursor)}>
               {loading ? "Загружаем…" : "Показать ещё"}
-            </button></div>
-          )}
-        </section>
+            </button>}
+            <button type="button" className="btn btn-quiet" disabled={loading} onClick={() => void load()}>Обновить</button>
+          </div>}
+        </>
       )}
-    </div>
+    </>
   );
 }

@@ -1,0 +1,55 @@
+services:
+  agent-service:
+    build:
+      context: ..
+      dockerfile: deploy/docker/go-service.Dockerfile
+      args:
+        SERVICE_PATH: services/agent-service
+    environment:
+      AGENT_DATABASE_URL: postgres://agent_user:${AGENT_DB_PASSWORD:?Set AGENT_DB_PASSWORD}@postgres:5432/agent_db?sslmode=disable
+      AGENT_KAFKA_BROKERS: kafka:19092
+      AGENT_CLIENT_SERVICE_URL: http://client-service:8080
+      AGENT_JWKS_URL: http://auth:8080/.well-known/jwks.json
+      AGENT_JWT_ISSUER: ${AUTH_JWT_ISSUER:-smart-credit-auth}
+      AGENT_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-smart-credit}
+      AGENT_SERVICE_JWT_PRIVATE_KEY_PATH: /run/agent-private.pem
+      AGENT_SERVICE_JWT_KEY_ID: demo-agent
+      AGENT_SERVICE_JWT_ISSUER: ${AGENT_SERVICE_JWT_ISSUER:-agent-service}
+    volumes:
+      - ../.data/demo-agent-identity/private.pem:/run/agent-private.pem:ro
+    depends_on:
+      kafka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      client-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8084/readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+
+  client-service:
+    environment:
+      CLIENT_LOAN_EVENTS_ENABLED: "true"
+      CLIENT_AGENT_SERVICE_JWT_PUBLIC_KEY_PATH: /run/agent-public.pem
+      CLIENT_AGENT_SERVICE_JWT_KEY_ID: demo-agent
+      CLIENT_AGENT_SERVICE_JWT_ISSUER: ${AGENT_SERVICE_JWT_ISSUER:-agent-service}
+    volumes:
+      - ../.data/demo-agent-identity/public.pem:/run/agent-public.pem:ro
+
+  bank-service:
+    environment:
+      BANK_LOAN_EVENTS_ENABLED: "true"
+
+  agent-gateway:
+    volumes:
+      - ./nginx/agent-container.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      agent-service:
+        condition: service_healthy

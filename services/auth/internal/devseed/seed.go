@@ -19,6 +19,7 @@ const (
 	clientID        = "30000000-0000-4000-8000-000000000001"
 	analystID       = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 	adminID         = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+	agentID         = "40000000-0000-4000-8000-000000000001"
 	organizationINN = "7707083893"
 
 	insertOrganizationQuery = `INSERT INTO organizations (id, inn, name)
@@ -65,6 +66,7 @@ type Credentials struct {
 	AnalystPassword string
 	AdminPassword   string
 	ClientPassword  string
+	AgentPassword   string
 	ResetPasswords  bool
 }
 
@@ -92,6 +94,9 @@ func (c Credentials) Validate() error {
 			return fmt.Errorf("%s must be set to a nonempty password", item.name)
 		}
 	}
+	if c.AgentPassword != "" && strings.TrimSpace(c.AgentPassword) == "" {
+		return errors.New("AUTH_DEV_AGENT_PASSWORD must be nonblank when set")
+	}
 	return nil
 }
 
@@ -117,6 +122,12 @@ func Run(ctx context.Context, db *pgxpool.Pool, credentials Credentials) ([]Acco
 			Account: Account{ID: uuid.MustParse(clientID), Email: "client@smart-credit.test", Role: "CLIENT"},
 			name:    "Демо клиент", orgID: orgID, canSubmit: true, secret: credentials.ClientPassword,
 		},
+	}
+	if credentials.AgentPassword != "" {
+		identities = append(identities, identity{
+			Account: Account{ID: uuid.MustParse(agentID), Email: "agent@smart-credit.test", Role: "AGENT"},
+			name:    "Демо агент", secret: credentials.AgentPassword,
+		})
 	}
 	for _, persona := range personaClients {
 		organizations = append(organizations, persona.org)

@@ -4,7 +4,7 @@ import type { AssistanceCase, CoinEntry, HistoryEntry, NeedFields } from "../../
 import { AGENT_CAPACITY } from "../../assistance/model";
 import { demoAssistance, useAssistanceCases } from "../../assistance/useDemo";
 import { Badge, Dl, ErrorNote, Loading, Select, useAction, useNow, useTitle } from "../../components/ui";
-import { caseNumber, dateTime, money, months, rub } from "../../lib/format";
+import { dateTime, money, months, rub } from "../../lib/format";
 import { clientStatusLabel, clientStatusTone, documentLabel, purposeLabel, type Tone } from "../../lib/labels";
 import { agentStatus, awaitingPackage, offerExpired, remainingAssignmentTime, reservedPlaces } from "./agentWorkflow";
 import { PackageEditor } from "./PackageEditor";
@@ -116,7 +116,6 @@ function CoinLedger({ entries }: { entries: CoinEntry[] }) {
             <li key={entry.at + "-" + index}>
               <div>
                 <strong>{entry.text}</strong>
-                {entry.applicationId && entry.assistanceId && <small>Заявка №{caseNumber(entry.applicationId)} · сопровождение №{caseNumber(entry.assistanceId)}</small>}
                 <small>{dateTime(entry.at)}</small>
               </div>
               <span>{entry.amount > 0 ? "+" : ""}{entry.amount}</span>
@@ -131,7 +130,7 @@ function CoinLedger({ entries }: { entries: CoinEntry[] }) {
 export function AgentPage() {
   useTitle("Кабинет агента");
   const { cases, loading, error, refresh } = useAssistanceCases();
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState("working");
   const [orgId, setOrgId] = useState("");
   const now = useNow(1_000);
   const offered = cases.filter((item) => agentStatus(item, now) === "OFFERED");
@@ -139,7 +138,7 @@ export function AgentPage() {
   const companies = new Map(assigned.filter((item) => item.stage === "ACTIVE").map((item) => [item.orgId, companyName(item)]));
   const selectedCompany = companies.has(orgId) ? orgId : "";
   const visible = assigned.filter((item) =>
-    (!selectedCompany || (item.stage === "ACTIVE" && item.orgId === selectedCompany)) && (!status || agentStatus(item, now) === status),
+    (!selectedCompany || (item.stage === "ACTIVE" && item.orgId === selectedCompany)) && (status === "working" ? !["CLOSED", "DECLINED", "EXPIRED"].includes(agentStatus(item, now)) : !status || agentStatus(item, now) === status),
   );
   const groups = new Map<string, { heading: string; rows: AssistanceCase[] }>();
   for (const item of visible) {
@@ -181,6 +180,7 @@ export function AgentPage() {
                 <label>
                   Статус
                   <Select value={status} onChange={(event) => setStatus(event.target.value)}>
+                    <option value="working">В работе</option>
                     <option value="">Все статусы</option>
                     {(["ACTIVE", "WAITING_CLIENT", "WAITING_BANK", "PENDING_ACTIVATION", "DECLINED", "EXPIRED", "CLOSED"] as const).map((key) => (
                       <option key={key} value={key}>{statuses[key].label}</option>

@@ -163,6 +163,7 @@ func scanCase(row rowScanner) (model.Case, error) {
 		&productMinTerm,
 		&productMaxTerm,
 		&activeRequirementsJSON,
+		&item.SubmissionChannel,
 	)
 	if err != nil {
 		return model.Case{}, err
@@ -286,6 +287,8 @@ func decodeRequirementsJSON(data []byte) ([]*commonpb.Requirement, error) {
 
 func decodeCaseDocuments(raw []byte) ([]model.DocumentMetadata, error) {
 	var stored []struct {
+		ContentType    *string              `json:"content_type,omitempty"`
+		SizeBytes      *int64               `json:"size_bytes,omitempty"`
 		DocumentID     uuid.UUID            `json:"document_id"`
 		LegacyID       uuid.UUID            `json:"id"`
 		DocumentType   string               `json:"document_type"`
@@ -310,6 +313,7 @@ func decodeCaseDocuments(raw []byte) ([]model.DocumentMetadata, error) {
 		}
 		documents = append(documents, model.DocumentMetadata{
 			ID: id, DocumentType: document.DocumentType, FileName: document.FileName,
+			ContentType: document.ContentType, SizeBytes: document.SizeBytes,
 			SHA256: document.SHA256, UploadedAt: document.UploadedAt, IsMock: document.IsMock,
 			RequirementID: document.RequirementID, CoveragePeriod: document.CoveragePeriod,
 		})

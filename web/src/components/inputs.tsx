@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type InputHTMLAttributes } from "react";
-import { clientApi } from "../api/http";
+import { bankApi, clientApi, isMock } from "../api/http";
 import { ApiError, call } from "../api/problem";
 import type { DocumentMetadata, DocumentType, LegalForm, Requirement } from "../api/types";
 import { DOCUMENT_ACCEPT, documentMetadataError } from "../assistance/documentUpload";
@@ -261,10 +261,27 @@ export function DocumentSlot({ applicationId, type, requirement, legalForm, docu
   );
 }
 
-export function DownloadDocument({ applicationId, document }: { applicationId: string; document: DocumentMetadata }) {
-  const action=useAction();
-  return <><button type="button" className="btn btn-quiet btn-sm" disabled={action.busy} onClick={() => void action.run(async()=>{
-    const blob=await call(clientApi.GET("/client/applications/{application_id}/documents/{document_id}/content",{params:{path:{application_id:applicationId,document_id:document.id}},parseAs:"blob"}));
-    const url=URL.createObjectURL(blob);const a=window.document.createElement("a");a.href=url;a.download=document.file_name;a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
-  })}>{document.file_name}</button><ErrorNote error={action.error}/></>;
+export function DownloadDocument({ applicationId, document: file, audience = "client" }: {
+  applicationId: string;
+  document: DocumentMetadata;
+  audience?: "bank" | "client";
+}) {
+  const action = useAction();
+  if (isMock) return <span>{file.file_name}</span>;
+  async function download() {
+    const params = { path: { application_id: applicationId, document_id: file.id } };
+    const blob = await call(audience === "bank"
+      ? bankApi.GET("/backoffice/applications/{application_id}/documents/{document_id}/content", { params, parseAs: "blob" })
+      : clientApi.GET("/client/applications/{application_id}/documents/{document_id}/content", { params, parseAs: "blob" }));
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = file.file_name;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  return <>
+    <button type="button" className="btn btn-quiet btn-sm" disabled={action.busy} onClick={() => void action.run(download)}>{file.file_name}</button>
+    <ErrorNote error={action.error} />
+  </>;
 }

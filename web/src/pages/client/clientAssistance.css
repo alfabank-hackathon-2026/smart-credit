@@ -139,3 +139,132 @@
   overflow-wrap: anywhere;
   white-space: pre-line;
 }
+
+.assistance-workspace,
+.assistance-workspace > .panel,
+.assistance-workspace form,
+.assistance-confirm {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.assistance-workspace {
+  max-width: 960px;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+
+h1 + .assistance-workspace {
+  margin-top: 20px;
+}
+
+.assistance-workspace header > p {
+  margin-top: 4px;
+}
+
+.assistance-workspace .form-actions,
+.assistance-confirm .form-actions {
+  margin-top: 0;
+}
+
+.assistance-workspace :is(form, .panel) > .btn {
+  justify-self: start;
+}
+
+.assistance-workspace summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.assistance-workspace details:where(:not(.comparison-product))[open] > :not(summary) {
+  margin-top: 12px;
+}
+
+.comparison-products:not(:empty) {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+}
+
+.comparison-product + .comparison-product {
+  border-top: 1px solid var(--line);
+}
+
+.comparison-product > summary {
+  min-height: 48px;
+  padding: 10px 16px;
+}
+
+.comparison-product:first-child > summary {
+  border-start-start-radius: var(--r-md);
+  border-start-end-radius: var(--r-md);
+}
+
+.comparison-product:last-child:not([open]) > summary {
+  border-end-start-radius: var(--r-md);
+  border-end-end-radius: var(--r-md);
+}
+
+.comparison-product[open] > summary,
+.comparison-product > summary:hover {
+  background: var(--bg);
+}
+
+.comparison-product > summary > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.comparison-product > summary small {
+  color: var(--muted);
+  font-size: .8rem;
+  font-weight: 500;
+}
+
+.comparison-body {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+}
+
+.comparison-body .dl {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+}
+
+.comparison-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
+}
+
+.assistance-workspace .check {
+  min-height: 44px;
+}
+
+.assistance-comparison th,
+.assistance-comparison td {
+  padding: 10px 8px;
+  white-space: pre-line;
+}
+
+.assistance-comparison thead {
+  background: var(--bg);
+}
+
+.assistance-comparison td:last-child {
+  font-weight: 600;
+}
+
+@media (max-width: 600px) {
+  .assistance-workspace > .panel,
+  .loan-summary,
+  .loan-details > .panel {
+    padding: 16px;
+  }
+
+  .assistance-products {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

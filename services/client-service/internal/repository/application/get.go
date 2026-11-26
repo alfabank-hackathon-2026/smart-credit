@@ -91,11 +91,12 @@ func (r *Repository) Get(ctx context.Context, orgID, applicationID uuid.UUID) (m
 			return model.Application{}, fmt.Errorf("decode bank plan: %w", err)
 		}
 	}
+	var product productSnapshotJSON
+	if err := json.Unmarshal(productRaw, &product); err != nil {
+		return model.Application{}, fmt.Errorf("decode product snapshot: %w", err)
+	}
+	application.ProductSnapshot = product.forVersion(application.ProductID, application.ProductVersion)
 	if application.Status == statusDraft {
-		var product productSnapshotJSON
-		if err := json.Unmarshal(productRaw, &product); err != nil {
-			return model.Application{}, err
-		}
 		application.RequirementsPlan, err = buildPlan(application.Company, product, application.Form, application.Documents, application.RequirementsReferenceDate)
 		if err != nil {
 			return model.Application{}, err

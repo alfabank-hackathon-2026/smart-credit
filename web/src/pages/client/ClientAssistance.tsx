@@ -6,8 +6,8 @@ import { ApiError, call } from "../../api/problem";
 import type { ClientApplication } from "../../api/types";
 import { ASSISTANCE_CONSENT_VERSION, type NeedFields } from "../../assistance/model";
 import { useSession } from "../../auth/session";
-import { ErrorNote, Loading, useAction, useTitle } from "../../components/ui";
-import { caseNumber, dateTime } from "../../lib/format";
+import { Archive, ErrorNote, Loading, useAction, useTitle } from "../../components/ui";
+import { dateTime } from "../../lib/format";
 import { etag, isUuid, useIntents, usePolling } from "../../lib/util";
 import { AssistanceWorkspace } from "./AssistanceWorkspace";
 import { AssistanceRequestStart } from "./AssistanceRequestStart";
@@ -79,25 +79,33 @@ function DraftAssistance({ draftId, initial }: { draftId: string; initial: NeedF
 
 function AssistanceList() {
   const { page, failure, loading, load } = useClientAssistances();
+  const open = page?.items.filter(item => item.lifecycle === "OPEN") ?? [];
+  const closed = page?.items.filter(item => item.lifecycle === "CLOSED") ?? [];
+  function list(rows: Assistance[]) {
+    return <ul className="assistance-history">
+      {rows.map(item => (
+        <li key={item.assistance_id}>
+          <div>
+            <Link to={assistanceHref({ id: item.assistance_id })}>
+              {item.scope.application_id ? "Помощь с заявкой" : "Подбор кредита"}
+            </Link>
+            <p>{liveStep(item)[0]}</p>
+          </div>
+          <time dateTime={item.created_at}>{dateTime(item.created_at)}</time>
+        </li>
+      ))}
+    </ul>;
+  }
   return (
     <section className="panel assistance-panel" aria-label="Список сопровождений">
       {failure && <ErrorNote error={failure.error} onRetry={() => void load(failure.cursor)} />}
       {!page && loading && <Loading label="Загружаем сопровождения…" />}
       {page && (page.items.length === 0
         ? <p>Сопровождений пока нет. Вы можете попросить агента подобрать кредит.</p>
-        : <ul className="assistance-history">
-          {page.items.map(item => (
-            <li key={item.assistance_id}>
-              <div>
-                <Link to={assistanceHref({ id: item.assistance_id })}>
-                  {item.scope.application_id ? `Помощь с заявкой №${caseNumber(item.scope.application_id)}` : `Подбор кредита №${caseNumber(item.assistance_id)}`}
-                </Link>
-                <p>{liveStep(item)[0]}</p>
-              </div>
-              <time dateTime={item.created_at}>{dateTime(item.created_at)}</time>
-            </li>
-          ))}
-        </ul>)}
+        : <>
+          {open.length > 0 ? list(open) : <p className="muted">{page.next_cursor ? "Среди загруженных сопровождений все завершены." : "Открытых сопровождений нет."}</p>}
+          {closed.length > 0 && <Archive label="Архив сопровождений">{list(closed)}</Archive>}
+        </>)}
       {page?.next_cursor && !failure &&
         <button type="button" className="btn btn-secondary" disabled={loading} onClick={() => void load(page.next_cursor)}>
           {loading ? "Загружаем…" : "Ещё сопровождения"}
@@ -144,7 +152,7 @@ function liveStep(item: Assistance): [string, string] {
   switch (item.assignment?.status) {
     case "OFFERED": return ["Ждём ответа агента", "Можете продолжить подбор или заполнение заявки самостоятельно."];
     case "PENDING_ACTIVATION": return ["Агент принял запрос", "Проверяем, что помощь ещё нужна. Агент получит доступ после проверки."];
-    case "ACTIVE": return ["Агент работает с вашим запросом", "Можно проверить заявку или отозвать доступ."];
+    case "ACTIVE": return ["Сопровождение открыто", "Агент получил доступ к вашему запросу."];
     case "EXPIRED": return ["Агент не ответил вовремя", "Вы можете продолжить самостоятельно, пока ищем другого агента."];
     case "DECLINED": return ["Ищем другого агента", "Первый агент не смог помочь. Можно продолжить самостоятельно."];
     case "ACTIVATION_REJECTED": return ["Агенту не удалось открыть запрос", "Обновите статус. Если помощь больше не нужна, отмените запрос."];
@@ -157,6 +165,7 @@ function LiveAssistanceDetails({ id }: { id: string }) {
   const [item, setItem] = useState<Assistance>();
   const [error, setError] = useState<unknown>();
   const [confirming, setConfirming] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const abort = useRef<AbortController>(undefined);
   const cancel = useAction();
   const intentFor = useIntents();
@@ -204,33 +213,40 @@ function LiveAssistanceDetails({ id }: { id: string }) {
 
   const applicationId = item.scope.application_id;
   const [title, note] = liveStep(item);
-  return (
-    <>
-      <section className="panel assistance-panel">
-        <div aria-live="polite"><h2>{title}</h2><p>{note}</p></div>
-        <ErrorNote error={error} onRetry={load} />
-        <div className="form-actions">
-          {item.close_reason !== "DRAFT_DELETED" && applicationId
-            ? <Link to={`/cabinet/applications/${applicationId}`} className="btn btn-primary">Открыть заявку</Link>
-            : <Link to="/cabinet/products" className="btn btn-primary">Продолжить самостоятельно</Link>}
-          {item.lifecycle === "OPEN" && <button type="button" className="btn btn-secondary" disabled={cancel.busy} onClick={() => void load()}>Обновить статус</button>}
-          {item.lifecycle === "OPEN" && !confirming && <button type="button" className="btn btn-quiet" onClick={() => setConfirming(true)}>Прекратить помощь</button>}
-          {item.lifecycle === "CLOSED" && applicationId && item.close_reason === "CLIENT_CANCELLED" &&
-            <Link className="btn btn-secondary" to={assistanceHref({ draft: applicationId, new: "1" })}>Запросить помощь снова</Link>}
-        </div>
-        {confirming && item.lifecycle === "OPEN" && (
-          <div className="assistance-confirm">
-            <h3>Прекратить помощь?</h3><p>Агент потеряет доступ. Уже подтверждённые данные сохранятся.</p>
-            <div className="form-actions">
-              <button type="button" className="btn btn-danger" disabled={cancel.busy} onClick={() => void revoke(item.request_version)}>Отозвать доступ</button>
-              <button type="button" className="btn btn-quiet" disabled={cancel.busy} onClick={() => { setConfirming(false); cancel.setError(null); }}>Отмена</button>
-            </div>
+  const controls = (
+    <section className="panel assistance-panel">
+      <div aria-live="polite"><h2>{title}</h2><p>{note}</p></div>
+      <ErrorNote error={error} onRetry={load} />
+      <div className="form-actions">
+        {item.close_reason !== "DRAFT_DELETED" && applicationId
+          ? <Link to={`/cabinet/applications/${applicationId}`} className="btn btn-primary">Открыть заявку</Link>
+          : <Link to="/cabinet/products" className="btn btn-primary">Продолжить самостоятельно</Link>}
+        {item.lifecycle === "OPEN" && <button type="button" className="btn btn-secondary" disabled={cancel.busy} onClick={() => void load()}>Обновить статус</button>}
+        {item.lifecycle === "OPEN" && !confirming && <button type="button" className="btn btn-quiet" onClick={() => setConfirming(true)}>Прекратить помощь</button>}
+        {item.lifecycle === "CLOSED" && applicationId && item.close_reason === "CLIENT_CANCELLED" &&
+          <Link className="btn btn-secondary" to={assistanceHref({ draft: applicationId, new: "1" })}>Запросить помощь снова</Link>}
+      </div>
+      {confirming && item.lifecycle === "OPEN" && (
+        <div className="assistance-confirm">
+          <h3>Прекратить помощь?</h3><p>Агент потеряет доступ. Уже подтверждённые данные сохранятся.</p>
+          <div className="form-actions">
+            <button type="button" className="btn btn-danger" disabled={cancel.busy} onClick={() => void revoke(item.request_version)}>Отозвать доступ</button>
+            <button type="button" className="btn btn-quiet" disabled={cancel.busy} onClick={() => { setConfirming(false); cancel.setError(null); }}>Отмена</button>
           </div>
-        )}
-        <ErrorNote error={cancel.error} />
-      </section>
-      {item.lifecycle === "OPEN" && <AssistanceWorkspace id={item.assistance_id} agent={false} />}
-      <section className="panel assistance-panel"><ConsentScope applicationId={applicationId} company={user?.organization?.name} closed={item.lifecycle === "CLOSED"} /></section>
-    </>
+        </div>
+      )}
+      <ErrorNote error={cancel.error} />
+    </section>
   );
+  const assigned = item.assignment?.status === "ACTIVE";
+  return <>
+    {!assigned && controls}
+    {item.lifecycle === "OPEN" && <AssistanceWorkspace id={item.assistance_id} agent={false} />}
+    {item.lifecycle === "CLOSED" && item.close_reason !== "DRAFT_DELETED" && <details className="panel" onToggle={event => setShowHistory(event.currentTarget.open)}>
+      <summary>История сопровождения</summary>
+      {showHistory && <AssistanceWorkspace id={item.assistance_id} agent={false} />}
+    </details>}
+    {assigned && controls}
+    <section className="panel assistance-panel"><ConsentScope applicationId={applicationId} company={user?.organization?.name} closed={item.lifecycle === "CLOSED"} /></section>
+  </>;
 }

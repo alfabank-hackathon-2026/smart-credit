@@ -2,6 +2,13 @@ import { cloneElement, Component, isValidElement, useEffect, useId, useRef, useS
 import { errorMessage } from "../api/problem";
 import type { Tone } from "../lib/labels";
 
+export function Archive({ label, children }: { label: string; children: ReactNode }) {
+  return <details className="archive">
+    <summary>{label}</summary>
+    <div className="archive-items">{children}</div>
+  </details>;
+}
+
 export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
   return <span className={`badge badge-${tone}`}>{children}</span>;
 }

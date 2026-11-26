@@ -376,8 +376,10 @@ type ApplicationSubmitted struct {
 	AssessmentInputJson       []byte                     `protobuf:"bytes,9,opt,name=assessment_input_json,json=assessmentInputJson,proto3" json:"assessment_input_json,omitempty"`
 	RequirementsReferenceDate string                     `protobuf:"bytes,8,opt,name=requirements_reference_date,json=requirementsReferenceDate,proto3" json:"requirements_reference_date,omitempty"`
 	AssistanceContext         *common.AssistanceContext  `protobuf:"bytes,10,opt,name=assistance_context,json=assistanceContext,proto3" json:"assistance_context,omitempty"`
-	unknownFields             protoimpl.UnknownFields
-	sizeCache                 protoimpl.SizeCache
+	// Set when the client service verified the absence of an active assistance grant.
+	DirectSubmission bool `protobuf:"varint,11,opt,name=direct_submission,json=directSubmission,proto3" json:"direct_submission,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *ApplicationSubmitted) Reset() {
@@ -478,6 +480,13 @@ func (x *ApplicationSubmitted) GetAssistanceContext() *common.AssistanceContext 
 		return x.AssistanceContext
 	}
 	return nil
+}
+
+func (x *ApplicationSubmitted) GetDirectSubmission() bool {
+	if x != nil {
+		return x.DirectSubmission
+	}
+	return false
 }
 
 type InfoProvided struct {
@@ -1190,7 +1199,7 @@ const file_proto_events_events_proto_rawDesc = "" +
 	"\x11tranche_requested\x18\x12 \x01(\v2$.smartcredit.events.TrancheRequestedH\x00R\x10trancheRequested\x12Y\n" +
 	"\x13repayment_requested\x18\x13 \x01(\v2&.smartcredit.events.RepaymentRequestedH\x00R\x12repaymentRequested\x12m\n" +
 	"\x1bloan_public_state_published\x18\x14 \x01(\v2,.smartcredit.events.LoanPublicStatePublishedH\x00R\x18loanPublicStatePublishedB\t\n" +
-	"\apayload\"\xa1\x04\n" +
+	"\apayload\"\xce\x04\n" +
 	"\x14ApplicationSubmitted\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12$\n" +
 	"\x0eclient_user_id\x18\x02 \x01(\tR\fclientUserId\x12\x1d\n" +
@@ -1203,7 +1212,8 @@ const file_proto_events_events_proto_rawDesc = "" +
 	"\x15assessment_input_json\x18\t \x01(\fR\x13assessmentInputJson\x12>\n" +
 	"\x1brequirements_reference_date\x18\b \x01(\tR\x19requirementsReferenceDate\x12T\n" +
 	"\x12assistance_context\x18\n" +
-	" \x01(\v2%.smartcredit.common.AssistanceContextR\x11assistanceContext\"\xad\x03\n" +
+	" \x01(\v2%.smartcredit.common.AssistanceContextR\x11assistanceContext\x12+\n" +
+	"\x11direct_submission\x18\v \x01(\bR\x10directSubmission\"\xad\x03\n" +
 	"\fInfoProvided\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x127\n" +

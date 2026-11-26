@@ -125,6 +125,8 @@ func TestParseV2DocumentAndAnsweredIDs(t *testing.T) {
 	version := int32(2)
 	event.GetInfoProvided().Company.ProfileSchemaVersion = &version
 	doc := event.GetInfoProvided().Documents[0]
+	mime, size := "application/pdf", int64(124)
+	doc.ContentType, doc.SizeBytes = &mime, &size
 	doc.DocumentType = commonpb.DocumentType_DOCUMENT_TYPE_MANAGEMENT_REPORT
 	doc.RequirementId = "business_result:2025-10-01:2026-09-30:all"
 	doc.CoveragePeriod = &commonpb.DatePeriod{From: "2025-10-01", To: "2026-09-30"}
@@ -140,7 +142,7 @@ func TestParseV2DocumentAndAnsweredIDs(t *testing.T) {
 	if err := json.Unmarshal(input.DocumentsJSON, &documents); err != nil {
 		t.Fatal(err)
 	}
-	if len(documents) != 1 || documents[0].DocumentType != "MANAGEMENT_REPORT" || documents[0].RequirementID != doc.RequirementId || documents[0].CoveragePeriod.GetFrom() != "2025-10-01" {
+	if len(documents) != 1 || documents[0].DocumentType != "MANAGEMENT_REPORT" || documents[0].RequirementID != doc.RequirementId || documents[0].CoveragePeriod.GetFrom() != "2025-10-01" || documents[0].ContentType == nil || *documents[0].ContentType != mime || documents[0].SizeBytes == nil || *documents[0].SizeBytes != size {
 		t.Fatalf("document snapshot: %+v", documents)
 	}
 }
@@ -224,6 +226,39 @@ func TestParseInfoProvidedPreservesFullSnapshots(t *testing.T) {
 	}
 	if len(documents) != 1 || documents[0]["document_type"] != "BANK_STATEMENT" {
 		t.Fatalf("documents = %v", documents)
+	}
+}
+
+func TestParseAgentAttribution(t *testing.T) {
+	id := "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+	active := &commonpb.AssistanceContext{AssistanceId: id, AssignmentId: id, GrantId: id, GrantVersion: 2, AgentId: id, ChangeSetId: &id}
+	confirmed := &commonpb.AssistanceContext{AssistanceId: id, AssignmentId: id, GrantId: id, GrantVersion: 2, AgentId: id, EventChangeSetId: &id}
+	for _, tt := range []struct {
+		name, channel, participation string
+		assistance                   *commonpb.AssistanceContext
+		direct                       bool
+	}{
+		{name: "legacy missing origin"},
+		{name: "direct", direct: true, channel: "DIRECT"},
+		{name: "legacy package of unknown purpose", assistance: active, channel: "AGENT", participation: "ACTIVE_GRANT"},
+		{name: "confirmed for this event", assistance: confirmed, channel: "AGENT", participation: "CONFIRMED_PACKAGE"},
+		{name: "incomplete grant", assistance: &commonpb.AssistanceContext{EventChangeSetId: &id}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			submit := submittedEvent()
+			submit.GetApplicationSubmitted().AssistanceContext = tt.assistance
+			submit.GetApplicationSubmitted().DirectSubmission = tt.direct
+			got, err := parse(submit)
+			if err != nil || got.SubmissionChannel != tt.channel || got.AgentParticipation != tt.participation {
+				t.Fatalf("submitted channel=%q participation=%q err=%v", got.SubmissionChannel, got.AgentParticipation, err)
+			}
+			info := providedEvent()
+			info.GetInfoProvided().AssistanceContext = tt.assistance
+			got, err = parse(info)
+			if err != nil || got.SubmissionChannel != "" || got.AgentParticipation != tt.participation {
+				t.Fatalf("info channel=%q participation=%q err=%v", got.SubmissionChannel, got.AgentParticipation, err)
+			}
+		})
 	}
 }
 

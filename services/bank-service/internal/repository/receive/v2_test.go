@@ -30,6 +30,19 @@ func TestMergeDocumentSnapshotsIsCumulativeAndImmutable(t *testing.T) {
 	if pb[0].GetDocumentId() != "old" || pb[1].GetRequirementId() != newDoc.RequirementID {
 		t.Fatalf("protobuf documents: %v", pb)
 	}
+	enriched := old
+	size, mime := int64(32), "text/plain"
+	enriched.SizeBytes, enriched.ContentType = &size, &mime
+	supplied, err := json.Marshal([]receive.DocumentSnapshot{enriched})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pair := range [][2][]byte{{stored, supplied}, {supplied, stored}} {
+		_, docs, conflict, err := mergeDocumentSnapshots(pair[0], pair[1])
+		if err != nil || conflict || len(docs) != 1 || docs[0].GetSizeBytes() != size || docs[0].GetContentType() != mime {
+			t.Fatalf("legacy metadata merge: documents=%v conflict=%v err=%v", docs, conflict, err)
+		}
+	}
 	changed := old
 	changed.SHA256 = "different"
 	bad, _ := json.Marshal([]receive.DocumentSnapshot{changed})

@@ -56,6 +56,7 @@ export function CreditRecommendation({ kase, basis, onCandidate }: Props) {
           ) : (
             <>
               <h3>{labels[answer.action]}</h3>
+              <p className="field-hint">{answer.source === "model" ? "Вариант выбрал помощник" : "По правилам банка"}</p>
               <ul>{answer.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
               {candidate && (
                 <>
@@ -63,7 +64,7 @@ export function CreditRecommendation({ kase, basis, onCandidate }: Props) {
                     {productName(candidate.product_name)} · {money(rub(candidate.schedule.amount_kopecks))} на {months(candidate.schedule.term_months)}.
                     {" "}Платёж {money(rub(candidate.schedule.payment_kopecks))} в месяц.
                   </p>
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => onCandidate(candidate)}>Подставить в решение</button>
+                  {kase.allowed_actions.includes("DECIDE") && <button type="button" className="btn btn-secondary btn-sm" onClick={() => onCandidate(candidate)}>Подставить в решение</button>}
                 </>
               )}
               {answer.action === "WAIT_INFO" && <a href="#bank-client-communication">Открыть отправленный запрос</a>}

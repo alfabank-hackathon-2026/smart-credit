@@ -20,7 +20,7 @@ function LiveAssistanceLink({ applicationId }: { applicationId: string }) {
   return (
     <section className="panel next">
       <h2>Помощь агента</h2>
-      <p className="next-action"><Link to={assistanceHref({ id: match.assistance_id })}>Открыть запрос о помощи</Link></p>
+      <Link className="btn btn-secondary" to={assistanceHref({ id: match.assistance_id })}>{match.lifecycle === "CLOSED" ? "История сопровождения" : "Открыть сопровождение"}</Link>
     </section>
   );
 }

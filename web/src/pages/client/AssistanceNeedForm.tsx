@@ -3,7 +3,7 @@ import type { NeedFields } from "../../assistance/model";
 import { MoneyInput, BoundedInput } from "../../components/inputs";
 import { Dl, Field, Select } from "../../components/ui";
 import { PURPOSE_DESCRIPTION_MAX, limitCodePoints } from "../../lib/applicationValidation";
-import { caseNumber, money, moneyInputIssueMessage, months, rub, type MoneyInputIssue } from "../../lib/format";
+import { money, moneyInputIssueMessage, months, rub, type MoneyInputIssue } from "../../lib/format";
 import { purposeLabel, purposeOrder } from "../../lib/labels";
 import { MAX_NEED_TERM_MONTHS, needInput, normalizeNeed } from "./clientAssistanceState";
 
@@ -96,7 +96,7 @@ export function ConsentScope({ applicationId, company, productName, closed }: { 
       <h2>{closed ? "К чему был открыт доступ" : "Что увидит агент"}</h2>
       {company && <p className="muted">{company}</p>}
       <p>
-        {applicationId ? <strong>Заявка №{caseNumber(applicationId)}{productName ? ` · ${productName}` : ""}.</strong> : <strong>Запрос на подбор кредита.</strong>}{" "}
+        {applicationId ? <strong>{productName ? `Заявка на «${productName}»` : "Только выбранная заявка"}.</strong> : <strong>Запрос на подбор кредита.</strong>}{" "}
         Параметры кредита и сведения о компании, нужные для подбора.
         {applicationId ? " Данные и файлы этой заявки." : " После выбора продукта помощь можно продолжить в созданном черновике."}
       </p>

@@ -9,6 +9,16 @@ const bands = [
   { grade: "A", from: 800, to: 1000, note: "оферта после проверки" },
 ];
 
+function ScoreVersion({ score }: { score: ScoreResult }) {
+  return <details className="assessment-details"><summary>Сведения о скоринге</summary>
+    <p>Модель {score.model_version} · схема признаков {score.feature_schema_version}</p>
+    {score.attempt_id && <p>Попытка {score.attempt_id}</p>}
+    {score.input_revision !== undefined && <p>Редакция данных {score.input_revision}</p>}
+    {score.as_of_date && <p>Данные на {score.as_of_date}</p>}
+    {score.config_checksum && <p>Контрольная сумма конфигурации · <code>{score.config_checksum}</code></p>}
+  </details>;
+}
+
 export function ScorePanel({ score }: { score: ScoreResult | undefined }) {
   if (!score) {
     return <p className="muted">Оценки нет: скоринг ещё не выполнен или источник был недоступен (причина — в истории дела).</p>;
@@ -17,6 +27,7 @@ export function ScorePanel({ score }: { score: ScoreResult | undefined }) {
     return (
       <div className="note note-attention">
         Не удалось оценить заявку: {score.assessment_status === "INSUFFICIENT_DATA" ? "недостаточно данных" : "проверьте исходные данные"}.
+        <ScoreVersion score={score} />
         {score.data_issues.length > 0 && (
           <ul>
             {score.data_issues.map((d) => (
@@ -75,7 +86,7 @@ export function ScorePanel({ score }: { score: ScoreResult | undefined }) {
           </p>
           {score.factor_contributions.map((f) => (
             <div key={f.factor_name} className="factor">
-              <span>{factorLabel[f.factor_name] ?? "Фактор оценки"}</span>
+              <span>{factorLabel[f.factor_name] ?? f.factor_name}{f.description && <small className="field-hint">{f.description}</small>}</span>
               <span className="factor-bar">
                 <span
                   className={f.points >= 0 ? "pos" : "neg"}
@@ -90,7 +101,7 @@ export function ScorePanel({ score }: { score: ScoreResult | undefined }) {
           ))}
         </div>
       )}
-      {score.as_of_date && <p className="score-meta">Данные на {score.as_of_date}</p>}
+      <ScoreVersion score={score} />
     </div>
   );
 }

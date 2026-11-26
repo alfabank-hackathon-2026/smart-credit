@@ -357,6 +357,8 @@ export interface components {
             product_id: components["schemas"]["Id"];
             /** Format: int64 */
             product_version: number;
+            /** @description Публичные условия продукта на момент создания заявки. Для старых ответов поле может отсутствовать. */
+            product_snapshot?: components["schemas"]["Product"];
             company: components["schemas"]["CompanyProfile"];
             form?: components["schemas"]["ApplicationForm"];
             status: components["schemas"]["ClientStatus"];

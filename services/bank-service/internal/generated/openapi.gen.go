@@ -63,6 +63,24 @@ func (e AuditEntryActorType) Valid() bool {
 	}
 }
 
+// Defines values for AuditEntryAgentParticipation.
+const (
+	ACTIVEGRANT      AuditEntryAgentParticipation = "ACTIVE_GRANT"
+	CONFIRMEDPACKAGE AuditEntryAgentParticipation = "CONFIRMED_PACKAGE"
+)
+
+// Valid indicates whether the value is a known member of the AuditEntryAgentParticipation enum.
+func (e AuditEntryAgentParticipation) Valid() bool {
+	switch e {
+	case ACTIVEGRANT:
+		return true
+	case CONFIRMEDPACKAGE:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BankCaseAllowedActions.
 const (
 	DECIDE BankCaseAllowedActions = "DECIDE"
@@ -105,6 +123,24 @@ func (e BankCaseRecommendation) Valid() bool {
 	case BankCaseRecommendationREJECT:
 		return true
 	case BankCaseRecommendationREQUESTINFO:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BankCaseSubmissionChannel.
+const (
+	AGENT  BankCaseSubmissionChannel = "AGENT"
+	DIRECT BankCaseSubmissionChannel = "DIRECT"
+)
+
+// Valid indicates whether the value is a known member of the BankCaseSubmissionChannel enum.
+func (e BankCaseSubmissionChannel) Valid() bool {
+	switch e {
+	case AGENT:
+		return true
+	case DIRECT:
 		return true
 	default:
 		return false
@@ -331,11 +367,14 @@ type AnalystDecisionRequestOutcome string
 
 // AuditEntry defines model for AuditEntry.
 type AuditEntry struct {
-	Action     string                   `json:"action"`
-	ActorId    *externalRef0.Id         `json:"actor_id,omitempty"`
-	ActorType  AuditEntryActorType      `json:"actor_type"`
-	FromStatus *externalRef0.BankStatus `json:"from_status,omitempty"`
-	Id         externalRef0.Id          `json:"id"`
+	Action    string              `json:"action"`
+	ActorId   *externalRef0.Id    `json:"actor_id,omitempty"`
+	ActorType AuditEntryActorType `json:"actor_type"`
+
+	// AgentParticipation Активное сопровождение на момент события или пакет агента, отправку которого клиент подтвердил для этой операции.
+	AgentParticipation *AuditEntryAgentParticipation `json:"agent_participation,omitempty"`
+	FromStatus         *externalRef0.BankStatus      `json:"from_status,omitempty"`
+	Id                 externalRef0.Id               `json:"id"`
 
 	// OccurredAt RFC 3339, UTC.
 	OccurredAt externalRef0.Timestamp   `json:"occurred_at"`
@@ -345,6 +384,9 @@ type AuditEntry struct {
 
 // AuditEntryActorType defines model for AuditEntry.ActorType.
 type AuditEntryActorType string
+
+// AuditEntryAgentParticipation Активное сопровождение на момент события или пакет агента, отправку которого клиент подтвердил для этой операции.
+type AuditEntryAgentParticipation string
 
 // AuditPage defines model for AuditPage.
 type AuditPage struct {
@@ -386,10 +428,13 @@ type BankCase struct {
 	RequirementsPlan *externalRef0.RequirementsPlan `json:"requirements_plan,omitempty"`
 
 	// Score Целевой контракт: последний завершённый доменный ответ scoring для текущих input_revision и attempt_id. При новой попытке прежний результат скрывается; при технической ошибке scoring поле отсутствует, а причина остаётся в аудите. При ASSESSED поле score обязательно, в том числе если score равен 0; grade — A..E, data_issues пуст. При INSUFFICIENT_DATA или UNSUPPORTED_INPUT score отсутствует, grade=UNSPECIFIED, reasons и factor_contributions пусты. UNSPECIFIED assessment_status не является допустимым результатом. Технические gRPC-ошибки не кодируются здесь.
-	Score          *ScoreResult                 `json:"score,omitempty"`
-	Securities     *[]externalRef0.SecurityItem `json:"securities,omitempty"`
-	Status         externalRef0.BankStatus      `json:"status"`
-	TriggeredRules *[]string                    `json:"triggered_rules,omitempty"`
+	Score      *ScoreResult                 `json:"score,omitempty"`
+	Securities *[]externalRef0.SecurityItem `json:"securities,omitempty"`
+	Status     externalRef0.BankStatus      `json:"status"`
+
+	// SubmissionChannel Канал первоначальной подачи. Для исторических дел источник может быть неизвестен.
+	SubmissionChannel *BankCaseSubmissionChannel `json:"submission_channel,omitempty"`
+	TriggeredRules    *[]string                  `json:"triggered_rules,omitempty"`
 
 	// UpdatedAt RFC 3339, UTC.
 	UpdatedAt externalRef0.Timestamp `json:"updated_at"`
@@ -401,6 +446,9 @@ type BankCaseAllowedActions string
 
 // BankCaseRecommendation defines model for BankCase.Recommendation.
 type BankCaseRecommendation string
+
+// BankCaseSubmissionChannel Канал первоначальной подачи. Для исторических дел источник может быть неизвестен.
+type BankCaseSubmissionChannel string
 
 // CaseListItem defines model for CaseListItem.
 type CaseListItem struct {

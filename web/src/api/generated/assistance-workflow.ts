@@ -337,6 +337,8 @@ export interface components {
             /** Format: uuid */
             application_id?: string;
             comment?: string;
+            /** @description Причины несовместимости на момент публикации NO_MATCH. */
+            no_match_products?: components["schemas"]["RecommendationProductMatch"][];
         };
         RecommendationReview: {
             /** Format: uuid */
@@ -411,6 +413,37 @@ export interface components {
             change_set?: components["schemas"]["ChangeSet"];
             prepared_documents: components["schemas"]["DocumentMetadata"][];
             history?: components["schemas"]["AssistanceHistoryItem"][];
+            /** @description Проверка текущей потребности по каталогу. Доступна назначенному агенту. */
+            recommendation_check?: components["schemas"]["RecommendationCheck"];
+        };
+        RecommendationLimitation: {
+            /** @enum {string} */
+            code: "PURPOSE_UNSUPPORTED" | "AMOUNT_BELOW_MIN" | "AMOUNT_ABOVE_MAX" | "TERM_BELOW_MIN" | "TERM_ABOVE_MAX";
+            /**
+             * Format: int64
+             * @description Граница суммы в копейках или срока в месяцах.
+             */
+            limit?: number;
+        };
+        RecommendationProductMatch: {
+            /** Format: uuid */
+            product_id: string;
+            product_name: string;
+            limitations: components["schemas"]["RecommendationLimitation"][];
+        };
+        RecommendationCheck: {
+            missing_fields: ("purpose" | "purpose_description" | "requested_amount_kopecks" | "requested_term_months")[];
+            products: components["schemas"]["RecommendationProductMatch"][];
+        };
+        RecommendationValidationProblem: {
+            /** Format: uri-reference */
+            type: string;
+            title: string;
+            status: number;
+            code: string;
+            trace_id: string;
+            detail?: string;
+            recommendation_check?: components["schemas"]["RecommendationCheck"];
         };
         /** @description need_id обязателен в обоих входах. application_id отсутствует до заявки. Scope выбирает client-service. Запрещены null/пустые UUID. При входе из черновика B1 создаёт/возвращает связанную потребность. */
         Scope: {
@@ -590,6 +623,31 @@ export interface components {
             company?: components["schemas"]["CompanyProfile"];
             credit_request?: components["schemas"]["CreditRequest"];
         };
+        /** @enum {string} */
+        DocumentType: "BANK_STATEMENT" | "BUSINESS_PLAN" | "ACCOUNTING_REPORT" | "MANAGEMENT_REPORT" | "TAX_DECLARATION_USN" | "TAX_DECLARATION_3NDFL" | "INCOME_LEDGER" | "PATENT" | "RECEIVABLES_PAYABLES" | "GUARANTEE_AGREEMENT" | "COLLATERAL_DOCUMENT";
+        Product: {
+            id: components["schemas"]["Id"];
+            code: string;
+            name: string;
+            description: string;
+            purpose_tags: components["schemas"]["PurposeTag"][];
+            min_amount: components["schemas"]["Money"];
+            max_amount: components["schemas"]["Money"];
+            min_term_months: number;
+            max_term_months: number;
+            /** @description Не является офертой. */
+            indicative_rate_bps?: number;
+            required_document_types: components["schemas"]["DocumentType"][];
+            /** Format: int64 */
+            version: number;
+            /**
+             * @description Absent means legacy required_document_types. Versioned with product. v2 requires required_document_types=[]; never combine both policies.
+             * @enum {string}
+             */
+            requirements_policy_version?: "sme-profile-v1";
+            financing_modes?: components["schemas"]["FinancingMode"][];
+            security_kinds?: components["schemas"]["SecurityKind"][];
+        };
         ApplicationForm: {
             amount: components["schemas"]["Money"];
             term_months: number;
@@ -599,8 +657,6 @@ export interface components {
         };
         /** @enum {string} */
         ClientStatus: "DRAFT" | "SUBMITTED" | "UNDER_REVIEW" | "NEEDS_INFO" | "OFFER_AVAILABLE" | "FORMALIZING" | "DISBURSED" | "REJECTED" | "CLOSED";
-        /** @enum {string} */
-        DocumentType: "BANK_STATEMENT" | "BUSINESS_PLAN" | "ACCOUNTING_REPORT" | "MANAGEMENT_REPORT" | "TAX_DECLARATION_USN" | "TAX_DECLARATION_3NDFL" | "INCOME_LEDGER" | "PATENT" | "RECEIVABLES_PAYABLES" | "GUARANTEE_AGREEMENT" | "COLLATERAL_DOCUMENT";
         DocumentMetadata: {
             id: components["schemas"]["Id"];
             document_type: components["schemas"]["DocumentType"];
@@ -709,6 +765,8 @@ export interface components {
             product_id: components["schemas"]["Id"];
             /** Format: int64 */
             product_version: number;
+            /** @description Публичные условия продукта на момент создания заявки. Для старых ответов поле может отсутствовать. */
+            product_snapshot?: components["schemas"]["Product"];
             company: components["schemas"]["CompanyProfile"];
             form?: components["schemas"]["ApplicationForm"];
             status: components["schemas"]["ClientStatus"];
@@ -730,29 +788,6 @@ export interface components {
             requirements_plan?: components["schemas"]["RequirementsPlan"];
             loan_id?: components["schemas"]["Id"];
             securities?: components["schemas"]["SecurityItem"][];
-        };
-        Product: {
-            id: components["schemas"]["Id"];
-            code: string;
-            name: string;
-            description: string;
-            purpose_tags: components["schemas"]["PurposeTag"][];
-            min_amount: components["schemas"]["Money"];
-            max_amount: components["schemas"]["Money"];
-            min_term_months: number;
-            max_term_months: number;
-            /** @description Не является офертой. */
-            indicative_rate_bps?: number;
-            required_document_types: components["schemas"]["DocumentType"][];
-            /** Format: int64 */
-            version: number;
-            /**
-             * @description Absent means legacy required_document_types. Versioned with product. v2 requires required_document_types=[]; never combine both policies.
-             * @enum {string}
-             */
-            requirements_policy_version?: "sme-profile-v1";
-            financing_modes?: components["schemas"]["FinancingMode"][];
-            security_kinds?: components["schemas"]["SecurityKind"][];
         };
         Problem: {
             /**
@@ -1055,7 +1090,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/problem+json": components["schemas"]["RecommendationValidationProblem"];
                 };
             };
             /** @description Problem */
@@ -1445,7 +1480,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/problem+json": components["schemas"]["RecommendationValidationProblem"];
                 };
             };
             /** @description Problem */
@@ -1782,7 +1817,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/problem+json": components["schemas"]["RecommendationValidationProblem"];
                 };
             };
             /** @description Problem */

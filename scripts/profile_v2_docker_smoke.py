@@ -1,5 +1,6 @@
 """Exercise the v2 profile across auth, client, Kafka, and bank in disposable Compose."""
 
+import hashlib
 import json
 import os
 from argparse import ArgumentParser
@@ -412,6 +413,7 @@ def main():
                 else:
                     print("PostgreSQL recovery passed: the same submit key produced one event and one bank audit entry", flush=True)
             document_ids = []
+            original_content = "Демо документ".encode()
             for requirement in app["info_request"]["requirements"]:
                 if requirement["kind"] != "DOCUMENT":
                     raise AssertionError("unexpected field in complete submitted profile")
@@ -423,7 +425,7 @@ def main():
                 parts = []
                 for key, value in fields.items():
                     parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{key}\"\r\n\r\n{value}\r\n".encode())
-                parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"demo.txt\"\r\nContent-Type: text/plain\r\n\r\nДемо документ\r\n".encode())
+                parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"demo.txt\"\r\nContent-Type: text/plain\r\n\r\n".encode() + original_content + b"\r\n")
                 parts.append(f"--{boundary}--\r\n".encode())
                 req = Request(base + f"/api/client/applications/{application_id}/documents",
                               data=b"".join(parts), method="POST",
@@ -460,6 +462,21 @@ def main():
                     time.sleep(1)
 
             bank_case = wait_for_bank_outcome("InfoProvided")
+            uploaded = set(document_ids)
+            received = {d["id"]: d for d in bank_case["documents"] if d["id"] in uploaded}
+            if not received or received.keys() != uploaded:
+                raise AssertionError("InfoProvided did not carry the uploaded documents into the bank case")
+            for document in received.values():
+                if (document.get("content_type", "").split(";")[0] != "text/plain"
+                        or document.get("size_bytes") != len(original_content)
+                        or document["sha256"] != hashlib.sha256(original_content).hexdigest()):
+                    raise AssertionError("The bank case lost the original file metadata after InfoProvided")
+            suffix = f"/documents/{document_ids[0]}/content"
+            for url, token in ((base + application_path, client), (bank_base + case_path, analyst)):
+                req = Request(url + suffix, headers={"Authorization": "Bearer " + token})
+                with urlopen(req, timeout=15) as response:
+                    if response.read() != original_content:
+                        raise AssertionError("Download content differs from the uploaded original")
             if args.recovery == "bureau":
                 failed_sources = sql("bank_db", f"""
                     SELECT source FROM enrichment_results WHERE case_id = '{application_id}'
@@ -497,7 +514,7 @@ def main():
                 from client_agent_smoke import run_agent_workflow
                 if args.agent_telemetry:
                     run(compose+["stop","otel-collector"])
-                run_agent_workflow(api,base,agent_base,client,login,sql,application_id)
+                run_agent_workflow(api,base,agent_base,client,analyst,login,sql,application_id)
                 if args.agent_telemetry:
                     print("Full agent business workflow passed with Collector stopped",flush=True)
                     run(compose+["start","otel-collector"])
