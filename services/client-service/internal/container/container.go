@@ -97,6 +97,10 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 	}
 	applicationRepository := applicationrepo.New(applicationrepo.Adapt(db), documentStorage)
 	assistanceRepository := assistancerepo.New(db)
+	if err := assistanceRepository.ReconcileTerminalHistory(ctx); err != nil {
+		db.Close()
+		return nil, err
+	}
 	loanRepository := loanrepo.New(db)
 	brokers := strings.Split(cfg.KafkaBrokers, ",")
 	for index := range brokers {

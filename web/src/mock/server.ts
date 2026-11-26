@@ -651,7 +651,7 @@ function assistanceApplication(org: string, id: string): AssistanceApplication |
   const product = productOf(m);
   return {
     id, productId: product.id, productName: product.name, version: m.app.version,
-    status: clientStatus(m), form: m.app.form, documents: m.app.documents,
+    status: clientStatus(m), publicReason: m.bank?.public_reason, form: m.app.form, documents: m.app.documents,
     documentTypes: m.draft ? product.required_document_types : request?.required_document_types ?? [],
     preferences: m.assistancePreferences,
     profile: {

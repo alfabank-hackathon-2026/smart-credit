@@ -38,6 +38,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/client/assistances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Сопровождения организации клиента, включая завершённые
+         * @description Новые запросы идут первыми. При равной дате создания порядок определяется идентификатором сопровождения. Для следующей страницы передайте next_cursor с тем же фильтром.
+         */
+        get: operations["listClientAssistances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/client/assistances/{assistance_id}": {
         parameters: {
             query?: never;
@@ -79,6 +99,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ClientAssistancePage: {
+            items: components["schemas"]["Assistance"][];
+            next_cursor?: string;
+        };
         /** Format: uuid */
         Id: string;
         /**
@@ -154,7 +178,7 @@ export interface components {
         Timestamp: string;
         AssistanceHistoryItem: {
             /** @enum {string} */
-            stage: "RECOMMENDATION_ACCEPTED" | "PACKAGE_APPLIED" | "APPLICATION_SUBMITTED" | "INFO_PROVIDED" | "APPLICATION_TERMINAL";
+            stage: "RECOMMENDATION_ACCEPTED" | "PACKAGE_APPLIED" | "APPLICATION_SUBMITTED" | "INFO_PROVIDED" | "APPLICATION_TERMINAL" | "APPLICATION_DISBURSED" | "APPLICATION_REJECTED";
             application_id: components["schemas"]["Id"];
             resource_id: components["schemas"]["Id"];
             occurred_at: components["schemas"]["Timestamp"];
@@ -294,6 +318,9 @@ export interface components {
     parameters: {
         /** @description UUID действия. Повтор с другим телом возвращает 409. */
         IdempotencyKey: components["schemas"]["Id"];
+        Limit: number;
+        /** @description Непрозрачный курсор из предыдущего ответа. */
+        Cursor: string;
         AssistanceId: string;
         /** @description ETag из GET, равный версии ресурса в двойных кавычках. */
         IfMatch: string;
@@ -376,6 +403,37 @@ export interface operations {
             409: components["responses"]["Error409"];
             410: components["responses"]["Error410"];
             422: components["responses"]["Error422"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    listClientAssistances: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                /** @description Непрозрачный курсор из предыдущего ответа. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Только сопровождения выбранной заявки. */
+                application_id?: components["schemas"]["Id"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Страница сопровождений. */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAssistancePage"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
             503: components["responses"]["Error503"];
         };
     };

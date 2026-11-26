@@ -45,7 +45,7 @@ func TestAssignmentQueueHTTP(t *testing.T) {
 			access := &AccessCheckerMock{CheckAccessFunc: func(context.Context, domain.Assignment) (int64, error) {
 				return 0, test.denial
 			}}
-			handler := New(nil, nil, time.Second, verifier, read.New(repo, access, time.Second), nil)
+			handler := New(nil, nil, time.Second, verifier, read.New(repo, access, time.Second), nil, nil)
 			request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/agent/assignments"+test.query, nil)
 			request.Header.Set("Authorization", "Bearer fixture")
 			response := httptest.NewRecorder()

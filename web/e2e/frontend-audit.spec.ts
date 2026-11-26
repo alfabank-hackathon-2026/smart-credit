@@ -60,3 +60,15 @@ for (const width of [375, 430, 768, 1024, 1440, 1920]) {
     }
   });
 }
+
+test("logout also closes a company profile open in another tab", async ({ page, context }) => {
+  await loginAs(page, DEMO.clientWarehouse);
+  const profile = await context.newPage();
+  await profile.goto("/cabinet/company");
+  await expect(profile.locator("#inn")).toBeVisible();
+  await profile.evaluate(() => sessionStorage.setItem("smart-credit:draft-v2:test", "draft"));
+  await page.getByRole("button", { name: "Выйти" }).click();
+  await expect(profile).toHaveURL(/\/login$/);
+  await expect(profile.locator("#inn")).toHaveCount(0);
+  expect(await profile.evaluate(() => sessionStorage.getItem("smart-credit:draft-v2:test"))).toBeNull();
+});

@@ -1,17 +1,21 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigationType } from "react-router-dom";
 import { useSession } from "../auth/session";
+import { isMock } from "../api/http";
 import { Loading } from "./ui";
 
 const clientNav = [
   { to: "/cabinet", label: "Мои заявки", end: true },
-  { to: "/cabinet/loans", label: "Мои кредиты" },
+  ...(!isMock ? [{ to: "/cabinet/loans", label: "Мои кредиты" }] : []),
   { to: "/cabinet/products", label: "Подобрать кредит" },
   { to: "/cabinet/company", label: "Компания" },
   { to: "/cabinet/assistance", label: "Сопровождение" },
 ];
 
-const bankNav = [{ to: "/bank", label: "Очередь дел", end: true }];
+const bankNav = [
+  { to: "/bank", label: "Очередь дел", end: true },
+  ...(!isMock ? [{ to: "/bank/loans", label: "Кредиты" }] : []),
+];
 const agentNav = [{ to: "/agent", label: "Сопровождения", end: true }];
 
 const workspaces = {

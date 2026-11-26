@@ -55,3 +55,13 @@ test("profile rules map technical details to user-facing field errors", () => {
   assert.ok(companyProfileFieldErrors("INVALID_PROFILE", "company.financial_period: Некорректный финансовый период").period_to);
   assert.equal(companyProfileFieldErrors("COMPANY_VERSION_CONFLICT", ""), undefined);
 });
+
+test("editing the current tax period respects historical boundaries", () => {
+  const tax_periods = [
+    { from: "2020-06-16", to: "2025-12-31" }, { from: "2026-01-01", to: "2026-11-01" },
+  ];
+  const check = (regime_since) => companyDateErrors({ ...dates, regime_since, tax_periods }, today).regime_since;
+  assert.match(check("2025-12-31"), /предыдущего периода/);
+  assert.match(check("2026-11-02"), /окончания/);
+  assert.equal(check("2026-01-01"), undefined);
+});

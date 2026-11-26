@@ -15,6 +15,7 @@ import { MAX_NEED_TERM_MONTHS } from "../pages/client/clientAssistanceState";
 export type StoredAssistance = Omit<AssistanceCase, "application" | "agentName"> & {
   applicationId?: string;
   agentId?: string;
+  preparedApplicationId?: string;
   attempted: string[];
   priorAttempts?: { agentId: string; stage: "DECLINED" | "EXPIRED"; expiresAt?: string }[];
   activatesAt?: number;
@@ -65,10 +66,6 @@ function close(record: StoredAssistance, reason: CloseReason, text: string) {
   addHistory(record, text);
 }
 
-function award(record: StoredAssistance, amount: number, text: string) {
-  if (!record.coins.some(entry => entry.text === text)) record.coins.push({ amount, at: nowISO(), text });
-}
-
 function finishAttempt(record: StoredAssistance, stage: "DECLINED" | "EXPIRED") {
   if (!record.agentId) return;
   record.priorAttempts ??= [];
@@ -111,6 +108,18 @@ export function createAssistanceCommands(data: DemoData) {
     return record.applicationId ? data.application(record.orgId, record.applicationId) : undefined;
   }
 
+  function award(record: StoredAssistance, stage: "SUBMISSION" | "TERMINAL", text: string) {
+    const applicationId = record.applicationId;
+    if (!applicationId || !record.agentId || record.stage !== "ACTIVE") return;
+    const ownsStage = (row: StoredAssistance, expected: typeof stage) => row.coins.some(entry =>
+      (entry.applicationId ?? row.applicationId) === applicationId &&
+      (entry.stage ?? (entry.amount === 60 ? "SUBMISSION" : "TERMINAL")) === expected);
+    const records = data.records();
+    if (records.some(row => ownsStage(row, stage))) return;
+    if (stage === "TERMINAL" && !ownsStage(record, "SUBMISSION")) return;
+    record.coins.push({ amount: stage === "SUBMISSION" ? 60 : 40, stage, applicationId, assistanceId: record.id, at: nowISO(), text });
+  }
+
   function sync() {
     let changed = false;
     const records = data.records();
@@ -124,8 +133,9 @@ export function createAssistanceCommands(data: DemoData) {
         continue;
       }
       if (application && terminal.has(application.status)) {
-        if ((application.status === "DISBURSED" || application.status === "REJECTED") && record.confirmed?.channel === "AGENT") {
-          award(record, 40, "Банк вынес итоговое решение по сопровождаемой заявке");
+        if (application.status === "DISBURSED") award(record, "TERMINAL", "Кредит выдан");
+        if (application.status === "REJECTED" && application.publicReason?.trim()) {
+          award(record, "TERMINAL", "Банк отказал по заявке");
         }
         close(record, "APPLICATION_TERMINAL", "Рассмотрение заявки завершено");
         changed = true;
@@ -396,6 +406,7 @@ export function createAssistanceCommands(data: DemoData) {
         if (application) addHistory(record, "Сопровождение перенесено на новый черновик. Исходный сохранён");
       }
       rec.status = "ACCEPTED";
+      record.preparedApplicationId = record.applicationId;
       addHistory(record, "Клиент подтвердил выбор продукта");
       return result(record, "CLIENT");
     },
@@ -456,22 +467,27 @@ export function createAssistanceCommands(data: DemoData) {
       data.applyPackage(application, changeSet, action, user);
       changeSet.status = "APPLIED";
       changeSet.appliedAction = action;
+      if (changeSet.context === "SUBMISSION") record.preparedApplicationId = application.id;
       const text = action === "submit" ? "Клиент подтвердил пакет и отправил заявку" :
         action === "answer" ? "Клиент подтвердил и отправил ответ банку" : "Клиент подтвердил пакет";
       addHistory(record, text);
       if (action !== "apply") {
         confirmForBank(record, action === "submit" ? "AGENT" : record.confirmed?.channel ?? "DIRECT", text);
-        if (action === "submit") award(record, 60, "Банк получил заявку с подтверждённой помощью агента");
+        if (action === "submit") award(record, "SUBMISSION", "Подготовленная заявка отправлена в банк");
       }
       return result(record, "CLIENT");
     },
     recordSubmission(applicationId: string) {
       const record = data.records().find(item => item.applicationId === applicationId && item.stage === "ACTIVE");
-      if (!record || (!record.history.some(item => item.text === "Клиент подтвердил пакет") && record.recommendation?.status !== "ACCEPTED")) return;
+      if (!record || record.confirmed?.channel === "AGENT") return;
+      const prepared = record.preparedApplicationId !== undefined
+        ? record.preparedApplicationId === applicationId
+        : record.recommendation?.status === "ACCEPTED" || record.history.some(item => item.text === "Клиент подтвердил пакет");
+      if (!prepared) return;
       const text = "Клиент отправил заявку после подтверждённой помощи агента";
       addHistory(record, text);
       confirmForBank(record, "AGENT", text);
-      award(record, 60, "Банк получил заявку с подтверждённой помощью агента");
+      award(record, "SUBMISSION", "Подготовленная заявка отправлена в банк");
     },
     bank(id: string): BankAttribution {
       const user = data.actor();

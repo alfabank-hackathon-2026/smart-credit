@@ -1,3 +1,4 @@
+import type { components as AssistanceSchemas } from "../api/generated/assistance-common";
 import type { BankStatus, ClientStatus, DocumentType, InfoField, PurposeTag, ScoreReason } from "../api/types";
 
 export const purposeLabel: Record<PurposeTag, string> = {
@@ -343,4 +344,14 @@ export const freshnessLabel: Record<string, string> = {
   PENDING: "Обновляется",
   STALE: "Устарело",
   NOT_RUN: "Расчёта нет",
+};
+
+export const assistanceHistoryLabel: Record<AssistanceSchemas["schemas"]["AssistanceHistoryItem"]["stage"], string> = {
+  RECOMMENDATION_ACCEPTED: "Клиент подтвердил продукт",
+  PACKAGE_APPLIED: "Клиент подтвердил пакет",
+  APPLICATION_SUBMITTED: "Заявка отправлена в банк",
+  INFO_PROVIDED: "Ответ отправлен банку",
+  APPLICATION_TERMINAL: "Получен итог банка",
+  APPLICATION_DISBURSED: "Кредит выдан",
+  APPLICATION_REJECTED: "Банк отказал по заявке",
 };

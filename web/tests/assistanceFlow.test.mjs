@@ -236,3 +236,61 @@ test("updated needs and deleted drafts close old paths without producing extra a
   await login("agent");
   assert.throws(() => help.catalog(queued.id), { status: 410 });
 });
+
+test("demo coin stages follow confirmed work, the original recipient and a motivated outcome", async (t) => {
+  const server = await createServer({ configFile: false, logLevel: "silent", server: { middlewareMode: true, watch: null, ws: false } });
+  t.after(() => server.close());
+  const { createAssistanceCommands, makeAssistance } = await server.ssrLoadModule("/src/mock/assistance.ts");
+  function setup() {
+    const app = { id: "application", productId: "product", version: 1, status: "DRAFT" };
+    const records = [Object.assign(makeAssistance("org", "Company", {}, app.id), {
+      stage: "ACTIVE", agentId: "agent", recommendation: {
+        version: 1, kind: "PRODUCTS", status: "AWAITING_CLIENT", options: [{ product: { id: app.productId } }],
+      }, recommendationNeedVersion: 1, recommendationSourceVersion: app.version,
+    })];
+    const recordsForAgent = createAssistanceCommands({
+      actor: () => ({ id: "client", role: "CLIENT", organization: { id: "org" } }),
+      records: () => records, application: () => app, products: [{ id: app.productId }], agents: [], save: () => {},
+    });
+    return { records, help: recordsForAgent, app };
+  }
+
+  for (const outcome of ["DISBURSED", "REJECTED", "UNEXPLAINED", "CANCELLED", "CLOSED"]) {
+    const { records, help, app } = setup();
+    const work = records[0];
+    help.reviewRecommendation(work.id, 1, { productId: app.productId });
+    // The previously accepted choice still counts if a later proposal is pending.
+    work.recommendation = { ...work.recommendation, status: "AWAITING_CLIENT" };
+    app.status = "SUBMITTED";
+    help.recordSubmission(app.id);
+    help.recordSubmission(app.id);
+    assert.deepEqual(work.coins.map(e => e.amount), [60], outcome);
+    assert.equal(work.coins[0].applicationId, app.id);
+    app.status = "OFFER_AVAILABLE";
+    help.sync();
+    assert.equal(work.coins.length, 1);
+    if (outcome === "CANCELLED") {
+      help.cancel(work.id);
+      // An additional cycle or assignment cannot collect another payment for this application.
+      const later = { ...work, id: "other", agentId: "other-agent", stage: "ACTIVE", coins: [] };
+      records.push(later);
+      help.recordSubmission(app.id);
+      app.status = "DISBURSED";
+      help.sync();
+      assert.deepEqual(later.coins, []);
+    } else {
+      app.status = outcome === "UNEXPLAINED" ? "REJECTED" : outcome;
+      app.publicReason = outcome === "REJECTED" ? "Публичная причина отказа" : undefined;
+      help.sync();
+      help.sync();
+    }
+    assert.deepEqual(work.coins.map(e => e.amount), ["DISBURSED", "REJECTED"].includes(outcome) ? [60, 40] : [60], outcome);
+  }
+
+  const { records, help, app } = setup();
+  records[0].recommendation.kind = "NO_MATCH";
+  help.recordSubmission(app.id);
+  app.status = "DISBURSED";
+  help.sync();
+  assert.deepEqual(records[0].coins, []);
+});

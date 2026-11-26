@@ -5,6 +5,7 @@ import "errors"
 var (
 	ErrInvalidNeed              = errors.New("потребность заполнена некорректно")
 	ErrInvalidAssistanceRequest = errors.New("укажите версию согласия и одну пару полей: ID и версию потребности либо ID и версию черновика")
+	ErrInvalidAssistancePage    = errors.New("invalid assistance list parameters")
 	ErrAssistanceNotFound       = errors.New("NOT_FOUND")
 	ErrScopeChanged             = errors.New("SCOPE_CHANGED")
 	ErrAssignmentConflict       = errors.New("ASSIGNMENT_STATE_CONFLICT")

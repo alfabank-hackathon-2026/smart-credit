@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type FormEvent } from "react";
+import { useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { isMock } from "../api/http";
 import { ApiError, errorMessage } from "../api/problem";
@@ -40,10 +40,12 @@ const demoAgents = [
 ];
 
 export function LoginPage() {
-  const { user, loading, login } = useSession();
+  const { user, loading, login, restoreError } = useSession();
   const from = (useLocation().state as { from?: string } | null)?.from;
   useTitle("Вход");
   const [email, setEmail] = useState("");
+  const emailInput = useRef<HTMLInputElement>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -57,10 +59,12 @@ export function LoginPage() {
 
   async function signIn(address: string, secret: string) {
     if (busy) return;
+    setEmailError(null);
     const normalizedEmail = address.trim();
     const encoder = new TextEncoder();
     if (encoder.encode(normalizedEmail).length > EMAIL_MAX_LENGTH) {
-      setError("Адрес электронной почты слишком длинный.");
+      setEmailError("Адрес электронной почты слишком длинный.");
+      emailInput.current?.focus();
       return;
     }
     if (encoder.encode(JSON.stringify({ email: normalizedEmail, password: secret })).length > LOGIN_REQUEST_MAX_BYTES) {
@@ -80,6 +84,12 @@ export function LoginPage() {
 
   function submit(e: FormEvent) {
     e.preventDefault();
+    if (!email.trim() || emailInput.current?.validity.typeMismatch) {
+      setEmailError("Введите адрес электронной почты, например name@company.ru.");
+      setError(null);
+      emailInput.current?.focus();
+      return;
+    }
     void signIn(email, password);
   }
 
@@ -155,15 +165,15 @@ export function LoginPage() {
       <section className="login-side">
         <form className="login-form" onSubmit={submit} noValidate>
           <h2>Вход в кабинет</h2>
-          <Field label="Электронная почта" htmlFor="email">
-            <input id="email" type="email" autoComplete="username" maxLength={EMAIL_MAX_LENGTH} value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <Field label="Электронная почта" htmlFor="email" error={emailError}>
+            <input ref={emailInput} id="email" type="email" autoComplete="username" maxLength={EMAIL_MAX_LENGTH} value={email} onChange={(e) => { setEmail(e.target.value); setEmailError(null); setError(null); }} required />
           </Field>
           <Field label="Пароль" htmlFor="password">
             <input id="password" type="password" autoComplete="current-password" maxLength={LOGIN_REQUEST_MAX_BYTES} value={password} onChange={(e) => setPassword(e.target.value)} required />
           </Field>
-          {error && (
+          {(error || restoreError) && (
             <p className="note note-danger" role="alert">
-              {error}
+              {error ?? restoreError}
             </p>
           )}
           <button className="btn btn-primary btn-block" disabled={busy || !email || !password}>

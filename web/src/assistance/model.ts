@@ -9,7 +9,12 @@ export type NeedFields = components["schemas"]["CreateNeed"];
 export type AssistanceStage = "QUEUED" | "OFFERED" | "PENDING_ACTIVATION" | "ACTIVE" | "DECLINED" | "EXPIRED" | "CLOSED";
 export type CloseReason = "CLIENT_CANCELLED" | "DRAFT_DELETED" | "NEED_COMPLETED" | "APPLICATION_TERMINAL";
 export type HistoryEntry = { at: string; text: string };
-export type CoinEntry = HistoryEntry & { amount: number };
+export type CoinEntry = HistoryEntry & {
+  amount: number;
+  applicationId?: string;
+  assistanceId?: string;
+  stage?: "SUBMISSION" | "TERMINAL";
+};
 
 export type PackagePatch = {
   amountKopecks?: number;
@@ -27,6 +32,7 @@ export type AssistanceApplication = {
   productName: string;
   version: number;
   status: ClientStatus;
+  publicReason?: string;
   form?: ApplicationForm | null;
   documents: DocumentMetadata[];
   documentTypes: DocumentType[];

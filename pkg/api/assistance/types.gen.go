@@ -123,6 +123,8 @@ func (e AssistanceLifecycle) Valid() bool {
 
 // Defines values for AssistanceHistoryItemStage.
 const (
+	AssistanceHistoryItemStageAPPLICATIONDISBURSED   AssistanceHistoryItemStage = "APPLICATION_DISBURSED"
+	AssistanceHistoryItemStageAPPLICATIONREJECTED    AssistanceHistoryItemStage = "APPLICATION_REJECTED"
 	AssistanceHistoryItemStageAPPLICATIONSUBMITTED   AssistanceHistoryItemStage = "APPLICATION_SUBMITTED"
 	AssistanceHistoryItemStageAPPLICATIONTERMINAL    AssistanceHistoryItemStage = "APPLICATION_TERMINAL"
 	AssistanceHistoryItemStageINFOPROVIDED           AssistanceHistoryItemStage = "INFO_PROVIDED"
@@ -133,6 +135,10 @@ const (
 // Valid indicates whether the value is a known member of the AssistanceHistoryItemStage enum.
 func (e AssistanceHistoryItemStage) Valid() bool {
 	switch e {
+	case AssistanceHistoryItemStageAPPLICATIONDISBURSED:
+		return true
+	case AssistanceHistoryItemStageAPPLICATIONREJECTED:
+		return true
 	case AssistanceHistoryItemStageAPPLICATIONSUBMITTED:
 		return true
 	case AssistanceHistoryItemStageAPPLICATIONTERMINAL:

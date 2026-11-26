@@ -22,6 +22,7 @@ import (
 	agentrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/agent"
 	assignmentrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/assignment"
 	assistancerepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/assistance"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/coins"
 	idempotencyrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/idempotency"
 	outboxrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/outbox"
 	processedrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/processed"
@@ -108,6 +109,7 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 			jwt.New(cfg.JWT),
 			read.New(assignments, access, cfg.ClientAccess.ReadTimeout),
 			respond.New(transactions, requests, assignments, idempotencyrepository.New(db), events),
+			coins.New(db),
 			workflowhandler.New(read.New(assignments, access, cfg.ClientAccess.ReadTimeout), access),
 		),
 	}, nil

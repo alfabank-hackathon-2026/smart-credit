@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
-  title: Smart Credit Client Assistance API — proposal
-  version: 0.1.0-draft
+  title: Smart Credit Client Assistance API
+  version: 0.2.0
   description: Дополнение к client.yaml; владелец B1. Все объекты ограничены org_id
-    CLIENT JWT. Проект C0 для согласования, реализации пока нет.
+    из сессии клиента.
 servers:
 - url: /api
 security:
@@ -101,6 +101,42 @@ paths:
               $ref: ./assistance-common.yaml#/components/schemas/AssistanceRequest
       parameters:
       - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+  /client/assistances:
+    get:
+      operationId: listClientAssistances
+      summary: Сопровождения организации клиента, включая завершённые
+      description: Новые запросы идут первыми. При равной дате создания порядок
+        определяется идентификатором сопровождения. Для следующей страницы передайте
+        next_cursor с тем же фильтром.
+      x-required-role: CLIENT
+      parameters:
+      - $ref: ./common.yaml#/components/parameters/Limit
+      - $ref: ./common.yaml#/components/parameters/Cursor
+      - name: application_id
+        in: query
+        description: Только сопровождения выбранной заявки.
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+      responses:
+        '200':
+          description: Страница сопровождений.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientAssistancePage'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '503':
+          $ref: '#/components/responses/Error503'
   /client/assistances/{assistance_id}:
     get:
       operationId: getClientAssistance
@@ -186,6 +222,17 @@ paths:
         AssistanceRequestCancelled. Повтор с исходным ключом возвращает прежний результат
         после проверки владения, до проверки старого If-Match.
 components:
+  schemas:
+    ClientAssistancePage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: ./assistance-common.yaml#/components/schemas/Assistance
+        next_cursor:
+          type: string
   securitySchemes:
     BearerAuth:
       $ref: ./common.yaml#/components/securitySchemes/BearerAuth

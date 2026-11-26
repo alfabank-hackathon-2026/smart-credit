@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -15,6 +16,12 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/oapi-codegen/runtime"
 )
+
+// ClientAssistancePage defines model for ClientAssistancePage.
+type ClientAssistancePage struct {
+	Items      []externalRef0.Assistance `json:"items"`
+	NextCursor *string                   `json:"next_cursor,omitempty"`
+}
 
 // Error400 defines model for Error400.
 type Error400 = externalRef1.Problem
@@ -46,6 +53,17 @@ type RequestCreditAssistanceParams struct {
 	IdempotencyKey externalRef1.IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// ListClientAssistancesParams defines parameters for ListClientAssistances.
+type ListClientAssistancesParams struct {
+	Limit *externalRef1.Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor Непрозрачный курсор из предыдущего ответа.
+	Cursor *externalRef1.Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// ApplicationId Только сопровождения выбранной заявки.
+	ApplicationId *externalRef1.Id `form:"application_id,omitempty" json:"application_id,omitempty"`
+}
+
 // CancelClientAssistanceParams defines parameters for CancelClientAssistance.
 type CancelClientAssistanceParams struct {
 	// IdempotencyKey UUID действия. Повтор с другим телом возвращает 409.
@@ -72,6 +90,9 @@ type ServerInterface interface {
 	// RequestCreditAssistance Разрешить помощь для потребности либо существующего черновика
 	// (POST /client/assistance-requests)
 	RequestCreditAssistance(w http.ResponseWriter, r *http.Request, params RequestCreditAssistanceParams)
+	// ListClientAssistances Сопровождения организации клиента, включая завершённые
+	// (GET /client/assistances)
+	ListClientAssistances(w http.ResponseWriter, r *http.Request, params ListClientAssistancesParams)
 	// GetClientAssistance Получить собственное сопровождение
 	// (GET /client/assistances/{assistance_id})
 	GetClientAssistance(w http.ResponseWriter, r *http.Request, assistanceId externalRef0.AssistanceId)
@@ -90,6 +111,12 @@ type Unimplemented struct{}
 // RequestCreditAssistance Разрешить помощь для потребности либо существующего черновика
 // (POST /client/assistance-requests)
 func (_ Unimplemented) RequestCreditAssistance(w http.ResponseWriter, r *http.Request, params RequestCreditAssistanceParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListClientAssistances Сопровождения организации клиента, включая завершённые
+// (GET /client/assistances)
+func (_ Unimplemented) ListClientAssistances(w http.ResponseWriter, r *http.Request, params ListClientAssistancesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -156,6 +183,65 @@ func (siw *ServerInterfaceWrapper) RequestCreditAssistance(w http.ResponseWriter
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RequestCreditAssistance(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListClientAssistances operation middleware
+func (siw *ServerInterfaceWrapper) ListClientAssistances(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListClientAssistancesParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "application_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "application_id", r.URL.Query(), &params.ApplicationId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "application_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "application_id", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListClientAssistances(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -433,6 +519,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/client/assistance-requests", wrapper.RequestCreditAssistance)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/client/assistances", wrapper.ListClientAssistances)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/client/assistances/{assistance_id}", wrapper.GetClientAssistance)
 	})
 	r.Group(func(r chi.Router) {
@@ -612,6 +701,102 @@ type RequestCreditAssistance503ApplicationProblemPlusJSONResponse struct {
 }
 
 func (response RequestCreditAssistance503ApplicationProblemPlusJSONResponse) VisitRequestCreditAssistanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListClientAssistancesRequestObject struct {
+	Params ListClientAssistancesParams
+}
+
+type ListClientAssistancesResponseObject interface {
+	VisitListClientAssistancesResponse(w http.ResponseWriter) error
+}
+
+type ListClientAssistances200ResponseHeaders struct {
+	CacheControl *string
+}
+
+type ListClientAssistances200JSONResponse struct {
+	Body    ClientAssistancePage
+	Headers ListClientAssistances200ResponseHeaders
+}
+
+func (response ListClientAssistances200JSONResponse) VisitListClientAssistancesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListClientAssistances400ApplicationProblemPlusJSONResponse struct {
+	Error400ApplicationProblemPlusJSONResponse
+}
+
+func (response ListClientAssistances400ApplicationProblemPlusJSONResponse) VisitListClientAssistancesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListClientAssistances401ApplicationProblemPlusJSONResponse struct {
+	Error401ApplicationProblemPlusJSONResponse
+}
+
+func (response ListClientAssistances401ApplicationProblemPlusJSONResponse) VisitListClientAssistancesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListClientAssistances403ApplicationProblemPlusJSONResponse struct {
+	Error403ApplicationProblemPlusJSONResponse
+}
+
+func (response ListClientAssistances403ApplicationProblemPlusJSONResponse) VisitListClientAssistancesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListClientAssistances503ApplicationProblemPlusJSONResponse struct {
+	Error503ApplicationProblemPlusJSONResponse
+}
+
+func (response ListClientAssistances503ApplicationProblemPlusJSONResponse) VisitListClientAssistancesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -1074,6 +1259,9 @@ type StrictServerInterface interface {
 	// RequestCreditAssistance Разрешить помощь для потребности либо существующего черновика
 	// (POST /client/assistance-requests)
 	RequestCreditAssistance(ctx context.Context, request RequestCreditAssistanceRequestObject) (RequestCreditAssistanceResponseObject, error)
+	// ListClientAssistances Сопровождения организации клиента, включая завершённые
+	// (GET /client/assistances)
+	ListClientAssistances(ctx context.Context, request ListClientAssistancesRequestObject) (ListClientAssistancesResponseObject, error)
 	// GetClientAssistance Получить собственное сопровождение
 	// (GET /client/assistances/{assistance_id})
 	GetClientAssistance(ctx context.Context, request GetClientAssistanceRequestObject) (GetClientAssistanceResponseObject, error)
@@ -1150,6 +1338,32 @@ func (sh *strictHandler) RequestCreditAssistance(w http.ResponseWriter, r *http.
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RequestCreditAssistanceResponseObject); ok {
 		if err := validResponse.VisitRequestCreditAssistanceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListClientAssistances operation middleware
+func (sh *strictHandler) ListClientAssistances(w http.ResponseWriter, r *http.Request, params ListClientAssistancesParams) {
+	var request ListClientAssistancesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListClientAssistances(ctx, request.(ListClientAssistancesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListClientAssistances")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListClientAssistancesResponseObject); ok {
+		if err := validResponse.VisitListClientAssistancesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

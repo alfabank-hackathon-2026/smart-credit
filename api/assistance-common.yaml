@@ -250,7 +250,7 @@ components:
       properties:
         stage:
           type: string
-          enum: [RECOMMENDATION_ACCEPTED, PACKAGE_APPLIED, APPLICATION_SUBMITTED, INFO_PROVIDED, APPLICATION_TERMINAL]
+          enum: [RECOMMENDATION_ACCEPTED, PACKAGE_APPLIED, APPLICATION_SUBMITTED, INFO_PROVIDED, APPLICATION_TERMINAL, APPLICATION_DISBURSED, APPLICATION_REJECTED]
         application_id:
           $ref: ./common.yaml#/components/schemas/Id
         resource_id:

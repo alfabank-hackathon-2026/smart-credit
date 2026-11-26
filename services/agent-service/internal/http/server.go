@@ -17,9 +17,15 @@ import (
 	workflowhandler "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/http/workflow"
 )
 
+const (
+	assignmentsPath = "/agent/assignments"
+	coinsPath       = "/agent/coins"
+)
+
 type server struct {
 	health      *health.Handler
 	assignments *assignment.Handler
+	coins       CoinReader
 }
 
 func New(
@@ -29,10 +35,12 @@ func New(
 	verifier authmiddleware.Verifier,
 	reader assignment.Reader,
 	responder assignment.Responder,
+	coins CoinReader,
 	workflowHandlers ...*workflowhandler.Handler,
 ) http.Handler {
 	strictHandler := generated.NewStrictHandlerWithOptions(&server{
 		health:      health.New(db, consumer, readinessTimeout),
+		coins:       coins,
 		assignments: assignment.New(reader, responder),
 	}, nil, generated.StrictHTTPServerOptions{
 		ResponseErrorHandlerFunc: domainerror.Write,
@@ -49,9 +57,10 @@ func New(
 		routed = workflowHandlers[0].Wrap(handler)
 	}
 	authenticated := authmiddleware.RequireAgent(verifier, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodGet && r.URL.Path == "/agent/assignments" {
+		if r.Method == http.MethodGet && (r.URL.Path == assignmentsPath || r.URL.Path == coinsPath) {
 			for name, values := range r.URL.Query() {
-				if (name != "cursor" && name != "limit" && name != "status" && name != "skip_revoked") || len(values) != 1 {
+				assignmentFilter := r.URL.Path == assignmentsPath && (name == "status" || name == "skip_revoked")
+				if (name != "cursor" && name != "limit" && !assignmentFilter) || len(values) != 1 {
 					httpjson.Problem(w, http.StatusBadRequest, "INVALID_REQUEST_PARAMETER")
 
 					return
@@ -64,7 +73,7 @@ func New(
 	}))
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/agent/assignments" || strings.HasPrefix(r.URL.Path, "/agent/assignments/") {
+		if r.URL.Path == coinsPath || r.URL.Path == assignmentsPath || strings.HasPrefix(r.URL.Path, assignmentsPath+"/") {
 			w.Header().Set("Cache-Control", "no-store")
 		}
 		authenticated.ServeHTTP(w, r)

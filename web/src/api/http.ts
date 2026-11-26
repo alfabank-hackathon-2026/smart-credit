@@ -7,6 +7,7 @@ import type { paths as ClientAssistancePaths } from "./generated/client-assistan
 import type { paths as BankPaths } from "./generated/bank";
 import type { paths as AssessmentPaths } from "./generated/assessment";
 import type { paths as AgentAssignmentPaths } from "./generated/agent";
+import type { paths as BankCreditPaths } from "./generated/bank-credit";
 import type { paths as ClientCreditPaths } from "./generated/client-credit";
 import type { paths as WorkflowPaths } from "./generated/assistance-workflow";
 import type { AccessToken } from "./types";
@@ -75,7 +76,7 @@ const options = { baseUrl: "/api", fetch: authFetch };
 
 export const authApi = createClient<AuthPaths>(options);
 export const workflowApi = createClient<WorkflowPaths>(options);
-export const clientCreditApi = createClient<ClientCreditPaths>(options);
+export const creditApi = createClient<ClientCreditPaths & BankCreditPaths>(options);
 export const clientApi = createClient<ClientPaths>(options);
 export const clientAssistanceApi = createClient<ClientAssistancePaths>(options);
 export const bankApi = createClient<BankPaths>(options);

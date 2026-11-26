@@ -25,7 +25,7 @@ func (m AssistanceMilestone) Validate(created time.Time) error {
 		return ErrInvalidEvent
 	}
 	switch m.Stage {
-	case "RECOMMENDATION_ACCEPTED", "PACKAGE_APPLIED", "APPLICATION_SUBMITTED", "INFO_PROVIDED", ReasonApplicationTerminal:
+	case "RECOMMENDATION_ACCEPTED", "PACKAGE_APPLIED", "APPLICATION_SUBMITTED", "INFO_PROVIDED", "APPLICATION_DISBURSED", "APPLICATION_REJECTED", ReasonApplicationTerminal:
 		return nil
 	}
 	return ErrInvalidEvent

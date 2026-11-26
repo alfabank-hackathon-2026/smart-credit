@@ -25,10 +25,55 @@ def run_agent_workflow(api, base, agent_base, client, login, sql, original_id):
     sql("agent_db", f"INSERT INTO agents(id,is_active) VALUES('{agent_id}',true);")
     agent = login("workflow-agent@smart-credit.test")
     original = api("GET", f"/api/client/applications/{original_id}", client)
+    assert_coins(api, agent, {})
+    expected = {}
+    for terminal in (False, True):
+        run_assisted_application(api, agent_base, client, login, sql, original, agent, expected, terminal)
+    print("Real client/agent workflow passed: cross-device list, document and package review, submission replay, cancellation, bank outcome and coin ledger", flush=True)
+
+
+def assert_coins(api, agent, expected):
+    balance = sum(entry[1] for entry in expected.values())
+    ledger = wait(lambda: api("GET", "/api/agent/coins", agent), lambda page: page["balance"] >= balance, "agent coin projection")
+    actual = {(item["application_id"], item["stage"]): (item["assistance_id"], item["amount"], item["reason"]) for item in ledger["items"]}
+    if ledger["balance"] != balance or len(ledger["items"]) != len(expected) or actual != expected:
+        raise AssertionError(f"unexpected agent coin ledger: expected {expected}, got {ledger}")
+    if any(item["rule_version"] != 1 for item in ledger["items"]):
+        raise AssertionError("unexpected reward rule version")
+
+
+def finish_at_bank(api, client, analyst, app_id):
+    bank_path = f"/api/backoffice/applications/{app_id}"
+    client_path = f"/api/client/applications/{app_id}"
+    case = wait(lambda: api("GET", bank_path, analyst),
+                lambda c: c["status"] in ("MANUAL_REVIEW", "OFFER", "COUNTER_OFFER", "REJECTED"), "assisted bank assessment")
+    if case["status"] == "MANUAL_REVIEW":
+        taken = api("POST", bank_path + "/take", analyst, headers=headers(case["version"]))
+        decision = {"outcome":"REJECT", "public_reason":"По представленным данным заявка не одобрена.", "comment":"Isolated agent workflow"}
+        key = headers(taken["version"])
+        api("POST", bank_path + "/decision", analyst, decision, key)
+        api("POST", bank_path + "/decision", analyst, decision, key)
+    elif case["status"] in ("OFFER", "COUNTER_OFFER"):
+        offer = wait(lambda: api("GET", client_path, client), lambda a:"ACCEPT_OFFER" in a["allowed_actions"], "client offer")
+        offer_id = offer["offer"]["id"]
+        api("POST", client_path + "/offer/accept", client, {"offer_id":offer_id}, headers(), 202)
+        wait(lambda: api("GET", client_path, client), lambda a:"SIGN" in a["allowed_actions"], "accepted offer")
+        api("POST", client_path + "/sign", client, {"offer_id":offer_id}, headers(), 202)
+    result = wait(lambda: api("GET", client_path, client), lambda a:a["status"] in ("DISBURSED","REJECTED"), "terminal client projection")
+    return "LOAN_DISBURSED" if result["status"] == "DISBURSED" else "APPLICATION_REJECTED"
+
+
+def run_assisted_application(api, agent_base, client, login, sql, original, agent, expected, terminal):
     form = original["form"]
     need = api("POST", "/api/client/needs", client, {"purpose":form["purpose"], "requested_amount_kopecks":form["amount"]["amount_kopecks"], "requested_term_months":form["term_months"]}, headers(), 201)
     a = api("POST", "/api/client/assistance-requests", client, {"need_id":need["need_id"], "expected_need_version":need["need_version"], "consent_version":1}, headers(), 201)
     assistance_id = a["assistance_id"]
+    fresh_session = login("client@smart-credit.test")
+    own = api("GET", "/api/client/assistances", fresh_session)["items"]
+    if assistance_id not in {item["assistance_id"] for item in own}:
+        raise AssertionError("new client session cannot find its own assistance")
+    if api("GET", "/api/client/assistances", login("ip@smart-credit.test"))["items"]:
+        raise AssertionError("another client can see assistance")
     page = wait(lambda: api("GET", "/api/agent/assignments", agent), lambda p:any(i["assistance_id"]==assistance_id for i in p["items"]), "real agent assignment")
     assignment = next(i for i in page["items"] if i["assistance_id"] == assistance_id)
     assignment_id = assignment["assignment_id"]
@@ -49,6 +94,9 @@ def run_agent_workflow(api, base, agent_base, client, login, sql, original_id):
     app_id = confirmed["application"]["id"]
     if replay["application"]["id"] != app_id:
         raise AssertionError("recommendation replay created a second application")
+    from_draft = api("GET", f"/api/client/assistances?application_id={app_id}", fresh_session)
+    if [item["assistance_id"] for item in from_draft["items"]] != [assistance_id]:
+        raise AssertionError("draft link lost the original assistance")
     wait(lambda: sql("agent_db", f"SELECT application_id FROM assignments WHERE id='{assignment_id}';"), lambda value:value==app_id, "agent scope transfer through Kafka")
     workspace = api("GET", workspace_path, agent)
     requirements = [r for r in workspace["application"]["requirements_plan"]["items"] if r["kind"]=="DOCUMENT"]
@@ -73,8 +121,14 @@ def run_agent_workflow(api, base, agent_base, client, login, sql, original_id):
         raise AssertionError("confirmation must apply documents without sending the application")
     if sql("client_db", f"SELECT count(*) FROM outbox WHERE aggregate_id='{app_id}';")!="0":
         raise AssertionError("local package confirmation sent a bank event")
+    assert_coins(api, agent, expected)
     body.update(change_set_version=approved["change_set"]["version"], application_version=approved["application"]["version"], action="SUBMIT")
-    api("POST", client_path + "/package-review", client, body, headers(body["change_set_version"]))
+    submit_key = headers(body["change_set_version"])
+    submitted = api("POST", client_path + "/package-review", client, body, submit_key)
+    if api("POST", client_path + "/package-review", client, body, submit_key) != submitted:
+        raise AssertionError("replaying an assisted submission changed the response")
+    expected[(app_id, "SUBMISSION")] = (assistance_id, 60, "PREPARED_APPLICATION_SUBMITTED")
+    assert_coins(api, agent, expected)
     current = wait(lambda: api("GET", f"/api/client/applications/{app_id}", client), lambda value:value["status"]=="NEEDS_INFO", "bank request for remaining agent documents")
     workspace = api("GET", workspace_path, agent)
     docs = [upload_agent(agent_base,agent,assignment_id,req)["id"] for req in current["info_request"]["requirements"] if req["kind"]=="DOCUMENT"]
@@ -82,11 +136,18 @@ def run_agent_workflow(api, base, agent_base, client, login, sql, original_id):
                   {"base_application_version":current["version"], "context":"INFO_RESPONSE", "request_id":current["info_request"]["id"], "document_ids":docs}, headers(current["version"]))
     api("POST", client_path + "/package-review", client,
         {"change_set_id":package["id"], "change_set_version":package["version"], "application_version":current["version"], "action":"ANSWER"}, headers(package["version"]))
-    latest = api("GET", f"/api/client/assistances/{assistance_id}", client)
-    api("POST", f"/api/client/assistances/{assistance_id}/cancel", client, headers=headers(latest["request_version"]))
-    api("GET", workspace_path, agent, want=404)
+    if terminal:
+        reason = finish_at_bank(api, client, login("analyst@smart-credit.test"), app_id)
+        expected[(app_id, "TERMINAL")] = (assistance_id, 40, reason)
+    else:
+        latest = api("GET", f"/api/client/assistances/{assistance_id}", client)
+        api("POST", f"/api/client/assistances/{assistance_id}/cancel", client, headers=headers(latest["request_version"]))
     wait(lambda:sql("agent_db",f"SELECT status FROM assignments WHERE id='{assignment_id}';"),lambda value:value=="CLOSED","agent closure through Kafka")
+    api("GET", workspace_path, agent, want=404)
     closed=api("GET",agent_path,agent)
     if not closed.get("history"):
         raise AssertionError("closed assignment lost its minimal work history")
-    print("Real client/agent workflow passed: recommendation, scope transfer, S3 documents, package review, can_submit, bank response and access revocation", flush=True)
+    history = api("GET", f"/api/client/assistances?application_id={app_id}", fresh_session)["items"]
+    if len(history) != 1 or history[0]["lifecycle"] != "CLOSED":
+        raise AssertionError("closed assistance missing from the client's list")
+    assert_coins(api, agent, expected)

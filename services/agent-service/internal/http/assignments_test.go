@@ -78,7 +78,7 @@ func TestAssignmentHTTPContract(t *testing.T) {
 	verifier := &VerifierMock{VerifyFunc: func(context.Context, string) (jwt.Principal, error) {
 		return jwt.Principal{UserID: agentID, Role: "AGENT"}, nil
 	}}
-	handler := New(nil, nil, time.Second, verifier, read.New(repo, nil, time.Second), nil)
+	handler := New(nil, nil, time.Second, verifier, read.New(repo, nil, time.Second), nil, nil)
 	cases := []struct {
 		path   string
 		status int
@@ -173,7 +173,7 @@ func TestActiveAssignmentHTTPAccessDecision(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			checker := &AccessCheckerMock{CheckAccessFunc: func(context.Context, domain.Assignment) (int64, error) { return 2, tc.failure }}
-			handler := New(nil, nil, time.Second, verifier, read.New(repo, checker, time.Second), nil)
+			handler := New(nil, nil, time.Second, verifier, read.New(repo, checker, time.Second), nil, nil)
 			for _, path := range []string{"/agent/assignments", "/agent/assignments/" + item.ID.String()} {
 				request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
 				request.Header.Set("Authorization", "Bearer fixture")

@@ -5,9 +5,10 @@ import { agentAssignmentApi } from "../../api/http";
 import { ApiError, assertPage, call } from "../../api/problem";
 import { Badge, ErrorNote, Loading, useAction, useNow, useTitle } from "../../components/ui";
 import { dateTime } from "../../lib/format";
-import type { Tone } from "../../lib/labels";
+import { assistanceHistoryLabel, type Tone } from "../../lib/labels";
 import { etag, useIntents, usePolling } from "../../lib/util";
 import { offerExpired, remainingAssignmentTime } from "./agentWorkflow";
+import { AgentCoinLedger } from "./AgentCoinLedger";
 import "./agent.css";
 
 type Assignment = components["schemas"]["Assignment"];
@@ -87,7 +88,12 @@ function LiveAssignment({ assignment, now, onUpdate }: {
       </div>
       <p className="muted">Получено {dateTime(assignment.offered_at)}</p>
       {note && <p>{note}</p>}
-      {!!assignment.history?.length && <details><summary>История работы</summary>{assignment.history.map((entry)=><p key={entry.stage+":"+entry.resource_id}>{dateTime(entry.occurred_at)} · {{RECOMMENDATION_ACCEPTED:"Клиент подтвердил продукт",PACKAGE_APPLIED:"Клиент подтвердил пакет",APPLICATION_SUBMITTED:"Заявка отправлена в банк",INFO_PROVIDED:"Ответ отправлен банку",APPLICATION_TERMINAL:"Получен итог банка"}[entry.stage]}</p>)}</details>}
+      {!!assignment.history?.length && <details>
+        <summary>История работы</summary>
+        {assignment.history.map(entry => <p key={entry.stage + ":" + entry.resource_id}>
+          {dateTime(entry.occurred_at)} · {assistanceHistoryLabel[entry.stage]}
+        </p>)}
+      </details>}
       {status === "ACTIVE" && <Link className="btn btn-primary" to={`/agent/assignments/${assignmentId}/workspace`}>Открыть сопровождение</Link>}
       {status === "OFFERED" && (
         <>
@@ -182,6 +188,7 @@ export function LiveAssignments() {
         <h1>Кабинет агента</h1>
         {page && !failure && <button type="button" className="btn btn-secondary" disabled={loading} onClick={() => void load()}>Обновить</button>}
       </header>
+      <AgentCoinLedger />
       {failure && <ErrorNote error={failure.error} onRetry={() => void load(failure.cursor)} />}
       {!page && loading && <Loading label="Загружаем назначения…" />}
       {page && (

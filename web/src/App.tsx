@@ -1,10 +1,11 @@
 import { lazy, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { isMock } from "./api/http";
+import { ApiError } from "./api/problem";
 import type { CurrentUser } from "./api/types";
 import { homeFor, useSession } from "./auth/session";
 import { Layout } from "./components/Layout";
-import { ErrorBoundary, Loading } from "./components/ui";
+import { ErrorBoundary, ErrorNote, Loading } from "./components/ui";
 import { LoginPage } from "./pages/Login";
 
 const QueuePage = lazy(() => import("./pages/bank/Queue").then((m) => ({ default: m.QueuePage })));
@@ -39,6 +40,14 @@ function Home() {
 }
 
 export function App() {
+  const { restoreError, retryRestore } = useSession();
+  const { pathname } = useLocation();
+  if (restoreError && pathname !== "/login") return (
+    <main className="page">
+      <h1>Вход в кабинет</h1>
+      <ErrorNote error={new ApiError(503, restoreError)} onRetry={retryRestore} />
+    </main>
+  );
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
@@ -66,6 +75,8 @@ export function App() {
         }
       >
         <Route path="/bank" element={<QueuePage />} />
+        <Route path="/bank/loans" element={<LoansPage bank />} />
+        <Route path="/bank/loans/:id" element={<LoanPage bank />} />
         <Route path="/bank/cases/:id" element={<CasePage />} />
       </Route>
       <Route element={<RequireRole roles={["AGENT"]}><Layout /></RequireRole>}>
