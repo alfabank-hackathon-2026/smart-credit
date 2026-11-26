@@ -48,13 +48,40 @@ func atomicityUseCase(t *testing.T, s *domain.State, now time.Time) (*UseCase, *
 			}
 			return nil
 		},
-		RememberFunc: func(_ context.Context, _, _ uuid.UUID, _ string, _ uuid.UUID, _ []byte, body []byte, v int64) error {
+		RememberFunc: func(_ context.Context, _, _ uuid.UUID, _ string, _ uuid.UUID, _, body []byte, v int64) error {
 			remembered, version = body, v
 			return nil
 		},
 	}
 	tx := &TransactionManagerMock{WithinTransactionFunc: func(ctx context.Context, f func(context.Context) error) error { return f(ctx) }}
 	return New(r, tx), r, &saved
+}
+
+func requireRejectedRequest(t *testing.T, request domain.Request, now time.Time) {
+	t.Helper()
+	if request.Status != domain.StatusRejected || request.PublicReason == nil || request.ProcessedAt == nil || !request.ProcessedAt.Equal(now) || request.PrincipalApplied != nil || request.InterestApplied != nil {
+		t.Fatalf("invalid rejected request: %+v", request)
+	}
+}
+
+func requireOnlyCatchUpPostings(t *testing.T, got *domain.State, id uuid.UUID, operation string, interest int64, now time.Time) {
+	t.Helper()
+	wantPostings := 1
+	if operation == domain.KindRepayment {
+		wantPostings++ // The earlier successful disbursement remains in history.
+	}
+	if len(got.Transactions) != wantPostings {
+		t.Fatalf("unexpected postings: %+v", got.Transactions)
+	}
+	last := got.Transactions[len(got.Transactions)-1]
+	if last.Kind != "INTEREST_ACCRUAL" || last.Interest.Amount != interest || last.Date != domain.Day(now) {
+		t.Fatalf("catch-up posting lost: %+v", last)
+	}
+	for _, p := range got.Transactions {
+		if p.RequestID != nil && *p.RequestID == id {
+			t.Fatal("rejected request has a financial posting")
+		}
+	}
 }
 
 func TestDecideLateFailurePersistsRejectionWithoutFinancialEffects(t *testing.T) {
@@ -103,28 +130,11 @@ func TestDecideLateFailurePersistsRejectionWithoutFinancialEffects(t *testing.T)
 			} else if got.Loan.Available.Amount != domain.MaxMoney || got.Reserved() != 0 {
 				t.Fatal("rejection did not release the tranche reservation")
 			}
-			if request.Status != domain.StatusRejected || request.PublicReason == nil || request.ProcessedAt == nil || !request.ProcessedAt.Equal(now) || request.PrincipalApplied != nil || request.InterestApplied != nil {
-				t.Fatalf("invalid rejected request: %+v", request)
-			}
+			requireRejectedRequest(t, request, now)
 			if got.Loan.Principal.Amount != principal || got.Loan.Interest.Amount != interest || got.Loan.TotalDisbursed.Amount != total || got.Unbilled != unbilled || got.Loan.AsOf != domain.Day(now) || got.Loan.Version != 2 || result.Version != 2 {
 				t.Fatalf("failed operation changed balances or lost catch-up: %+v", got)
 			}
-			wantPostings := 1
-			if operation == domain.KindRepayment {
-				wantPostings++ // The earlier successful disbursement remains in history.
-			}
-			if len(got.Transactions) != wantPostings {
-				t.Fatalf("unexpected postings: %+v", got.Transactions)
-			}
-			last := got.Transactions[len(got.Transactions)-1]
-			if last.Kind != "INTEREST_ACCRUAL" || last.Interest.Amount != interest || last.Date != domain.Day(now) {
-				t.Fatalf("catch-up posting lost: %+v", last)
-			}
-			for _, p := range got.Transactions {
-				if p.RequestID != nil && *p.RequestID == id {
-					t.Fatal("rejected request has a financial posting")
-				}
-			}
+			requireOnlyCatchUpPostings(t, got, id, operation, interest, now)
 			var response domain.Request
 			if err = json.Unmarshal(result.Body, &response); err != nil || response.Status != domain.StatusRejected {
 				t.Fatalf("wrong response: %s, %v", result.Body, err)
