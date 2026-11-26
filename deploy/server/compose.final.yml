@@ -21,6 +21,12 @@ services:
       args:
         SERVICE_PATH: services/agent-service
     environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      APP_VERSION: ${APP_VERSION:-dev}
+      APP_ENVIRONMENT: ${APP_ENVIRONMENT:-final}
+      OTEL_TRACES_SAMPLER: ${OTEL_TRACES_SAMPLER:-parentbased_traceidratio}
+      OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-0.1}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
       AGENT_DATABASE_URL: ${AGENT_DATABASE_URL:?Set AGENT_DATABASE_URL}
       AGENT_KAFKA_BROKERS: kafka:19092
       AGENT_CLIENT_SERVICE_URL: http://client-service:8080
@@ -95,3 +101,8 @@ services:
       AGENT_DATABASE_URL: ${AGENT_DATABASE_URL:?Set AGENT_DATABASE_URL}
     volumes:
       - ${RELEASE_DIR}/services/agent-service/migrations:/migrations/agent:ro
+
+  otel-collector:
+    command: ["--config=/etc/smart-credit/collector.yml", "--config=/etc/smart-credit/collector.agent.yml"]
+    volumes:
+      - ${RELEASE_DIR}/deploy/observability/collector.agent.yml:/etc/smart-credit/collector.agent.yml:ro

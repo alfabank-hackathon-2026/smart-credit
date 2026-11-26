@@ -8,8 +8,8 @@ receivers:
     protocol_version: 3.9.0
     cluster_alias: smart-credit
     collection_interval: 15s
-    topic_match: '^((client|bank)\.events|smart-credit-q1-[0-9a-f]{16})$'
-    group_match: '^((client|bank)-service|smart-credit-q1-[0-9a-f]{16})$'
+    topic_match: '^((client|bank|agent)\.events|client\.assistance\.events|smart-credit-q1-[0-9a-f]{16})$'
+    group_match: '^((client|bank|agent)-service.*|smart-credit-q1-[0-9a-f]{16})$'
     scrapers: [brokers, topics, consumers]
     metadata:
       retry:

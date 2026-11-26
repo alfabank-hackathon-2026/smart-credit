@@ -1,0 +1,10 @@
+# Merge after collector.yml on stacks that run agent-service in Compose.
+receivers:
+  httpcheck/agent:
+    collection_interval: 15s
+    targets:
+      - endpoint: http://agent-service:8084/readyz
+service:
+  pipelines:
+    metrics:
+      receivers: [otlp, httpcheck, kafka_metrics, httpcheck/agent]
