@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -35,7 +34,6 @@ const (
 	currencyRUB          = "RUB"
 	statusAwaitingClient = "AWAITING_CLIENT"
 	contextInfoResponse  = "INFO_RESPONSE"
-	recommendProducts    = "PRODUCTS"
 	statusDraft          = "DRAFT"
 	contextSubmission    = "SUBMISSION"
 	statusApplied        = "APPLIED"
@@ -50,23 +48,23 @@ type Repository struct {
 func New(db *pgxpool.Pool, store storage.Store) *Repository { return &Repository{db: db, store: store} }
 
 type state struct {
-	workspace   flow.Workspace
+	workspace   model.WorkflowWorkspace
 	grant       *api.Grant
 	application model.Application
 }
 
-func (r *Repository) Execute(ctx context.Context, c model.WorkflowCommand) (flow.Workspace, error) {
+func (r *Repository) Execute(ctx context.Context, c model.WorkflowCommand) (model.WorkflowWorkspace, error) {
 	for attempt := 0; attempt < 3; attempt++ {
 		result, err := r.executeOnce(ctx, c)
 		if !errors.Is(err, domain.ErrScopeChanged) {
 			return result, err
 		}
 	}
-	return flow.Workspace{}, domain.ErrScopeChanged
+	return model.WorkflowWorkspace{}, domain.ErrScopeChanged
 }
 
-func (r *Repository) executeOnce(ctx context.Context, c model.WorkflowCommand) (flow.Workspace, error) {
-	var result flow.Workspace
+func (r *Repository) executeOnce(ctx context.Context, c model.WorkflowCommand) (model.WorkflowWorkspace, error) {
+	var result model.WorkflowWorkspace
 	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
 		s, err := r.lock(ctx, tx, c)
 		if err != nil {
@@ -218,6 +216,10 @@ func (r *Repository) loadWorkspace(ctx context.Context, tx pgx.Tx, c model.Workf
 	// JSON conversion preserves the canonical generated model without importing HTTP handlers.
 	for _, p := range catalog.Items {
 		s.workspace.Products = append(s.workspace.Products, productPublic(p))
+	}
+	if c.Agent {
+		check := checkRecommendation(s.workspace.Need, s.workspace.Products)
+		s.workspace.RecommendationCheck = &check
 	}
 	if app := s.workspace.Assistance.Scope.ApplicationId; app != nil {
 		value, err := apprepo.New(apprepo.Adapt(tx), r.store).Get(ctx, s.workspace.Assistance.OrgId, *app)
@@ -386,17 +388,18 @@ func (r *Repository) recommend(ctx context.Context, tx pgx.Tx, c model.WorkflowC
 	if c.Version != s.workspace.Need.NeedVersion || in.NeedVersion != c.Version || in.ProfileVersion != s.workspace.ProfileVersion || !optionsCurrent(in.Options, s.workspace.Products) {
 		return domain.WorkflowStale("STALE_RECOMMENDATION", "Потребность, профиль или каталог изменились.")
 	}
-	if strings.TrimSpace(in.Reason) == "" || len([]rune(in.Reason)) > 1000 || len(in.Options) > 3 || in.Kind != recommendProducts && in.Kind != "NO_MATCH" || in.Kind == "NO_MATCH" && (len(in.Options) > 0 || in.SelectedProductId != nil) || in.Kind == recommendProducts && (len(in.Options) == 0 || in.SelectedProductId == nil || !slices.ContainsFunc(in.Options, func(o flow.ProductChoice) bool { return o.ProductId == *in.SelectedProductId })) {
-		return domain.WorkflowInvalid("INVALID_RECOMMENDATION", "Проверьте обоснование и список продуктов.")
+	check := *s.workspace.RecommendationCheck
+	if err := validateRecommendationPublication(in, check); err != nil {
+		return err
 	}
-	seen := map[uuid.UUID]bool{}
-	for _, o := range in.Options {
-		if seen[o.ProductId] {
-			return domain.WorkflowInvalid("INVALID_RECOMMENDATION", "Продукты не должны повторяться.")
-		}
-		seen[o.ProductId] = true
+	rec := model.WorkflowRecommendation{Recommendation: flow.Recommendation{
+		Id: uuid.New(), Version: 1, AssistanceId: c.AssistanceID, AssignmentId: s.grant.AssignmentId,
+		GrantId: s.grant.GrantId, AuthorId: c.Actor.UserID, CreatedAt: time.Now().UTC(), Status: statusAwaitingClient, Input: in,
+	}}
+	if in.Kind == flow.NOMATCH {
+		rec.Input.Options = []flow.ProductChoice{}
+		rec.NoMatchProducts = &check.Products
 	}
-	rec := flow.Recommendation{Id: uuid.New(), Version: 1, AssistanceId: c.AssistanceID, AssignmentId: s.grant.AssignmentId, GrantId: s.grant.GrantId, AuthorId: c.Actor.UserID, CreatedAt: time.Now().UTC(), Status: statusAwaitingClient, Input: in}
 	if _, err := tx.Exec(ctx, `UPDATE assistance_recommendations SET snapshot=jsonb_set(snapshot,'{status}','"STALE"') WHERE assistance_id=$1 AND snapshot->>'status'='AWAITING_CLIENT'`, c.AssistanceID); err != nil {
 		return err
 	}
@@ -419,7 +422,7 @@ func (r *Repository) reviewRecommendation(ctx context.Context, tx pgx.Tx, c mode
 		rec.Comment = in.Comment
 		return saveRecommendation(ctx, tx, *rec)
 	}
-	if rec.Input.Kind != recommendProducts || in.ProductId == nil || !slices.ContainsFunc(rec.Input.Options, func(o flow.ProductChoice) bool { return o.ProductId == *in.ProductId }) {
+	if rec.Input.Kind != flow.PRODUCTS || in.ProductId == nil || !slices.ContainsFunc(rec.Input.Options, func(o flow.ProductChoice) bool { return o.ProductId == *in.ProductId }) {
 		return domain.WorkflowInvalid("INVALID_PRODUCT_CHOICE", "Выберите продукт из рекомендации.")
 	}
 	var product common.Product
@@ -507,19 +510,9 @@ func (r *Repository) confirmProduct(ctx context.Context, tx pgx.Tx, c model.Work
 	return target, nil
 }
 
-func saveRecommendation(ctx context.Context, tx pgx.Tx, rec flow.Recommendation) error {
+func saveRecommendation(ctx context.Context, tx pgx.Tx, rec model.WorkflowRecommendation) error {
 	_, err := tx.Exec(ctx, `UPDATE assistance_recommendations SET snapshot=$2 WHERE id=$1`, rec.Id, rec)
 	return err
-}
-
-func compatibleNeed(n api.Need, p common.Product) error {
-	if n.Purpose == nil || n.RequestedAmountKopecks == nil || n.RequestedTermMonths == nil {
-		return domain.WorkflowInvalid("INCOMPLETE_NEED", "Уточните цель, сумму и срок потребности.")
-	}
-	if !slices.Contains(p.PurposeTags, *n.Purpose) || *n.RequestedAmountKopecks < p.MinAmount.AmountKopecks || *n.RequestedAmountKopecks > p.MaxAmount.AmountKopecks || *n.RequestedTermMonths < p.MinTermMonths || *n.RequestedTermMonths > p.MaxTermMonths {
-		return domain.WorkflowInvalid("PRODUCT_INCOMPATIBLE", "Продукт не соответствует цели, сумме или сроку. Уточните потребность.")
-	}
-	return nil
 }
 
 func toPatch(in *common.ApplicationFormPatch) model.ApplicationPatch {

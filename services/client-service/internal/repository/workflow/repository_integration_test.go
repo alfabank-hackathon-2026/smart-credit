@@ -57,7 +57,7 @@ func newFixture(t *testing.T) fixture {
 	return fixture{db: db, repo: New(db, testutil.Documents(t)), product: product, client: model.WorkflowCommand{Actor: cmd.Actor, AssistanceID: a.AssistanceId}, agent: model.WorkflowCommand{Actor: model.Principal{UserID: agent, Role: "AGENT"}, Agent: true, AssistanceID: a.AssistanceId, AssignmentID: grant.AssignmentId, GrantID: grant.GrantId}}
 }
 
-func (f fixture) recommend(t *testing.T) flow.Workspace {
+func (f fixture) recommend(t *testing.T) model.WorkflowWorkspace {
 	t.Helper()
 	c := f.agent
 	c.Action = "recommendations"
@@ -71,7 +71,7 @@ func (f fixture) recommend(t *testing.T) flow.Workspace {
 	return result
 }
 
-func (f fixture) confirm(t *testing.T, rec *flow.Recommendation) flow.Workspace {
+func (f fixture) confirm(t *testing.T, rec *model.WorkflowRecommendation) model.WorkflowWorkspace {
 	t.Helper()
 	c := f.client
 	c.Action = "recommendation-review"
@@ -157,6 +157,48 @@ func TestRecommendationStalenessAndProfileRollbackIntegration(t *testing.T) {
 	var count int
 	if err := f.db.QueryRow(t.Context(), `SELECT count(*) FROM applications`).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("partial confirmation: %d %v", count, err)
+	}
+}
+
+func TestRecommendationPublicationUsesCurrentCatalogAndPersistsNoMatchIntegration(t *testing.T) {
+	f := newFixture(t)
+	publish := f.agent
+	publish.Action, publish.Key, publish.Version = "recommendations", uuid.New(), 1
+	publish.Recommendation = &flow.RecommendationInput{
+		Kind: flow.NOMATCH, NeedVersion: 1, ProfileVersion: 1, Reason: "Проверены условия каталога", Options: []flow.ProductChoice{},
+	}
+	var failure *domain.WorkflowError
+	if _, err := f.repo.Execute(t.Context(), publish); !errors.As(err, &failure) || failure.Code != "NO_MATCH_NOT_ALLOWED" {
+		t.Fatalf("false NO_MATCH: %v", err)
+	}
+	if _, err := f.db.Exec(t.Context(), `UPDATE products SET version=2, min_term_months=18 WHERE id=$1`, f.product); err != nil {
+		t.Fatal(err)
+	}
+	publish.Recommendation.Kind = flow.PRODUCTS
+	publish.Recommendation.Options = []flow.ProductChoice{{ProductId: f.product, ProductVersion: 2}}
+	publish.Recommendation.SelectedProductId = &f.product
+	if _, err := f.repo.Execute(t.Context(), publish); !errors.As(err, &failure) || failure.Code != "PRODUCT_INCOMPATIBLE" {
+		t.Fatalf("incompatible PRODUCT: %v", err)
+	}
+	read := f.client
+	read.Action = "read"
+	before, err := f.repo.Execute(t.Context(), read)
+	if err != nil || before.Recommendation != nil {
+		t.Fatalf("failed publication changed the workspace: %+v %v", before.Recommendation, err)
+	}
+	publish.Recommendation.Kind = flow.NOMATCH
+	publish.Recommendation.Options = []flow.ProductChoice{}
+	publish.Recommendation.SelectedProductId = nil
+	if _, err := f.repo.Execute(t.Context(), publish); err != nil {
+		t.Fatal(err)
+	}
+	workspace, err := f.repo.Execute(t.Context(), read)
+	if err != nil || workspace.Recommendation == nil || workspace.Recommendation.NoMatchProducts == nil {
+		t.Fatalf("missing NO_MATCH snapshot: %+v %v", workspace.Recommendation, err)
+	}
+	matches := *workspace.Recommendation.NoMatchProducts
+	if len(matches) != 1 || matches[0].ProductID != f.product || len(matches[0].Limitations) != 1 || matches[0].Limitations[0].Code != termBelowMin || matches[0].Limitations[0].Limit == nil || *matches[0].Limitations[0].Limit != 18 {
+		t.Fatalf("unexpected saved product restrictions: %+v", matches)
 	}
 }
 
