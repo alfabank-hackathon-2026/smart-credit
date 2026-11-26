@@ -221,14 +221,6 @@
   overflow-wrap: anywhere;
 }
 
-.agent-file input[type="file"] {
-  width: 100%;
-  padding: 6px 0;
-  border: 0;
-  border-radius: 0;
-  background: none;
-}
-
 .agent-list {
   padding-left: 1.25rem;
 }

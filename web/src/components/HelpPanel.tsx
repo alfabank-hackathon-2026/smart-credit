@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import { assessmentApi } from "../api/http";
-import { ApiError, call } from "../api/problem";
+import { ApiError, call, errorMessage } from "../api/problem";
 import { systemMessage } from "../lib/presentation";
 import type { HelpContext, HelpResponse, HelpSelectionRequest } from "../api/types";
 import { tidyBlocks } from "../lib/helpBlocks";
@@ -60,58 +60,14 @@ type Props = {
   onOpenProfile?: () => void;
 };
 
-export function HelpPanel({ applicationId, audience, modes, onOpenProfile }: Props) {
-  const [answer, setAnswer] = useState<{ mode: Mode; response: HelpResponse } | null>(null);
-  const [question, setQuestion] = useState("");
-  const [detail, setDetail] = useState<HelpSelectionRequest["detail"]>("DETAILED");
-  const [picker, setPicker] = useState<{ mode: Mode; context: HelpContext; ids: string[] } | null>(null);
-  const act = useAction();
-  const path = audience === "client" ? "/client/applications/{application_id}/help" : "/backoffice/applications/{application_id}/help";
+type Prompt = { mode: Mode; label: string; detail: HelpSelectionRequest["detail"]; question?: string; targets?: string[] };
+type Reply = { status: "pending" } | { status: "answered"; response: HelpResponse } | { status: "failed"; message: string };
+type Turn = { id: number; prompt: Prompt; reply: Reply };
 
-  async function context(): Promise<HelpContext> {
-    return call(assessmentApi.GET(path, { params: { path: { application_id: applicationId } } }));
-  }
-
-  async function ask(mode: Mode, text?: string, selected?: string[], initialContext?: HelpContext) {
-    if (act.busy) return;
-    if (!initialContext) setPicker(null);
-    setAnswer(null);
-    const response = await act.run(async () => {
-      const send = async (c: HelpContext) => {
-        const rule = modeTargets[mode];
-        const targets = (c.targets ?? []).filter(t => t.id && (!rule || t.kind === rule.kind));
-        if (rule && targets.length < rule.min) throw new ApiError(422, rule.missing);
-        if (rule && !selected && targets.length) {
-          const ids = targets.length === rule.min ? targets.map(t => t.id!) : [];
-          setPicker({ mode, context: c, ids });
-          return;
-        }
-        if (selected?.some(id => !targets.some(t => t.id === id))) {
-          if (rule) setPicker({ mode, context: c, ids: [] });
-          throw new ApiError(409, "Данные заявки изменились. Выберите актуальные сведения.");
-        }
-        if (c.catalog_version !== "smart-credit-help-v1" || !c.context_id || !c.source_revision) {
-          throw new ApiError(409, "Версия данных помощника изменилась. Обновите страницу.");
-        }
-        return call(assessmentApi.POST(path, {
-          params: { path: { application_id: applicationId } },
-          body: { context_id: c.context_id, source_revision: c.source_revision, catalog_version: c.catalog_version,
-            mode, detail, target_ids: selected ?? [], ...(text ? { question: text } : {}) },
-        }));
-      };
-      try {
-        return await send(initialContext ?? await context());
-      } catch (e) {
-        if (e instanceof ApiError && e.code === "CONTEXT_STALE") return send(await context());
-        throw e;
-      }
-    });
-    if (response) {
-      setPicker(null);
-      setAnswer({ mode, response });
-    }
-  }
-
+function Answer({ response, prompt, busy, onClarify, onOpenProfile }: {
+  response: HelpResponse; prompt: Prompt; busy: boolean; onClarify: (id: string, label: string) => void;
+  onOpenProfile?: () => void;
+}) {
   function open(kind: string | undefined, id?: string) {
     if (kind === "ACTION_KIND_OPEN_PROFILE" && onOpenProfile) return onOpenProfile();
     const target = actionTarget(kind, id);
@@ -125,26 +81,156 @@ export function HelpPanel({ applicationId, audience, modes, onOpenProfile }: Pro
     }
   }
 
-  const response = answer?.response;
-  const actions = (response?.actions ?? []).filter(a =>
+  const actions = (response.actions ?? []).filter(a =>
     (a.kind === "ACTION_KIND_OPEN_PROFILE" && onOpenProfile) || actionTarget(a.kind, a.target_id) !== null);
-  const rule = picker ? modeTargets[picker.mode] : undefined;
-  return (
-    <section className="panel helper" aria-labelledby={`helper-${audience}`}>
-      <div className="helper-head">
-        <h2 id={`helper-${audience}`}>Помощник</h2>
-        <p className="muted">Объясняет уже рассчитанные банком данные. Не меняет решение и условия.</p>
+  return <>
+    {tidyBlocks(response.blocks ?? []).map(({ block, title }, i) => (
+      <div key={i} className="helper-block">
+        {title && <h3>{title}</h3>}
+        {(block.items ?? []).map((item, j) => (
+          <p key={item.statement_id ?? j}>{item.text ? systemMessage(item.text) : ""}</p>
+        ))}
       </div>
-      <label>Подробность ответа<Select value={detail} disabled={act.busy} onChange={e => setDetail(e.target.value as HelpSelectionRequest["detail"])}>
-        <option value="DETAILED">Подробно</option><option value="CONCISE">Кратко</option>
-      </Select></label>
-      <div className="helper-modes" role="group" aria-label="Что объяснить">
-        {modes.map((m) => (
-          <button key={m.mode} type="button" className={`chip${answer?.mode === m.mode ? " chip-on" : ""}`} disabled={act.busy} onClick={() => void ask(m.mode)}>
-            {m.label}
+    ))}
+    {(response.blocks ?? []).length === 0 && <p className="muted">По этому вопросу у банка пока нет данных для объяснения.</p>}
+    {actions.length > 0 && (
+      <div className="helper-actions">
+        {actions.map((a) => (
+          <button key={a.id} type="button" className="btn btn-quiet btn-sm" onClick={() => open(a.kind, a.target_id)}>
+            {a.label}
           </button>
         ))}
       </div>
+    )}
+    {prompt.mode === "QUESTION" && (response.clarify_targets ?? []).map(target =>
+      <button className="btn btn-secondary btn-sm" type="button" key={target.id} disabled={busy || !target.id}
+        onClick={() => onClarify(target.id!, target.label ?? "Уточнить вопрос")}>{target.label}</button>)}
+    {!!response.evidence?.length && <details><summary>На чём основан ответ</summary>
+      <ul>{response.evidence.map(item => <li key={item.id}>{item.label ?? item.source_ref}{item.period_from && ` · ${item.period_from} — ${item.period_to ?? ""}`}</li>)}</ul>
+    </details>}
+    <p className="helper-source">{response.source === "RESPONSE_SOURCE_MODEL" ? "Ответ помощника" : "Ответ по шаблону банка"}</p>
+  </>;
+}
+
+export function HelpPanel({ applicationId, audience, modes, onOpenProfile }: Props) {
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [question, setQuestion] = useState("");
+  const [detail, setDetail] = useState<Prompt["detail"]>("DETAILED");
+  const [picker, setPicker] = useState<{ mode: Mode; context: HelpContext; ids: string[] } | null>(null);
+  const log = useRef<HTMLDivElement>(null);
+  const following = useRef(true);
+  const nextId = useRef(0);
+  const act = useAction();
+  const path = audience === "client" ? "/client/applications/{application_id}/help" : "/backoffice/applications/{application_id}/help";
+
+  useLayoutEffect(() => {
+    if (following.current && log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [turns]);
+
+  const params = { path: { application_id: applicationId } };
+  const context = () => call(assessmentApi.GET(path, { params }));
+
+  async function send(prompt: Prompt, initialContext?: HelpContext, retryId?: number) {
+    const id = retryId ?? ++nextId.current;
+    function update(reply: Reply) {
+      setTurns(previous => previous.map(turn => turn.id === id ? { ...turn, reply } : turn));
+    }
+    if (retryId === undefined) {
+      following.current = true;
+      setTurns(previous => [...previous, { id, prompt, reply: { status: "pending" } }]);
+    } else {
+      update({ status: "pending" });
+    }
+
+    async function post(c: HelpContext) {
+      if (c.catalog_version !== "smart-credit-help-v1" || !c.context_id || !c.source_revision) {
+        throw new ApiError(409, "Версия данных помощника изменилась. Обновите страницу.");
+      }
+      const rule = modeTargets[prompt.mode];
+      const targets = (c.targets ?? []).filter(t => t.id && (!rule || t.kind === rule.kind));
+      if (rule && targets.length < rule.min) throw new ApiError(422, rule.missing);
+      if (prompt.targets?.some(selected => !targets.some(t => t.id === selected))) {
+        if (rule) setPicker({ mode: prompt.mode, context: c, ids: [] });
+        throw new ApiError(409, "Данные заявки изменились. Выберите актуальные сведения.");
+      }
+      return call(assessmentApi.POST(path, {
+        params, body: { context_id: c.context_id, source_revision: c.source_revision, catalog_version: c.catalog_version,
+          mode: prompt.mode, detail: prompt.detail, target_ids: prompt.targets ?? [], ...(prompt.question ? { question: prompt.question } : {}) },
+      }));
+    }
+    try {
+      let response;
+      try {
+        response = await post(initialContext ?? await context());
+      } catch (error) {
+        if (!(error instanceof ApiError && error.code === "CONTEXT_STALE")) throw error;
+        response = await post(await context());
+      }
+      update({ status: "answered", response });
+    } catch (error) {
+      update({ status: "failed", message: errorMessage(error) });
+    }
+  }
+
+  function ask(prompt: Prompt, initialContext?: HelpContext, retryId?: number) {
+    void act.run(async () => {
+      setPicker(null);
+      const rule = modeTargets[prompt.mode];
+      if (rule && !prompt.targets) {
+        const current = await context();
+        const targets = (current.targets ?? []).filter(t => t.id && t.kind === rule.kind);
+        if (targets.length < rule.min) throw new ApiError(422, rule.missing);
+        if (targets.length) {
+          setPicker({ mode: prompt.mode, context: current, ids: targets.length === rule.min ? targets.map(t => t.id!) : [] });
+          return;
+        }
+        await send({ ...prompt, targets: [] }, current);
+        return;
+      }
+      await send(prompt, initialContext, retryId);
+    });
+  }
+
+  const rule = picker ? modeTargets[picker.mode] : undefined;
+  return (
+    <section className="panel helper" aria-labelledby={`helper-${audience}`}>
+      <div className="helper-toolbar">
+        <div className="helper-head">
+          <h2 id={`helper-${audience}`}>Помощник</h2>
+          <p className="muted">Объясняет расчёты и решения банка по этой заявке.</p>
+        </div>
+        <label className="helper-detail">Подробность ответа
+          <Select value={detail} disabled={act.busy} onChange={e => setDetail(e.target.value as Prompt["detail"])}>
+            <option value="DETAILED">Подробно</option><option value="CONCISE">Кратко</option>
+          </Select>
+        </label>
+      </div>
+      <div className="helper-log" role="log" aria-label="Переписка с помощником" aria-relevant="additions text" tabIndex={0} ref={log}
+        onScroll={event => {
+          const el = event.currentTarget;
+          following.current = el.scrollHeight - el.clientHeight - el.scrollTop < 24;
+        }}>
+        {turns.length === 0 && <div className="helper-bubble"><span className="helper-sender">Помощник</span>
+          <p>Что вы хотите узнать о заявке?</p></div>}
+        {turns.map(({ id, prompt, reply }) => <Fragment key={id}>
+          <div className="helper-bubble helper-own"><span className="helper-sender">Вы</span><p>{prompt.label}</p></div>
+          <div className="helper-bubble"><span className="helper-sender">Помощник</span>
+            {reply.status === "pending" && <p className="muted">Готовлю ответ…</p>}
+            {reply.status === "failed" && <><p>{reply.message}</p>
+              <button type="button" className="btn btn-secondary btn-sm" disabled={act.busy}
+                onClick={() => ask(prompt, undefined, id)}>Повторить</button></>}
+            {reply.status === "answered" && <Answer response={reply.response} prompt={prompt} busy={act.busy} onOpenProfile={onOpenProfile}
+              onClarify={(target, label) => ask({ ...prompt, label, targets: [target] })} />}
+          </div>
+        </Fragment>)}
+      </div>
+      <div className="helper-modes" role="group" aria-label="Что объяснить">
+        {modes.map(({ mode, label }) => (
+          <button key={mode} type="button" className={`chip${picker?.mode === mode ? " chip-on" : ""}`} disabled={act.busy}
+            onClick={() => ask({ mode, label, detail })}>{label}</button>
+        ))}
+      </div>
+      <ErrorNote error={act.error} />
       {picker && rule && <fieldset className="sub-form">
         <legend>{modes.find(m => m.mode === picker.mode)?.label}</legend>
         <p>{rule.min === 0 ? "Можно выбрать один фактор или получить общий разбор." : rule.max > 1 ? "Выберите от двух до трёх вариантов." : "Выберите один пункт."}</p>
@@ -159,59 +245,24 @@ export function HelpPanel({ applicationId, audience, modes, onOpenProfile }: Pro
             {repeatedLabel && statement?.text ? systemMessage(statement.text) : target.label ?? id}</label>;
         })}
         <button type="button" className="btn btn-secondary btn-sm" disabled={act.busy || picker.ids.length < rule.min}
-          onClick={() => void ask(picker.mode, undefined, picker.ids, picker.context)}>Получить объяснение</button>
+          onClick={() => {
+            const topic = modes.find(m => m.mode === picker.mode)!.label;
+            const labels = picker.context.targets?.filter(t => t.id && picker.ids.includes(t.id)).map(t => t.label).filter(Boolean) ?? [];
+            ask({ mode: picker.mode, label: [topic, ...labels].join(" · "), detail, targets: picker.ids }, picker.context);
+          }}>Получить объяснение</button>
       </fieldset>}
-      <form
-        className="helper-question"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (question.trim() && isBoundedText(question, QUESTION_MAX_LENGTH)) void ask("QUESTION", question.trim());
-        }}
-      >
-        <label className="visually-hidden" htmlFor={`helper-q-${audience}`}>
-          Свой вопрос
-        </label>
-        <input id={`helper-q-${audience}`} placeholder={audience === "client" ? "Спросите о своей заявке, например: почему сумма меньше?" : "Вопрос по делу, например: что сильнее всего снижает сумму?"} maxLength={2 * QUESTION_MAX_LENGTH} value={question} onChange={(e) => setQuestion(limitCodePoints(e.target.value, QUESTION_MAX_LENGTH))} />
-        <button className="btn btn-secondary btn-sm" disabled={act.busy || !question.trim() || !isBoundedText(question, QUESTION_MAX_LENGTH)}>
-          Спросить
-        </button>
+      <form className="helper-question" onSubmit={event => {
+        event.preventDefault();
+        const text = question.trim();
+        if (act.busy || !text || !isBoundedText(question, QUESTION_MAX_LENGTH)) return;
+        ask({ mode: "QUESTION", label: text, question: text, detail });
+        setQuestion("");
+      }}>
+        <label className="visually-hidden" htmlFor={`helper-q-${audience}`}>Свой вопрос</label>
+        <input id={`helper-q-${audience}`} placeholder={audience === "client" ? "Вопрос о вашей заявке" : "Вопрос по делу"}
+          maxLength={2 * QUESTION_MAX_LENGTH} value={question} onChange={e => setQuestion(limitCodePoints(e.target.value, QUESTION_MAX_LENGTH))} />
+        <button className="btn btn-primary" disabled={act.busy || !question.trim()}>Отправить</button>
       </form>
-      <ErrorNote error={act.error} />
-      {act.busy && (
-        <p className="pending" role="status">
-          <span className="spinner" aria-hidden />
-          Помощник готовит ответ…
-        </p>
-      )}
-      {response && !act.busy && (
-        <div className="helper-answer" aria-live="polite">
-          {tidyBlocks(response.blocks ?? []).map(({ block, title }, i) => (
-            <div key={i} className="helper-block">
-              {title && <h3>{title}</h3>}
-              {(block.items ?? []).map((item, j) => (
-                <p key={item.statement_id ?? j}>{item.text ? systemMessage(item.text) : ""}</p>
-              ))}
-            </div>
-          ))}
-          {(response.blocks ?? []).length === 0 && <p className="muted">По этому вопросу у банка пока нет данных для объяснения.</p>}
-          {actions.length > 0 && (
-            <div className="helper-actions">
-              {actions.map((a) => (
-                <button key={a.id} type="button" className="btn btn-quiet btn-sm" onClick={() => open(a.kind, a.target_id)}>
-                  {a.label}
-                </button>
-              ))}
-            </div>
-          )}
-          {answer?.mode === "QUESTION" && (response.clarify_targets ?? []).map(target =>
-            <button className="btn btn-secondary btn-sm" type="button" key={target.id} disabled={!question.trim() || !target.id}
-              onClick={() => void ask("QUESTION", question.trim(), [target.id!])}>{target.label}</button>)}
-          {!!response.evidence?.length && <details><summary>На чём основан ответ</summary>
-            <ul>{response.evidence.map(item => <li key={item.id}>{item.label ?? item.source_ref}{item.period_from && ` · ${item.period_from} — ${item.period_to ?? ""}`}</li>)}</ul>
-          </details>}
-          <p className="helper-source">{response.source === "RESPONSE_SOURCE_MODEL" ? "Ответ помощника" : "Ответ по шаблону банка"}</p>
-        </div>
-      )}
     </section>
   );
 }

@@ -4,6 +4,7 @@ import type { components } from "../../api/generated/assistance-workflow";
 import { ApiError, call } from "../../api/problem";
 import { DOCUMENT_ACCEPT, documentMetadataError } from "../../assistance/documentUpload";
 import { ErrorNote, Field, Select, useAction } from "../../components/ui";
+import { FilePicker } from "../../components/FilePicker";
 import { documentLabel } from "../../lib/labels";
 import { useIntents, uuid } from "../../lib/util";
 
@@ -83,7 +84,7 @@ function StageDocumentForm({ id, types, requirement, disabled, reload }: {
         {badPeriod && <p className="field-hint">Документ должен охватывать весь запрошенный период.</p>}
       </>}
       <Field label="Файл документа" htmlFor="agent-document-file" hint="До 5 МиБ">
-        <input ref={input} id="agent-document-file" type="file" accept={DOCUMENT_ACCEPT} onChange={event => {
+        <FilePicker ref={input} id="agent-document-file" fileName={selected?.file.name} accept={DOCUMENT_ACCEPT} onChange={event => {
           const file = event.target.files?.[0];
           setSelected(file ? { file, key: uuid() } : undefined);
           upload.setError(null);

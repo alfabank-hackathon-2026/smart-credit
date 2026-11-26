@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import type { ScoreResult } from "../src/api/types";
 
 const id = "00000000-0000-4000-8000-000000000001";
 const product = "00000000-0000-4000-8000-000000000002";
@@ -8,7 +9,7 @@ const rub = (amount_kopecks: number) => ({ currency: "RUB", amount_kopecks });
 const date = new Date().toISOString();
 const validUntil = new Date(Date.now() + 86_400_000).toISOString();
 
-async function dossier(page: Page, options: { needsInfo?: boolean; assigned?: boolean; planned?: boolean; submissionChannel?: "DIRECT" | "AGENT"; audit?: Record<string, unknown>[] } = {}) {
+async function dossier(page: Page, options: { needsInfo?: boolean; assigned?: boolean; planned?: boolean; submissionChannel?: "DIRECT" | "AGENT"; audit?: Record<string, unknown>[]; score?: ScoreResult } = {}) {
   if (page.url() !== "about:blank") {
     // Stop the previous case's background requests before replacing its API routes.
     await page.goto("about:blank");
@@ -22,6 +23,7 @@ async function dossier(page: Page, options: { needsInfo?: boolean; assigned?: bo
   };
   const application = {
     id, submission_channel: options.submissionChannel, company: { name: "ИП Тест", inn: "385000000001", okved: "62", registered_at: "2020-01-01" },
+    score: options.score,
     product_id: product, product_name: "Кредитная линия", product_version: 1,
     application: { purpose: "WORKING_CAPITAL", term_months: 12, amount: rub(10000000), document_types: ["COLLATERAL_DOCUMENT"],
       credit_request: { financing_mode: "NON_REVOLVING_LINE", securities: [] } },
@@ -83,6 +85,32 @@ async function dossier(page: Page, options: { needsInfo?: boolean; assigned?: bo
   await page.goto("/bank/cases/" + id);
   return state;
 }
+
+test("risk score shows the bank's category and discloses the inclusive ranges on a narrow screen", async ({ page }) => {
+  const score: ScoreResult = {
+    assessment_status: "ASSESSED", score: 650, grade: "B", reasons: [], data_issues: [],
+    model_version: "v1", feature_schema_version: "v1",
+  };
+  await page.setViewportSize({ width: 375, height: 812 });
+  await dossier(page, { score });
+  const toggle = page.locator("summary").filter({ hasText: "Шкала категорий" });
+  const scale = page.getByRole("table", { name: "Чем выше балл, тем ниже риск" });
+  await expect(toggle).toContainText("650 из 1000 баллов");
+  await expect(toggle).toContainText("Оферта после проверки");
+  await expect(scale).toBeHidden();
+  await toggle.press("Enter");
+  await expect(scale.locator('[aria-current="true"]')).toContainText("650–799");
+  await expect(scale.getByRole("row")).toHaveCount(6);
+  expect(await scale.evaluate(el => el.getBoundingClientRect().right <= innerWidth)).toBe(true);
+  await toggle.press("Space");
+  await expect(scale).toBeHidden();
+  await dossier(page, { score: { ...score, score: 0, grade: "E" } });
+  await expect(toggle).toContainText("0 из 1000 баллов");
+  await expect(toggle).toContainText("Отказ");
+  await dossier(page);
+  await expect(page.getByText(/Оценки нет: скоринг ещё не выполнен/)).toBeVisible();
+  await expect(toggle).toHaveCount(0);
+});
 
 test("the original channel and the agent's participation in individual responses are shown independently", async ({ page }) => {
   const response = { action: "INFO_PROVIDED", actor_type: "CLIENT", reason: "", occurred_at: date };
@@ -154,6 +182,43 @@ test("case help keeps the selected requirement and detail level when its context
   await expect(page.getByText("Ответ по выбранному полю.")).toBeVisible();
   expect(state.help).toHaveLength(2);
   expect(state.help[1]).toMatchObject({ source_revision: "rev2", target_ids: ["field-2"], mode: "REQUIREMENT", detail: "CONCISE" });
+});
+
+test("help keeps the conversation, the reader's scroll position and the question behind a clarification", async ({ page }) => {
+  await dossier(page);
+  const requests: { question: string; target_ids: string[] }[] = [];
+  let finishReply!: () => void;
+  const delayed = new Promise<void>(resolve => { finishReply = resolve; });
+  await page.route("**/help", async route => {
+    if (route.request().method() !== "POST") return route.fallback();
+    requests.push(route.request().postDataJSON());
+    const number = requests.length;
+    if (number === 2) await delayed;
+    await route.fulfill({ json: {
+      blocks: [{ items: Array.from({ length: 24 }, (_, i) => ({ text: `Пояснение ${number}, пункт ${i + 1}.` })) }],
+      clarify_targets: number === 1 ? [{ id: "field-2", label: "Уточнить прибыль" }] : [],
+    } });
+  });
+  const log = page.getByRole("log", { name: "Переписка с помощником" });
+  const input = page.getByRole("textbox", { name: "Свой вопрос" });
+  await input.fill("Что влияет на сумму?");
+  await input.press("Enter");
+  await expect(log.getByText("Пояснение 1, пункт 24.", { exact: true })).toBeInViewport();
+  await input.fill("Какие сроки?");
+  await input.press("Enter");
+  await expect(log.getByText("Готовлю ответ…")).toBeInViewport();
+  await expect(input).toBeEmpty();
+  await input.fill("Мой черновик");
+  await log.focus();
+  await log.press("Home");
+  await expect.poll(() => log.evaluate(el => el.scrollTop)).toBe(0);
+  finishReply();
+  await expect(log.getByText("Пояснение 2, пункт 24.")).toHaveCount(1);
+  await expect(log.getByText("Что влияет на сумму?")).toBeInViewport();
+  await log.getByRole("button", { name: "Уточнить прибыль" }).click();
+  await expect(log.getByText("Пояснение 3, пункт 24.")).toBeInViewport();
+  await expect(input).toHaveValue("Мой черновик");
+  expect(requests[2]).toMatchObject({ question: "Что влияет на сумму?", target_ids: ["field-2"] });
 });
 
 test("requests distinguish repeatable fields from completed documents and accept legacy collateral documents", async ({ page }) => {

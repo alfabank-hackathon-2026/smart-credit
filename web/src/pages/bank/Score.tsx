@@ -2,11 +2,11 @@ import type { ScoreResult } from "../../api/types";
 import { factorLabel, reasonLabel } from "../../lib/labels";
 
 const bands = [
-  { grade: "E", from: 0, to: 350, note: "отказ" },
-  { grade: "D", from: 350, to: 500, note: "ручной разбор" },
-  { grade: "C", from: 500, to: 650, note: "ручной разбор" },
-  { grade: "B", from: 650, to: 800, note: "оферта после проверки" },
-  { grade: "A", from: 800, to: 1000, note: "оферта после проверки" },
+  { grade: "E", from: 0, to: 349, note: "Отказ" },
+  { grade: "D", from: 350, to: 499, note: "Ручной разбор" },
+  { grade: "C", from: 500, to: 649, note: "Ручной разбор" },
+  { grade: "B", from: 650, to: 799, note: "Оферта после проверки" },
+  { grade: "A", from: 800, to: 1000, note: "Оферта после проверки" },
 ];
 
 function ScoreVersion({ score }: { score: ScoreResult }) {
@@ -41,25 +41,32 @@ export function ScorePanel({ score }: { score: ScoreResult | undefined }) {
     );
   }
   const baseline = score.baseline_score ?? 500;
+  const band = bands.find(item => item.grade === score.grade);
   const maxPoints = Math.max(1, ...(score.factor_contributions ?? []).map((f) => Math.abs(f.points)));
   return (
     <div className="score">
-      <div className="score-head">
-        <span className={`grade grade-${score.grade}`}>{score.grade}</span>
-        <div>
-          <strong className="score-value">{score.score}</strong>
-          <span className="muted"> из 1000 — чем выше, тем ниже риск</span>
-        </div>
-      </div>
-      <div className="scale" role="img" aria-label={`Оценка ${score.score} из 1000, категория ${score.grade}`}>
-        {bands.map((b) => (
-          <span key={b.grade} className={`band band-${b.grade}${b.grade === score.grade ? " band-on" : ""}`} style={{ flexGrow: b.to - b.from }}>
-            <b>{b.grade}</b>
-            <small>{b.note}</small>
+      <details className="score-categories">
+        <summary>
+          <strong className="score-letter" data-grade={band?.grade}>{band?.grade ?? "—"}</strong>
+          <span className="score-description">
+            <span className="muted">Категория риска</span>
+            <strong>{band?.note ?? "Категория не указана"}</strong>
+            <span>{score.score} из 1000 баллов</span>
           </span>
-        ))}
-        <span className="scale-marker" style={{ left: `${(score.score / 1000) * 100}%` }} />
-      </div>
+          <span className="score-scale-label">Шкала категорий</span>
+        </summary>
+        <table className="score-ranges">
+          <caption>Чем выше балл, тем ниже риск</caption>
+          <thead><tr><th scope="col">Категория</th><th scope="col">Баллы</th><th scope="col">Маршрут</th></tr></thead>
+          <tbody>{bands.map(item => (
+            <tr key={item.grade} aria-current={item === band ? "true" : undefined}>
+              <th scope="row">{item.grade}{item === band && <span className="visually-hidden">, текущая категория</span>}</th>
+              <td>{item.from}–{item.to}</td>
+              <td>{item.note}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </details>
 
       {score.reasons.length > 0 && (
         <ul className="reasons">
