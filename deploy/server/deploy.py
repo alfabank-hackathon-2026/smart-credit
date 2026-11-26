@@ -20,7 +20,6 @@ ROOT = Path(os.environ.get("DEPLOY_ROOT", "/opt/smart-credit"))
 SHARED = ROOT / "shared"
 INSTALL = ROOT / "deployer"
 STATE = ROOT / "deploy-state.json"
-SERVICES = ["auth", "bank-service", "client-service", "bureau-mocks", "scoring", "assistant", "web", "ops"]
 DATABASES = ("auth", "client", "bank")
 FINAL_PROJECT = "smart-credit-final"
 FINAL_URL = "https://localhost:8443"
@@ -186,7 +185,9 @@ def prepare(release, tag, final=False):
     command = ["docker", "compose", "--env-file", str(SHARED / "runtime.env"), "-p", project]
     for overlay in overlays:
         command.extend(("-f", str(overlay)))
-    version = "export APP_VERSION=" + shlex.quote(tag) + "\n" if final else ""
+    version = "export RELEASE_TAG=" + shlex.quote(tag) + "\n"
+    if final:
+        version += 'export APP_VERSION="$RELEASE_TAG"\n'
     wrapper = "#!/bin/sh\nset -eu\n" + version + "exec " + shlex.join(command) + ' "$@"\n'
     atomic(server / "compose", wrapper, 0o700)
     return server / "compose"
@@ -312,8 +313,7 @@ def deploy_locked(archive_source, sha, final):
         if shutil.disk_usage(ROOT).free < 12 * 1024**3:
             raise RuntimeError("Less than 12 GiB disk free; deployment held")
         phase("Building release images; existing services remain available")
-        build_services = [*SERVICES, "agent-service"] if final else SERVICES
-        run([compose, "--profile", "tools", "build", *build_services])
+        run([compose, "--profile", "tools", "build"])
         phase("Checking Python imports as the images' non-root users")
         run(["docker", "run", "--rm", "--network", "none", "--entrypoint", ".venv/bin/python",
              "smart-credit-scoring:" + tag, "-c", "import smart_credit_scoring.grpc_service"])

@@ -221,6 +221,7 @@ services:
     restart: unless-stopped
 
   minio:
+    image: ${COMPOSE_PROJECT_NAME:-smart-credit}-minio:${RELEASE_TAG:-latest}
     build:
       context: ..
       dockerfile: deploy/docker/minio.Dockerfile
@@ -230,9 +231,15 @@ services:
       MINIO_ROOT_PASSWORD: ${CLIENT_S3_SECRET_KEY:-client-local-demo-secret}
     volumes:
       - client_s3:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9000/minio/health/ready"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
     restart: unless-stopped
 
   document-storage-init:
+    image: ${COMPOSE_PROJECT_NAME:-smart-credit}-document-storage-init:${RELEASE_TAG:-latest}
     build:
       context: ..
       dockerfile: deploy/docker/go-service.Dockerfile
@@ -247,8 +254,7 @@ services:
       CLIENT_S3_SECRET_KEY: ${CLIENT_S3_SECRET_KEY:-client-local-demo-secret}
     depends_on:
       minio:
-        condition: service_started
-    restart: on-failure
+        condition: service_healthy
 
   swagger-ui:
     image: docker.swagger.io/swaggerapi/swagger-ui:v5.33.1

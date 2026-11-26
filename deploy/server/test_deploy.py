@@ -38,6 +38,7 @@ class ArchiveTests(unittest.TestCase):
             self.assertIn("proxy_set_header X-Forwarded-Proto https;", (server / "web.conf").read_text())
             self.assertFalse((server / "gateway.conf").exists())
             self.assertEqual((server / "compose.yml").read_text(), f"release: {release}\ntag: smoke-release\n")
+            self.assertIn("export RELEASE_TAG=smoke-release\n", wrapper.read_text())
             self.assertTrue(wrapper.stat().st_mode & stat.S_IXUSR)
 
     def archive(self, folder, name="proto/generated/file.py", revision="a" * 40):
@@ -105,7 +106,10 @@ class ArchiveTests(unittest.TestCase):
             events = []
 
             def run(args, **kwargs):
-                if "goose" in str(args[-1]):
+                if args[:3] == [compose, "--profile", "tools"]:
+                    self.assertEqual(args, [compose, "--profile", "tools", "build"])
+                    events.append("build")
+                elif "goose" in str(args[-1]):
                     events.append(next(part for part in str(args[-1]).split() if part.startswith("/migrations/")))
                 elif args[:2] == [compose, "up"]:
                     events.append("switch")
@@ -130,11 +134,52 @@ class ArchiveTests(unittest.TestCase):
             finally:
                 os.umask(previous_mask)
             infra.assert_called_once_with(compose, True)
-            self.assertEqual(events, ["/migrations/auth", "/migrations/client", "/migrations/bank",
+            self.assertEqual(events, ["build", "/migrations/auth", "/migrations/client", "/migrations/bank",
                                       "/migrations/agent", "seed", "switch", "smoke", "backup"])
             release = json.loads(state.read_text())
             self.assertEqual(release["status"], "healthy")
             self.assertEqual((root / "current").resolve(), Path(release["active_release"]).resolve())
+
+    def test_failed_switch_restores_previous_release_with_forward_migrations_retained(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            shared = root / "shared"
+            shared.mkdir()
+            (shared / "runtime.env").touch()
+            previous = root / "releases" / "previous"
+            previous_compose = previous / ".server" / "compose"
+            previous_compose.parent.mkdir(parents=True)
+            previous_compose.touch()
+            (root / "current").symlink_to(previous)
+            state = root / "deploy-state.json"
+            state.write_text(json.dumps({"active_sha": "b" * 40, "status": "healthy"}))
+            compose = root / "test-compose"
+            commands = []
+
+            def run(args, **kwargs):
+                commands.append(args)
+                if args[:2] == [compose, "up"]:
+                    raise RuntimeError("new release failed to start")
+
+            with patch.multiple(deploy, ROOT=root, SHARED=shared, STATE=state, INSTALL=Path(__file__).resolve().parent,
+                                logfile=None, settings={}), patch.dict(os.environ), \
+                    patch.object(deploy, "initialize_final"), patch.object(deploy, "extract_source"), \
+                    patch.object(deploy, "prepare", return_value=compose), patch.object(deploy, "phase"), \
+                    patch.object(deploy, "prepare_final_infra"), patch.object(deploy, "backup", return_value="backup"), \
+                    patch.object(deploy.shutil, "disk_usage", return_value=SimpleNamespace(free=16 * 1024**3)), \
+                    patch.object(deploy, "run", side_effect=run):
+                with self.assertRaisesRegex(RuntimeError, "new release failed to start"):
+                    deploy.deploy_locked(None, "a" * 40, final=True)
+
+            self.assertEqual(commands[-2:], [
+                [compose, "up", "-d", "--no-build", "--wait", "--wait-timeout", "180"],
+                [previous_compose, "up", "-d", "--no-build", "--wait", "--wait-timeout", "180"],
+            ])
+            result = json.loads(state.read_text())
+            self.assertEqual(result["status"], "failed")
+            self.assertEqual(result["active_sha"], "b" * 40)
+            self.assertEqual(result["rollback"], "previous images healthy; forward migrations retained")
+            self.assertEqual((root / "current").resolve(), previous)
 
 
 if __name__ == "__main__":
