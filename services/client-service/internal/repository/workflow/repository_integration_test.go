@@ -244,6 +244,15 @@ func TestPackageApplyAndSubmitPermissionsIntegration(t *testing.T) {
 	if err := f.db.QueryRow(t.Context(), `SELECT count(*) FROM outbox`).Scan(&events); err != nil || events != 0 {
 		t.Fatalf("apply sent event: %d %v", events, err)
 	}
+	tx, err := f.db.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	association, err := assistance.CurrentContext(t.Context(), tx, applied.Application.Id, nil)
+	if err != nil || association.GetChangeSetId() != applied.ChangeSet.Id.String() || association.GetEventChangeSetId() != "" {
+		t.Fatalf("previously applied package was attributed to a separate action: %+v, %v", association, err)
+	}
 }
 
 func TestPreparedDocumentsApplyAndExpireIntegration(t *testing.T) {

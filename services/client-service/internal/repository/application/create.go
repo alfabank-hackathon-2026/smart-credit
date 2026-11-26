@@ -105,6 +105,7 @@ func (r *Repository) Create(ctx context.Context, params model.CreateApplicationP
 	if err != nil {
 		return model.Application{}, fmt.Errorf("create application: %w", err)
 	}
+	application.ProductSnapshot = &product
 	application.Company = company
 	if product.RequirementsPolicyVersion != nil {
 		application.RequirementsPlan, err = buildPlan(company, productSnapshot(product), nil, nil, application.RequirementsReferenceDate)
@@ -250,5 +251,28 @@ func productSnapshot(value model.Product) productSnapshotJSON {
 		MinTermMonths: value.MinTermMonths, MaxTermMonths: value.MaxTermMonths,
 		IndicativeRateBps: value.IndicativeRateBps, RequiredDocumentTypes: value.RequiredDocumentTypes,
 		FinancingModes: value.FinancingModes, SecurityKinds: value.SecurityKinds,
+	}
+}
+
+func (p productSnapshotJSON) forVersion(id uuid.UUID, version int64) *model.Product {
+	if p.ID != id || p.Version <= 0 || p.Version != version {
+		return nil
+	}
+	return &model.Product{
+		ID:                        p.ID,
+		Version:                   p.Version,
+		Code:                      p.Code,
+		Name:                      p.Name,
+		Description:               p.Description,
+		PurposeTags:               p.PurposeTags,
+		MinAmountKopecks:          p.MinAmount.AmountKopecks,
+		MaxAmountKopecks:          p.MaxAmount.AmountKopecks,
+		MinTermMonths:             p.MinTermMonths,
+		MaxTermMonths:             p.MaxTermMonths,
+		IndicativeRateBps:         p.IndicativeRateBps,
+		RequiredDocumentTypes:     p.RequiredDocumentTypes,
+		RequirementsPolicyVersion: p.RequirementsPolicyVersion,
+		FinancingModes:            p.FinancingModes,
+		SecurityKinds:             p.SecurityKinds,
 	}
 }

@@ -1,19 +1,31 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { clientApi } from "../../api/http";
 import { assertPage, call } from "../../api/problem";
-import type { ApplicationListItem } from "../../api/types";
-import { Badge, ErrorNote, Loading, useAction, useTitle } from "../../components/ui";
+import type { ApplicationListItem, ClientStatus } from "../../api/types";
+import { Archive, Badge, ErrorNote, Loading, Select, useAction, useTitle } from "../../components/ui";
 import { date, moneyShort } from "../../lib/format";
 import { clientStatusLabel, clientStatusTone } from "../../lib/labels";
 import { appendPage, usePolling } from "../../lib/util";
 import { useProductNames } from "./products";
 import { productName, systemMessage } from "../../lib/presentation";
 
-const settled = new Set(["DRAFT", "DISBURSED", "REJECTED", "CLOSED"]);
+const archived = new Set(["DISBURSED", "REJECTED", "CLOSED"]);
 const yourMove = new Set(["NEEDS_INFO", "OFFER_AVAILABLE", "FORMALIZING"]);
 
 export function ApplicationsPage() {
+  const [params, setParams] = useSearchParams();
+  const raw = params.get("status");
+  const status = raw && Object.hasOwn(clientStatusLabel, raw) ? raw as ClientStatus : undefined;
+  return <ApplicationList key={status ?? ""} status={status} onStatus={value => {
+    const next = new URLSearchParams(params);
+    if (value) next.set("status", value);
+    else next.delete("status");
+    setParams(next);
+  }} />;
+}
+
+function ApplicationList({ status, onStatus }: { status?: ClientStatus; onStatus: (value: string) => void }) {
   const [items, setItems] = useState<ApplicationListItem[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -25,7 +37,7 @@ export function ApplicationsPage() {
   const loadingMore = useRef(false);
   const pager = useAction();
 
-  const fetchPage = useCallback((cursor?: string) => call(clientApi.GET("/client/applications", { params: { query: { limit: 50, cursor } } })).then(assertPage), []);
+  const fetchPage = useCallback((cursor?: string) => call(clientApi.GET("/client/applications", { params: { query: { limit: 50, cursor, status } } })).then(assertPage), [status]);
   const load = useCallback(async () => {
     if (loadingMore.current) return;
     const request = ++sequence.current;
@@ -46,7 +58,7 @@ export function ApplicationsPage() {
   }, [fetchPage]);
 
   useEffect(() => { void load(); return () => { sequence.current++; }; }, [load]);
-  usePolling(load, 5000, !!items?.some((i) => !settled.has(i.status)));
+  usePolling(load, 5000, !!items?.some((i) => i.status !== "DRAFT" && !archived.has(i.status)));
 
   function more() {
     if (!cursor || loadingMore.current) return;
@@ -61,58 +73,70 @@ export function ApplicationsPage() {
     }).finally(() => { loadingMore.current = false; });
   }
 
+  function list(rows: ApplicationListItem[], urgent = false) {
+    return (
+      <ul className="app-list">
+        {rows.map((item) => (
+          <li key={item.id}>
+            <Link to={`/cabinet/applications/${item.id}`} className={`app-row${urgent ? " app-row-urgent" : ""}`}>
+              <span className="app-row-amount">{moneyShort(item.amount)}</span>
+              <span className="app-row-main">
+                <strong>{productName(products[item.product_id]?.name ?? "Кредит")}</strong>
+                <span>{item.status === "DRAFT" ? "Продолжить заполнение" : systemMessage(item.next_action)}</span>
+              </span>
+              <span className="app-row-status">
+                <Badge tone={clientStatusTone[item.status]}>{clientStatusLabel[item.status]}</Badge>
+              </span>
+              <span className="app-row-date">{date(item.created_at)}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
+  const working = items?.filter(item => !archived.has(item.status)) ?? [];
+  const history = items?.filter(item => archived.has(item.status)) ?? [];
+  const showFirstApplication = items?.length === 0 && !status && !cursor && !error;
   return (
     <>
       <div className="page-head">
         <h1>Мои заявки</h1>
         <div className="form-actions">
           <button type="button" className="btn btn-secondary" disabled={pager.busy} onClick={() => void load()}>Обновить</button>
-          <Link to="/cabinet/products" className="btn btn-primary">Новая заявка</Link>
+          {!showFirstApplication && <Link to="/cabinet/products" className="btn btn-primary">Новая заявка</Link>}
         </div>
       </div>
+      <div className="filters"><label>Статус заявки
+        <Select value={status ?? ""} onChange={e => onStatus(e.target.value)}>
+          <option value="">Все статусы</option>
+          {Object.entries(clientStatusLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </Select>
+      </label></div>
       <ErrorNote error={error} onRetry={load} />
       <ErrorNote error={pager.error} onRetry={more} />
       {!items && !error && <Loading />}
-      {items && items.length === 0 && (
-        <div className="empty panel">
-          <h2>Заявок пока нет</h2>
-          <p>Расскажите, на что нужны деньги, — покажем подходящие кредиты и их условия.</p>
-          <Link to="/cabinet/products" className="btn btn-primary">
-            Подобрать кредит
-          </Link>
-        </div>
+      {items?.length === 0 && status && <p className="panel">Заявок со статусом «{clientStatusLabel[status]}» нет.</p>}
+      {showFirstApplication && (
+        <section className="first-application" aria-labelledby="first-application-title">
+          <div className="first-application-content">
+            <h2 id="first-application-title">Заявок пока нет</h2>
+            <p>Подберите кредит для бизнеса и оформите первую заявку.</p>
+            <Link to="/cabinet/products" className="btn btn-primary">Подобрать кредит</Link>
+          </div>
+        </section>
       )}
-      {items && items.length > 0 && (
-        <>
-          {[
-            { title: "Нужно ваше действие", rows: items.filter((i) => yourMove.has(i.status)), urgent: true },
-            { title: "Остальные заявки", rows: items.filter((i) => !yourMove.has(i.status)), urgent: false },
-          ]
-            .filter((group) => group.rows.length)
-            .map((group, _, groups) => (
-              <section key={group.title} className="app-group">
-                {groups.length > 1 && <h2>{group.title}</h2>}
-                <ul className="app-list">
-                  {group.rows.map((item) => (
-                    <li key={item.id}>
-                      <Link to={`/cabinet/applications/${item.id}`} className={`app-row${group.urgent ? " app-row-urgent" : ""}`}>
-                        <span className="app-row-amount">{moneyShort(item.amount)}</span>
-                        <span className="app-row-main">
-                          <strong>{productName(products[item.product_id]?.name ?? "Кредит")}</strong>
-                          <span>{item.status === "DRAFT" ? "Продолжить заполнение" : systemMessage(item.next_action)}</span>
-                        </span>
-                        <span className="app-row-status">
-                          <Badge tone={clientStatusTone[item.status]}>{clientStatusLabel[item.status]}</Badge>
-                        </span>
-                        <span className="app-row-date">{date(item.created_at)}</span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
-        </>
-      )}
+      {items && items.length > 0 && <>
+        {[
+          { title: "Нужно ваше действие", rows: working.filter(item => yourMove.has(item.status)), urgent: true },
+          { title: "В работе", rows: working.filter(item => !yourMove.has(item.status)), urgent: false },
+        ].map(group => group.rows.length > 0 && <section key={group.title} className="app-group">
+          <h2>{group.title}</h2>
+          {list(group.rows, group.urgent)}
+        </section>)}
+        {!working.length && !status && <p className="panel muted">{cursor ? "Среди загруженных заявок все завершены." : "Заявок в работе пока нет."}</p>}
+        {history.length > 0 && (status ? list(history) : <Archive label="Архив заявок">{list(history)}</Archive>)}
+      </>}
       {cursor && (
         <button type="button" className="btn btn-secondary" disabled={pager.busy} onClick={more}>
           {pager.busy ? "Загружаем…" : "Показать ещё"}

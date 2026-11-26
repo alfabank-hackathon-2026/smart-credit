@@ -18,6 +18,7 @@ go.work.sum
 
 .env
 .data/auth/
+.data/demo-agent-identity/
 
 .idea/
 .vscode/

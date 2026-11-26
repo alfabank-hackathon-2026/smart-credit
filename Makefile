@@ -9,7 +9,10 @@ endif
 WITH_OBSERVABILITY ?= 0
 OBSERVABILITY_COMPOSE := -f deploy/compose.observability.yml
 OBSERVABILITY_SERVICES := otel-collector prometheus alertmanager loki jaeger grafana
-COMPOSE := docker compose --env-file $(ENV_FILE) -f deploy/docker-compose.yml $(if $(filter 1,$(WITH_OBSERVABILITY)),$(OBSERVABILITY_COMPOSE))
+AGENT_DEMO_DIR := .data/demo-agent-identity
+# Keep subsequent local web/gateway rebuilds on the same upstream after demo-up.
+AGENT_COMPOSE = $(if $(wildcard $(AGENT_DEMO_DIR)/private.pem),-f deploy/compose.agent-demo.yml)
+COMPOSE = docker compose --env-file $(ENV_FILE) -f deploy/docker-compose.yml $(AGENT_COMPOSE) $(if $(filter 1,$(WITH_OBSERVABILITY)),$(OBSERVABILITY_COMPOSE))
 POSTGRES_PORT ?= 5432
 SCORING_PORT ?= 50051
 ASSISTANT_PORT ?= 50052
@@ -354,11 +357,21 @@ observability-config:
 observability-up:
 	docker compose --env-file $(ENV_FILE) -f deploy/docker-compose.yml $(OBSERVABILITY_COMPOSE) up -d $(OBSERVABILITY_SERVICES)
 
-demo-up: require-env
+.PHONY: demo-agent-identity demo-agent-up
+demo-up demo-agent-up: AGENT_COMPOSE := -f deploy/compose.agent-demo.yml
+demo-agent-identity:
+	@python3 -m scripts.demo_agent_identity "$(AGENT_DEMO_DIR)"
+
+demo-agent-up: demo-agent-identity agent-db-up
+	@AUTH_DEV_AGENT_PASSWORD="$${AUTH_DEV_AGENT_PASSWORD:-$$(cat "$(AGENT_DEMO_DIR)/password")}" go run ./services/auth/cmd/dev-seed
+	@$(COMPOSE) exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d auth_db < services/agent-service/seeds/demo.sql
+	$(COMPOSE) up -d --build --wait agent-service
+
+demo-up: require-env demo-agent-identity
 	$(if $(filter 1,$(WITH_OBSERVABILITY)),@$(MAKE) observability-up)
 	@$(MAKE) infra-up
 	@$(MAKE) client-up
-	@$(MAKE) auth-dev-seed
+	@$(MAKE) demo-agent-up
 	@$(MAKE) scoring-up
 	@$(MAKE) bureau-up
 	@$(MAKE) assistant-up
@@ -493,7 +506,9 @@ web-build:
 	npm --prefix web run build
 
 web-up: require-env
+	$(if $(AGENT_COMPOSE),@python3 -m scripts.demo_login_accounts)
 	$(COMPOSE) up -d --build --wait web
+	$(if $(AGENT_COMPOSE),@$(COMPOSE) exec -T web nginx -s reload)
 	@echo 'Web: http://localhost:$(WEB_PORT)'
 
 web-down: require-env
@@ -507,7 +522,7 @@ profile-seed-check:
 	go test ./seed/profile-requirements ./services/bureau-mocks/internal/persona ./services/bureau-mocks/internal/grpcserver
 
 agent-db-up: require-env
-	$(GOOSE) -dir $(AGENT_MIGRATIONS) postgres "$(AGENT_DATABASE_URL)" up
+	@$(GOOSE) -dir $(AGENT_MIGRATIONS) postgres "$(AGENT_DATABASE_URL)" up
 
 agent-db-down: require-env
 	$(GOOSE) -dir $(AGENT_MIGRATIONS) postgres "$(AGENT_DATABASE_URL)" down

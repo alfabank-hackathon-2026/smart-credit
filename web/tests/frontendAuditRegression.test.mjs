@@ -64,6 +64,13 @@ test("old refresh completion cannot overwrite a newer session or clear its singl
   assert.equal(tokens.token(), "new-refresh");
 });
 
+test("Go problem responses without a trace ID retain their recovery code", () => {
+  const error = toApiError({ type: "about:blank", status: 409, title: "CONTEXT_STALE", code: "CONTEXT_STALE" }, new Response(null, { status: 409 }));
+  assert.equal(error.code, "CONTEXT_STALE");
+  assert.match(error.message, /помощник/);
+  assert.equal(error.traceId, undefined);
+});
+
 test("malformed Problem cannot throw when formatting error", () => {
   const response = new Response(null, { status: 409 });
   const malformed = { status: 409, title: "conflict", code: "VERSION_CONFLICT", trace_id: "trace", detail: 42 };

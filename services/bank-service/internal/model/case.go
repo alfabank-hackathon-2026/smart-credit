@@ -66,9 +66,13 @@ type Case struct {
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
 	Version          int64
+
+	SubmissionChannel *string
 }
 
 type DocumentMetadata struct {
+	ContentType    *string              `json:"content_type,omitempty"`
+	SizeBytes      *int64               `json:"size_bytes,omitempty"`
 	ID             uuid.UUID            `json:"document_id"`
 	DocumentType   string               `json:"document_type"`
 	FileName       string               `json:"file_name"`

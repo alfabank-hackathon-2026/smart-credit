@@ -2,7 +2,7 @@ import type { components } from "../../api/generated/agent";
 import { agentAssignmentApi } from "../../api/http";
 import { call } from "../../api/problem";
 import { ErrorNote, Loading } from "../../components/ui";
-import { caseNumber, dateTime } from "../../lib/format";
+import { dateTime } from "../../lib/format";
 import { useCursorPage } from "../../lib/useCursorPage";
 
 type CoinEntry = components["schemas"]["CoinEntry"];
@@ -32,7 +32,6 @@ export function AgentCoinLedger() {
               <li key={entry.id}>
                 <div>
                   <strong>{reasonLabel[entry.reason]}</strong>
-                  <small>Заявка №{caseNumber(entry.application_id)} · сопровождение №{caseNumber(entry.assistance_id)}</small>
                   <small><time dateTime={entry.occurred_at}>{dateTime(entry.occurred_at)}</time></small>
                 </div>
                 <strong>+{entry.amount}</strong>

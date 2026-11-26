@@ -21,6 +21,7 @@ var (
 )
 
 type Entry struct {
+	AgentParticipation   *string
 	ID                   uuid.UUID
 	Action, ActorType    string
 	ActorID              *uuid.UUID

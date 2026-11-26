@@ -30,15 +30,15 @@ export function securitySubmitHint(request: Request | undefined, fieldsValid = t
   return null;
 }
 
+type UploadProps = { applicationId: string; onUploaded: (document: Schemas["DocumentMetadata"]) => void; beforeUpload: () => Promise<boolean> }
+  | { applicationId?: never; onUploaded?: never; beforeUpload?: never };
+
 export function CreditRequestEditor({ product, request, documents, applicationId, onChange, onUploaded, beforeUpload }: {
   product: Schemas["Product"] | null;
   request?: Request;
   documents: Schemas["DocumentMetadata"][];
-  applicationId: string;
   onChange: (request: Request, valid: boolean) => void;
-  onUploaded: (document: Schemas["DocumentMetadata"]) => void;
-  beforeUpload: () => Promise<boolean>;
-}) {
+} & UploadProps) {
   const [editor, setEditor] = useState<Editor>(() => ({
     mode: request?.financing_mode ?? "SINGLE",
     rows: (request?.securities ?? []).map((item, key) => ({ key, item })),
@@ -89,11 +89,16 @@ export function CreditRequestEditor({ product, request, documents, applicationId
         <fieldset className="field"><legend>Документы обеспечения</legend>{documents.filter(d => d.document_type === documentTypes[item.kind]).map(document =>
           <label className="check" key={document.id}><input type="checkbox" checked={item.document_ids.includes(document.id)} onChange={e => patch({
             document_ids: e.target.checked ? [...item.document_ids, document.id] : item.document_ids.filter(id => id !== document.id),
-          })} />{document.file_name}</label>)}</fieldset>
-        <DocumentSlot documents={documents} enabled applicationId={applicationId} type={documentTypes[item.kind]} beforeUpload={beforeUpload} onUploaded={document => {
+          })} />{document.file_name}</label>)}
+          {item.document_ids.some(id => !documents.some(document => document.id === id)) &&
+            <button type="button" className="btn btn-quiet" onClick={() => patch({
+              document_ids: item.document_ids.filter(id => documents.some(document => document.id === id)),
+            })}>Убрать недоступные документы обеспечения</button>}
+        </fieldset>
+        {applicationId && <DocumentSlot documents={documents} enabled applicationId={applicationId} type={documentTypes[item.kind]} beforeUpload={beforeUpload} onUploaded={document => {
           onUploaded(document);
           edit(key, old => ({ ...old, item: { ...old.item, document_ids: [...new Set([...old.item.document_ids, document.id])] } }));
-        }} />
+        }} />}
         <button type="button" className="btn btn-quiet" onClick={() => update({ ...editor, rows: editor.rows.filter(r => r.key !== key) })}>Убрать обеспечение</button>
       </div>;
     })}

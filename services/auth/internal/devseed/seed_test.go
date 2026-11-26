@@ -31,6 +31,7 @@ func TestCredentialsRequirePasswords(t *testing.T) {
 		{AnalystPassword: "   ", AdminPassword: "admin", ClientPassword: "client"},
 		{AnalystPassword: "analyst", ClientPassword: "client"},
 		{AnalystPassword: "analyst", AdminPassword: "admin"},
+		{AnalystPassword: "analyst", AdminPassword: "admin", ClientPassword: "client", AgentPassword: " "},
 	} {
 		if credentials.Validate() == nil {
 			t.Fatalf("accepted missing password: %+v", credentials)
@@ -89,6 +90,23 @@ func TestRunIntegration(t *testing.T) {
 	var sessions int
 	if err := db.QueryRow(t.Context(), countSessionsQuery, adminUUID).Scan(&sessions); err != nil || sessions != 0 {
 		t.Fatalf("admin refresh sessions after reset = %d, err=%v", sessions, err)
+	}
+	changed.ResetPasswords = false
+	changed.AgentPassword = uuid.NewString()
+	for range 2 {
+		withAgent, err := Run(t.Context(), db, changed)
+		if err != nil || len(withAgent) != len(accounts)+1 {
+			t.Fatalf("seed with demo agent: count=%d err=%v", len(withAgent), err)
+		}
+	}
+	var role, passwordHash string
+	if err := db.QueryRow(t.Context(), `SELECT role, password_hash FROM users
+		WHERE id=$1 AND email='agent@smart-credit.test' AND is_active AND org_id IS NULL AND NOT can_submit`,
+		agentID).Scan(&role, &passwordHash); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := password.New().Verify(passwordHash, changed.AgentPassword); role != "AGENT" || !ok || err != nil {
+		t.Fatal("invalid demo agent role or password")
 	}
 }
 

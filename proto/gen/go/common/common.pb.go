@@ -3329,6 +3329,8 @@ type AssistanceContext struct {
 	AgentId          string                 `protobuf:"bytes,5,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
 	RecommendationId *string                `protobuf:"bytes,6,opt,name=recommendation_id,json=recommendationId,proto3,oneof" json:"recommendation_id,omitempty"`
 	ChangeSetId      *string                `protobuf:"bytes,7,opt,name=change_set_id,json=changeSetId,proto3,oneof" json:"change_set_id,omitempty"`
+	// Package explicitly confirmed by the client for this submission or bank request.
+	EventChangeSetId *string `protobuf:"bytes,8,opt,name=event_change_set_id,json=eventChangeSetId,proto3,oneof" json:"event_change_set_id,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -3408,6 +3410,13 @@ func (x *AssistanceContext) GetRecommendationId() string {
 func (x *AssistanceContext) GetChangeSetId() string {
 	if x != nil && x.ChangeSetId != nil {
 		return *x.ChangeSetId
+	}
+	return ""
+}
+
+func (x *AssistanceContext) GetEventChangeSetId() string {
+	if x != nil && x.EventChangeSetId != nil {
+		return *x.EventChangeSetId
 	}
 	return ""
 }
@@ -3647,7 +3656,7 @@ const file_proto_common_common_proto_rawDesc = "" +
 	"\tposted_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\bpostedAt\x12\"\n" +
 	"\n" +
 	"request_id\x18\t \x01(\tH\x00R\trequestId\x88\x01\x01B\r\n" +
-	"\v_request_id\"\xbb\x02\n" +
+	"\v_request_id\"\x87\x03\n" +
 	"\x11AssistanceContext\x12#\n" +
 	"\rassistance_id\x18\x01 \x01(\tR\fassistanceId\x12#\n" +
 	"\rassignment_id\x18\x02 \x01(\tR\fassignmentId\x12\x19\n" +
@@ -3655,9 +3664,11 @@ const file_proto_common_common_proto_rawDesc = "" +
 	"\rgrant_version\x18\x04 \x01(\x03R\fgrantVersion\x12\x19\n" +
 	"\bagent_id\x18\x05 \x01(\tR\aagentId\x120\n" +
 	"\x11recommendation_id\x18\x06 \x01(\tH\x00R\x10recommendationId\x88\x01\x01\x12'\n" +
-	"\rchange_set_id\x18\a \x01(\tH\x01R\vchangeSetId\x88\x01\x01B\x14\n" +
+	"\rchange_set_id\x18\a \x01(\tH\x01R\vchangeSetId\x88\x01\x01\x122\n" +
+	"\x13event_change_set_id\x18\b \x01(\tH\x02R\x10eventChangeSetId\x88\x01\x01B\x14\n" +
 	"\x12_recommendation_idB\x10\n" +
-	"\x0e_change_set_id*\x97\x01\n" +
+	"\x0e_change_set_idB\x16\n" +
+	"\x14_event_change_set_id*\x97\x01\n" +
 	"\n" +
 	"PurposeTag\x12\x1b\n" +
 	"\x17PURPOSE_TAG_UNSPECIFIED\x10\x00\x12\x1f\n" +

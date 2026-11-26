@@ -140,7 +140,7 @@ func (r *Repository) ProvideInfo(ctx context.Context, params model.ProvideInfoPa
 		return model.ActionAccepted{}, err
 	}
 	event.GetInfoProvided().AssessmentInputJson = assessmentInput
-	contextValue, err := assistance.CurrentContext(ctx, tx, params.ApplicationID)
+	contextValue, err := assistance.CurrentContext(ctx, tx, params.ApplicationID, params.ConfirmedChangeSetID)
 	if err != nil {
 		return model.ActionAccepted{}, err
 	}
@@ -322,25 +322,9 @@ func (r *Repository) loadInfoSnapshot(ctx context.Context, tx Tx, applicationID,
 	if err != nil {
 		return infoSnapshot{}, fmt.Errorf("load active info request: %w", err)
 	}
-	rows, err := tx.Query(ctx, `
-		SELECT id, document_type, file_name, sha256, is_mock, uploaded_at, requirement_id, coverage_from, coverage_to
-		FROM application_documents
-		WHERE application_id = $1
-		ORDER BY uploaded_at, id`, applicationID)
+	snapshot.documents, err = loadDocuments(ctx, tx, applicationID)
 	if err != nil {
 		return infoSnapshot{}, fmt.Errorf("load documents for info response: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var document model.ApplicationDocument
-		if err := rows.Scan(&document.ID, &document.DocumentType, &document.FileName,
-			&document.Sha256, &document.IsMock, &document.UploadedAt, &document.RequirementID, &document.CoverageFrom, &document.CoverageTo); err != nil {
-			return infoSnapshot{}, fmt.Errorf("scan document for info response: %w", err)
-		}
-		snapshot.documents = append(snapshot.documents, document)
-	}
-	if err := rows.Err(); err != nil {
-		return infoSnapshot{}, fmt.Errorf("iterate documents for info response: %w", err)
 	}
 	return snapshot, nil
 }

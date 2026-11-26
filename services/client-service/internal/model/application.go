@@ -10,6 +10,7 @@ import (
 )
 
 type Application struct {
+	ProductSnapshot           *Product                     `json:"product_snapshot,omitempty"`
 	DraftFields               *common.ApplicationFormPatch `json:"draft_fields,omitempty"`
 	PurposeDescription        string                       `json:"purpose_description,omitempty"`
 	RequirementsReferenceDate *time.Time                   `json:"requirements_reference_date,omitempty"`
@@ -135,23 +136,25 @@ type AddApplicationDocumentParams struct {
 }
 
 type SubmitApplicationParams struct {
-	OrgID         uuid.UUID
-	UserID        uuid.UUID
-	ApplicationID uuid.UUID
-	IdempotencyID uuid.UUID
+	ConfirmedChangeSetID *uuid.UUID
+	OrgID                uuid.UUID
+	UserID               uuid.UUID
+	ApplicationID        uuid.UUID
+	IdempotencyID        uuid.UUID
 }
 
 type ProvideInfoParams struct {
-	OrgID              uuid.UUID
-	UserID             uuid.UUID
-	ApplicationID      uuid.UUID
-	RequestID          uuid.UUID
-	IdempotencyID      uuid.UUID
-	Company            *Company
-	Fields             *ApplicationPatch
-	DocumentIDs        []uuid.UUID
-	DocumentsSpecified bool
-	RequestHash        []byte
+	ConfirmedChangeSetID *uuid.UUID
+	OrgID                uuid.UUID
+	UserID               uuid.UUID
+	ApplicationID        uuid.UUID
+	RequestID            uuid.UUID
+	IdempotencyID        uuid.UUID
+	Company              *Company
+	Fields               *ApplicationPatch
+	DocumentIDs          []uuid.UUID
+	DocumentsSpecified   bool
+	RequestHash          []byte
 }
 
 type AcceptOfferParams struct {

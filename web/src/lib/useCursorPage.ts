@@ -20,7 +20,14 @@ export function useCursorPage<P extends CursorPage>(
     setLoading(true);
     setFailure(null);
     try {
-      const next = assertPage(await fetchPage(cursor, request.signal));
+      let next: P;
+      try {
+        next = assertPage(await fetchPage(cursor, request.signal));
+      } catch (error) {
+        if (!cursor || request.signal.aborted || !(error instanceof ApiError && error.status === 409)) throw error;
+        cursor = undefined;
+        next = assertPage(await fetchPage(cursor, request.signal));
+      }
       if (request.signal.aborted) return;
       if (!cursor) cursors.current.clear();
       if (next.next_cursor && (next.next_cursor === cursor || cursors.current.has(next.next_cursor))) {

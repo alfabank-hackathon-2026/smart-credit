@@ -10,6 +10,16 @@
   gap: 24px;
 }
 
+.assignment-filter {
+  width: min(100%, 18rem);
+}
+
+.agent-list-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .agent-page h2,
 .agent-page h3,
 .agent-page p,
@@ -123,7 +133,6 @@
 }
 
 .agent-disclosure summary {
-  width: fit-content;
   cursor: pointer;
   font-weight: 600;
 }
@@ -210,14 +219,6 @@
   min-width: 0;
   gap: 4px;
   overflow-wrap: anywhere;
-}
-
-.agent-file input[type="file"] {
-  width: 100%;
-  padding: 6px 0;
-  border: 0;
-  border-radius: 0;
-  background: none;
 }
 
 .agent-list {

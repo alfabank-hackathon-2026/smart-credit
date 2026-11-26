@@ -117,16 +117,18 @@ export function CatalogPage() {
 
   return (
     <>
-      <header className="page-head">
-        <h1>Подобрать кредит</h1>
-        {scenario && (
-          <button type="button" className="btn btn-secondary" onClick={() => {
-            setAmount(scenario.suggested_amount_kopecks);
-            setAmountIssue(undefined);
-            setTermText(String(scenario.suggested_term_months));
-            syncPrefill({ amount: scenario.suggested_amount_kopecks, term: scenario.suggested_term_months, purpose: "WORKING_CAPITAL" }, false);
-          }}>Подставить параметры</button>
-        )}
+      <header className="catalog-banner">
+        <div className="catalog-banner-content">
+          <h1>Подобрать кредит</h1>
+          {scenario && (
+            <button type="button" className="btn btn-secondary" onClick={() => {
+              setAmount(scenario.suggested_amount_kopecks);
+              setAmountIssue(undefined);
+              setTermText(String(scenario.suggested_term_months));
+              syncPrefill({ amount: scenario.suggested_amount_kopecks, term: scenario.suggested_term_months, purpose: "WORKING_CAPITAL" }, false);
+            }}>Подставить параметры</button>
+          )}
+        </div>
       </header>
       <section className="calc panel" aria-label="Параметры кредита">
         <div className="form-grid">

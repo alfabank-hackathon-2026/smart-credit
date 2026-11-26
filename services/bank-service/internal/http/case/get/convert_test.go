@@ -34,16 +34,17 @@ func TestToBankCaseV2PreservesAbsentAndZeroMoney(t *testing.T) {
 }
 
 func TestToBankCaseIncludesDocumentMetadata(t *testing.T) {
+	size, mime := int64(45), "text/plain"
 	documentID := uuid.New()
 	uploadedAt := time.Date(2026, 10, 25, 12, 0, 0, 0, time.UTC)
 	caseItem := ToBankCase(getcase.Output{Case: model.Case{Documents: []model.DocumentMetadata{{
-		ID: documentID, DocumentType: "BANK_STATEMENT", FileName: "example.txt",
+		ID: documentID, DocumentType: "BANK_STATEMENT", FileName: "example.txt", ContentType: &mime, SizeBytes: &size,
 		SHA256:     "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
 		UploadedAt: uploadedAt, IsMock: true,
 	}}}})
 	if len(caseItem.Documents) != 1 || caseItem.Documents[0].Id != documentID ||
 		caseItem.Documents[0].FileName != "example.txt" || !caseItem.Documents[0].IsMock ||
-		!caseItem.Documents[0].UploadedAt.Equal(uploadedAt) {
+		caseItem.Documents[0].ContentType != &mime || caseItem.Documents[0].SizeBytes != &size || !caseItem.Documents[0].UploadedAt.Equal(uploadedAt) {
 		t.Fatalf("case documents = %+v", caseItem.Documents)
 	}
 }

@@ -34,7 +34,7 @@ func ToBankCase(output getcase.Output) generated.BankCase {
 	for _, document := range caseItem.Documents {
 		converted := common.DocumentMetadata{
 			Id: document.ID, DocumentType: common.DocumentType(document.DocumentType),
-			FileName: document.FileName, Sha256: document.SHA256,
+			FileName: document.FileName, Sha256: document.SHA256, ContentType: document.ContentType, SizeBytes: document.SizeBytes,
 			UploadedAt: document.UploadedAt, IsMock: document.IsMock,
 		}
 		if document.RequirementID != "" {
@@ -46,13 +46,14 @@ func ToBankCase(output getcase.Output) generated.BankCase {
 	triggeredRules := append([]string{}, caseItem.TriggeredRules...)
 
 	result := generated.BankCase{
-		Id:             caseItem.ID,
-		LoanId:         caseItem.LoanID,
-		Status:         common.BankStatus(caseItem.Status),
-		ProductId:      caseItem.ProductID,
-		ProductName:    caseItem.ProductName,
-		ProductVersion: caseItem.ProductVersion,
-		Company:        toCompany(caseItem.Company),
+		SubmissionChannel: (*generated.BankCaseSubmissionChannel)(caseItem.SubmissionChannel),
+		Id:                caseItem.ID,
+		LoanId:            caseItem.LoanID,
+		Status:            common.BankStatus(caseItem.Status),
+		ProductId:         caseItem.ProductID,
+		ProductName:       caseItem.ProductName,
+		ProductVersion:    caseItem.ProductVersion,
+		Company:           toCompany(caseItem.Company),
 		Application: generated.SubmittedApplication{
 			Amount:             rub(caseItem.Application.AmountKopecks),
 			TermMonths:         caseItem.Application.TermMonths,

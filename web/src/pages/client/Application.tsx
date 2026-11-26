@@ -1,21 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { assessmentApi, clientApi, getSessionEpoch, isMock } from "../../api/http";
+import { clientApi, getSessionEpoch, isMock } from "../../api/http";
 import { ApiError, call } from "../../api/problem";
 import type { AssessmentPreferences, ApplicationFormPatch, DocumentMetadata, Requirement, ClientApplication, CompanyProfile, InfoField, Offer, Product, PurposeTag, TimelineEntry } from "../../api/types";
 import { useSession } from "../../auth/session";
-import { DocumentSlot, MoneyInput, TermInput } from "../../components/inputs";
+import { DownloadDocument, DocumentSlot, MoneyInput, TermInput } from "../../components/inputs";
 import { CompareBars, offerRows } from "../../components/Compare";
+import { HelpPanel, clientModes } from "../../components/HelpPanel";
 import { ClientPipeline } from "../../components/Pipeline";
 import { Select, Badge, Dl, ErrorNote, Field, Loading, useAction, useNow, useTitle } from "../../components/ui";
 import { date, dateTime, money, moneyShort, monthlyPayment, months, rate, rub, timeLeft, moneyInputIssueMessage, type MoneyInputIssue } from "../../lib/format";
-import { clientStatusLabel, clientStatusTone, documentLabel, infoFieldLabel, legalFormLabel, purposeLabel, purposeOrder, taxRegimeLabel } from "../../lib/labels";
+import { financialBasisLabel, vatStatusLabel, clientStatusLabel, clientStatusTone, documentLabel, infoFieldLabel, legalFormLabel, purposeLabel, purposeOrder, taxRegimeLabel } from "../../lib/labels";
 import { CANCEL_REASON_MAX, PURPOSE_DESCRIPTION_MAX, isBoundedText, latestDocuments, limitCodePoints, validateInfoValue, validatePurposeDescription } from "../../lib/applicationValidation";
 import { usePolling, useIntent } from "../../lib/util";
 import { hasDraftConflict } from "./draftRecovery";
 import { forgetDraft, loadProducts, recallDraft, recallOffer, rememberDraft, rememberOffer } from "./products";
 import { HintsPanel, PreferencesSection, RequirementsSection } from "./DraftExtras";
 import { PurchaseGuidance } from "./PurchaseGuidance";
+import { FinancialEditor } from "./FinancialEditor";
+import { financialReplyReady, historyPeriods } from "./financialInput";
+import { readAssessmentInput, saveFinancialInput, useAssessmentInput, writeAssessmentInput } from "./assessmentInput";
 import { AssessmentView } from "./AssessmentView";
 import { loanHints, monthsBetween } from "../../lib/hints";
 import { productName, systemMessage } from "../../lib/presentation";
@@ -43,10 +47,14 @@ export function ApplicationPage() {
 }
 
 function ApplicationDetails({ id }: { id: string }) {
+  const navigate = useNavigate();
   const [app, setApp] = useState<ClientApplication | null>(null);
-  const [product, setProduct] = useState<Product | null>(null);
+  const [catalogProduct, setCatalogProduct] = useState<Product | null>(null);
+  const snapshot = app?.product_snapshot;
+  const product = snapshot ?? catalogProduct;
   const [productError, setProductError] = useState<unknown>(null);
   const [error, setError] = useState<unknown>(null);
+  const latestRead = useRef(0);
 
   const apply = useCallback((next: ClientApplication) => {
     setApp((prev) => (prev && prev.id === next.id && prev.version > next.version ? prev : next));
@@ -58,10 +66,15 @@ function ApplicationDetails({ id }: { id: string }) {
   );
 
   const load = useCallback(async () => {
+    const read = ++latestRead.current;
     try {
-      apply(await fetchApp());
+      const next = await fetchApp();
+      if (read !== latestRead.current) return;
+      apply(next);
       setError(null);
     } catch (e) {
+      if (read !== latestRead.current) return;
+      if (e instanceof ApiError && [401, 403, 404].includes(e.status)) setApp(null);
       setError(e);
     }
   }, [apply, fetchApp]);
@@ -69,23 +82,25 @@ function ApplicationDetails({ id }: { id: string }) {
   useEffect(() => {
     setApp(null);
     void load();
+    return () => { latestRead.current++; };
   }, [load]);
 
   const productId = app?.product_id;
+  const productVersion = app?.product_version;
   const productRequest = useRef(0);
   const loadProduct = useCallback((force = false) => {
     const request = ++productRequest.current;
-    if (!productId) return;
+    if (!productId || snapshot) return;
     setProductError(null);
     loadProducts(force)
       .then((items) => {
         if (request !== productRequest.current) return;
-        const found = items.find((p) => p.id === productId);
-        setProduct(found ?? null);
-        if (!found) setProductError(new ApiError(404, "Продукт этой заявки больше не в каталоге. Создайте заявку по другому продукту."));
+        const found = items.find(p => p.id === productId && (productVersion == null || p.version === productVersion));
+        setCatalogProduct(found ?? null);
+        if (!found) setProductError(new ApiError(404, "Сохранённая версия продукта отсутствует в каталоге. Банк проверит исходные условия при отправке."));
       })
       .catch((error) => { if (request === productRequest.current) setProductError(error); });
-  }, [productId]);
+  }, [productId, productVersion, snapshot]);
   useEffect(() => { loadProduct(); return () => { productRequest.current++; }; }, [loadProduct]);
 
   const waiting = !!app && (!settled.has(app.status) || !!app.pending_action || app.status === "DISBURSED" && !app.loan_id);
@@ -121,11 +136,10 @@ function ApplicationDetails({ id }: { id: string }) {
       {!isDraft && <ClientPipeline status={app.status} waiting={waiting} />}
       <ErrorNote error={error} onRetry={load} />
       {app.status === "DISBURSED" && !app.loan_id && <p role="status">Ожидаем синхронизацию данных обслуживания кредита.</p>}
-      {app.loan_id && <p><Link className="btn btn-primary" to={`/cabinet/loans/${app.loan_id}`}>Перейти к обслуживанию кредита</Link></p>}
       {!!app.securities?.length && <section className="panel"><h2>Проверка обеспечения</h2><SecuritiesView securities={app.securities} /></section>}
       {isDraft ? (
         <>
-          <ErrorNote error={productError} onRetry={() => loadProduct(true)} />
+          <ErrorNote error={!snapshot && productError} onRetry={() => loadProduct(true)} />
           <DraftEditor key={app.id} app={app} product={product} onChange={apply} fetchApp={fetchApp} />
         </>
       ) : (
@@ -135,6 +149,7 @@ function ApplicationDetails({ id }: { id: string }) {
               <h2>{systemMessage(app.stage_label)}</h2>
               {!app.pending_action && app.next_action && <p className="next-action">{systemMessage(app.next_action)}</p>}
             </div>
+            {app.loan_id && <p className="form-actions"><Link className="btn btn-primary" to={`/cabinet/loans/${app.loan_id}`}>Перейти к обслуживанию кредита</Link></p>}
             <NextStep app={app} product={product} reload={load} onChange={apply} />
           </section>
           <ApplicationAssistanceLink applicationId={app.id} />
@@ -143,6 +158,7 @@ function ApplicationDetails({ id }: { id: string }) {
           <Timeline id={app.id} version={app.version} />
         </>
       )}
+      {!isMock && <HelpPanel applicationId={app.id} audience="client" modes={clientModes} onOpenProfile={() => navigate("/cabinet/company")} />}
     </div>
   );
 }
@@ -160,9 +176,12 @@ function NextStep({ app, product, onChange, reload }: Pick<StepProps, "app" | "p
   return (
     <>
       {app.status === "NEEDS_INFO" && app.info_request && app.allowed_actions.includes("PROVIDE_INFO") && (
-        <InfoResponse key={app.info_request.id} app={app} product={product?.version === app.product_version ? product : null} onChange={onChange} reload={reload} />
+        <InfoResponse key={app.info_request.id} app={app} product={product} onChange={onChange} reload={reload} />
       )}
       {(app.allowed_actions.includes("ACCEPT_OFFER") || app.allowed_actions.includes("SIGN")) && <OfferStep app={app} reload={reload} />}
+      {app.offer && !app.allowed_actions.includes("SIGN") && (app.status === "DISBURSED" || app.status === "FORMALIZING") && (
+        <details className="summary"><summary>Принятые условия кредита</summary><OfferView app={app} offer={app.offer} reload={reload} /></details>
+      )}
       {app.status === "DISBURSED" && (
         <div className="outcome outcome-success">
           <strong>Оформление завершено.</strong> Условия кредита и история рассмотрения сохранены в заявке.
@@ -229,6 +248,8 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
   const baseVersion = useRef(recovered.baseVersion ?? app.version);
   const queue = useRef<ApplicationFormPatch | null>(recovered.pendingPrefill ?? null);
   const [prefs, setPrefs] = useState<AssessmentPreferences | null>(recovered.pendingPrefs ?? null);
+  const assessmentInput = useAssessmentInput(app.id, !isMock);
+  const [financialsDirty, setFinancialsDirty] = useState(false);
   const [prefsInvalid, setPrefsInvalid] = useState(false);
   const prefsQueue = useRef<AssessmentPreferences | null>(recovered.pendingPrefs ?? null);
   const prefsEdited = useRef(!!recovered.pendingPrefs);
@@ -292,10 +313,10 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
   const savePrefs = useCallback(async (preferences: AssessmentPreferences): Promise<boolean> => {
     setSaveState("saving");
     try {
-      const saved = await call(assessmentApi.PUT("/client/applications/{application_id}/assessment-input", {
-        params: { path: { application_id: app.id }, header: { "If-Match": `"${baseVersion.current}"` } },
-        body: { schema_version: 1, preferences },
-      }));
+      const expected = baseVersion.current;
+      const stored = await readAssessmentInput(app.id);
+      if (stored.version !== expected) throw new ApiError(409, conflictMessage);
+      const saved = await writeAssessmentInput(app.id, expected, { ...stored.assessment_input, schema_version: 1, preferences });
       if (!activeEditor.current || epoch.current !== getSessionEpoch()) return false;
       if (!Number.isSafeInteger(saved.version)) throw new ApiError(502, "Сервер не подтвердил версию сохранённых параметров.");
       baseVersion.current = Math.max(baseVersion.current, latest.current.version, saved.version);
@@ -343,12 +364,8 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
   }, [save, savePrefs]);
 
   useEffect(() => {
-    const request = new AbortController();
-    call(assessmentApi.GET("/client/applications/{application_id}/assessment-input", { params: { path: { application_id: app.id } }, signal: request.signal }))
-      .then((env) => { if (!request.signal.aborted && !prefsEdited.current) setPrefs(env.assessment_input.preferences ?? {}); })
-      .catch(() => { if (!request.signal.aborted && !prefsEdited.current) setPrefs(null); });
-    return () => request.abort();
-  }, [app.id]);
+    if (assessmentInput.envelope && !prefsEdited.current) setPrefs(assessmentInput.envelope.assessment_input.preferences ?? {});
+  }, [assessmentInput.envelope]);
 
   const startDirty = useCallback(() => {
     if (!queue.current && !prefsQueue.current && !inflight.current && !conflictRef.current) baseVersion.current = latest.current.version;
@@ -446,7 +463,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
   ].filter(Boolean);
   const formReady = form.amount != null && form.term !== undefined && form.purpose !== undefined && !amountError && !termError && !purposeError && !descriptionError;
   const canSubmit =
-    !!product && app.allowed_actions.includes("SUBMIT") && formReady && user?.can_submit !== false && saveState !== "error" && !companyUpdate.busy;
+    app.allowed_actions.includes("SUBMIT") && formReady && user?.can_submit !== false && saveState !== "error" && !companyUpdate.busy;
 
   async function remove(): Promise<string | null> {
     if (!(await flush())) await refresh().catch(() => undefined);
@@ -529,7 +546,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
   const missingCompanyFields = plan?.items.some((r) => r.field_path?.startsWith("company.") && r.required_at === "SUBMIT" && r.status === "MISSING");
   const [companyInitiallyOpen] = useState(missingCompanyFields);
   const docsReady = plan ? missingSubmitDocs.length === 0 : missingDocs.length === 0;
-  const ready = canSubmit && planReady && docsReady && !prefsInvalid && !creditHint;
+  const ready = canSubmit && planReady && docsReady && !financialsDirty && !prefsInvalid && !creditHint;
   const onUploaded = (doc: DocumentMetadata) => {
     onChange({ ...latest.current, documents: [...latest.current.documents.filter((d) => d.id !== doc.id && (plan || d.document_type !== doc.document_type)), doc] });
     void refresh().catch(() => undefined);
@@ -643,6 +660,20 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
         />
       </fieldset>
 
+      <ErrorNote error={assessmentInput.error} onRetry={assessmentInput.retry} />
+      {assessmentInput.envelope && <FinancialEditor id={app.id} legalForm={company.legal_form}
+        value={assessmentInput.envelope.assessment_input.financials} onDirty={setFinancialsDirty} onReload={assessmentInput.retry}
+        onSave={async (financials, previous) => {
+          if (!(await flush())) throw new ApiError(409, "Сначала сохраните изменения черновика.");
+          const saved = await saveFinancialInput(app.id, previous, financials);
+          if (!activeEditor.current || epoch.current !== getSessionEpoch()) return;
+          assessmentInput.setEnvelope(saved);
+          baseVersion.current = Math.max(baseVersion.current, saved.version);
+          if (saved.version >= latest.current.version) {
+            latest.current = { ...latest.current, version: saved.version };
+            onChange(latest.current);
+          }
+        }} />}
       {prefs && (
         <details className="draft-disclosure">
           <summary>Если всю сумму дать не получится</summary>
@@ -680,7 +711,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
           />
         ) : (
           <>
-            {required.length === 0 && <p className="field-hint">Для этого продукта документы не нужны.</p>}
+            {product && required.length === 0 && <p className="field-hint">Для этого продукта документы не нужны.</p>}
             {required.map((type) => (
               <DocumentSlot
                 key={type}
@@ -707,6 +738,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
           </p>
         )}
         {creditHint && <p className="field-hint" role="status">{creditHint}</p>}
+        {financialsDirty && <p className="field-hint" role="status">Сохраните финансовые сведения или отмените изменения перед отправкой.</p>}
         {prefsInvalid && <p className="field-hint" role="status">Проверьте пожелания в разделе «Если всю сумму дать не получится».</p>}
         {user?.can_submit === false && <p className="field-hint">Заявку может отправить только уполномоченный сотрудник.</p>}
         <ErrorNote error={submit.error} />
@@ -815,9 +847,11 @@ function CompanySnapshot({ company }: { company: CompanyProfile }) {
         ["Компания", company.name],
         ...(company.legal_form ? ([["Форма", legalFormLabel[company.legal_form]]] as [string, string][]) : []),
         ["ИНН", company.inn],
-        ...(company.tax_periods?.length
-          ? ([["Налоговый режим", company.tax_periods[company.tax_periods.length - 1].regimes.map((r) => taxRegimeLabel[r] ?? r).join(", ")]] as [string, string][])
-          : []),
+        ...(company.tax_periods?.length ? [["Налоговые периоды", company.tax_periods.map(period =>
+          `${date(period.from)} — ${period.to ? date(period.to) : "по настоящее время"} · ${period.regimes.map(r => taxRegimeLabel[r]).join(", ")} · НДС: ${vatStatusLabel[period.vat_status]}`).join(" / ")]] as [string, string][] : []),
+        ...(company.financial_period ? [["Отчётный период", `${date(company.financial_period.from)} — ${date(company.financial_period.to)}`]] as [string, string][] : []),
+        ...(company.financial_basis ? [["Основание финансовых данных", financialBasisLabel[company.financial_basis]]] as [string, string][] : []),
+        ...(company.obligations_as_of ? [["Обязательства на дату", date(company.obligations_as_of)]] as [string, string][] : []),
         ["Код деятельности (ОКВЭД)", company.okved],
         ["Зарегистрирована", date(company.registered_at)],
         ["Выручка за 12 мес.", money(company.revenue_12m)],
@@ -843,19 +877,10 @@ const companyFields: Partial<Record<InfoField, "revenue_12m" | "profit_12m" | "o
   COMPANY_OBLIGATIONS: "obligations",
 };
 
-function InfoResponse({ app, product: initialProduct, onChange, reload }: Pick<StepProps, "app" | "product" | "onChange" | "reload">) {
+function InfoResponse({ app, product, onChange, reload }: Pick<StepProps, "app" | "product" | "onChange" | "reload">) {
   const request = app.info_request!;
-  const [product, setProduct] = useState<Product | null>(initialProduct);
   const [creditFieldsValid, setCreditFieldsValid] = useState(true);
   const [credit, setCredit] = useState<ApplicationFormPatch["credit_request"]>(app.form?.credit_request ?? app.draft_fields?.credit_request);
-  useEffect(() => {
-    let active = true;
-    loadProducts().then((products) => {
-      if (active) setProduct(products.find((item) => item.id === app.product_id) ?? initialProduct);
-    }).catch(() => undefined);
-    return () => { active = false; };
-  }, [app.product_id, initialProduct]);
-
   const [values, setValues] = useState<Partial<Record<InfoField, number | null | string>>>(() => ({
     COMPANY_REVENUE_12M: app.company.revenue_12m?.amount_kopecks,
     COMPANY_PROFIT_12M: app.company.profit_12m?.amount_kopecks,
@@ -884,7 +909,10 @@ function InfoResponse({ app, product: initialProduct, onChange, reload }: Pick<S
   );
   const [currentProfile, setCurrentProfile] = useState<CompanyProfile | null>(null);
   const [profileError, setProfileError] = useState<unknown>(null);
-  const [financialsReady, setFinancialsReady] = useState<boolean>();
+  const assessmentInput = useAssessmentInput(app.id, needsFinancials);
+  const [financialsDirty, setFinancialsDirty] = useState(false);
+  const financials = assessmentInput.envelope?.assessment_input.financials;
+  const financialsReady = !financialsDirty && financialReplyReady(financials, historyPeriods(new Date()));
   const fetchProfile = useCallback(async () => {
     setProfileError(null);
     try {
@@ -896,16 +924,8 @@ function InfoResponse({ app, product: initialProduct, onChange, reload }: Pick<S
     }
   }, []);
   useEffect(() => {
-    if (otherFields.length) void fetchProfile();
-  }, [fetchProfile, otherFields.length]);
-  useEffect(() => {
-    if (!needsFinancials) return;
-    let active = true;
-    call(assessmentApi.GET("/client/applications/{application_id}/assessment-input", { params: { path: { application_id: app.id } } }))
-      .then((result) => { if (active) setFinancialsReady(!!result.assessment_input.financials); })
-      .catch(() => { if (active) setFinancialsReady(false); });
-    return () => { active = false; };
-  }, [app.id, needsFinancials]);
+    if (needsProfile) void fetchProfile();
+  }, [fetchProfile, needsProfile]);
   const profileReply = currentProfile && needsProfile ? mergeRequestedProfile(app.company, currentProfile, profileFields) : undefined;
   const attachedFor = (r: Requirement) => app.documents.filter((d) => d.requirement_id === r.id || r.document_ids.includes(d.id));
 
@@ -935,7 +955,7 @@ function InfoResponse({ app, product: initialProduct, onChange, reload }: Pick<S
     : request.required_document_types.filter((type) => !documents.some((document) => document.document_type === type)).map((t) => documentLabel[t]);
   const creditHint = securitySubmitHint(credit, creditFieldsValid);
   const canSend = !creditHint && !invalidFields.length && !descriptionError && !missingDocuments.length &&
-    (!needsProfile || (profileReply && !profileReply.missing.length)) && (!needsFinancials || financialsReady) && !unsupported.length;
+    (!needsProfile || (profileReply && !profileReply.missing.length)) && (!needsFinancials || (!!financials && !financialsDirty)) && !unsupported.length;
 
   async function submit() {
     if (!canSend || send.busy) return;
@@ -1016,13 +1036,20 @@ function InfoResponse({ app, product: initialProduct, onChange, reload }: Pick<S
           <ErrorNote error={profileError} onRetry={fetchProfile} />
         </div>
       )}
-      {needsFinancials && !financialsReady && (
-        <p className="note note-attention" role="status">{financialsReady === undefined ? "Проверяем финансовые сведения…" : "Для расчёта нужны дополнительные финансовые сведения. Уточните у банка, как их передать."}</p>
-      )}
+      {needsFinancials && <>
+        <ErrorNote error={assessmentInput.error} onRetry={assessmentInput.retry} />
+        {assessmentInput.envelope ? <FinancialEditor id={app.id} legalForm={app.company.legal_form} value={financials}
+          onDirty={setFinancialsDirty} onReload={assessmentInput.retry} onSave={async (value, previous) => {
+            const saved = await saveFinancialInput(app.id, previous, value);
+            assessmentInput.setEnvelope(saved);
+            await reload();
+          }} /> : !assessmentInput.error && <Loading label="Загружаем финансовые сведения…" />}
+        {assessmentInput.envelope && !financialsReady && <p className="field-hint" role="status">Для полного расчёта банку нужны резерв, доля крупнейшего клиента, показатели за каждый из 12 месяцев и график действующих долгов. Можно сохранить известные значения.</p>}
+      </>}
       {unsupported.length > 0 && (
         <p className="note note-attention">Уточните у банка, как передать сведения: {unsupported.map((r) => r.label.toLowerCase()).join(", ")}.</p>
       )}
-      {otherFields.length>0 && <><ErrorNote error={profileError}/>{currentProfile ? <CompanySnapshot company={currentProfile}/> : <p>Загружаем сохранённые сведения компании…</p>}</>}
+      {needsProfile && currentProfile && <CompanySnapshot company={currentProfile} />}
       {(credit || (product?.security_kinds?.length ?? 0) > 0 || (product?.financing_modes?.length ?? 0) > 1) && (
         <CreditRequestEditor
           product={product}
@@ -1088,12 +1115,13 @@ function OfferStep({ app, reload }: { app: ClientApplication; reload: () => Prom
 }
 
 function OfferView({ app, offer, reload }: { app: ClientApplication; offer: Offer; reload: () => Promise<void> }) {
-  useNow();
+  const now = useNow();
   const act = useAction();
   const intents = { accept: useIntent(), decline: useIntent(), sign: useIntent() };
   const [confirmDecline, setConfirmDecline] = useState(false);
   const [simulated, setSimulated] = useState(false);
-  const canAccept = app.allowed_actions.includes("ACCEPT_OFFER");
+  const expired = Date.parse(offer.expires_at) <= now;
+  const canAccept = !expired && app.allowed_actions.includes("ACCEPT_OFFER");
   const canSign = app.allowed_actions.includes("SIGN");
   const accepted = !canAccept && canSign;
   const counter = offer.kind === "COUNTER_OFFER";
@@ -1118,7 +1146,7 @@ function OfferView({ app, offer, reload }: { app: ClientApplication; offer: Offe
   return (
     <div className={`offer${counter ? " offer-counter" : ""}`} id="offer" tabIndex={-1}>
       {accepted && <p className="offer-accepted">Вы приняли эти условия. Осталось подписать договор.</p>}
-      {counter && !accepted && (
+      {counter && !accepted && app.status === "OFFER_AVAILABLE" && (
         <p className="offer-note">
           Банк предлагает {differentProduct ? "другой кредит" : "другие условия"}.
         </p>
@@ -1134,7 +1162,7 @@ function OfferView({ app, offer, reload }: { app: ClientApplication; offer: Offe
         <Dl
           items={[
             ...(!offer.credit_terms ? [["Предварительный платёж в месяц", `≈ ${money(monthlyPayment(offer.amount, offer.term_months, offer.rate_bps))}`] as [string, string]] : []),
-            ...(accepted ? [] : ([["Предложение действует", `до ${dateTime(offer.expires_at)}, ${timeLeft(offer.expires_at)}`]] as [string, string][])),
+            ...(app.status !== "OFFER_AVAILABLE" ? [] : ([["Предложение действует", `до ${dateTime(offer.expires_at)}, ${timeLeft(offer.expires_at)}`]] as [string, string][])),
           ]}
         />
       </div>
@@ -1143,6 +1171,7 @@ function OfferView({ app, offer, reload }: { app: ClientApplication; offer: Offe
       )}
       <CreditTermsView terms={offer.credit_terms} />
       {offer.explanation && <p className="offer-explanation">{offer.explanation}</p>}
+      {expired && app.status === "OFFER_AVAILABLE" && <p className="note note-attention">Срок предложения истёк.</p>}
       {canAccept && !isMock && (!offer.credit_terms || offer.credit_terms.financing_mode === "SINGLE") && (
         <PurchaseGuidance key={offer.id + ":" + app.version} applicationId={app.id} version={app.version} offer_id={offer.id} />
       )}
@@ -1248,7 +1277,8 @@ function Summary({ app }: { app: ClientApplication }) {
           ["Срок", months(app.form?.term_months)],
           ["Цель", app.form?.purpose ? purposeLabel[app.form.purpose] : "—"],
           ["На что потратить", app.form?.purpose_description || app.purpose_description || "—"],
-          ["Документы", app.documents.length ? app.documents.map((d) => d.file_name).join(", ") : "нет"],
+          ...(app.form?.credit_request ? [["Запрошенный режим финансирования", app.form.credit_request.financing_mode === "SINGLE" ? "Разовый кредит" : "Невозобновляемая кредитная линия"]] as [string, string][] : []),
+          ["Документы", app.documents.length ? <ul>{app.documents.map(d => <li key={d.id}><DownloadDocument applicationId={app.id} document={d} /></li>)}</ul> : "нет"],
           ["Создана", dateTime(app.created_at)],
         ]}
       />

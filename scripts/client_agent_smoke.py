@@ -19,16 +19,19 @@ def upload_agent(base, token, assignment_id, requirement):
         return json.load(response)
 
 
-def run_agent_workflow(api, base, agent_base, client, login, sql, original_id):
+def run_agent_workflow(api, base, agent_base, client, analyst, login, sql, original_id):
     agent_id = str(uuid.uuid4())
     sql("auth_db", f"INSERT INTO users(id,email,full_name,password_hash,role) SELECT '{agent_id}','workflow-agent@smart-credit.test','Workflow Agent',password_hash,'AGENT' FROM users WHERE email='analyst@smart-credit.test';")
     sql("agent_db", f"INSERT INTO agents(id,is_active) VALUES('{agent_id}',true);")
     agent = login("workflow-agent@smart-credit.test")
     original = api("GET", f"/api/client/applications/{original_id}", client)
+    original_case = api("GET", f"/api/backoffice/applications/{original_id}", analyst)
+    if original_case.get("submission_channel") != "DIRECT":
+        raise AssertionError("the bank lost the direct submission channel")
     assert_coins(api, agent, {})
     expected = {}
     for terminal in (False, True):
-        run_assisted_application(api, agent_base, client, login, sql, original, agent, expected, terminal)
+        run_assisted_application(api, agent_base, client, analyst, login, sql, original, agent, expected, terminal)
     print("Real client/agent workflow passed: cross-device list, document and package review, submission replay, cancellation, bank outcome and coin ledger", flush=True)
 
 
@@ -63,7 +66,7 @@ def finish_at_bank(api, client, analyst, app_id):
     return "LOAN_DISBURSED" if result["status"] == "DISBURSED" else "APPLICATION_REJECTED"
 
 
-def run_assisted_application(api, agent_base, client, login, sql, original, agent, expected, terminal):
+def run_assisted_application(api, agent_base, client, analyst, login, sql, original, agent, expected, terminal):
     form = original["form"]
     need = api("POST", "/api/client/needs", client, {"purpose":form["purpose"], "requested_amount_kopecks":form["amount"]["amount_kopecks"], "requested_term_months":form["term_months"]}, headers(), 201)
     a = api("POST", "/api/client/assistance-requests", client, {"need_id":need["need_id"], "expected_need_version":need["need_version"], "consent_version":1}, headers(), 201)
@@ -136,8 +139,19 @@ def run_assisted_application(api, agent_base, client, login, sql, original, agen
                   {"base_application_version":current["version"], "context":"INFO_RESPONSE", "request_id":current["info_request"]["id"], "document_ids":docs}, headers(current["version"]))
     api("POST", client_path + "/package-review", client,
         {"change_set_id":package["id"], "change_set_version":package["version"], "application_version":current["version"], "action":"ANSWER"}, headers(package["version"]))
+    bank_path = f"/api/backoffice/applications/{app_id}"
+    audit = wait(lambda: api("GET", bank_path + "/audit?limit=100", analyst),
+                 lambda page: any(e["action"] == "INFO_PROVIDED" for e in page["items"]),
+                 "bank audit of the confirmed response package")
+    bank_case = api("GET", bank_path, analyst)
+    if bank_case.get("submission_channel") != "AGENT":
+        raise AssertionError("the bank lost the original assisted submission channel")
+    for action in ("APPLICATION_SUBMITTED", "INFO_PROVIDED"):
+        entries = [e for e in audit["items"] if e["action"] == action]
+        if len(entries) != 1 or entries[0].get("agent_participation") != "CONFIRMED_PACKAGE" or entries[0]["actor_type"] != "CLIENT":
+            raise AssertionError(f"incorrect bank attribution for {action}: {entries}")
     if terminal:
-        reason = finish_at_bank(api, client, login("analyst@smart-credit.test"), app_id)
+        reason = finish_at_bank(api, client, analyst, app_id)
         expected[(app_id, "TERMINAL")] = (assistance_id, 40, reason)
     else:
         latest = api("GET", f"/api/client/assistances/{assistance_id}", client)

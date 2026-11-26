@@ -158,6 +158,9 @@ func TestCreateReadAndSubmitIntegration(t *testing.T) {
 		t.Fatalf("status = %s", got.Status)
 	}
 	submitted := f.event(t, "ApplicationSubmitted").GetApplicationSubmitted()
+	if !submitted.GetDirectSubmission() || submitted.GetAssistanceContext() != nil {
+		t.Fatalf("unexpected origin of standalone application: %v", submitted)
+	}
 	if submitted.GetCompany().GetInn() != stored.Company.INN || submitted.GetForm().GetPurpose() != commonpb.PurposeTag_PURPOSE_TAG_WORKING_CAPITAL || submitted.GetForm().GetCreditRequest() != nil {
 		t.Fatalf("incorrect submitted snapshot: %v", submitted)
 	}

@@ -1,5 +1,5 @@
 import type { components as AssistanceSchemas } from "../api/generated/assistance-common";
-import type { BankStatus, ClientStatus, DocumentType, InfoField, PurposeTag, ScoreReason } from "../api/types";
+import type { BankStatus, ClientStatus, DocumentType, InfoField, PurposeTag, ScoreReason, TaxRegime } from "../api/types";
 
 export const purposeLabel: Record<PurposeTag, string> = {
   WORKING_CAPITAL: "Товар и текущие расходы",
@@ -239,9 +239,9 @@ export const taxRegimeLabel: Record<string, string> = {
   UNKNOWN: "Не знаю",
 };
 
-export const taxRegimesFor: Record<"IP" | "LLC", string[]> = {
-  IP: ["USN_INCOME", "USN_INCOME_EXPENSE", "PSN", "OSNO", "AUSN_INCOME", "AUSN_INCOME_EXPENSE", "ESHN", "NPD", "UNKNOWN"],
-  LLC: ["USN_INCOME", "USN_INCOME_EXPENSE", "OSNO", "AUSN_INCOME", "AUSN_INCOME_EXPENSE", "ESHN", "UNKNOWN"],
+export const taxRegimesFor: Record<"IP" | "LLC", TaxRegime[]> = {
+  IP: ["USN_INCOME", "USN_INCOME_EXPENSE", "PSN", "OSNO", "AUSN_INCOME", "AUSN_INCOME_EXPENSE", "ESHN", "NPD", "OTHER", "UNKNOWN"],
+  LLC: ["USN_INCOME", "USN_INCOME_EXPENSE", "OSNO", "AUSN_INCOME", "AUSN_INCOME_EXPENSE", "ESHN", "OTHER", "UNKNOWN"],
 };
 
 export const financialBasisLabel: Record<string, string> = {

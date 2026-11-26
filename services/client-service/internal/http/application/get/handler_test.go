@@ -31,6 +31,9 @@ func TestHandleReturnsApplicationDetails(t *testing.T) {
 		Offer:          &model.ApplicationOffer{ID: uuid.New(), Kind: "OFFER", ProductID: uuid.New(), ProductVersion: 4, ProductName: "Экспресс", AmountKopecks: 500_00, TermMonths: 6, RateBps: 1900, Explanation: "Подходит", ExpiresAt: createdAt.Add(24 * time.Hour)},
 		PublicReason:   stringPtr("Предварительное решение"), Version: 7, CreatedAt: createdAt, UpdatedAt: createdAt.Add(time.Hour),
 	}}
+	usecase.application.ProductSnapshot = &model.Product{
+		ID: usecase.application.ProductID, Version: 3, Name: "Original product", MaxTermMonths: 36,
+	}
 	applicationID = usecase.application.ID
 	response, err := New(usecase).Handle(withClient(t), generated.GetApplicationRequestObject{ApplicationId: applicationID})
 	if err != nil {
@@ -43,6 +46,10 @@ func TestHandleReturnsApplicationDetails(t *testing.T) {
 	var body generated.ClientApplication
 	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
+	}
+	if body.ProductSnapshot == nil || body.ProductSnapshot.Id != usecase.application.ProductID ||
+		body.ProductSnapshot.Version != 3 || body.ProductSnapshot.MaxTermMonths != 36 {
+		t.Fatalf("public product snapshot = %+v", body.ProductSnapshot)
 	}
 	if recorder.Code != http.StatusOK || recorder.Header().Get("ETag") != `"7"` || !usecase.called || body.Id != applicationID || body.Form == nil || body.Form.Amount.AmountKopecks != 100_00 || body.Offer == nil || len(body.Documents) != 1 || body.InfoRequest == nil {
 		t.Fatalf("status = %d, headers = %v, called = %v, body = %+v", recorder.Code, recorder.Header(), usecase.called, body)

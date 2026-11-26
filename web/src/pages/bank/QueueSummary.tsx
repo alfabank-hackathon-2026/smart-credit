@@ -27,7 +27,7 @@ type Props = {
 export function QueueSummary({ items, partial, me, onFilter }: Props) {
   const manual = items.filter((c) => c.status === "MANUAL_REVIEW");
   const free = manual.filter((c) => !c.assignee_id).length;
-  const mine = manual.filter((c) => c.assignee_id === me).length;
+  const mine = me ? manual.filter((c) => c.assignee_id === me).length : 0;
   const stale = manual.filter((c) => isStale(c)).length;
   const counts = groups.map((g) => ({ ...g, n: items.filter((c) => g.statuses.includes(c.status)).length }));
   const total = items.length || 1;
@@ -57,7 +57,7 @@ export function QueueSummary({ items, partial, me, onFilter }: Props) {
       <figure className="dist">
         <figcaption>
           Все дела по этапам: {items.length}
-          {partial && <span className="muted"> (первые 100 в очереди)</span>}
+          {partial && <span className="muted"> (по загруженным страницам)</span>}
         </figcaption>
         <div className="dist-bar" role="img" aria-label={counts.map((g) => `${g.label}: ${g.n}`).join(", ")}>
           {counts

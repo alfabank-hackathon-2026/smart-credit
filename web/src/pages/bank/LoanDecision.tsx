@@ -85,11 +85,14 @@ export function BankCaseServicing({ kase, reload }: { kase: BankCase; reload: ()
     {kase.loan_id && <Link className="btn btn-secondary" to={`/bank/loans/${kase.loan_id}`}>Открыть кредит</Link>}
     {kase.securities?.map(item => {
       const requiredDoc = item.kind === "COLLATERAL" ? "COLLATERAL_DOCUMENT" : "GUARANTEE_AGREEMENT";
-      const canVerify = kase.documents.some(doc => item.document_ids.includes(doc.id) && doc.document_type === requiredDoc);
+      const linkedDocs = item.document_ids.map(id => kase.documents.find(doc => doc.id === id));
+      const complete = linkedDocs.every(doc => doc !== undefined);
+      const canVerify = complete && linkedDocs.some(doc => doc?.document_type === requiredDoc);
       return <div key={item.id}>
         <SecuritiesView securities={[item]} />
-        {item.status === "PENDING" && !kase.loan_id && <>
-          {!canVerify && <p>Для подтверждения нужен {item.kind === "COLLATERAL" ? "документ о залоге" : "договор поручительства"}.</p>}
+        {item.status === "PENDING" && <>
+          {!complete ? <p>Некоторые прикреплённые документы отсутствуют в деле. Обновите карточку перед проверкой.</p>
+            : !canVerify && <p>Для подтверждения нужен {item.kind === "COLLATERAL" ? "документ о залоге" : "договор поручительства"}.</p>}
           <DecisionForm id={`security-${item.id}`} version={versionTag(kase.version)} label="Подтвердить обеспечение" approveDisabled={!canVerify} reload={reload} decide={attempt =>
             call(creditApi.POST("/backoffice/applications/{application_id}/securities/{security_id}/review", {
               params: { path: { application_id: kase.id, security_id: item.id }, header: { "If-Match": attempt.version, "Idempotency-Key": attempt.key } },

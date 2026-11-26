@@ -742,7 +742,7 @@ func (r *Repository) performPackage(ctx context.Context, tx pgx.Tx, c model.Work
 		return err
 	}
 	if action == actionSubmit {
-		submitted, err := repo.Submit(ctx, model.SubmitApplicationParams{OrgID: org, UserID: c.Actor.UserID, ApplicationID: a.Id, IdempotencyID: c.Key})
+		submitted, err := repo.Submit(ctx, model.SubmitApplicationParams{ConfirmedChangeSetID: &p.Id, OrgID: org, UserID: c.Actor.UserID, ApplicationID: a.Id, IdempotencyID: c.Key})
 		if err != nil {
 			return err
 		}
@@ -759,7 +759,7 @@ func (r *Repository) performPackage(ctx context.Context, tx pgx.Tx, c model.Work
 		for _, d := range p.Documents {
 			ids = append(ids, d.Id)
 		}
-		_, err := repo.ProvideInfo(ctx, model.ProvideInfoParams{OrgID: org, UserID: c.Actor.UserID, ApplicationID: a.Id, RequestID: *p.Input.RequestId, IdempotencyID: c.Key, Company: patch.Company, Fields: optionalPatch(patch), DocumentIDs: ids, DocumentsSpecified: true, RequestHash: hash[:]})
+		_, err := repo.ProvideInfo(ctx, model.ProvideInfoParams{ConfirmedChangeSetID: &p.Id, OrgID: org, UserID: c.Actor.UserID, ApplicationID: a.Id, RequestID: *p.Input.RequestId, IdempotencyID: c.Key, Company: patch.Company, Fields: optionalPatch(patch), DocumentIDs: ids, DocumentsSpecified: true, RequestHash: hash[:]})
 		if err != nil {
 			return err
 		}

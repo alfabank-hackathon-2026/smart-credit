@@ -4,8 +4,9 @@ import { ApiError, call } from "../../api/problem";
 import type { AssessmentFactor, AssessmentResult, BankAssessment, BankCase, Candidate } from "../../api/types";
 import { CoverageBar } from "../../components/CashFlowChart";
 import { AssessmentCashFlow } from "../../components/AssessmentCashFlow";
+import { useSession } from "../../auth/session";
 import { Badge, ErrorNote, useAction, useNow } from "../../components/ui";
-import { dateTime, money, months, rate, rub } from "../../lib/format";
+import { date, dateTime, money, months, rate, rub } from "../../lib/format";
 import { productName } from "../../lib/presentation";
 import {
   assessmentStatusLabel,
@@ -39,7 +40,7 @@ function factorValue(f: AssessmentFactor): string {
   return String(f.value);
 }
 
-function Factors({ result }: { result: AssessmentResult }) {
+function Factors({ result, current }: { result: AssessmentResult; current: boolean }) {
   const r = result.risk;
   return (
     <div className="v2-risk">
@@ -59,7 +60,7 @@ function Factors({ result }: { result: AssessmentResult }) {
       <p className="field-hint">Баллы по экспертным правилам: выше — лучше показатели. 1000 не означает гарантированное одобрение. Посильность конкретного кредита проверяется отдельно.</p>
       <ul className="v2-factors">
         {(r.factors ?? []).map((f) => (
-          <li key={f.factor_id}>
+          <li key={f.factor_id} id={current ? `help-target-${f.factor_id}` : undefined}>
             <div className="v2-factor-head">
               <strong>{v2FactorLabel[f.factor_id] ?? "Фактор оценки"}</strong>
               <span>{factorValue(f)}</span>
@@ -70,6 +71,7 @@ function Factors({ result }: { result: AssessmentResult }) {
             {f.factor_id === "operating_margin" && <p className="field-hint">Доля поступлений после расходов, налогов и изъятий владельца, до платежей по кредитам.</p>}
             <small>
               {f.contribution} из {f.max_points} баллов, вес {Math.round(f.weight_bps / 100)}%
+              {f.period_from && ` · ${f.period_from} — ${f.period_to}`}
             </small>
           </li>
         ))}
@@ -78,7 +80,7 @@ function Factors({ result }: { result: AssessmentResult }) {
   );
 }
 
-function Checks({ result }: { result: AssessmentResult }) {
+function Checks({ result, current }: { result: AssessmentResult; current: boolean }) {
   const c = result.checks;
   return (
     <div className="v2-checks">
@@ -101,10 +103,15 @@ function Checks({ result }: { result: AssessmentResult }) {
             </tr>
           </thead>
           <tbody>
-            {(c.sources ?? []).map((s) => (
-              <tr key={s.id}>
+            {(c.sources ?? []).map((s, i) => (
+              <tr key={s.id} id={current ? `help-target-source:${i}` : undefined}>
                 <td>
-                  {sourceKindLabel[s.kind] ?? "Дополнительный источник"}
+                  {sourceKindLabel[s.kind] ?? s.kind}
+                  <details><summary>Основание проверки</summary>
+                    <p>{s.provenance.source_ref} · {dateTime(s.provenance.observed_at)}</p>
+                    <p>Действует до {dateTime(s.valid_until)}</p>
+                    <p>{s.match === "EXACT" ? "Точное совпадение" : s.match} · {s.subject_id}</p>
+                  </details>
                 </td>
                 <td>{subjectRoleLabel[s.role] ?? "Связанное лицо"}</td>
                 <td>{sourceStatusLabel[s.status] ?? "Требует проверки"}</td>
@@ -119,10 +126,10 @@ function Checks({ result }: { result: AssessmentResult }) {
   );
 }
 
-function OptionRow({ c, selected, onSelect, onUse, canUse, requested }: { c: Candidate; selected: boolean; onSelect: () => void; onUse: () => void; canUse: boolean; requested: number }) {
+function OptionRow({ c, selected, onSelect, onUse, canUse, requested }: { c: Candidate; selected: boolean; onSelect: () => void; onUse?: () => void; canUse: boolean; requested: number }) {
   const s = c.schedule;
   return (
-    <li className={`v2-option${selected ? " on" : ""}`}>
+    <li id={onUse ? `help-target-${c.candidate_id}` : undefined} className={`v2-option${selected ? " on" : ""}`}>
       <button type="button" className="option-select" aria-pressed={selected} onClick={onSelect}>
         <strong className="amount">{money(rub(s.amount_kopecks))}</strong>
         <span>
@@ -133,23 +140,130 @@ function OptionRow({ c, selected, onSelect, onUse, canUse, requested }: { c: Can
           {c.uncovered_need_kopecks > 0 ? `, не хватает ${money(rub(c.uncovered_need_kopecks))} из ${money(rub(requested))}` : ""}
         </span>
       </button>
+      <details><summary>График расчётного варианта</summary>
+        <p>Общая выплата {money(rub(s.total_payment_kopecks), true)} · проценты {money(rub(s.total_interest_kopecks), true)}</p>
+        {!!s.payments?.length && <div className="table-wrap"><table className="cases">
+          <thead><tr><th>Месяц</th><th>Платёж</th><th>Долг</th><th>Проценты</th><th>Остаток</th></tr></thead>
+          <tbody>{s.payments.map(p => <tr key={p.number}><th scope="row">{p.period}</th>
+            {[p.payment_kopecks, p.principal_kopecks, p.interest_kopecks, p.balance_kopecks].map((value, i) => <td key={i}>{money(rub(value), true)}</td>)}</tr>)}</tbody>
+        </table></div>}
+      </details>
       <CoverageBar label="База" bps={c.base_coverage_bps} threshold={1.3} />
       <CoverageBar label="Стресс" bps={c.stress_coverage_bps} threshold={1.1} />
-      <button type="button" className="btn btn-secondary btn-sm" disabled={!canUse} onClick={onUse} title={canUse ? undefined : "Вариант можно предложить по актуальной оценке, когда дело у вас в работе"}>
+      {onUse && <button type="button" className="btn btn-secondary btn-sm" disabled={!canUse} onClick={onUse} title={canUse ? undefined : "Вариант можно предложить по актуальной оценке, когда дело у вас в работе"}>
         Предложить этот вариант
-      </button>
+      </button>}
     </li>
   );
 }
 
+const changeLabels: Record<string, string> = {
+  policy_version: "Кредитная политика", "risk.model_version": "Модель скоринга", "risk.score": "Балл риска", status: "Итог оценки",
+  "financial.operating_margin_bps": "Операционная маржа", "financial.initial_cash_kopecks": "Денежный резерв", "financial.period_to": "Конец периода",
+  "candidates.count": "Количество вариантов", "candidates.preferred.amount_kopecks": "Сумма варианта", "candidates.preferred.term_months": "Срок",
+  "candidates.preferred.payment_kopecks": "Платёж",
+};
+
+function changeValue(value: unknown, unit: string): string {
+  if (value == null) return "нет данных";
+  if (typeof value === "number") {
+    if (unit === "KOPECKS") return money(rub(value), true);
+    if (unit === "BASIS_POINTS") return rate(value);
+    if (unit === "MONTHS") return months(value);
+  }
+  if (typeof value === "string" && unit === "STATUS") return assessmentStatusLabel[value] ?? value;
+  return String(value);
+}
+
+function AssessmentDetails({ result }: { result: AssessmentResult }) {
+  return <details className="assessment-details"><summary>Версия расчёта и изменения</summary>
+    <p>Расчёт {result.assessment_id} · редакция данных {result.input_revision}, запуск {result.assessment_generation}</p>
+    <p>Политика {result.policy_version} · модель {result.risk.model_version} · действует до {dateTime(result.valid_until)}</p>
+    <details><summary>Контрольные суммы расчёта</summary>
+      <p>Входные данные · <code>{result.input_hash}</code></p>
+      <p>Политика · <code>{result.policy_checksum}</code></p>
+      <p>Скоринг · <code>{result.risk.config_checksum}</code></p>
+    </details>
+    {!!result.changes?.length && <ul>{result.changes.map(c => <li key={c.path}>
+      {changeLabels[c.path] ?? c.path}: {changeValue(c.previous, c.unit)} → {changeValue(c.current, c.unit)}
+      {c.previous_period_from && <small> · {c.previous_period_from} — {c.previous_period_to}</small>}
+      {c.current_period_from && <small> → {c.current_period_from} — {c.current_period_to}</small>}
+    </li>)}</ul>}
+  </details>;
+}
+
+function AssessmentResultView({ result, requested, onUse, canUse }: {
+  result: AssessmentResult; requested?: number; onUse?: (candidate: Candidate) => void; canUse?: boolean;
+}) {
+  const [selected, setSelected] = useState(0);
+  const candidates = result.candidates ?? [];
+  const option = candidates[Math.min(selected, candidates.length - 1)];
+  return <>
+    {result.status === "MANUAL_REVIEW" && result.risk.status === "ASSESSED" && <p className="note note-attention">Категория {result.risk.grade} требует ручного разбора. По текущей политике варианты рассчитываются для A и B. Запросите уточнения или зафиксируйте отказ с объяснением.</p>}
+    {result.status === "NO_AFFORDABLE_OPTION" && <p className="note note-attention">Балл рассчитан, но допустимых условий кредита не найдено. Проверьте платежи по действующим долгам, стрессовый поток и ограничения клиента.</p>}
+    {(result.original_failure_codes ?? []).length > 0 && (
+      <p className="note note-attention">
+        Запрошенные условия: {result.original_failure_codes!.map((c) => failureLabel[c] ?? "не соответствуют условиям кредитования").join("; ")}.
+      </p>
+    )}
+    {(result.issues ?? []).length > 0 && (
+      <ul className="issues">
+        {result.issues!.map((i) => (
+          <li key={i.code + i.path}>
+            {i.message}
+          </li>
+        ))}
+      </ul>
+    )}
+    <AssessmentDetails result={result} />
+    <div className="v2-grid">
+      <Factors result={result} current={!!onUse} />
+      <Checks result={result} current={!!onUse} />
+    </div>
+    {result.financial && (
+      <AssessmentCashFlow
+        financial={result.financial}
+        option={option}
+        requestedAmount={requested}
+      />
+    )}
+    {candidates.length > 0 && (
+      <>
+        <h3>Расчётные варианты</h3>
+        <ul className="v2-options" id={onUse ? "options" : undefined}>
+          {candidates.map((c, i) => (
+            <OptionRow
+              key={c.candidate_id}
+              c={c}
+              selected={i === selected}
+              onSelect={() => setSelected(i)}
+              onUse={onUse && (() => onUse(c))}
+              canUse={!!canUse && Date.parse(c.valid_until) > Date.now()}
+              requested={requested ?? (c.schedule.amount_kopecks + c.uncovered_need_kopecks)}
+            />
+          ))}
+        </ul>
+        {onUse && <p className="field-hint">Варианты действуют до {dateTime(result.valid_until)}. Банк примет только ставку и условия из актуального расчёта.</p>}
+      </>
+    )}
+  </>;
+}
+
+function HistoricalResult({ result }: { result: AssessmentResult }) {
+  const [open, setOpen] = useState(false);
+  return <details onToggle={e => setOpen(e.currentTarget.open)}><summary>Открыть исторический расчёт</summary>
+    {open && <AssessmentResultView result={result} />}
+  </details>;
+}
+
 export function BankAssessmentPanel({ kase, onUse, onChanged, onBasis }: { kase: BankCase; onUse: (c: Candidate) => void; onChanged: () => void; onBasis: (b: OfferBasis) => void }) {
+  const { user } = useSession();
   const [data, setData] = useState<BankAssessment | null>(null);
   const [missing, setMissing] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const [selected, setSelected] = useState(0);
   const [history, setHistory] = useState<AssessmentResult[] | null>(null);
-  const [historyError, setHistoryError] = useState<unknown>(null);
   const now = useNow();
+  const historyAction = useAction();
   const recheck = useAction();
   const recheckIntent = useIntent();
 
@@ -173,7 +287,7 @@ export function BankAssessmentPanel({ kase, onUse, onChanged, onBasis }: { kase:
   }, [kase.id]);
 
   useEffect(() => { void load(); return () => assessmentRequest.current?.abort(); }, [load, kase.version, kase.audit_version]);
-  const basis = useMemo(() => missing ? null : offerBasis(data, now), [data, missing, now]);
+  const basis = useMemo(() => missing || data?.version !== kase.version ? null : offerBasis(data, now), [data, missing, now, kase.version]);
   useEffect(() => onBasis(basis), [basis, onBasis]);
   usePolling(load, 3000, basis?.freshness === "PENDING");
 
@@ -187,7 +301,7 @@ export function BankAssessmentPanel({ kase, onUse, onChanged, onBasis }: { kase:
   const stopped = freshness === "NOT_RUN" && kase.status === "MANUAL_REVIEW";
   const stopReason = (kase.triggered_rules ?? []).map((code) => planReasonLabel[code]).filter(Boolean).join(". ");
   const canUse = canDecide && fresh;
-  const canRecheck = canDecide && (kase.status === "MANUAL_REVIEW" || kase.status === "NEEDS_INFO");
+  const canRecheck = !!user && kase.assignee_id === user.id && (kase.status === "MANUAL_REVIEW" || kase.status === "NEEDS_INFO");
 
   async function runRecheck() {
     await recheck.run(async () => {
@@ -204,17 +318,12 @@ export function BankAssessmentPanel({ kase, onUse, onChanged, onBasis }: { kase:
   }
 
   async function loadHistory() {
-    try {
+    await historyAction.run(async () => {
       const h = await call(assessmentApi.GET("/backoffice/applications/{application_id}/assessments", { params: { path: { application_id: kase.id } } }));
       setHistory(h.items);
-      setHistoryError(null);
-    } catch (e) {
-      setHistoryError(e);
-    }
+    });
   }
 
-  const candidates = result?.candidates ?? [];
-  const option = candidates[Math.min(selected, candidates.length - 1)];
 
   return (
     <section className="panel v2" id="assessment" aria-labelledby="v2-title">
@@ -239,57 +348,15 @@ export function BankAssessmentPanel({ kase, onUse, onChanged, onBasis }: { kase:
           <p className="muted">{stopReason ? `${stopReason}.` : stopped ? "Заявка передана на ручной разбор до расчёта." : "Расчёт денежного потока не выполнен."}</p>
         ))}
 
-      {result && (
-        <>
-          {result.status === "MANUAL_REVIEW" && result.risk.status === "ASSESSED" && <p className="note note-attention">Категория {result.risk.grade} требует ручного разбора. По текущей политике варианты рассчитываются для A и B. Запросите уточнения или зафиксируйте отказ с объяснением.</p>}
-          {result.status === "NO_AFFORDABLE_OPTION" && <p className="note note-attention">Балл рассчитан, но допустимых условий кредита не найдено. Проверьте платежи по действующим долгам, стрессовый поток и ограничения клиента.</p>}
-          {(result.original_failure_codes ?? []).length > 0 && (
-            <p className="note note-attention">
-              Запрошенные условия: {result.original_failure_codes!.map((c) => failureLabel[c] ?? "не соответствуют условиям кредитования").join("; ")}.
-            </p>
-          )}
-          {(result.issues ?? []).length > 0 && (
-            <ul className="issues">
-              {result.issues!.map((i) => (
-                <li key={i.code + i.path}>
-                  {i.message}
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className="v2-grid">
-            <Factors result={result} />
-            <Checks result={result} />
-          </div>
-          {result.financial && (
-            <AssessmentCashFlow
-              financial={result.financial}
-              option={option}
-              requestedAmount={kase.application.amount.amount_kopecks}
-            />
-          )}
-          {candidates.length > 0 && (
-            <>
-              <h3>Расчётные варианты</h3>
-              <ul className="v2-options" id="options">
-                {candidates.map((c, i) => (
-                  <OptionRow
-                    key={c.candidate_id}
-                    c={c}
-                    selected={i === selected}
-                    onSelect={() => setSelected(i)}
-                    onUse={() => onUse(c)}
-                    canUse={canUse}
-                    requested={kase.application.amount.amount_kopecks}
-                  />
-                ))}
-              </ul>
-              <p className="field-hint">Варианты действуют до {dateTime(result.valid_until)}. Банк примет только ставку и условия из актуального расчёта.</p>
-            </>
-          )}
-        </>
-      )}
+      {result && <AssessmentResultView key={result.assessment_id} result={result} requested={kase.application.amount.amount_kopecks} canUse={canUse} onUse={onUse} />}
 
+      {data?.baseline_v1 && <details className="assessment-details"><summary>Исторический скоринг v1</summary>
+        <p>{date(data.baseline_v1.as_of_date)} · {data.baseline_v1.status} · попытка {data.baseline_v1.attempt_id}</p>
+        <p>Редакция данных {data.baseline_v1.input_revision}, запуск {data.baseline_v1.assessment_generation}</p>
+        {data.baseline_v1.error_code && <p>{data.baseline_v1.error_code}</p>}
+        {data.baseline_v1.response && <details><summary>Ответ скоринга v1</summary><pre className="baseline-response">{JSON.stringify(data.baseline_v1.response, null, 2)}</pre></details>}
+      </details>}
+      {canRecheck && kase.status === "NEEDS_INFO" && <p className="field-hint">Пересчёт закроет текущий запрос данных клиенту и вернёт заявку на проверку.</p>}
       <ErrorNote error={recheck.error} />
       <div className="form-actions">
         {canRecheck && (
@@ -297,11 +364,12 @@ export function BankAssessmentPanel({ kase, onUse, onChanged, onBasis }: { kase:
             {recheck.busy ? "Запускаем…" : "Пересчитать оценку"}
           </button>
         )}
-        <button type="button" className="btn btn-quiet btn-sm" onClick={() => void loadHistory()}>
+        <button type="button" className="btn btn-quiet btn-sm" disabled={historyAction.busy} onClick={() => void loadHistory()}>
           История оценок
         </button>
       </div>
-      <ErrorNote error={historyError} onRetry={() => void loadHistory()} />
+      <ErrorNote error={historyAction.error} onRetry={() => void loadHistory()} />
+      {history && <p className="field-hint">{history.length ? `Последние оценки: ${history.length} (до 20 записей).` : "История оценок пока пуста."}</p>}
       {history && (
         <ol className="audit">
           {history.map((h) => (
@@ -315,6 +383,7 @@ export function BankAssessmentPanel({ kase, onUse, onChanged, onBasis }: { kase:
                   {h.risk.grade ? `Категория ${h.risk.grade}, ${h.risk.score}. ` : ""}
                   Вариантов: {(h.candidates ?? []).length}.
                 </p>
+                <HistoricalResult result={h} />
               </div>
             </li>
           ))}

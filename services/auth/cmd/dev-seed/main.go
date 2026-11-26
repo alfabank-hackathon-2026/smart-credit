@@ -27,6 +27,7 @@ func run() error {
 		AnalystPassword: os.Getenv("AUTH_DEV_ANALYST_PASSWORD"),
 		AdminPassword:   os.Getenv("AUTH_DEV_ADMIN_PASSWORD"),
 		ClientPassword:  os.Getenv("AUTH_DEV_CLIENT_PASSWORD"),
+		AgentPassword:   os.Getenv("AUTH_DEV_AGENT_PASSWORD"),
 		ResetPasswords:  reset == "1",
 	}
 	if err := credentials.Validate(); err != nil {

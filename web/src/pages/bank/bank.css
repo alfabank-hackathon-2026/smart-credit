@@ -24,7 +24,6 @@
 
 .queue-overview > summary {
   cursor: pointer;
-  width: fit-content;
   padding-block: 6px;
   font-weight: 500;
 }
@@ -87,4 +86,14 @@
     color: var(--muted);
     font-size: 0.82rem;
   }
+}
+
+.case-grid details, .case-grid .baseline-response {
+  overflow-wrap: anywhere;
+}
+
+.baseline-response {
+  max-height: 24rem;
+  white-space: pre-wrap;
+  overflow: auto;
 }

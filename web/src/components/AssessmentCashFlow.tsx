@@ -133,7 +133,7 @@ export function AssessmentCashFlow({ financial, option, requestedAmount }: { fin
         <p className="field-hint">Период данных: {financial.period_from} — {financial.period_to}. Кредитные платежи за прошлые месяцы здесь не представлены.</p>
         <CashFlowTimeline points={historicalCashFlowPoints(financial.history!)} historical />
       </details>}
-      <p className="field-hint">Сведения в демо синтетические. Сценарии описывают допущения расчёта, а не гарантируют будущие поступления.</p>
+      <p className="field-hint">{financial.provenance?.is_mock && "Сведения в демо синтетические. "}Фактические поступления могут отличаться от прогноза.</p>
     </div>
   );
 }

@@ -88,7 +88,7 @@ test("bank analyst opens a credit and confirms the requested repayment", async (
   const state = await servicing(page, "ANALYST");
   await page.goto("/bank/loans");
   await expect(page.getByText("Просроченный основной долг", { exact: true })).toBeVisible({ timeout: 2000 });
-  await page.getByRole("link", { name: /Кредит №/ }).click();
+  await page.getByRole("link", { name: /Разовый кредит на/ }).click();
   const section = page.locator("section").filter({ has: page.getByRole("heading", { name: "Погашения", exact: true }) });
   await section.getByRole("button", { name: "Подтвердить платёж" }).click();
   await expect.poll(() => state.commands.length).toBe(1);
@@ -133,7 +133,7 @@ test("bank verifies collateral only after its supporting document is attached", 
   await page.route(url => url.pathname.startsWith(application), route => {
     const path = new URL(route.request().url()).pathname;
     if (path === application) return route.fulfill({ json: {
-      id: loanId, status: "MANUAL_REVIEW", product_id: loanId, product_name: "Кредит", product_version: 1,
+      id: loanId, loan_id: loanId, status: "DISBURSED", product_id: loanId, product_name: "Кредит", product_version: 1,
       company: { name: "Компания", inn: "7707083893", legal_form: "OOO" },
       application: { amount: rub(12345), term_months: 6, purpose: "WORKING_CAPITAL", document_types: [] },
       securities: [item], documents: docs, allowed_actions: ["VIEW"], version, audit_version: version,
@@ -156,4 +156,60 @@ test("bank verifies collateral only after its supporting document is attached", 
   await verify.click();
   await expect(page.getByRole("heading", { name: /Залог · Проверено банком/ })).toBeVisible();
   expect(decision).toEqual({ body: { status: "VERIFIED" }, version: '"3"' });
+});
+
+test("a newly opened credit line offers a tranche up to the bank's available limit", async ({ page }) => {
+  const state = await servicing(page);
+  const path = "/api/client/loans/" + loanId;
+  await page.route(url => url.pathname === path, route => route.fulfill({ headers: { ETag: '"1"' }, json: {
+    id: loanId, application_id: loanId, org_id: "loan-org", borrower_name: "Компания", version: 1, status: "ACTIVE",
+    terms: { financing_mode: "NON_REVOLVING_LINE", drawdown_deadline: "2099-01-01", security_requirements: [] }, securities: [],
+    as_of_date: "2026-11-01", rate_bps: 1000, limit_amount: rub(500000), total_disbursed: rub(0), principal_outstanding: rub(0),
+    accrued_interest: rub(0), available_limit: rub(500000), overdue_interest: rub(0), overdue_principal: rub(0), maturity_date: "2099-02-01",
+  } }));
+  await page.goto("/cabinet/loans/" + loanId);
+  const submit = page.getByRole("button", { name: "Отправить запрос в банк" });
+  await expect(page.getByLabel("Операция", { exact: true })).toHaveValue("TRANCHE", { timeout: 2000 });
+  await page.locator("#loan-command-amount").fill("5000,01");
+  await expect(submit).toBeDisabled();
+  await page.locator("#loan-command-amount").fill("5000");
+  await submit.click();
+  await expect.poll(() => state.commands.length).toBe(1);
+  expect(JSON.parse(state.commands[0].body)).toEqual({ amount: rub(500000) });
+});
+
+test("loan pagination restarts at the first page when the portfolio version changes", async ({ page }) => {
+  await servicing(page);
+  const cursors: (string | null)[] = [];
+  await page.route(url => url.pathname === "/api/client/loans", route => {
+    const cursor = new URL(route.request().url()).searchParams.get("cursor");
+    cursors.push(cursor);
+    return cursor ? route.fulfill({ status: 409 }) :
+      route.fulfill({ json: { items: [], next_cursor: cursors.includes("old-snapshot") ? undefined : "old-snapshot" } });
+  });
+  await page.goto("/cabinet/loans");
+  await page.getByRole("button", { name: "Ещё кредиты" }).click();
+  await expect.poll(() => cursors.slice(-3), { timeout: 2000 }).toEqual([null, "old-snapshot", null]);
+  await expect(page.getByText("Кредитов пока нет.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("a bank analyst can find the posting for a settled repayment", async ({ page }) => {
+  await servicing(page, "ANALYST");
+  const postedAt = "2026-11-02T12:20:00Z";
+  const postingId = "01010101-0000-4000-8000-000000000003";
+  const headers = { ETag: '"1"' };
+  await page.route("**/repayments?*", route => route.fulfill({ headers, json: { items: [{
+    id: requestId, loan_id: loanId, kind: "SCHEDULED", status: "POSTED", amount: rub(12345),
+    requested_at: "2026-11-01T00:00:00Z", processed_at: postedAt, principal_applied: rub(12000), interest_applied: rub(345),
+  }] } }));
+  await page.route("**/transactions?*", route => route.fulfill({ headers, json: { items: [{
+    id: postingId, loan_id: loanId, request_id: requestId, kind: "REPAYMENT", business_date: "2026-11-02",
+    posted_at: postedAt, amount: rub(12345), principal_component: rub(12000), interest_component: rub(345),
+  }] } }));
+  await page.goto("/bank/loans/" + loanId);
+  await page.getByText("Реквизиты проводки", { exact: true }).click();
+  await expect(page.getByText(postingId, { exact: true })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Время проведения" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Подтвердить демо-поступление" })).toHaveCount(0);
 });

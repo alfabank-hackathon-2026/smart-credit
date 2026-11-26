@@ -63,7 +63,7 @@ export function CatalogProduct({ product, mismatch, estimate, disabled, onApply 
           <button type="button" className={`btn ${mismatch ? "btn-secondary" : "btn-primary"}`} disabled={disabled || Boolean(mismatch)} onClick={onApply}>
             Оформить заявку
           </button>
-          <button type="button" className="product-more" aria-expanded={expanded} aria-controls={id + "-details"} onClick={() => setExpanded(!expanded)}>
+          <button type="button" className="btn btn-quiet" aria-expanded={expanded} aria-controls={id + "-details"} onClick={() => setExpanded(!expanded)}>
             {expanded ? "Свернуть" : "Подробнее"}
           </button>
         </div>

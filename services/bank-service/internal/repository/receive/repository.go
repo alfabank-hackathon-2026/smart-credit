@@ -145,7 +145,7 @@ func (r *Repository) Apply(ctx context.Context, input receive.Input) (bool, erro
 	}
 	_, err = q.Exec(ctx, insertAuditQuery,
 		uuid.New(), input.ApplicationID, input.ClientUserID,
-		reason(status, triggeredRules), input.EventID.String())
+		reason(status, triggeredRules), input.EventID.String(), input.SubmissionChannel, input.AgentParticipation)
 	if err != nil {
 		return false, fmt.Errorf("audit submitted application: %w", err)
 	}
@@ -381,7 +381,7 @@ func (r *Repository) applyInfoProvided(ctx context.Context, q transaction.Querye
 		return false, fmt.Errorf("update case from InfoProvided: %w", err)
 	}
 	_, err = q.Exec(ctx, insertInfoProvidedAuditQuery, uuid.New(), input.ApplicationID, version,
-		input.EventID.String(), input.RequestID.String())
+		input.EventID.String(), input.RequestID.String(), input.AgentParticipation)
 	if err != nil {
 		return false, fmt.Errorf("audit InfoProvided: %w", err)
 	}

@@ -62,6 +62,12 @@ func TestSecurityChangesResetReviewAndPreserveID(t *testing.T) {
 		}
 	}
 	verify()
+	size, mime := int64(25), "text/plain"
+	docs[0].SizeBytes, docs[0].ContentType = &size, &mime
+	in.DocumentsJSON, err = json.Marshal(docs)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err = syncSecurity(ctx, tx, in); err != nil {
 		t.Fatal(err)
 	}

@@ -42,7 +42,7 @@ const codeMessages: Record<string, string> = {
   APPLICATION_VERSION_CONFLICT: "Заявка уже изменена. Обновите карточку и повторите.",
   INVALID_ASSESSMENT_INPUT: "Проверьте введённые параметры: часть значений вне допустимого диапазона.",
   ASSESSMENT_INPUT_NOT_EDITABLE: "Параметры можно менять только в черновике или при запросе данных.",
-  RECHECK_NOT_ALLOWED: "Повторную оценку можно запустить только по своему делу на ручном разборе.",
+  RECHECK_NOT_ALLOWED: "Проверьте этап дела и назначенного аналитика перед повторной оценкой.",
   CANDIDATE_NOT_FOUND: "Банк принимает только вариант из актуального расчёта. Выберите его в списке расчётных вариантов.",
   ASSESSMENT_STALE: "Оценка устарела. Пересчитайте её и выберите вариант заново.",
   ASSESSMENT_REQUIRED: "По делу ещё нет оценки денежного потока.",
@@ -50,11 +50,13 @@ const codeMessages: Record<string, string> = {
   FORBIDDEN: "Это действие недоступно для вашей учётной записи.",
 };
 
-function isProblem(value: unknown): value is Problem {
+type ServiceProblem = Pick<Problem, "status" | "title" | "code" | "detail"> & { trace_id?: string };
+
+function isProblem(value: unknown): value is ServiceProblem {
   if (typeof value !== "object" || value === null) return false;
   const p = value as Record<string, unknown>;
   return typeof p.status === "number" && Number.isInteger(p.status) && typeof p.title === "string" &&
-    typeof p.code === "string" && typeof p.trace_id === "string" &&
+    typeof p.code === "string" && (p.trace_id === undefined || typeof p.trace_id === "string") &&
     (p.detail === undefined || typeof p.detail === "string");
 }
 

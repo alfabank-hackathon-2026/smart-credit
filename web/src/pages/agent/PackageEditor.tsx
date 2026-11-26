@@ -6,6 +6,7 @@ import { changeSetStatus } from "../../assistance/rules";
 import { demoAssistance } from "../../assistance/useDemo";
 import { MoneyInput, BoundedInput, TERM_INPUT_LIMIT } from "../../components/inputs";
 import { Badge, ErrorNote, Field, Select, useAction } from "../../components/ui";
+import { FilePicker } from "../../components/FilePicker";
 import { limitCodePoints, PURPOSE_DESCRIPTION_MAX, validateInfoValue, validatePurposeDescription } from "../../lib/applicationValidation";
 import { documentLabel, infoFieldLabel, purposeLabel, purposeOrder } from "../../lib/labels";
 
@@ -238,9 +239,9 @@ export function PackageEditor({ item, application, refresh }: { item: Assistance
                     <div key={type} className="agent-file">
                       <label>
                         <strong>{documentLabel[type]}</strong>
-                        {file ? <small>{file.file_name}</small> : attached && <small>Уже в заявке</small>}
-                        <input
-                          type="file"
+                        {!file && attached && <small>Уже в заявке</small>}
+                        <FilePicker
+                          fileName={file?.file_name}
                           accept={DOCUMENT_ACCEPT}
                           disabled={formDisabled}
                           aria-label={"Приложить " + documentLabel[type].toLowerCase()}

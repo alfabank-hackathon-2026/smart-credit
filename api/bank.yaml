@@ -398,6 +398,10 @@ components:
           "$ref": "./common.yaml#/components/schemas/Id"
         status:
           "$ref": "./common.yaml#/components/schemas/BankStatus"
+        submission_channel:
+          type: string
+          description: Канал первоначальной подачи. Для исторических дел источник может быть неизвестен.
+          enum: [DIRECT, AGENT]
         product_id:
           "$ref": "./common.yaml#/components/schemas/Id"
         product_name:
@@ -768,6 +772,10 @@ components:
           - SYSTEM
           - ANALYST
           - CLIENT
+        agent_participation:
+          type: string
+          description: Активное сопровождение на момент события или пакет агента, отправку которого клиент подтвердил для этой операции.
+          enum: [ACTIVE_GRANT, CONFIRMED_PACKAGE]
         actor_id:
           "$ref": "./common.yaml#/components/schemas/Id"
         from_status:

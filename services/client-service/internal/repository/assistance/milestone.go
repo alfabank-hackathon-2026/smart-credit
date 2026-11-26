@@ -54,7 +54,7 @@ func RecordApplicationMilestone(ctx context.Context, tx transaction, application
 
 // CurrentContext records association and confirmed contribution references. It
 // intentionally makes no decision about eligibility, recipient or reward amount.
-func CurrentContext(ctx context.Context, tx transaction, application uuid.UUID) (*commonpb.AssistanceContext, error) {
+func CurrentContext(ctx context.Context, tx transaction, application uuid.UUID, confirmedChangeSet *uuid.UUID) (*commonpb.AssistanceContext, error) {
 	a, g, err := activeApplication(ctx, tx, application)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -63,6 +63,10 @@ func CurrentContext(ctx context.Context, tx transaction, application uuid.UUID) 
 		return nil, err
 	}
 	value := &commonpb.AssistanceContext{AssistanceId: a.AssistanceId.String(), AssignmentId: g.AssignmentId.String(), GrantId: g.GrantId.String(), GrantVersion: g.GrantVersion, AgentId: g.AgentId.String()}
+	if confirmedChangeSet != nil {
+		id := confirmedChangeSet.String()
+		value.EventChangeSetId = &id
+	}
 	err = tx.QueryRow(ctx, `SELECT
  (SELECT id::text FROM assistance_recommendations WHERE assistance_id=$1 AND snapshot->>'status'='ACCEPTED' AND snapshot->>'application_id'=$2 ORDER BY created_at DESC,id DESC LIMIT 1),
  (SELECT id::text FROM assistance_change_sets WHERE assistance_id=$1 AND application_id=$2::uuid AND snapshot->>'status'='APPLIED' ORDER BY created_at DESC,id DESC LIMIT 1)`, a.AssistanceId, application.String()).Scan(&value.RecommendationId, &value.ChangeSetId)

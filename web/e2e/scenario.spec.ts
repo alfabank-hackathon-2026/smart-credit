@@ -33,8 +33,11 @@ test.describe("сквозной сценарий банк ↔ клиент", () 
     await expect(page).toHaveURL(/\/login/);
     await loginAs(page, DEMO.clientWarehouse);
     await page.goto("/cabinet");
-    await expect(page.getByText("Отказ", { exact: false }).first()).toBeVisible();
-    await page.getByRole("link", { name: /Экспресс-оборотный/ }).first().click();
+    const rejected = page.locator(".archive").getByRole("link", { name: /Экспресс-оборотный.*Отказ/ });
+    await expect(rejected).toBeHidden();
+    await page.getByText("Архив заявок", { exact: true }).click();
+    await expect(rejected).toBeVisible();
+    await rejected.click();
     await expect(page.getByText("Не хватает данных о текущей долговой нагрузке.").first()).toBeVisible();
 
     expect(problems, problems.join("\n")).toEqual([]);

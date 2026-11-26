@@ -9,6 +9,8 @@ import { demoCompanies } from "../lib/demoCompanies";
 
 const EMAIL_MAX_LENGTH = 254;
 const LOGIN_REQUEST_MAX_BYTES = 64 * 1024;
+const showLocalDemo = !isMock && import.meta.env.VITE_LOCAL_DEMO_LOGIN === "true" &&
+  ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
 
 const heroStations = ["Заявка", "Проверка", "Решение", "Деньги"];
 
@@ -27,9 +29,14 @@ const demoClients = [
   { email: "viewer@demo.local", who: "Мария Бухгалтер", outcome: "Сибирский сервис, без права отправки заявки" },
 ];
 
+const seedStaff = [
+  { role: "Агент", email: "agent@smart-credit.test", who: "Кредитный агент", outcome: "Сопровождения, рекомендации и подготовка документов" },
+  { role: "Аналитик", email: "analyst@smart-credit.test", who: "Кредитный аналитик", outcome: "Очередь компаний, решения и история" },
+  { role: "Администратор", email: "admin@smart-credit.test", who: "Администратор", outcome: "Управление заявками" },
+];
+const quickAccounts = [{ role: "Клиент", email: "client@smart-credit.test" }, ...seedStaff];
 const seedAccounts = [
-  { email: "analyst@smart-credit.test", who: "Кредитный аналитик", outcome: "Очередь компаний, решения и история" },
-  { email: "admin@smart-credit.test", who: "Администратор", outcome: "Управление заявками" },
+  ...seedStaff,
   ...demoCompanies.map((c) => ({ email: c.email, who: c.name, outcome: "Кабинет компании" })),
 ];
 
@@ -40,7 +47,7 @@ const demoAgents = [
 ];
 
 export function LoginPage() {
-  const { user, loading, login, restoreError } = useSession();
+  const { user, loading, login, loginDemo, restoreError } = useSession();
   const from = (useLocation().state as { from?: string } | null)?.from;
   useTitle("Вход");
   const [email, setEmail] = useState("");
@@ -49,6 +56,7 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [demoError, setDemoError] = useState<string | null>(null);
 
   if (loading) return <Loading label="Проверяем сессию…" />;
   if (user) {
@@ -73,10 +81,28 @@ export function LoginPage() {
     }
     setBusy(true);
     setError(null);
+    setDemoError(null);
     try {
       await login(normalizedEmail, secret);
     } catch (err) {
       setError(err instanceof ApiError && err.status === 401 ? "Неверная почта или пароль." : errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function enterDemo(address: string) {
+    if (busy) return;
+    setBusy(true);
+    setDemoError(null);
+    setError(null);
+    setEmailError(null);
+    try {
+      await loginDemo(address);
+    } catch (err) {
+      setDemoError(err instanceof ApiError && err.status === 401
+        ? "Не удалось войти в демо-аккаунт. Проверьте пароль этой учётной записи в настройках стенда."
+        : errorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -180,7 +206,28 @@ export function LoginPage() {
             {busy ? "Входим…" : "Войти"}
           </button>
         </form>
-        {!isMock && import.meta.env.VITE_SHOW_DEMO_ACCOUNTS === "true" && (
+        {showLocalDemo && (
+          <section className="demo-accounts" aria-labelledby="local-demo-title">
+            <h3 id="local-demo-title">Демо-аккаунты</h3>
+            <div className="demo-role-buttons">
+              {quickAccounts.map(({ role, email: address }) => (
+                <button type="button" key={address} className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void enterDemo(address)}>{role}</button>
+              ))}
+            </div>
+            <details className="archive">
+              <summary>Выбрать компанию</summary>
+              <div className="demo-group">
+                <ul>{demoCompanies.map(company => (
+                  <li key={company.email}>
+                    <button type="button" disabled={busy} onClick={() => void enterDemo(company.email)}>{company.name}</button>
+                  </li>
+                ))}</ul>
+              </div>
+            </details>
+            {demoError && <p className="note note-danger" role="alert">{demoError}</p>}
+          </section>
+        )}
+        {!isMock && !showLocalDemo && import.meta.env.VITE_SHOW_DEMO_ACCOUNTS === "true" && (
           <div className="demo-accounts">
             <p>
               Выберите учётную запись и введите пароль.

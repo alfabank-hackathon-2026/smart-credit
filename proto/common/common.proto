@@ -389,4 +389,6 @@ message AssistanceContext {
   string agent_id = 5;
   optional string recommendation_id = 6;
   optional string change_set_id = 7;
+  // Package explicitly confirmed by the client for this submission or bank request.
+  optional string event_change_set_id = 8;
 }

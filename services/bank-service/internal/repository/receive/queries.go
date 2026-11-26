@@ -36,7 +36,8 @@ INSERT INTO cases (
 const insertAuditQuery = `
 INSERT INTO audit_log (id, case_id, case_version, action, actor_type, actor_id, reason, details)
 VALUES ($1, $2, 1, 'APPLICATION_SUBMITTED', 'CLIENT', $3, $4,
-        jsonb_build_object('event_id', $5::text))`
+        jsonb_strip_nulls(jsonb_build_object('event_id', $5::text, 'submission_channel', NULLIF($6::text, ''),
+                                            'agent_participation', NULLIF($7::text, ''))))`
 
 const selectCaseForInfoQuery = `
 SELECT status, client_event_version, company_inn, documents_snapshot,
@@ -135,7 +136,8 @@ VALUES ($1, $2, $3, $4::jsonb)`
 const insertInfoProvidedAuditQuery = `
 INSERT INTO audit_log (id, case_id, case_version, action, actor_type, details)
 VALUES ($1, $2, $3, 'INFO_PROVIDED', 'CLIENT',
-        jsonb_build_object('event_id', $4::text, 'request_id', $5::text))`
+        jsonb_strip_nulls(jsonb_build_object('event_id', $4::text, 'request_id', $5::text,
+                                            'agent_participation', NULLIF($6::text, ''))))`
 
 const selectCaseForOfferQuery = `
 SELECT status, version, client_event_version, client_user_id

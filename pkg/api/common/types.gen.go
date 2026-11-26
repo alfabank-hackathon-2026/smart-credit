@@ -915,14 +915,17 @@ type ClientApplication struct {
 	Id          Id                    `json:"id"`
 
 	// InfoRequest Legacy uses required_fields/document_types; v2 uses nonempty requirements and both legacy arrays empty. PROVIDED means supplied, never verified.
-	InfoRequest    *InfoRequest                    `json:"info_request,omitempty"`
-	LoanId         *Id                             `json:"loan_id,omitempty"`
-	NextAction     string                          `json:"next_action"`
-	Offer          *Offer                          `json:"offer,omitempty"`
-	PendingAction  *ClientApplicationPendingAction `json:"pending_action,omitempty"`
-	ProductId      Id                              `json:"product_id"`
-	ProductVersion int64                           `json:"product_version"`
-	PublicReason   *string                         `json:"public_reason,omitempty"`
+	InfoRequest   *InfoRequest                    `json:"info_request,omitempty"`
+	LoanId        *Id                             `json:"loan_id,omitempty"`
+	NextAction    string                          `json:"next_action"`
+	Offer         *Offer                          `json:"offer,omitempty"`
+	PendingAction *ClientApplicationPendingAction `json:"pending_action,omitempty"`
+	ProductId     Id                              `json:"product_id"`
+
+	// ProductSnapshot Публичные условия продукта на момент создания заявки. Для старых ответов поле может отсутствовать.
+	ProductSnapshot *Product `json:"product_snapshot,omitempty"`
+	ProductVersion  int64    `json:"product_version"`
+	PublicReason    *string  `json:"public_reason,omitempty"`
 
 	// PurposeDescription Explain the intended spending. Required and nonblank for OTHER before submit. Optional for other purposes. PATCH omission preserves the value; empty string clears it.
 	PurposeDescription *PurposeDescription `json:"purpose_description,omitempty"`

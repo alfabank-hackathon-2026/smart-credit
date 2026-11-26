@@ -54,7 +54,7 @@ export function AssistanceRequestStart({ draftId, initial, request, children }: 
         purpose_description: application.purpose_description ?? unsaved.description,
         requested_amount_kopecks: unsaved.amount ?? undefined,
         requested_term_months: unsaved.term,
-        ...needFromForm(application.form),
+        ...needFromForm(application.form ?? application.draft_fields),
         ...(preferences?.max_payment_kopecks != null && { max_payment_kopecks: preferences.max_payment_kopecks }),
         ...(preferences?.minimum_useful_amount_kopecks != null && { minimum_useful_amount_kopecks: preferences.minimum_useful_amount_kopecks }),
       };

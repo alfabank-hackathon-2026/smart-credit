@@ -1,21 +1,52 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { assessmentApi } from "../../api/http";
 import { ApiError, call } from "../../api/problem";
-import type { Candidate, ClientApplication, ClientAssessment } from "../../api/types";
+import type { AssessmentChange, Candidate, ClientApplication, ClientAssessment } from "../../api/types";
 import { CoverageBar } from "../../components/CashFlowChart";
 import { AssessmentCashFlow } from "../../components/AssessmentCashFlow";
 import { CompareBars } from "../../components/Compare";
-import { HelpPanel, clientModes } from "../../components/HelpPanel";
 import { Badge, ErrorNote, useNow } from "../../components/ui";
-import { dateTime, money, months, rate, rub } from "../../lib/format";
+import { date, dateTime, money, months, rate, rub } from "../../lib/format";
 import { assessmentStatusLabel } from "../../lib/labels";
+
+const changeLabels: Record<string, string> = {
+  policy_version: "Правила оценки", status: "Результат оценки",
+  "financial.operating_margin_bps": "Доля потока в поступлениях", "financial.initial_cash_kopecks": "Денежный резерв",
+  "financial.period_to": "Конец отчётного периода", "candidates.count": "Количество вариантов",
+  "candidates.preferred.amount_kopecks": "Сумма рассчитанного варианта", "candidates.preferred.term_months": "Срок варианта",
+  "candidates.preferred.payment_kopecks": "Ежемесячный платёж",
+};
+
+function changeValue(value: unknown, unit: string) {
+  if (typeof value === "number") {
+    if (unit === "KOPECKS") return money(rub(value), true);
+    if (unit === "BASIS_POINTS") return rate(value);
+    if (unit === "MONTHS") return months(value);
+    return String(value);
+  }
+  if (typeof value !== "string") return "Нет данных";
+  if (unit === "DATE") return date(value);
+  if (unit === "STATUS") return assessmentStatusLabel[value] ?? value;
+  return value;
+}
+
+function AssessmentChanges({ changes }: { changes: AssessmentChange[] | null }) {
+  const visible = changes?.filter(change => changeLabels[change.path]) ?? [];
+  if (!visible.length) return null;
+  return <details className="assessment-details"><summary>Что изменилось после пересчёта</summary>
+    <div className="table-wrap"><table className="cases"><thead><tr><th scope="col">Показатель</th><th scope="col">Раньше</th><th scope="col">Теперь</th></tr></thead>
+      <tbody>{visible.map(change => <tr key={change.path}><th scope="row">{changeLabels[change.path]}</th>
+        <td>{changeValue(change.previous, change.unit)}</td><td>{changeValue(change.current, change.unit)}</td></tr>)}</tbody>
+    </table></div>
+  </details>;
+}
 
 function OptionCard({ c, selected, onSelect, requested }: { c: Candidate; selected: boolean; onSelect: () => void; requested?: { amount: number; term: number } }) {
   const s = c.schedule;
   return (
     <article className={`option${selected ? " option-on" : ""}`}>
       <button type="button" className="option-select" aria-pressed={selected} onClick={onSelect}>
+        <span>{c.product_name}</span>
         <span className="option-amount amount">{money(rub(s.amount_kopecks))}</span>
         <span>
           {months(s.term_months)} под {rate(s.rate_bps)}
@@ -37,6 +68,14 @@ function OptionCard({ c, selected, onSelect, requested }: { c: Candidate; select
         <CoverageBar label="При обычных условиях" bps={c.base_coverage_bps} threshold={1.3} />
         <CoverageBar label="Если условия ухудшатся" bps={c.stress_coverage_bps} threshold={1.1} />
       </details>
+      {!!s.payments?.length && <details className="option-details"><summary>Предварительный график платежей</summary>
+        <div className="table-wrap"><table className="cases"><thead><tr>
+          {["Месяц", "Платёж", "Основной долг", "Проценты", "Остаток"].map(label => <th key={label} scope="col">{label}</th>)}
+        </tr></thead><tbody>{s.payments.map(row => <tr key={row.number}><th scope="row">{row.period}</th>
+          {[row.payment_kopecks, row.principal_kopecks, row.interest_kopecks, row.balance_kopecks].map((value, index) => <td key={index}>{money(rub(value), true)}</td>)}
+        </tr>)}</tbody></table></div>
+        <p>Сумма всех платежей {money(rub(s.total_payment_kopecks), true)}</p>
+      </details>}
       {requested && selected && (
         <CompareBars
           rows={[
@@ -55,7 +94,6 @@ export function AssessmentView({ app }: { app: ClientApplication }) {
   const [data, setData] = useState<ClientAssessment | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [selected, setSelected] = useState(0);
-  const navigate = useNavigate();
   const now = useNow();
 
   useEffect(() => {
@@ -93,18 +131,10 @@ export function AssessmentView({ app }: { app: ClientApplication }) {
 
   const f = result.financial;
   const stale = data.freshness !== "CURRENT" || Date.parse(result.valid_until) <= now;
-  const help = (
-    <HelpPanel
-      applicationId={app.id}
-      audience="client"
-      modes={!decided && !stale && result.candidates?.length ? clientModes : clientModes.filter((m) => m.mode !== "COMPARE_OPTIONS")}
-      onOpenProfile={() => navigate("/cabinet/company")}
-    />
-  );
-
   if (decided) {
     return (
       <>
+        <AssessmentChanges changes={result.changes} />
         {f && (
           <details className="panel summary">
             <summary>Расчёт доходов и расходов</summary>
@@ -112,12 +142,11 @@ export function AssessmentView({ app }: { app: ClientApplication }) {
             <AssessmentCashFlow financial={f} />
           </details>
         )}
-        {help}
       </>
     );
   }
 
-  const candidates = stale ? [] : (result.candidates ?? []);
+  const candidates = stale ? [] : (result.candidates ?? []).filter(c => Date.parse(c.valid_until) > now);
   const option = candidates[Math.min(selected, candidates.length - 1)];
   const requested = app.form ? { amount: app.form.amount.amount_kopecks, term: app.form.term_months } : undefined;
   const tone = stale ? "muted" : result.status === "READY_FOR_CONFIRMATION" ? "success" : result.status === "REJECT" ? "danger" : "attention";
@@ -130,13 +159,13 @@ export function AssessmentView({ app }: { app: ClientApplication }) {
             <h2 id="assess-title">Оценка банка</h2>
             <p className="muted">
               Расчёт от {dateTime(result.as_of)}
-              {data.freshness === "PENDING" && !stale && " — данные обновляются"}
+              {data.freshness === "PENDING" && " — данные обновляются"}
             </p>
           </div>
-          <Badge tone={tone}>{stale ? "Расчёт устарел" : (assessmentStatusLabel[result.status] ?? "Оценка заявки")}</Badge>
+          <Badge tone={tone}>{data.freshness === "PENDING" ? "Банк обновляет расчёт" : stale ? "Расчёт устарел" : (assessmentStatusLabel[result.status] ?? "Оценка заявки")}</Badge>
         </div>
 
-        {stale && <p className="field-hint">Расчёт устарел: банк пересчитает его, когда получит новые данные. Варианты кредита появятся после пересчёта.</p>}
+        {stale && data.freshness !== "PENDING" && <p className="field-hint">Расчёт устарел: банк пересчитает его, когда получит новые данные. Варианты кредита появятся после пересчёта.</p>}
 
         {(result.issues ?? []).length > 0 && (
           <ul className="issues">
@@ -146,6 +175,7 @@ export function AssessmentView({ app }: { app: ClientApplication }) {
           </ul>
         )}
 
+        <AssessmentChanges changes={result.changes} />
         {f && (
           <details className="assessment-details">
             <summary>Доходы, расходы и платежи</summary>
@@ -162,13 +192,12 @@ export function AssessmentView({ app }: { app: ClientApplication }) {
           </p>
           <div className="options">
             {candidates.map((c, i) => (
-              <OptionCard key={c.candidate_id} c={c} selected={i === selected} onSelect={() => setSelected(i)} requested={requested} />
+              <OptionCard key={c.candidate_id} c={c} selected={c === option} onSelect={() => setSelected(i)} requested={requested} />
             ))}
           </div>
         </section>
       )}
 
-      {help}
     </>
   );
 }
