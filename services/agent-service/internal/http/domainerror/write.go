@@ -5,10 +5,12 @@ import (
 	"net/http"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/httpjson"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/domain"
 )
 
-func Write(w http.ResponseWriter, _ *http.Request, err error) {
+func Write(w http.ResponseWriter, r *http.Request, err error) {
+	telemetry.RecordHTTPError(r.Context(), err)
 	w.Header().Set("Cache-Control", "no-store")
 	switch {
 	case errors.Is(err, domain.ErrAssignmentNotFound):

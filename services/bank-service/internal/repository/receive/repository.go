@@ -119,7 +119,7 @@ func (r *Repository) Apply(ctx context.Context, input receive.Input) (bool, erro
 			}
 		case policyVersion != nil:
 			markManual("UNKNOWN_REQUIREMENTS_POLICY")
-		case input.RequirementsReferenceDate != nil || input.ProfileSchemaVersion == 2:
+		case input.RequirementsReferenceDate != nil:
 			markManual("PROFILE_V2_POLICY_MISMATCH")
 		}
 	}

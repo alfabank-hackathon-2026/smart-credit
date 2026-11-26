@@ -37,7 +37,7 @@ const (
 type Usecase interface {
 	StageDocument(context.Context, model.WorkflowCommand, model.AddApplicationDocumentParams) (common.DocumentMetadata, error)
 	ReadDocument(context.Context, model.WorkflowCommand, uuid.UUID) (model.DocumentContent, error)
-	Execute(context.Context, model.WorkflowCommand) (flow.Workspace, error)
+	Execute(context.Context, model.WorkflowCommand) (model.WorkflowWorkspace, error)
 }
 type (
 	ServiceVerifier interface{ Verify(string) error }
@@ -47,6 +47,11 @@ type (
 		verifier middleware.Verifier
 	}
 )
+
+type recommendationProblem struct {
+	common.Problem
+	RecommendationCheck *model.RecommendationCheck `json:"recommendation_check"`
+}
 
 func New(usecase Usecase, service ServiceVerifier, verifier middleware.Verifier) *Handler {
 	return &Handler{usecase: usecase, service: service, verifier: verifier}
@@ -273,7 +278,14 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		domainerror.Write(w, domainerror.Map(r.Context(), err))
 		return
 	}
-	domainerror.Write(w, domainerror.Problem(r.Context(), status, code, detail))
+	problem := domainerror.Problem(r.Context(), status, code, detail)
+	if failure != nil && failure.RecommendationCheck != nil {
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(recommendationProblem{problem, failure.RecommendationCheck})
+		return
+	}
+	domainerror.Write(w, problem)
 }
 
 func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {

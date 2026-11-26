@@ -22,3 +22,31 @@ type WorkflowCommand struct {
 	Package              *flow.PackageInput
 	PackageReview        *flow.PackageReview
 }
+
+type WorkflowWorkspace struct {
+	flow.Workspace
+	// Include the service's catalog explanation alongside the recommendation.
+	Recommendation      *WorkflowRecommendation `json:"recommendation,omitempty"`
+	RecommendationCheck *RecommendationCheck    `json:"recommendation_check,omitempty"`
+}
+
+type WorkflowRecommendation struct {
+	flow.Recommendation
+	NoMatchProducts *[]RecommendationProductMatch `json:"no_match_products,omitempty"`
+}
+
+type RecommendationCheck struct {
+	MissingFields []string                     `json:"missing_fields"`
+	Products      []RecommendationProductMatch `json:"products"`
+}
+
+type RecommendationProductMatch struct {
+	ProductID   uuid.UUID                  `json:"product_id"`
+	ProductName string                     `json:"product_name"`
+	Limitations []RecommendationLimitation `json:"limitations"`
+}
+
+type RecommendationLimitation struct {
+	Code  string `json:"code"`
+	Limit *int64 `json:"limit,omitempty"`
+}

@@ -9,6 +9,10 @@ services:
     volumes: !override
       - kafka_data:/var/lib/kafka/data
 
+  client-service:
+    volumes:
+      - ${DEPLOY_ROOT}/shared/agent-identity/public.pem:/run/agent-delegation-public.pem:ro
+
   agent-service:
     image: smart-credit-agent-service:${RELEASE_TAG}
     build:
@@ -17,6 +21,12 @@ services:
       args:
         SERVICE_PATH: services/agent-service
     environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      APP_VERSION: ${APP_VERSION:-dev}
+      APP_ENVIRONMENT: ${APP_ENVIRONMENT:-final}
+      OTEL_TRACES_SAMPLER: ${OTEL_TRACES_SAMPLER:-parentbased_traceidratio}
+      OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-0.1}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
       AGENT_DATABASE_URL: ${AGENT_DATABASE_URL:?Set AGENT_DATABASE_URL}
       AGENT_KAFKA_BROKERS: kafka:19092
       AGENT_CLIENT_SERVICE_URL: http://client-service:8080
@@ -32,6 +42,7 @@ services:
       kafka:
         condition: service_healthy
     volumes:
+      - ${DEPLOY_ROOT}/shared/agent-identity/private.pem:/run/agent-delegation-private.pem:ro
       - ${RELEASE_DIR}/.data/agent-service/private:/etc/smart-credit/agent-service:ro
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8084/readyz"]
@@ -90,3 +101,8 @@ services:
       AGENT_DATABASE_URL: ${AGENT_DATABASE_URL:?Set AGENT_DATABASE_URL}
     volumes:
       - ${RELEASE_DIR}/services/agent-service/migrations:/migrations/agent:ro
+
+  otel-collector:
+    command: ["--config=/etc/smart-credit/collector.yml", "--config=/etc/smart-credit/collector.agent.yml"]
+    volumes:
+      - ${RELEASE_DIR}/deploy/observability/collector.agent.yml:/etc/smart-credit/collector.agent.yml:ro

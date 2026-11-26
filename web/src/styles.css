@@ -1859,11 +1859,17 @@ legend {
   gap: 8px;
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1100px) {
   :is(#assessment, #options, #offer, #timeline, #requirements) {
     scroll-margin-block-start: 108px;
   }
 
+  .topbar-inner {
+    gap: 12px;
+  }
+}
+
+@media (max-width: 960px) {
   .case-grid {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "request" "actions" "details";
@@ -1874,10 +1880,6 @@ legend {
     position: static;
     max-height: none;
     overflow-y: visible;
-  }
-
-  .topbar-inner {
-    gap: 12px;
   }
 }
 

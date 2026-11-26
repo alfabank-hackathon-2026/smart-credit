@@ -6,7 +6,6 @@ package workflow
 import (
 	"context"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
-	flow "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/workflow"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	"github.com/google/uuid"
 	"sync"
@@ -22,7 +21,7 @@ var _ Repository = &RepositoryMock{}
 //
 //		// make and configure a mocked Repository
 //		mockedRepository := &RepositoryMock{
-//			ExecuteFunc: func(contextMoqParam context.Context, workflowCommand model.WorkflowCommand) (flow.Workspace, error) {
+//			ExecuteFunc: func(contextMoqParam context.Context, workflowCommand model.WorkflowCommand) (model.WorkflowWorkspace, error) {
 //				panic("mock out the Execute method")
 //			},
 //			ReadDocumentFunc: func(contextMoqParam context.Context, workflowCommand model.WorkflowCommand, uUID uuid.UUID) (model.DocumentContent, error) {
@@ -39,7 +38,7 @@ var _ Repository = &RepositoryMock{}
 //	}
 type RepositoryMock struct {
 	// ExecuteFunc mocks the Execute method.
-	ExecuteFunc func(contextMoqParam context.Context, workflowCommand model.WorkflowCommand) (flow.Workspace, error)
+	ExecuteFunc func(contextMoqParam context.Context, workflowCommand model.WorkflowCommand) (model.WorkflowWorkspace, error)
 
 	// ReadDocumentFunc mocks the ReadDocument method.
 	ReadDocumentFunc func(contextMoqParam context.Context, workflowCommand model.WorkflowCommand, uUID uuid.UUID) (model.DocumentContent, error)
@@ -81,7 +80,7 @@ type RepositoryMock struct {
 }
 
 // Execute calls ExecuteFunc.
-func (mock *RepositoryMock) Execute(contextMoqParam context.Context, workflowCommand model.WorkflowCommand) (flow.Workspace, error) {
+func (mock *RepositoryMock) Execute(contextMoqParam context.Context, workflowCommand model.WorkflowCommand) (model.WorkflowWorkspace, error) {
 	if mock.ExecuteFunc == nil {
 		panic("RepositoryMock.ExecuteFunc: method is nil but Repository.Execute was just called")
 	}

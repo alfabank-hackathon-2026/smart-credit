@@ -1,6 +1,7 @@
 package loan
 
 import (
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -64,6 +65,16 @@ func (s *State) CatchUp(now time.Time) error {
 
 // Rebuild preserves all principal obligations whose date has arrived.
 func (s *State) Rebuild(today string) error {
+	next := *s
+	next.Schedule = slices.Clone(s.Schedule)
+	if err := next.rebuild(today); err != nil {
+		return err
+	}
+	s.Schedule = next.Schedule
+	return nil
+}
+
+func (s *State) rebuild(today string) error {
 	var matured int64
 	var future []int
 	for k, r := range s.Schedule {
@@ -166,7 +177,28 @@ func (s *State) Request(id uuid.UUID, amount int64, kind string, expected int64,
 	return nil
 }
 
+// operationState isolates the slices changed by disbursement and repayment.
+// Nested request values are replaced, not mutated; terms and securities are read-only.
+func (s *State) operationState() State {
+	next := *s
+	next.Schedule = slices.Clone(s.Schedule)
+	next.Tranches = slices.Clone(s.Tranches)
+	next.Repayments = slices.Clone(s.Repayments)
+	next.Transactions = slices.Clone(s.Transactions)
+	return next
+}
+
+// Disburse commits only a fully calculated operation, preserving prior catch-up on failure.
 func (s *State) Disburse(id uuid.UUID, now time.Time) error {
+	next := s.operationState()
+	if err := next.disburse(id, now); err != nil {
+		return err
+	}
+	*s = next
+	return nil
+}
+
+func (s *State) disburse(id uuid.UUID, now time.Time) error {
 	var r *Request
 	for k := range s.Tranches {
 		if s.Tranches[k].ID == id {
@@ -219,6 +251,15 @@ func (s *State) Disburse(id uuid.UUID, now time.Time) error {
 }
 
 func (s *State) Repay(id uuid.UUID, now time.Time) error {
+	next := s.operationState()
+	if err := next.repay(id, now); err != nil {
+		return err
+	}
+	*s = next
+	return nil
+}
+
+func (s *State) repay(id uuid.UUID, now time.Time) error {
 	var r *Request
 	for k := range s.Repayments {
 		if s.Repayments[k].ID == id {

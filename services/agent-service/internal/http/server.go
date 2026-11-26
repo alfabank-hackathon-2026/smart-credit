@@ -2,13 +2,13 @@ package httpapi
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
 
-	"go.opentelemetry.io/otel/propagation"
-
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/httpjson"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/http/assignment"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/http/domainerror"
@@ -20,6 +20,7 @@ import (
 const (
 	assignmentsPath = "/agent/assignments"
 	coinsPath       = "/agent/coins"
+	unmatchedRoute  = "unmatched"
 )
 
 type server struct {
@@ -68,16 +69,16 @@ func New(
 			}
 		}
 
-		ctx := propagation.TraceContext{}.Extract(r.Context(), propagation.HeaderCarrier(r.Header))
-		routed.ServeHTTP(w, r.WithContext(ctx))
+		routed.ServeHTTP(w, r)
 	}))
 
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return telemetry.HTTP(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		telemetry.SetRoute(r.Context(), telemetryRoute(r.URL.Path))
 		if r.URL.Path == coinsPath || r.URL.Path == assignmentsPath || strings.HasPrefix(r.URL.Path, assignmentsPath+"/") {
 			w.Header().Set("Cache-Control", "no-store")
 		}
 		authenticated.ServeHTTP(w, r)
-	})
+	}), slog.Default())
 }
 
 func (s *server) AgentHealth(ctx context.Context, request generated.AgentHealthRequestObject) (generated.AgentHealthResponseObject, error) {
@@ -102,4 +103,40 @@ func (s *server) AcceptAgentAssignment(ctx context.Context, request generated.Ac
 
 func (s *server) DeclineAgentAssignment(ctx context.Context, request generated.DeclineAgentAssignmentRequestObject) (generated.DeclineAgentAssignmentResponseObject, error) {
 	return s.assignments.Decline(ctx, request)
+}
+
+// Match only known shapes: IDs and unknown URL fragments never become labels.
+func telemetryRoute(path string) string {
+	if path == coinsPath {
+		return coinsPath
+	}
+	parts := strings.Split(strings.Trim(path, "/"), "/")
+	if len(parts) < 2 || parts[0] != "agent" || parts[1] != "assignments" {
+		return unmatchedRoute
+	}
+	base := assignmentsPath
+	if len(parts) == 2 {
+		return base
+	}
+	base += "/{assignment_id}"
+	if len(parts) == 3 {
+		return base
+	}
+	if len(parts) == 4 && (parts[3] == "accept" || parts[3] == "decline") {
+		return base + "/" + parts[3]
+	}
+	if parts[3] != "workspace" {
+		return unmatchedRoute
+	}
+	base += "/workspace"
+	if len(parts) == 4 {
+		return base
+	}
+	if len(parts) == 5 && (parts[4] == "recommendations" || parts[4] == "packages" || parts[4] == "documents") {
+		return base + "/" + parts[4]
+	}
+	if len(parts) == 6 && parts[4] == "documents" {
+		return base + "/documents/{document_id}"
+	}
+	return unmatchedRoute
 }

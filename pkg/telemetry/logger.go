@@ -33,7 +33,7 @@ func (h logHandler) Handle(ctx context.Context, record slog.Record) error {
 		case attr.Key == logMethod:
 			clean.AddAttrs(slog.String(logMethod, httpMethod(attr.Value.String())))
 		case allowedLogAttribute(attr.Key):
-			clean.AddAttrs(attr)
+			clean.AddAttrs(normalizeLogAttribute(attr))
 		}
 		return true
 	})
@@ -47,7 +47,7 @@ func (h logHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
 	safe := make([]slog.Attr, 0, len(attrs))
 	for _, attr := range attrs {
 		if allowedLogAttribute(attr.Key) {
-			safe = append(safe, attr)
+			safe = append(safe, normalizeLogAttribute(attr))
 		}
 	}
 	return logHandler{next: h.next.WithAttrs(safe), level: h.level}
@@ -61,7 +61,7 @@ func allowedLogAttribute(key string) bool {
 	switch key {
 	case "service.name", "service.version", "environment", "operation", "outcome",
 		"component", "entity", "request_id", "stack", logMethod, "route", "status", "duration", "duration_ms", "application_id", "case_id",
-		"event_id", "aggregate_id", "assignment_id", "change_set_id", "topic", "partition", "offset", "attempt", "code":
+		"event_id", "aggregate_id", "assignment_id", "assistance_id", "correlation_id", "change_set_id", "topic", "partition", "offset", "attempt", "code":
 		return true
 	default:
 		return false
@@ -81,4 +81,15 @@ func ParseLogLevel(value string) (slog.Level, error) {
 	default:
 		return slog.LevelInfo, fmt.Errorf("LOG_LEVEL must be DEBUG, INFO, WARN or ERROR; got %q", value)
 	}
+}
+
+// Preserve Stringer identifiers (notably uuid.UUID) across stdout and OTLP.
+// The OTLP slog bridge otherwise turns UUID arrays into byte-array values.
+func normalizeLogAttribute(attr slog.Attr) slog.Attr {
+	if attr.Value.Kind() == slog.KindAny {
+		if value, ok := attr.Value.Any().(fmt.Stringer); ok {
+			return slog.String(attr.Key, fmt.Sprint(value))
+		}
+	}
+	return attr
 }
