@@ -97,13 +97,14 @@ function ApplicationList({ status, onStatus }: { status?: ClientStatus; onStatus
 
   const working = items?.filter(item => !archived.has(item.status)) ?? [];
   const history = items?.filter(item => archived.has(item.status)) ?? [];
+  const showFirstApplication = items?.length === 0 && !status && !cursor && !error;
   return (
     <>
       <div className="page-head">
         <h1>Мои заявки</h1>
         <div className="form-actions">
           <button type="button" className="btn btn-secondary" disabled={pager.busy} onClick={() => void load()}>Обновить</button>
-          <Link to="/cabinet/products" className="btn btn-primary">Новая заявка</Link>
+          {!showFirstApplication && <Link to="/cabinet/products" className="btn btn-primary">Новая заявка</Link>}
         </div>
       </div>
       <div className="filters"><label>Статус заявки
@@ -116,14 +117,14 @@ function ApplicationList({ status, onStatus }: { status?: ClientStatus; onStatus
       <ErrorNote error={pager.error} onRetry={more} />
       {!items && !error && <Loading />}
       {items?.length === 0 && status && <p className="panel">Заявок со статусом «{clientStatusLabel[status]}» нет.</p>}
-      {items && items.length === 0 && !status && (
-        <div className="empty panel">
-          <h2>Заявок пока нет</h2>
-          <p>Расскажите, на что нужны деньги, — покажем подходящие кредиты и их условия.</p>
-          <Link to="/cabinet/products" className="btn btn-primary">
-            Подобрать кредит
-          </Link>
-        </div>
+      {showFirstApplication && (
+        <section className="first-application" aria-labelledby="first-application-title">
+          <div className="first-application-content">
+            <h2 id="first-application-title">Заявок пока нет</h2>
+            <p>Подберите кредит для бизнеса и оформите первую заявку.</p>
+            <Link to="/cabinet/products" className="btn btn-primary">Подобрать кредит</Link>
+          </div>
+        </section>
       )}
       {items && items.length > 0 && <>
         {[
