@@ -7,6 +7,7 @@
   --muted: #61666f;
   --line: #dfe2e7;
   --line-strong: #c4c9d1;
+  --control-border: #828a97;
   --bg: #f3f4f6;
   --paper: #ffffff;
   --ok: #0f7451;
@@ -83,7 +84,7 @@ code {
 }
 
 :focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--info) 55%, transparent);
+  outline: 3px solid var(--info);
   outline-offset: 2px;
 }
 
@@ -111,6 +112,10 @@ code {
   position: sticky;
   top: 0;
   z-index: 10;
+}
+
+:is(#assessment, #options, #offer, #timeline, #requirements) {
+  scroll-margin-block-start: 80px;
 }
 
 .topbar-inner {
@@ -316,7 +321,7 @@ textarea {
   font: inherit;
   color: inherit;
   width: 100%;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--control-border);
   border-radius: var(--r-md);
   background: var(--paper);
   padding: 10px 12px;
@@ -512,10 +517,6 @@ legend {
   background: var(--warn-tint);
   color: var(--warn);
   display: block;
-}
-
-.problems {
-  padding-left: 32px;
 }
 
 .loading,
@@ -1012,6 +1013,10 @@ legend {
   color: var(--ok);
 }
 
+.autosave-dirty {
+  color: var(--warn);
+}
+
 .autosave-error {
   color: var(--danger);
 }
@@ -1222,8 +1227,17 @@ legend {
   margin-top: 16px;
 }
 
+.application-progress {
+  margin-bottom: 20px;
+}
+
+.application-progress h2 {
+  margin: 0 0 14px;
+  font-size: 1rem;
+}
+
 .application-progress .track {
-  margin: 16px 0 0;
+  margin: 0;
 }
 
 .assessment-details > summary,
@@ -1281,6 +1295,10 @@ legend {
 
 .app-bank {
   --page: 1280px;
+}
+
+@media (min-width: 1600px) {
+  .app-bank { --page: 1440px; }
 }
 
 .filters {
@@ -1762,17 +1780,9 @@ legend {
   gap: 8px;
 }
 
-@media (max-width: 960px) {
-  .case-grid {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "request" "actions" "details";
-    grid-template-rows: auto;
-  }
-
-  .case-side {
-    position: static;
-    max-height: none;
-    overflow-y: visible;
+@media (max-width: 1100px) {
+  :is(#assessment, #options, #offer, #timeline, #requirements) {
+    scroll-margin-block-start: 108px;
   }
 
   .topbar-inner {
@@ -1787,7 +1797,25 @@ legend {
   }
 }
 
+@media (max-width: 960px) {
+  .case-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "request" "actions" "details";
+    grid-template-rows: auto;
+  }
+
+  .case-side {
+    position: static;
+    max-height: none;
+    overflow-y: visible;
+  }
+}
+
 @media (max-width: 720px) {
+  :is(#assessment, #options, #offer, #timeline, #requirements) {
+    scroll-margin-block-start: 16px;
+  }
+
   .page {
     padding: 20px 16px 64px;
   }
@@ -1800,12 +1828,14 @@ legend {
     padding: 10px 16px;
   }
 
-  .whoami > span {
+  .whoami-name {
     display: none;
   }
 
   .nav {
+    flex-wrap: wrap;
     gap: 0;
+    overflow-x: visible;
   }
 
   .nav a {
@@ -1832,7 +1862,9 @@ legend {
   }
 
   .app-row-date {
-    display: none;
+    grid-column: 1 / -1;
+    grid-row: 3;
+    text-align: left;
   }
 
   .app-head,
@@ -1860,6 +1892,15 @@ legend {
     right: auto;
     width: 4px;
     height: 14px;
+  }
+
+  .application-progress .track {
+    gap: 8px;
+  }
+
+  .application-progress .station::before {
+    top: -8px;
+    height: 8px;
   }
 
   .offer-grid,
@@ -1941,7 +1982,7 @@ legend {
 }
 
 .choice:has(input:focus-visible) {
-  outline: 3px solid color-mix(in srgb, var(--info) 55%, transparent);
+  outline: 3px solid var(--info);
   outline-offset: 2px;
 }
 
@@ -2389,6 +2430,12 @@ fieldset.group > legend {
   }
 }
 
+@media (max-width: 480px) {
+  .login .hero-card {
+    display: none;
+  }
+}
+
 .compare {
   margin: 4px 0 0;
   display: grid;
@@ -2664,7 +2711,7 @@ fieldset.group > legend {
   font-size: 0.82rem;
   padding: 6px 10px;
   border-radius: var(--r-sm);
-  white-space: nowrap;
+  max-width: calc(100% - 48px);
 }
 
 .rule {

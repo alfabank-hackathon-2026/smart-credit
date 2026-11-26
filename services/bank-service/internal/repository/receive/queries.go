@@ -73,6 +73,11 @@ SET company_inn = $2, company_name = $3,
     scoring_input_revision = scoring_input_revision + 1,
     assessment_generation=assessment_generation+1, assessment_as_of=now(), assessment_sources=NULL,
     current_scoring_attempt_id = NULL,
+    assignee_id = COALESCE((
+        SELECT d.actor_id FROM info_requests ir
+        JOIN decisions d ON d.id = ir.decision_id
+        WHERE ir.id = $11
+    ), assignee_id),
     client_event_version = $10, version = version + 1,
     audit_version = audit_version + 1, updated_at = now()
 WHERE id = $1 AND status = 'NEEDS_INFO' AND client_event_version < $10
@@ -95,6 +100,11 @@ SET company_inn = $2, company_name = $3,
     scoring_input_revision = scoring_input_revision + 1,
     assessment_generation=assessment_generation+1, assessment_as_of=now(), assessment_sources=NULL,
     current_scoring_attempt_id = NULL,
+    assignee_id = COALESCE((
+        SELECT d.actor_id FROM info_requests ir
+        JOIN decisions d ON d.id = ir.decision_id
+        WHERE ir.id = $14
+    ), assignee_id),
     client_event_version = $10, version = version + 1,
     audit_version = audit_version + 1, updated_at = now()
 WHERE id = $1 AND status = 'NEEDS_INFO' AND client_event_version = $10 - 1
@@ -108,6 +118,11 @@ SET status = 'MANUAL_REVIEW', recommendation = 'MANUAL_REVIEW',
     scoring_input_revision = scoring_input_revision + 1,
     assessment_generation=assessment_generation+1, assessment_as_of=now(), assessment_sources=NULL,
     current_scoring_attempt_id = NULL,
+    assignee_id = COALESCE((
+        SELECT d.actor_id FROM info_requests ir
+        JOIN decisions d ON d.id = ir.decision_id
+        WHERE ir.id = $5
+    ), assignee_id),
     client_event_version = $2, version = version + 1,
     audit_version = audit_version + 1, updated_at = now()
 WHERE id = $1 AND status = 'NEEDS_INFO' AND client_event_version = $2 - 1

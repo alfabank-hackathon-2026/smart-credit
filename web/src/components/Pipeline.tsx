@@ -14,18 +14,21 @@ const stateText = { done: ", пройден", current: ", текущий эта�
 
 export function Pipeline({ stations, current, currentLabel, tone, waiting, stopped }: Props) {
   return (
-    <ol className={`track track-${tone}`} aria-label="Этапы заявки">
-      {stations.map((label, i) => {
-        const state = i < current ? "done" : i === current ? "current" : stopped ? "skipped" : "todo";
-        return (
-          <li key={label} className={`station station-${state}${state === "current" && waiting ? " station-waiting" : ""}`} aria-current={state === "current" ? "step" : undefined}>
-            <span className="station-dot" aria-hidden />
-            <span className="station-label">{state === "current" && currentLabel ? currentLabel : label}</span>
-            <span className="visually-hidden">{stateText[state]}</span>
-          </li>
-        );
-      })}
-    </ol>
+    <section className="panel application-progress">
+      <h2>Этапы заявки</h2>
+      <ol className={`track track-${tone}`} aria-label="Этапы заявки">
+        {stations.map((label, i) => {
+          const state = i < current ? "done" : i === current ? "current" : stopped ? "skipped" : "todo";
+          return (
+            <li key={label} className={`station station-${state}${state === "current" && waiting ? " station-waiting" : ""}`} aria-current={state === "current" ? "step" : undefined}>
+              <span className="station-dot" aria-hidden />
+              <span className="station-label">{state === "current" && currentLabel ? currentLabel : label}</span>
+              <span className="visually-hidden">{stateText[state]}</span>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }
 

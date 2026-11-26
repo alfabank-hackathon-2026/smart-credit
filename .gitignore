@@ -61,3 +61,7 @@ dist/
 
 node_modules/
 *.tsbuildinfo
+
+web/test-results/
+web/playwright-report/
+.npm-cache/

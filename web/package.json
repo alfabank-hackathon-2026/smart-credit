@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12.0"
   },
   "scripts": {
     "dev": "vite",
@@ -12,8 +12,11 @@
     "gen": "openapi-typescript ../api/auth.yaml -o src/api/generated/auth.ts && openapi-typescript ../api/client.yaml -o src/api/generated/client.ts && openapi-typescript ../api/bank.yaml -o src/api/generated/bank.ts && openapi-typescript ../api/assessment.yaml -o src/api/generated/assessment.ts && openapi-typescript ../api/assistance-common.yaml -o src/api/generated/assistance-common.ts && openapi-typescript ../api/agent.yaml -o src/api/generated/agent.ts && openapi-typescript ../api/client-assistance.yaml -o src/api/generated/client-assistance.ts && openapi-typescript ../api/client-assistance-internal.yaml -o src/api/generated/client-assistance-internal.ts && openapi-typescript ../api/client-credit.yaml -o src/api/generated/client-credit.ts && openapi-typescript ../api/bank-credit.yaml -o src/api/generated/bank-credit.ts && openapi-typescript ../api/assistance-workflow.yaml -o src/api/generated/assistance-workflow.ts",
     "typecheck": "tsc -b",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "e2e": "playwright test",
+    "e2e:report": "playwright show-report",
     "build": "tsc -b && vite build",
     "build:mock": "tsc -b && vite build --mode mock",
+    "bundle:report": "node scripts/bundle-report.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -25,6 +28,7 @@
     "react-router-dom": "7.18.4"
   },
   "devDependencies": {
+    "@playwright/test": "1.56.1",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.1.2",

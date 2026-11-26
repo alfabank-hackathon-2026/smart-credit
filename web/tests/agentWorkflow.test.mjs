@@ -34,6 +34,15 @@ test("an old package stops showing as awaiting the client after the application 
   assert.equal(agentStatus(row, 0), "WAITING_CLIENT");
 });
 
+test("a package for an older bank request does not block the new request", () => {
+  const row = {
+    stage: "ACTIVE",
+    application: { version: 3, status: "NEEDS_INFO", infoRequest: { id: "current" } },
+    changeSet: { status: "AWAITING_CLIENT", applicationVersion: 3, requestId: "previous" },
+  };
+  assert.equal(agentStatus(row, 0), "ACTIVE");
+});
+
 test("after the client sends a bank response the agent waits for the next request", () => {
   const row = { stage: "ACTIVE", application: { status: "NEEDS_INFO", version: 2 }, changeSet: { status: "APPLIED" } };
   assert.equal(agentStatus(row, 0), "WAITING_BANK");

@@ -49,6 +49,15 @@ SELECT count(*) FROM processed_events WHERE event_id = $1`
 
 const setValidationStatusQuery = `UPDATE cases SET status = 'VALIDATION' WHERE id = $1`
 
+const insertAnalystInfoDecisionQuery = `
+INSERT INTO decisions (id, case_id, actor_type, actor_id, outcome, internal_comment)
+VALUES ($1, $2, 'ANALYST', $3, 'REQUEST_INFO', 'Need revenue')`
+
+const linkInfoRequestDecisionQuery = `
+UPDATE info_requests SET decision_id = $2 WHERE id = $1`
+
+const selectCaseAssigneeQuery = `SELECT assignee_id FROM cases WHERE id = $1`
+
 func TestApplyCommitsOneCaseAndAuditPerEvent(t *testing.T) {
 	databaseURL := os.Getenv("BANK_DATABASE_URL")
 	if databaseURL == "" {
@@ -309,5 +318,68 @@ func assertUpdatedInfoCase(t *testing.T, ctx context.Context, tx pgx.Tx, input r
 	if company["name"] != "Updated" || form["purpose"] != "PURPOSE_TAG_EQUIPMENT" ||
 		len(documents) != 1 || documents[0]["document_type"] != "BANK_STATEMENT" {
 		t.Fatalf("snapshots = %v, %v, %v", company, form, documents)
+	}
+}
+
+// When the client answers, the case goes back to the analyst who requested the
+// data instead of the shared pool, so the analyst can decide without taking it again.
+func TestInfoProvidedReturnsCaseToRequestingAnalyst(t *testing.T) {
+	databaseURL := os.Getenv("BANK_DATABASE_URL")
+	if databaseURL == "" {
+		t.Skip("BANK_DATABASE_URL is not set")
+	}
+	ctx := t.Context()
+	pool, err := pgxpool.New(ctx, databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	repository := New(tx)
+	caseID, requestID, decisionID := uuid.New(), uuid.New(), uuid.New()
+	analystID, eventID := uuid.New(), uuid.New()
+	if _, err = tx.Exec(ctx, insertNeedsInfoCaseQuery, caseID, uuid.New(), uuid.New(), uuid.New()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec(ctx, insertOpenInfoRequestQuery, requestID, caseID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec(ctx, insertAnalystInfoDecisionQuery, decisionID, caseID, analystID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec(ctx, linkInfoRequestDecisionQuery, requestID, decisionID); err != nil {
+		t.Fatal(err)
+	}
+
+	var assignee *uuid.UUID
+	if err = tx.QueryRow(ctx, selectCaseAssigneeQuery, caseID).Scan(&assignee); err != nil {
+		t.Fatal(err)
+	}
+	if assignee != nil {
+		t.Fatalf("case must leave the analyst while waiting for the client, got %v", assignee)
+	}
+
+	input := receive.Input{
+		InfoProvided: true, RequestID: requestID, EventID: eventID,
+		ApplicationID: caseID, AggregateVersion: 3,
+		CompanyINN: "1234567890", CompanyName: "Updated",
+		CompanyJSON:   []byte(`{"inn":"1234567890","name":"Updated","revenue_12m":{"amount_kopecks":"500","currency":"RUB"}}`),
+		FormJSON:      []byte(`{"amount":{"amount_kopecks":"2000","currency":"RUB"},"term_months":24,"purpose":"PURPOSE_TAG_EQUIPMENT"}`),
+		DocumentsJSON: []byte(`[{"document_id":"11111111-1111-4111-8111-111111111111","document_type":"BANK_STATEMENT"}]`),
+		AmountKopecks: 2000, TermMonths: 24, PurposeTag: "EQUIPMENT",
+	}
+	applied, err := repository.Apply(ctx, input)
+	if err != nil || !applied {
+		t.Fatalf("InfoProvided Apply = %v, %v", applied, err)
+	}
+	if err = tx.QueryRow(ctx, selectCaseAssigneeQuery, caseID).Scan(&assignee); err != nil {
+		t.Fatal(err)
+	}
+	if assignee == nil || *assignee != analystID {
+		t.Fatalf("assignee after InfoProvided = %v, want %s", assignee, analystID)
 	}
 }

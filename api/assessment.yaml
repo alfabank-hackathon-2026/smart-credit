@@ -3577,10 +3577,12 @@
           },
           "freshness": {
             "type": "string",
+            "description": "NOT_RUN means no assessment exists for this revision and the case is outside automatic processing.",
             "enum": [
               "PENDING",
               "CURRENT",
-              "STALE"
+              "STALE",
+              "NOT_RUN"
             ]
           },
           "assessment": {

@@ -56,6 +56,17 @@ test("assisted demo keeps authorization, draft changes, bank submission and repl
   assert.equal(help.reviewRecommendation(id, recommendation.version, { productId: productIds[0] }).application.id, applicationId);
 
   await login("agent");
+  assert.throws(() => help.savePackage(id, chosen.application.version, { purposeDescription: "🧾".repeat(1001) }, false), { status: 422 });
+  assert.equal(help.list()[0].changeSet, undefined);
+  for (const file of [
+    new File(["a text file renamed as a PDF"], "fake.pdf"),
+    new File([" \r\n\t"], "empty-statement.txt"),
+    new File([new Uint8Array([0x74, 0x00, 0xff])], "binary-statement.txt"),
+    new File(["Дата,Сумма\n2026-11-25,100,лишняя колонка"], "bad.csv"),
+  ]) {
+    await assert.rejects(help.uploadPackageDocument(id, chosen.application.version, "BANK_STATEMENT", file), { status: 422 });
+    assert.equal(help.list()[0].changeSet, undefined);
+  }
   const draft = await help.uploadPackageDocument(id, chosen.application.version, "BANK_STATEMENT", new File(["Test statement"], "statement.txt"));
   const prepared = help.savePackage(id, chosen.application.version, { amountKopecks: 125_000_000 }, true, draft.changeSet.version);
 
@@ -212,8 +223,16 @@ test("updated needs and deleted drafts close old paths without producing extra a
   assert.equal(help.list().filter(item => item.id === queued.id).length, 1);
   await login("agent2");
   assert.equal(help.list().find(item => item.id === queued.id).stage, "OFFERED");
+  time += 300_000;
+  assert.equal(help.list().find(item => item.id === queued.id).stage, "EXPIRED");
+  await login("workshop");
+  help.retry(queued.id);
+  await login("agent");
+  assert.equal(help.list().find(item => item.id === queued.id).stage, "OFFERED");
+  await login("agent2");
+  assert.equal(help.list().find(item => item.id === queued.id).stage, "EXPIRED");
   await login("workshop");
   assert.equal(help.cancel(queued.id).closeReason, "CLIENT_CANCELLED");
-  await login("agent2");
+  await login("agent");
   assert.throws(() => help.catalog(queued.id), { status: 410 });
 });

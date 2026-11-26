@@ -59,7 +59,7 @@ func TestAcceptedOfferRemainsAvailableForSigningIntegration(t *testing.T) {
 			if err := f.db.QueryRow(t.Context(), "SELECT count(*) FROM offers WHERE application_id = $1 AND is_active", f.draft.ID).Scan(&activeOffers); err != nil || activeOffers != 0 {
 				t.Fatalf("active offers=%d, err=%v", activeOffers, err)
 			}
-			reloaded := New(Adapt(f.db))
+			reloaded := New(Adapt(f.db), f.repo.storage)
 			got, err := reloaded.Get(t.Context(), f.params.OrgID, f.draft.ID)
 			if err != nil || !reflect.DeepEqual(got.Offer, before.Offer) || !slices.Contains(got.AllowedActions, "SIGN") {
 				t.Fatalf("reloaded application=%+v, offer=%+v, err=%v", got, got.Offer, err)

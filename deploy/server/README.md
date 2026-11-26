@@ -40,7 +40,7 @@ These repository changes do not modify the installed deployer automatically.
 5. Validate Compose, require at least 12 GiB free disk, build images and check
    Python imports as their non-root users.
 6. Back up all three databases, check archive catalogs and apply forward migrations.
-7. Update containers and wait for health checks. A short interruption is possible.
+7. Start MinIO and initialize its private document bucket before switching services. Update containers and wait for health checks. A short interruption is possible.
 8. Verify HTTPS login, role, protected API, refresh-cookie recovery and logout for
    five demo accounts; confirm the installed Qwen model.
 9. Publish the `current` symlink only after checks pass. Re-sending an unchanged
@@ -50,6 +50,14 @@ On failure after service switching, restore the previous service images. Databas
 migrations are **not** reversed automatically. Backwards-incompatible migrations
 need a separate maintenance procedure; an image rollback cannot undo them.
 Backups are local to this host and are not an offsite disaster-recovery solution.
+
+## S3 transition
+
+The first deployment generates unique MinIO credentials and preserves them in
+`runtime.env`. The `document-storage-init` service creates the private bucket.
+For legacy file migration, run the `document-storage migrate` command with the
+client database URL and legacy document path configured. Do not remove the
+legacy volume or use `down -v` until migration and backup are verified.
 
 ## Persistent files and operations
 

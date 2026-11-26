@@ -26,8 +26,9 @@ func TestExecuteValidatesCancellation(t *testing.T) {
 		valid  bool
 	}{
 		{"without reason", func(*model.CancelApplicationParams) {}, true},
-		{"500 unicode characters", func(p *model.CancelApplicationParams) { p.Reason = strings.Repeat("я", 500) }, true},
-		{"too long reason", func(p *model.CancelApplicationParams) { p.Reason = strings.Repeat("я", 501) }, false},
+		{"500 unicode characters", func(p *model.CancelApplicationParams) { p.Reason = strings.Repeat("😀", 500) }, true},
+		{"too long reason", func(p *model.CancelApplicationParams) { p.Reason = strings.Repeat("😀", 501) }, false},
+		{"NUL in reason", func(p *model.CancelApplicationParams) { p.Reason = "Тест\x00" }, false},
 		{"invalid utf8", func(p *model.CancelApplicationParams) { p.Reason = string([]byte{0xff}) }, false},
 		{"missing org", func(p *model.CancelApplicationParams) { p.OrgID = uuid.Nil }, false},
 		{"missing user", func(p *model.CancelApplicationParams) { p.UserID = uuid.Nil }, false},

@@ -19,7 +19,15 @@ func TestValidateDecisionShapes(t *testing.T) {
 		valid  bool
 	}{
 		{"approve", func(*Input) {}, true},
+		{"offer exceeds safe integer", func(i *Input) { offer := *i.Offer; offer.AmountKopecks = 9007199254740992; i.Offer = &offer }, false},
+		{"offer at safe integer boundary", func(i *Input) { offer := *i.Offer; offer.AmountKopecks = 9007199254740991; i.Offer = &offer }, true},
 		{"missing comment", func(i *Input) { i.Comment = " " }, false},
+		{"comment counts supplementary characters", func(i *Input) { i.Comment = strings.Repeat("🧾", 2000) }, true},
+		{"comment exceeds code point limit", func(i *Input) { i.Comment = strings.Repeat("🧾", 2001) }, false},
+		{"comment may not contain NUL", func(i *Input) { i.Comment = "Проверено\x00" }, false},
+		{"public reason counts supplementary characters", func(i *Input) { i.PublicReason = strings.Repeat("🧾", 500) }, true},
+		{"public reason exceeds code point limit", func(i *Input) { i.PublicReason = strings.Repeat("🧾", 501) }, false},
+		{"public reason may not contain NUL", func(i *Input) { i.PublicReason = "Пояснение\x00" }, false},
 		{"counter requires public reason", func(i *Input) { i.Outcome = "COUNTER" }, false},
 		{"counter", func(i *Input) { i.Outcome = "COUNTER"; i.PublicReason = "Изменены условия" }, true},
 		{"request info requires fields", func(i *Input) {
@@ -36,6 +44,11 @@ func TestValidateDecisionShapes(t *testing.T) {
 			i.Outcome = "REQUEST_INFO"
 			i.Offer = nil
 			i.InfoRequest = &InfoRequest{Message: strings.Repeat("Ж", 1001), RequiredDocumentTypes: []string{"BANK_STATEMENT"}}
+		}, false},
+		{"request info message may not contain NUL", func(i *Input) {
+			i.Outcome = "REQUEST_INFO"
+			i.Offer = nil
+			i.InfoRequest = &InfoRequest{Message: "Дополните\x00заявку", RequiredDocumentTypes: []string{"BANK_STATEMENT"}}
 		}, false},
 		{"v2 request", func(i *Input) {
 			i.Outcome = "REQUEST_INFO"
@@ -126,6 +139,7 @@ func TestExecuteExplainsOutsideTransactionAndKeepsFallback(t *testing.T) {
 		{name: "unavailable", err: errors.New("unavailable"), ready: true, called: true},
 		{name: "empty", text: "   ", ready: true, called: true},
 		{name: "oversized", text: strings.Repeat("а", 1001), ready: true, called: true},
+		{name: "NUL is not stored as an explanation", text: "Пояснение\x00", ready: true, called: true},
 		{name: "invalid or replay", text: "Текст", ready: false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

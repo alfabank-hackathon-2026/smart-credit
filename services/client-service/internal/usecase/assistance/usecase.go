@@ -9,11 +9,14 @@ import (
 	"github.com/google/uuid"
 
 	api "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/assistance"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/creditcalc"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 )
 
 type Usecase struct{ store Store }
+
+const maxNeedTermMonths = 120
 
 func New(store Store) *Usecase { return &Usecase{store: store} }
 
@@ -43,16 +46,19 @@ func validateNeed(input api.CreateNeed) string {
 	if input.Purpose != nil && !input.Purpose.Valid() {
 		return "Укажите допустимую цель кредита."
 	}
-	if input.PurposeDescription != nil && (utf8.RuneCountInString(*input.PurposeDescription) > 1000 || strings.ContainsRune(*input.PurposeDescription, 0)) {
+	if input.PurposeDescription != nil && (!utf8.ValidString(*input.PurposeDescription) || utf8.RuneCountInString(*input.PurposeDescription) > 1000 || strings.ContainsRune(*input.PurposeDescription, 0)) {
 		return "Описание цели должно содержать не более 1000 символов и не должно содержать нулевые символы."
 	}
 	for _, amount := range []*int64{input.RequestedAmountKopecks, input.MaxPaymentKopecks, input.MinimumUsefulAmountKopecks} {
-		if amount != nil && *amount <= 0 {
-			return "Укажите положительные суммы в копейках."
+		if amount != nil && (*amount <= 0 || *amount > creditcalc.MaxMoney) {
+			return "Укажите положительную сумму в допустимом диапазоне."
 		}
 	}
-	if input.RequestedTermMonths != nil && *input.RequestedTermMonths <= 0 {
-		return "Укажите положительный срок в месяцах."
+	if input.MinimumUsefulAmountKopecks != nil && input.RequestedAmountKopecks != nil && *input.MinimumUsefulAmountKopecks > *input.RequestedAmountKopecks {
+		return "Минимальная сумма не может быть больше запрошенной."
+	}
+	if input.RequestedTermMonths != nil && (*input.RequestedTermMonths <= 0 || *input.RequestedTermMonths > maxNeedTermMonths) {
+		return fmt.Sprintf("Укажите срок от 1 до %d месяцев.", maxNeedTermMonths)
 	}
 	return ""
 }

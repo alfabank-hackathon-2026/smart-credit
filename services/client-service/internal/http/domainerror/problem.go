@@ -85,6 +85,8 @@ func mapDomainError(ctx context.Context, err error) common.Problem {
 		return Problem(ctx, http.StatusNotFound, "APPLICATION_NOT_FOUND", "Заявка не найдена.")
 	case errors.Is(err, domain.ErrDocumentNotFound):
 		return Problem(ctx, http.StatusNotFound, "DOCUMENT_NOT_FOUND", "Документ не найден.")
+	case errors.Is(err, domain.ErrStorageUnavailable):
+		return Problem(ctx, http.StatusServiceUnavailable, "STORAGE_UNAVAILABLE", "Хранилище документов временно недоступно. Повторите попытку позже.")
 	case errors.Is(err, domain.ErrApplicationVersionConflict):
 		return Problem(ctx, http.StatusConflict, "APPLICATION_VERSION_CONFLICT", "Заявка уже изменена; обновите карточку и повторите запрос.")
 	case errors.Is(err, domain.ErrApplicationNotDraft):

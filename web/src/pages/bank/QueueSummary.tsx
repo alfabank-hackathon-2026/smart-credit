@@ -57,7 +57,7 @@ export function QueueSummary({ items, partial, me, onFilter }: Props) {
       <figure className="dist">
         <figcaption>
           Все дела по этапам: {items.length}
-          {partial && <span className="muted"> (последние 100)</span>}
+          {partial && <span className="muted"> (первые 100 в очереди)</span>}
         </figcaption>
         <div className="dist-bar" role="img" aria-label={counts.map((g) => `${g.label}: ${g.n}`).join(", ")}>
           {counts

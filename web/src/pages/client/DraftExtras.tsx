@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { AssessmentPreferences, DocumentMetadata, LegalForm, Requirement, RequirementsPlan } from "../../api/types";
-import { DocumentSlot, MoneyInput } from "../../components/inputs";
+import { DocumentSlot, MoneyInput, BoundedInput } from "../../components/inputs";
 import { Choices, Field } from "../../components/ui";
 import type { Hint } from "../../lib/hints";
 import { planReasonLabel, priorityLabel, requiredAtLabel } from "../../lib/labels";
+import { MAX_PREFERENCE_TERM, maximumTerm, preferenceAmountError } from "./clientPreferences";
 
 export function HintsPanel({ hints, onFix }: { hints: Hint[]; onFix: (fix: NonNullable<Hint["fix"]>) => void }) {
   if (!hints.length) return null;
@@ -31,20 +32,36 @@ export function HintsPanel({ hints, onFix }: { hints: Hint[]; onFix: (fix: NonNu
   );
 }
 
-export function PreferencesSection({ prefs, onChange, amountKopecks }: { prefs: AssessmentPreferences; onChange: (p: AssessmentPreferences) => void; amountKopecks: number | undefined }) {
+export function PreferencesSection({ prefs, onChange, amountKopecks, onValidityChange }: {
+  prefs: AssessmentPreferences;
+  onChange: (p: AssessmentPreferences) => void;
+  amountKopecks: number | undefined;
+  onValidityChange: (invalid: boolean) => void;
+}) {
   type Priority = "KEEP_AMOUNT" | "LOW_PAYMENT" | "LOW_TOTAL_COST";
-  const priority = (prefs.priority || "KEEP_AMOUNT") as Priority;
-  const set = (patch: Partial<AssessmentPreferences>) => {
-    const next = { ...prefs, ...patch };
-    for (const key of Object.keys(next) as (keyof AssessmentPreferences)[]) if (next[key] === null || next[key] === undefined) delete next[key];
-    onChange(next);
-  };
-  const [invalid, setInvalid] = useState<{ payment?: boolean; min?: boolean }>({});
-  const amountField = (key: "payment" | "min", field: "max_payment_kopecks" | "minimum_useful_amount_kopecks") => (v: number | null | undefined) => {
-    setInvalid((prev) => ({ ...prev, [key]: v === null }));
-    if (v !== null) set({ [field]: v });
-  };
-  const invalidText = "Введите сумму числом, например 50 000.";
+  const [priority, setPriority] = useState(prefs.priority ?? "");
+  const [payment, setPayment] = useState<number | null | undefined>(prefs.max_payment_kopecks ?? undefined);
+  const [minimum, setMinimum] = useState<number | null | undefined>(prefs.minimum_useful_amount_kopecks ?? undefined);
+  const [termText, setTermText] = useState(prefs.max_term_months?.toString() ?? "");
+  const term = maximumTerm(termText);
+  const paymentError = preferenceAmountError(payment);
+  const minimumError = preferenceAmountError(minimum, amountKopecks ?? 0);
+  const invalid = !!(term.error || paymentError || minimumError);
+
+  useEffect(() => {
+    onValidityChange(invalid);
+    if (invalid) return;
+    if (priority === (prefs.priority ?? "") && (payment ?? undefined) === (prefs.max_payment_kopecks ?? undefined) &&
+        (minimum ?? undefined) === (prefs.minimum_useful_amount_kopecks ?? undefined) &&
+        term.value === (prefs.max_term_months ?? undefined)) return;
+    onChange({
+      priority,
+      max_payment_kopecks: payment ?? undefined,
+      minimum_useful_amount_kopecks: minimum ?? undefined,
+      max_term_months: term.value,
+    });
+  }, [invalid, minimum, onChange, onValidityChange, payment, prefs, priority, term.value]);
+
   return (
     <div className="prefs">
       <p className="field-hint">
@@ -54,35 +71,31 @@ export function PreferencesSection({ prefs, onChange, amountKopecks }: { prefs: 
         <Choices
           name="priority"
           className="outcomes prefs-priority"
-          value={priority}
-          onChange={(v) => set({ priority: v })}
+          value={priority || "KEEP_AMOUNT"}
+          onChange={setPriority}
           options={(["KEEP_AMOUNT", "LOW_PAYMENT", "LOW_TOTAL_COST"] as Priority[]).map((k) => ({ value: k, label: priorityLabel[k].title, hint: priorityLabel[k].hint }))}
           optionClassName={(_, on) => `outcome-opt${on ? " on" : ""}`}
         />
       </Field>
       <div className="form-grid">
-        <Field label="Максимальный платёж в месяц" htmlFor="pref-payment" hint="Банк не предложит вариант с платежом выше" error={invalid.payment ? invalidText : undefined}>
-          <MoneyInput id="pref-payment" value={prefs.max_payment_kopecks ?? undefined} invalid={invalid.payment} onChange={amountField("payment", "max_payment_kopecks")} />
+        <Field label="Максимальный платёж в месяц" htmlFor="pref-payment" hint="Банк не предложит вариант с платежом выше" error={paymentError}>
+          <MoneyInput id="pref-payment" value={payment ?? undefined} invalid={!!paymentError} onChange={setPayment} />
         </Field>
-        <Field label="Минимальная сумма" htmlFor="pref-min" hint="Без неё банк не станет уменьшать сумму" error={invalid.min ? invalidText : undefined}>
-          <MoneyInput id="pref-min" value={prefs.minimum_useful_amount_kopecks ?? undefined} invalid={invalid.min} onChange={amountField("min", "minimum_useful_amount_kopecks")} />
+        <Field label="Минимальная сумма" htmlFor="pref-min" hint="Без неё банк не станет уменьшать сумму" error={minimumError}>
+          <MoneyInput id="pref-min" value={minimum ?? undefined} invalid={!!minimumError} onChange={setMinimum} />
         </Field>
-        <Field label="Срок не больше, месяцев" htmlFor="pref-term">
-          <input
+        <Field label="Срок не больше, месяцев" htmlFor="pref-term" error={term.error}>
+          <BoundedInput
             id="pref-term"
-            type="number"
-            min={1}
-            value={prefs.max_term_months ?? ""}
-            onChange={(e) => {
-              const n = e.target.value === "" ? undefined : Number(e.target.value);
-              set({ max_term_months: n && Number.isSafeInteger(n) && n > 0 ? n : undefined });
-            }}
+            inputMode="numeric"
+            digitsOnly
+            limit={String(MAX_PREFERENCE_TERM).length}
+            value={termText}
+            aria-invalid={!!term.error}
+            onChange={(e) => setTermText(e.target.value)}
           />
         </Field>
       </div>
-      {prefs.minimum_useful_amount_kopecks && amountKopecks && prefs.minimum_useful_amount_kopecks > amountKopecks && (
-        <p className="field-error">Минимальная сумма больше запрошенной — уменьшите её.</p>
-      )}
     </div>
   );
 }

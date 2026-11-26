@@ -23,6 +23,13 @@ export function latestDocuments(documents: readonly DocumentMetadata[]): Documen
 
 export const PURPOSE_DESCRIPTION_MAX = 1000;
 export const INFO_REQUEST_MESSAGE_MAX = 1000;
+export const BANK_DECISION_COMMENT_MAX = 2000;
+export const BANK_PUBLIC_REASON_MAX = 500;
+export const CANCEL_REASON_MAX = 500;
+
+export function isBoundedText(text: unknown, max: number): text is string {
+  return typeof text === "string" && !/[\u0000\uD800-\uDFFF]/u.test(text) && (text.length <= max || [...text].length <= max);
+}
 
 export function limitCodePoints(text: string, max: number): string {
   return text.length <= max ? text : [...text].slice(0, max).join("");
@@ -30,7 +37,13 @@ export function limitCodePoints(text: string, max: number): string {
 
 export function validatePurposeDescription(purpose: string | undefined, description: string | undefined): string | null {
   const text = description ?? "";
+  if (/[\u0000\uD800-\uDFFF]/u.test(text)) return "В пояснении есть недопустимый символ.";
   if ([...text].length > PURPOSE_DESCRIPTION_MAX) return `Не больше ${PURPOSE_DESCRIPTION_MAX} символов.`;
   if (purpose === "OTHER" && text.trim() === "") return "Опишите, на что пойдут деньги.";
   return null;
+}
+
+// Length limits apply to the entire raw edit, never a truncated numeric prefix.
+export function acceptsRawInput(value: string, limit: number, digitsOnly = false): boolean {
+  return value.length <= limit && (!digitsOnly || /^\d*$/.test(value));
 }

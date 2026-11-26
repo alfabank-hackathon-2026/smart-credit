@@ -1,0 +1,19 @@
+.case-head > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.case-main .audit p {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.case-main .assistant-text {
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 481px) {
+  .filters.bank-queue-filters {
+    grid-template-columns: repeat(3, minmax(0, 220px));
+  }
+}

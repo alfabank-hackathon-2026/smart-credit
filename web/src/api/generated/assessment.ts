@@ -722,8 +722,11 @@ export interface components {
             /** Format: int64 */
             assessment_generation: number;
             case_status: string;
-            /** @enum {string} */
-            freshness: "PENDING" | "CURRENT" | "STALE";
+            /**
+             * @description NOT_RUN means no assessment exists for this revision and the case is outside automatic processing.
+             * @enum {string}
+             */
+            freshness: "PENDING" | "CURRENT" | "STALE" | "NOT_RUN";
             assessment: components["schemas"]["Result"] | null;
             baseline_v1: components["schemas"]["BaselineV1"] | null;
         };

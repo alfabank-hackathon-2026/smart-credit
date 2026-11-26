@@ -23,9 +23,25 @@ test("a credit need preserves optional payment and amount as kopecks", () => {
   assert.ok(normalizeNeed({ term: "", amount: 100_000, minimum: 100_001 }).errors.minimum);
 });
 
+test("a credit need allows terms up to 120 months", () => {
+  assert.equal(normalizeNeed({ term: "120" }).fields.requested_term_months, 120);
+  for (const term of ["121", "369999999"]) {
+    const result = normalizeNeed({ term });
+    assert.equal(result.fields.requested_term_months, undefined);
+    assert.match(result.errors.term, /120 месяцев/);
+  }
+});
+
 test("selection requires explicit transfer only when the draft product changes", () => {
   assert.deepEqual(recommendationChoice("same", "same", false), { productId: "same" });
   assert.deepEqual(recommendationChoice("new", undefined, false), { productId: "new" });
   assert.equal(recommendationChoice("new", "old", false), undefined);
   assert.deepEqual(recommendationChoice("new", "old", true), { productId: "new", move: true });
+});
+
+test("need description is validated before trimming, just like the API", () => {
+  assert.ok(normalizeNeed({ term: "", description: " ".repeat(1001) }).errors.description);
+  assert.ok(normalizeNeed({ term: "", description: "🌿".repeat(1001) }).errors.description);
+  assert.ok(normalizeNeed({ term: "", description: "\ud800" }).errors.description);
+  assert.equal(normalizeNeed({ term: "", description: "🌿".repeat(1000) }).errors.description, undefined);
 });

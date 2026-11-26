@@ -4,9 +4,11 @@ import { ApiError, call } from "../api/problem";
 import { systemMessage } from "../lib/presentation";
 import type { HelpContext, HelpResponse, HelpSelectionRequest } from "../api/types";
 import { tidyBlocks } from "../lib/helpBlocks";
+import { isBoundedText, limitCodePoints } from "../lib/applicationValidation";
 import { ErrorNote, useAction } from "./ui";
 
 type Mode = HelpSelectionRequest["mode"];
+const QUESTION_MAX_LENGTH = 1000;
 
 export const clientModes: { mode: Mode; label: string }[] = [
   { mode: "NEXT_STEP", label: "Что делать дальше" },
@@ -32,6 +34,11 @@ const actionAnchor: Record<string, string> = {
   ACTION_KIND_OPEN_TIMELINE: "timeline",
 };
 
+function actionTarget(kind: string | undefined) {
+  const anchor = kind ? actionAnchor[kind] : undefined;
+  return anchor ? document.getElementById(anchor) : null;
+}
+
 const modeTargets: Partial<Record<Mode, { kind: string; min: number; max: number; missing: string }>> = {
   COMPARE_OPTIONS: { kind: "TARGET_KIND_OPTION", min: 2, max: 3, missing: "Для сравнения нужно хотя бы два рассчитанных варианта." },
   REQUIREMENT: { kind: "TARGET_KIND_REQUIREMENT", min: 1, max: 1, missing: "Сейчас банк не запрашивает документов." },
@@ -56,6 +63,7 @@ export function HelpPanel({ applicationId, audience, modes, onOpenProfile }: Pro
   }
 
   async function ask(mode: Mode, text?: string) {
+    if (act.busy) return;
     const response = await act.run(async () => {
       const send = async () => {
         const c = await context();
@@ -84,13 +92,23 @@ export function HelpPanel({ applicationId, audience, modes, onOpenProfile }: Pro
         throw e;
       }
     });
-    if (response) setAnswer({ mode, response });
+    if (response) {
+      const actions = (response.actions ?? []).filter((action) =>
+        action.kind === "ACTION_KIND_OPEN_PROFILE" ? Boolean(onOpenProfile) : actionTarget(action.kind) !== null,
+      );
+      setAnswer({ mode, response: { ...response, actions } });
+    }
   }
 
   function open(kind: string | undefined) {
     if (kind === "ACTION_KIND_OPEN_PROFILE") return onOpenProfile?.();
-    const anchor = kind ? actionAnchor[kind] : undefined;
-    if (anchor) document.getElementById(anchor)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const target = actionTarget(kind);
+    if (target) {
+      const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+      if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ behavior, block: "start" });
+    }
   }
 
   const response = answer?.response;
@@ -112,14 +130,14 @@ export function HelpPanel({ applicationId, audience, modes, onOpenProfile }: Pro
         className="helper-question"
         onSubmit={(e) => {
           e.preventDefault();
-          if (question.trim()) void ask("QUESTION", question.trim());
+          if (question.trim() && isBoundedText(question, QUESTION_MAX_LENGTH)) void ask("QUESTION", question.trim());
         }}
       >
         <label className="visually-hidden" htmlFor={`helper-q-${audience}`}>
           Свой вопрос
         </label>
-        <input id={`helper-q-${audience}`} placeholder={audience === "client" ? "Спросите о своей заявке, например: почему сумма меньше?" : "Вопрос по делу, например: что сильнее всего снижает сумму?"} maxLength={300} value={question} onChange={(e) => setQuestion(e.target.value)} />
-        <button className="btn btn-secondary btn-sm" disabled={act.busy || !question.trim()}>
+        <input id={`helper-q-${audience}`} placeholder={audience === "client" ? "Спросите о своей заявке, например: почему сумма меньше?" : "Вопрос по делу, например: что сильнее всего снижает сумму?"} maxLength={2 * QUESTION_MAX_LENGTH} value={question} onChange={(e) => setQuestion(limitCodePoints(e.target.value, QUESTION_MAX_LENGTH))} />
+        <button className="btn btn-secondary btn-sm" disabled={act.busy || !question.trim() || !isBoundedText(question, QUESTION_MAX_LENGTH)}>
           Спросить
         </button>
       </form>

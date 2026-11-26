@@ -101,9 +101,11 @@ function LiveAssistanceStart({ draftId, initial, refs }: { draftId?: string; ini
 
   return (
     <AssistanceRequestStart draftId={draftId} initial={initial} request={request}>
-      {!draftId && refs.length > 0 && (
+      {!draftId && (
         <section className="panel assistance-panel">
           <h2>Мои запросы</h2>
+          <p className="muted">Здесь только ссылки, сохранённые в этом браузере в текущей сессии. После выхода история очищается. Ранее созданный запрос можно открыть по его сохранённой ссылке; если ссылки нет, обратитесь в банк.</p>
+          {refs.length === 0 && <p>В этой сессии нет сохранённых ссылок.</p>}
           <ul className="assistance-history">
             {refs.map((ref) => (
               <li key={ref.id}>

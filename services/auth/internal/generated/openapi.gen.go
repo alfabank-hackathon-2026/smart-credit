@@ -127,8 +127,11 @@ type JwksKeysUse string
 
 // LoginRequest defines model for LoginRequest.
 type LoginRequest struct {
-	Email    openapi_types.Email `json:"email"`
-	Password string              `json:"password"`
+	// Email Не более 254 байт UTF-8 без крайних пробелов.
+	Email openapi_types.Email `json:"email"`
+
+	// Password Весь JSON-запрос ограничен 64 КиБ.
+	Password string `json:"password"`
 }
 
 // BadRequest defines model for BadRequest.

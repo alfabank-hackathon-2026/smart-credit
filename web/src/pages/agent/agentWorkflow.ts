@@ -32,7 +32,9 @@ export function missingNeedFields(need: NeedFields): string[] {
 }
 
 export function awaitingPackage(row: AssistanceCase): boolean {
-  return row.changeSet?.status === "AWAITING_CLIENT" && row.changeSet.applicationVersion === row.application?.version;
+  return row.changeSet?.status === "AWAITING_CLIENT"
+    && row.changeSet.applicationVersion === row.application?.version
+    && row.changeSet.requestId === row.application?.infoRequest?.id;
 }
 
 export function agentStatus(row: AssistanceCase, now: number): AssistanceCase["stage"] | "WAITING_CLIENT" | "WAITING_BANK" {

@@ -4,8 +4,8 @@ const W = 760;
 const H = 260;
 const PAD = { top: 16, right: 12, bottom: 34, left: 64 };
 
-const monthFmt = new Intl.DateTimeFormat("ru-RU", { month: "short" });
-const yearFmt = new Intl.DateTimeFormat("ru-RU", { year: "2-digit" });
+const monthFmt = new Intl.DateTimeFormat("ru-RU", { month: "short", timeZone: "UTC" });
+const yearFmt = new Intl.DateTimeFormat("ru-RU", { year: "2-digit", timeZone: "UTC" });
 
 function periodLabel(period: string): string {
   const d = new Date(`${period.slice(0, 7)}-01T00:00:00Z`);
@@ -135,6 +135,14 @@ export function CashFlowChart({ history, base, stress, showPayments = true, capt
           )}
         </svg>
       </div>
+      <details className="cashflow-details">
+        <summary>Точные суммы по месяцам</summary>
+        <div className="table-wrap"><table className="cases monthly-table">
+          <caption>{caption}, ₽</caption>
+          <thead><tr><th scope="col">Месяц</th><th scope="col">Тип</th><th scope="col">Поток</th>{hasPayments && <th scope="col">Платежи</th>}{hasStress && <th scope="col">Стресс</th>}</tr></thead>
+          <tbody>{months.map(month => <tr key={month.period + month.kind}><th scope="row">{periodLabel(month.period)}</th><td>{month.kind === "fact" ? "Факт" : "Прогноз"}</td><td>{tooltipMoney(month.cfads)}</td>{hasPayments && <td>{month.payment === null ? "—" : tooltipMoney(month.payment)}</td>}{hasStress && <td>{month.stress === null ? "—" : tooltipMoney(month.stress)}</td>}</tr>)}</tbody>
+        </table></div>
+      </details>
     </figure>
   );
 }

@@ -103,7 +103,7 @@ func (u *UseCase) Execute(ctx context.Context, input Input) (model.Case, error) 
 			text, err := u.assistant.Explain(ctx, facts)
 			if err == nil {
 				text = strings.TrimSpace(text)
-				if text != "" && utf8.RuneCountInString(text) <= 1000 {
+				if text != "" && !strings.ContainsRune(text, '\x00') && utf8.RuneCountInString(text) <= 1000 {
 					input.ClientText = text
 				}
 			}
@@ -126,10 +126,10 @@ func Validate(in Input) error {
 	if in.CaseID == uuid.Nil || in.AnalystID == uuid.Nil || in.IdempotencyKey == uuid.Nil || in.ExpectedVersion < 1 {
 		return bad("invalid case, analyst, key or version")
 	}
-	if strings.TrimSpace(in.Comment) == "" || utf8.RuneCountInString(in.Comment) > 2000 {
+	if strings.TrimSpace(in.Comment) == "" || strings.ContainsRune(in.Comment, '\x00') || utf8.RuneCountInString(in.Comment) > 2000 {
 		return bad("comment must contain 1–2000 characters")
 	}
-	if utf8.RuneCountInString(in.PublicReason) > 500 {
+	if strings.ContainsRune(in.PublicReason, '\x00') || utf8.RuneCountInString(in.PublicReason) > 500 {
 		return bad("public_reason exceeds 500 characters")
 	}
 	switch in.Outcome {
@@ -160,7 +160,7 @@ func Validate(in Input) error {
 
 func validateInfoRequest(request *InfoRequest) error {
 	bad := func(message string) error { return fmt.Errorf("%w: %s", ErrValidation, message) }
-	if strings.TrimSpace(request.Message) == "" || utf8.RuneCountInString(request.Message) > 1000 {
+	if strings.TrimSpace(request.Message) == "" || strings.ContainsRune(request.Message, '\x00') || utf8.RuneCountInString(request.Message) > 1000 {
 		return bad("info_request.message must contain 1–1000 characters")
 	}
 	if request.V2 {

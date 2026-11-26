@@ -202,7 +202,7 @@ func (r *Repository) applyV2InfoProvided(ctx context.Context, q transaction.Quer
 		return false, ErrInfoProvidedConflict
 	}
 	var version int64
-	err = q.QueryRow(ctx, updateCaseFromV2InfoQuery, input.ApplicationID, input.CompanyINN, input.CompanyName, string(input.CompanyJSON), string(input.FormJSON), string(merged), input.AmountKopecks, input.TermMonths, input.PurposeTag, input.AggregateVersion, status, nullableReason(publicReason), reason).Scan(&version)
+	err = q.QueryRow(ctx, updateCaseFromV2InfoQuery, input.ApplicationID, input.CompanyINN, input.CompanyName, string(input.CompanyJSON), string(input.FormJSON), string(merged), input.AmountKopecks, input.TermMonths, input.PurposeTag, input.AggregateVersion, status, nullableReason(publicReason), reason, input.RequestID).Scan(&version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, ErrInfoProvidedConflict
 	}
@@ -292,7 +292,7 @@ func (r *Repository) manualV2Info(ctx context.Context, q transaction.Queryer, in
 		return false, ErrInfoProvidedConflict
 	}
 	var version int64
-	err = q.QueryRow(ctx, markV2InfoManualQuery, input.ApplicationID, input.AggregateVersion, publicReason, reason).Scan(&version)
+	err = q.QueryRow(ctx, markV2InfoManualQuery, input.ApplicationID, input.AggregateVersion, publicReason, reason, input.RequestID).Scan(&version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, ErrInfoProvidedConflict
 	}

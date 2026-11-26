@@ -46,6 +46,16 @@ EXPOSE 8080
 
 ENTRYPOINT ["/usr/local/bin/service"]
 
+FROM runtime-base AS client
+
+COPY --from=builder /out/service /usr/local/bin/service
+
+USER app
+
+EXPOSE 8080
+
+ENTRYPOINT ["/usr/local/bin/service"]
+
 FROM runtime-base AS service
 
 COPY --from=builder /out/service /usr/local/bin/service

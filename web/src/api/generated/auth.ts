@@ -140,8 +140,12 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         LoginRequest: {
-            /** Format: email */
+            /**
+             * Format: email
+             * @description Не более 254 байт UTF-8 без крайних пробелов.
+             */
             email: string;
+            /** @description Весь JSON-запрос ограничен 64 КиБ. */
             password: string;
         };
         AccessTokenResponse: {

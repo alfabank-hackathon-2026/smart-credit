@@ -70,17 +70,21 @@ components:
           type: integer
           format: int64
           minimum: 1
+          maximum: 9007199254740991
         requested_term_months:
           type: integer
           minimum: 1
+          maximum: 2147483647
         max_payment_kopecks:
           type: integer
           format: int64
           minimum: 1
+          maximum: 9007199254740991
         minimum_useful_amount_kopecks:
           type: integer
           format: int64
           minimum: 1
+          maximum: 9007199254740991
       description: Неполная потребность допустима. Отсутствующее поле опускается,
         нулём не заменяется. Денежные значения — RUB. Финансовые поля не входят в
         события первого участка.
@@ -98,17 +102,21 @@ components:
           type: integer
           format: int64
           minimum: 1
+          maximum: 9007199254740991
         requested_term_months:
           type: integer
           minimum: 1
+          maximum: 120
         max_payment_kopecks:
           type: integer
           format: int64
           minimum: 1
+          maximum: 9007199254740991
         minimum_useful_amount_kopecks:
           type: integer
           format: int64
           minimum: 1
+          maximum: 9007199254740991
       description: 'Пустой объект допустим: потребность можно уточнить позже.'
     AssistanceRequest:
       type: object

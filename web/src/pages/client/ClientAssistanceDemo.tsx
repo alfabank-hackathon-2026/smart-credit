@@ -5,6 +5,7 @@ import type { AssistanceCase, ChangeSet, NeedFields, PackagePatch, PackageReview
 import { demoAssistance, useAssistanceCases } from "../../assistance/useDemo";
 import { useSession } from "../../auth/session";
 import { ErrorNote, Field, Loading, useAction } from "../../components/ui";
+import { isBoundedText, limitCodePoints } from "../../lib/applicationValidation";
 import { caseNumber, dateTime, money, months, rate, rub } from "../../lib/format";
 import { documentLabel, purposeLabel } from "../../lib/labels";
 import { productName } from "../../lib/presentation";
@@ -347,13 +348,16 @@ function PackageConfirmation({ item, change, canSubmit, refresh }: { item: Assis
 
 function ReturnForm({ id, busy, submit, cancel }: { id: string; busy: boolean; submit: (comment: string) => void; cancel: () => void }) {
   const [comment, setComment] = useState("");
+  const commentMax = 1000;
+  const valid = !!comment.trim() && isBoundedText(comment, commentMax);
   return (
-    <form className="assistance-confirm" onSubmit={(event) => { event.preventDefault(); if (comment.trim() && !busy) submit(comment.trim()); }}>
-      <Field htmlFor={id} label="Что нужно поправить">
-        <textarea id={id} rows={2} maxLength={1000} required disabled={busy} value={comment} onChange={(e) => setComment(e.target.value)} />
+    <form className="assistance-confirm" onSubmit={(event) => { event.preventDefault(); if (valid && !busy) submit(comment.trim()); }}>
+      <Field htmlFor={id} label="Что нужно поправить" error={comment && !isBoundedText(comment, commentMax) ? "Проверьте комментарий, в нём должно быть до 1000 символов." : undefined}>
+        <textarea id={id} rows={2} maxLength={commentMax * 2} required disabled={busy} value={comment}
+          onChange={(e) => setComment(limitCodePoints(e.target.value, commentMax))} />
       </Field>
       <div className="form-actions">
-        <button type="submit" className="btn btn-secondary" disabled={busy || !comment.trim()}>Отправить на доработку</button>
+        <button type="submit" className="btn btn-secondary" disabled={busy || !valid}>Отправить на доработку</button>
         <button type="button" className="btn btn-quiet" disabled={busy} onClick={cancel}>Отмена</button>
       </div>
     </form>

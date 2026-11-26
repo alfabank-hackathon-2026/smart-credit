@@ -373,7 +373,7 @@ func (r *Repository) applyInfoProvided(ctx context.Context, q transaction.Querye
 	err = q.QueryRow(ctx, updateCaseFromInfoQuery,
 		input.ApplicationID, input.CompanyINN, input.CompanyName,
 		string(input.CompanyJSON), string(input.FormJSON), string(input.DocumentsJSON),
-		input.AmountKopecks, input.TermMonths, input.PurposeTag, input.AggregateVersion).Scan(&version)
+		input.AmountKopecks, input.TermMonths, input.PurposeTag, input.AggregateVersion, input.RequestID).Scan(&version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, ErrInfoProvidedConflict
 	}

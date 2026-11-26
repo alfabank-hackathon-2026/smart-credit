@@ -342,4 +342,5 @@ export const freshnessLabel: Record<string, string> = {
   CURRENT: "Актуально",
   PENDING: "Обновляется",
   STALE: "Устарело",
+  NOT_RUN: "Расчёта нет",
 };

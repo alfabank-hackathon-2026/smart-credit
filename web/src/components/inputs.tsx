@@ -1,56 +1,123 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type InputHTMLAttributes } from "react";
 import { clientApi } from "../api/http";
 import { ApiError, call } from "../api/problem";
 import type { DocumentMetadata, DocumentType, LegalForm, Requirement } from "../api/types";
-import { date, dateTime, parseRubles, rublesInput } from "../lib/format";
+import { DOCUMENT_ACCEPT, documentMetadataError } from "../assistance/documentUpload";
+import { acceptsRawInput } from "../lib/applicationValidation";
+import { date, dateTime, MONEY_INPUT_MAX_LENGTH, parseRubles, readRubles, rublesInput, type MoneyInputIssue } from "../lib/format";
 import { documentSource } from "../lib/external";
 import { documentHint, documentLabel } from "../lib/labels";
-import { uuid } from "../lib/util";
+import { makeIntent, type Intent } from "../lib/util";
 import { ErrorNote, Select, useAction } from "./ui";
+
+type BoundedInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "maxLength" | "type"> & {
+  limit: number;
+  digitsOnly?: boolean;
+};
+
+// A native maxlength can silently truncate a pasted number into a different valid number.
+// Keep the previous value instead, including for drag/drop and autofill.
+export function BoundedInput({ limit, digitsOnly, onChange, onPaste, id, "aria-describedby": describedBy, ...props }: BoundedInputProps) {
+  const [rejected, setRejected] = useState<"limit" | "multiline">();
+  const note = rejected && props["aria-invalid"] !== true ? `${id}-limit-note` : undefined;
+  return <>
+    <input {...props} id={id} type="text" aria-describedby={[describedBy, note].filter(Boolean).join(" ") || undefined}
+      onPaste={(event) => {
+        onPaste?.(event);
+        if (!event.defaultPrevented && /[\r\n]/.test(event.clipboardData.getData("text"))) {
+          event.preventDefault();
+          setRejected("multiline");
+        }
+      }}
+      onChange={(event) => {
+        const value = event.currentTarget.value;
+        if (!acceptsRawInput(value, limit, digitsOnly)) {
+          setRejected("limit");
+          return;
+        }
+        setRejected(undefined);
+        onChange?.(event);
+      }} />
+    {note && <p id={note} className="field-error" role="status">
+      {rejected === "multiline" ? "Вставьте значение одной строкой." : digitsOnly ? `Введите не более ${limit} цифр.` : `Допустимо не более ${limit} символов.`} Значение не изменено.
+    </p>}
+  </>;
+}
+
+export const TERM_INPUT_LIMIT = 10;
 
 type MoneyInputProps = {
   id: string;
   value: number | undefined;
-  onChange: (kopecks: number | null | undefined) => void;
+  onChange: (kopecks: number | null | undefined, issue?: MoneyInputIssue) => void;
   allowNegative?: boolean;
   disabled?: boolean;
   invalid?: boolean;
+  "aria-invalid"?: InputHTMLAttributes<HTMLInputElement>["aria-invalid"];
   "aria-describedby"?: string;
 };
 
-export function MoneyInput({ id, value, onChange, allowNegative, disabled, invalid, "aria-describedby": describedBy }: MoneyInputProps) {
+export function MoneyInput({ id, value, onChange, allowNegative, disabled, invalid, "aria-invalid": ariaInvalid, "aria-describedby": describedBy }: MoneyInputProps) {
   const [text, setText] = useState(rublesInput(value));
+  const [rejected, setRejected] = useState<"limit" | "multiline">();
   const focused = useRef(false);
   useEffect(() => {
-    if (!focused.current) setText(rublesInput(value));
+    if (!focused.current) {
+      setText(rublesInput(value));
+      setRejected(undefined);
+    }
   }, [value]);
+  const pasteHint = rejected && !invalid ? `${id}-paste-note` : undefined;
+  const description = [describedBy, pasteHint].filter(Boolean).join(" ") || undefined;
   return (
-    <div className="input-affix">
-      <input
-        id={id}
-        inputMode="decimal"
-        autoComplete="off"
-        value={text}
-        disabled={disabled}
-        aria-invalid={invalid || undefined}
-        aria-describedby={describedBy}
-        onFocus={() => (focused.current = true)}
-        onBlur={() => {
-          focused.current = false;
-          const parsed = parseRubles(text, allowNegative);
-          if (parsed !== null) setText(rublesInput(parsed));
-        }}
-        onChange={(e) => {
-          setText(e.target.value);
-          onChange(e.target.value.trim() === "" ? undefined : parseRubles(e.target.value, allowNegative));
-        }}
-      />
-      <span aria-hidden>₽</span>
-    </div>
+    <>
+      <div className="input-affix">
+        <input
+          id={id}
+          inputMode="decimal"
+          autoComplete="off"
+          value={text}
+          disabled={disabled}
+          aria-invalid={invalid || ariaInvalid || undefined}
+          aria-describedby={description}
+          onPaste={(event) => {
+            const { value, selectionStart, selectionEnd } = event.currentTarget;
+            const selectedLength = (selectionEnd ?? 0) - (selectionStart ?? 0);
+            const pasted = event.clipboardData.getData("text");
+            if (/[\r\n]/.test(pasted)) {
+              event.preventDefault();
+              setRejected("multiline");
+            } else if (value.length - selectedLength + pasted.length > MONEY_INPUT_MAX_LENGTH) {
+              event.preventDefault();
+              setRejected("limit");
+            }
+          }}
+          onFocus={() => (focused.current = true)}
+          onBlur={() => {
+            focused.current = false;
+            const parsed = parseRubles(text, allowNegative);
+            if (parsed !== null) setText(rublesInput(parsed));
+          }}
+          onChange={(e) => {
+            if (!acceptsRawInput(e.target.value, MONEY_INPUT_MAX_LENGTH)) {
+              setRejected("limit");
+              return;
+            }
+            setRejected(undefined);
+            setText(e.target.value);
+            const result = e.target.value.trim() === "" ? undefined : readRubles(e.target.value, allowNegative);
+            if (typeof result === "string") onChange(null, result);
+            else onChange(result);
+          }}
+        />
+        <span aria-hidden>₽</span>
+      </div>
+      {pasteHint && <p id={pasteHint} className="field-error" role="status">
+        {rejected === "multiline" ? "Вставьте сумму одной строкой." : "Сумма слишком длинная."} Значение не изменено.
+      </p>}
+    </>
   );
 }
-
-const MAX_FILE = 5 * 1024 * 1024;
 
 type UploadProps = {
  beforeUpload?: () => Promise<boolean>;
@@ -86,21 +153,22 @@ export function DocumentSlot({ applicationId, type, requirement, legalForm, docu
   const done = attached.length > 0 || requirement?.status === "PROVIDED";
   const source = docType ? documentSource(docType, legalForm) : null;
 
-  async function send(file: File) {
-    if (!docType) return;
-    if (file.size === 0) {
-      upload.setError(new ApiError(422, "Файл пустой. Выберите документ с содержимым."));
+  const attempt = useRef<{ file: File; scope: string; intent: Intent } | null>(null);
+  const scope = JSON.stringify([applicationId, docType, requirement?.id, requirement?.period]);
+  async function send(file: File, retry = false) {
+    if (!docType || upload.busy) return;
+    if (!retry) attempt.current = null;
+    const metadataError = documentMetadataError(file);
+    if (metadataError) {
+      upload.setError(new ApiError(422, metadataError));
       return;
     }
-    if (file.size > MAX_FILE) {
-      upload.setError(new ApiError(413, "Файл больше 5 МБ. Выберите файл поменьше."));
-      return;
-    }
+    if (!retry || !attempt.current || attempt.current.scope !== scope) attempt.current = { file, scope, intent: makeIntent() };
+    const intent = attempt.current.intent;
     const doc = await upload.run(async () => {
       if (beforeUpload && !(await beforeUpload())) throw new ApiError(409, "Сначала сохраните изменения заявки.");
-      return call(
-        clientApi.POST("/client/applications/{application_id}/documents", {
-          params: { path: { application_id: applicationId }, header: { "Idempotency-Key": uuid() } },
+      return intent.send((key) => call(clientApi.POST("/client/applications/{application_id}/documents", {
+          params: { path: { application_id: applicationId }, header: { "Idempotency-Key": key } },
           body: { document_type: docType, file: file as unknown as string },
           bodySerializer: () => {
             const form = new FormData();
@@ -116,9 +184,9 @@ export function DocumentSlot({ applicationId, type, requirement, legalForm, docu
             return form;
           },
         }),
-      );
+      ));
     });
-    if (doc) onUploaded(doc);
+    if (doc) { attempt.current = null; onUploaded(doc); }
   }
 
   return (
@@ -161,7 +229,7 @@ export function DocumentSlot({ applicationId, type, requirement, legalForm, docu
             </span>
           ))}
         </div>
-        {upload.error ? <ErrorNote error={upload.error} /> : null}
+        {upload.error ? <ErrorNote error={upload.error} onRetry={attempt.current?.scope === scope ? () => { const current = attempt.current; if (current) void send(current.file, true); } : undefined} /> : null}
       </div>
       {enabled && docType && (
         <>
@@ -169,7 +237,7 @@ export function DocumentSlot({ applicationId, type, requirement, legalForm, docu
             ref={input}
             type="file"
             hidden
-            accept=".pdf,.png,.jpg,.jpeg,.xlsx,.xls,.csv,.txt,.doc,.docx"
+            accept={DOCUMENT_ACCEPT}
             onChange={(e) => {
               const file = e.target.files?.[0];
               e.target.value = "";

@@ -1,6 +1,6 @@
 import { ApiError } from "../api/problem";
 import type { CurrentUser, DocumentMetadata, DocumentType, Product } from "../api/types";
-import { PURPOSE_DESCRIPTION_MAX, validatePurposeDescription } from "../lib/applicationValidation";
+import { PURPOSE_DESCRIPTION_MAX, isBoundedText, validatePurposeDescription } from "../lib/applicationValidation";
 import { uuid } from "../lib/util";
 import {
   AGENT_CAPACITY, ASSIGNMENT_WINDOW_MS, type AssistanceApplication, type AssistanceCase,
@@ -8,7 +8,9 @@ import {
   type PackageReview, type ProductChoice, type ProductMatch, type RecommendationInput,
 } from "../assistance/model";
 import { assignmentStage, changeSetStatus, needFromForm, occupiesAgentSlot } from "../assistance/rules";
+import { documentFileName, documentUploadError } from "../assistance/documentUpload";
 import { misfit } from "../lib/productFit";
+import { MAX_NEED_TERM_MONTHS } from "../pages/client/clientAssistanceState";
 
 export type StoredAssistance = Omit<AssistanceCase, "application" | "agentName"> & {
   applicationId?: string;
@@ -78,19 +80,20 @@ function validateNeed(need: NeedFields) {
   if (numeric.some(value => value !== undefined && (!Number.isSafeInteger(value) || value <= 0))) {
     throw invalid("Сумма, срок и платёж должны быть положительными.");
   }
-  if ((need.requested_term_months ?? 0) > 2_147_483_647 ||
-      (need.minimum_useful_amount_kopecks ?? 0) > (need.requested_amount_kopecks ?? Infinity)) {
-    throw invalid("Проверьте срок и минимальную сумму кредита.");
+  if ((need.requested_term_months ?? 0) > MAX_NEED_TERM_MONTHS) {
+    throw invalid(`Укажите срок от 1 до ${MAX_NEED_TERM_MONTHS} месяцев.`);
   }
-  if ([...(need.purpose_description ?? "")].length > PURPOSE_DESCRIPTION_MAX) {
+  if ((need.minimum_useful_amount_kopecks ?? 0) > (need.requested_amount_kopecks ?? Infinity)) {
+    throw invalid("Минимальная сумма не может быть больше запрошенной.");
+  }
+  if (!isBoundedText(need.purpose_description ?? "", PURPOSE_DESCRIPTION_MAX)) {
     throw invalid("Пояснение цели должно содержать не больше 1000 символов.");
   }
 }
 
 function validateText(value: string, label: string) {
-  const text = value.trim();
-  if (!text || [...text].length > 1000) throw invalid(label + " должно содержать от 1 до 1000 символов.");
-  return text;
+  if (!isBoundedText(value, 1000) || !value.trim()) throw invalid(label + " должно содержать от 1 до 1000 символов.");
+  return value.trim();
 }
 
 function applicationFields(application: AssistanceApplication): PackagePatch {
@@ -269,7 +272,7 @@ export function createAssistanceCommands(data: DemoData) {
       if (user.role === "CLIENT") return data.records().filter(item => item.orgId === user.organization?.id).map(item => project(item, "CLIENT"));
       return data.records().flatMap(item => {
         if (item.agentId === user.id) return [project(item, "AGENT")];
-        const previous = item.priorAttempts?.find(attempt => attempt.agentId === user.id);
+        const previous = item.priorAttempts?.slice().reverse().find(attempt => attempt.agentId === user.id);
         return previous ? [project({ ...item, ...previous, closeReason: undefined, coins: [] }, "AGENT")] : [];
       });
     },
@@ -398,6 +401,11 @@ export function createAssistanceCommands(data: DemoData) {
     },
     savePackage(id: string, applicationVersion: number, patch: PackagePatch, publish: boolean, version?: number) {
       const { record, next } = preparePackage(id, applicationVersion, version);
+      if (patch.purposeDescription !== undefined || (publish && patch.purpose !== undefined)) {
+        const purpose = publish ? patch.purpose ?? next.before.purpose : undefined;
+        const error = validatePurposeDescription(purpose, patch.purposeDescription ?? next.before.purposeDescription);
+        if (error) throw invalid(error);
+      }
       next.patch = patch;
       if (publish) {
         if (next.context === "SUBMISSION" &&
@@ -410,16 +418,15 @@ export function createAssistanceCommands(data: DemoData) {
       return storePackage(record, next);
     },
     async uploadPackageDocument(id: string, applicationVersion: number, type: DocumentType, file: File, version?: number) {
-      if (file.size === 0 || file.size > 5 * 1024 * 1024) throw invalid("Выберите непустой файл размером до 5 МБ.");
-      if (!/\.(pdf|png|jpe?g|xlsx?|csv|txt|docx?)$/i.test(file.name) || file.name.length > 255) {
-        throw invalid("Этот формат или имя файла не подходит.");
-      }
-      // Check access and versions again after reading the file.
-      preparePackage(id, applicationVersion, version);
+      const current = preparePackage(id, applicationVersion, version);
+      if (!current.application.documentTypes.includes(type)) throw invalid("Этот вид документа сейчас не требуется.");
+      const error = await documentUploadError(file);
+      if (error) throw invalid(error);
       const hash = await data.hash(file);
+      // Access and versions may have changed while the file was read.
       const { record, application, next } = preparePackage(id, applicationVersion, version);
       if (!application.documentTypes.includes(type)) throw invalid("Этот вид документа сейчас не требуется.");
-      const document: DocumentMetadata = { id: uuid(), document_type: type, file_name: file.name, uploaded_at: nowISO(), sha256: hash, is_mock: true };
+      const document: DocumentMetadata = { id: uuid(), document_type: type, file_name: documentFileName(file.name), uploaded_at: nowISO(), sha256: hash, is_mock: true };
       next.documents = [...next.documents.filter(item => item.document_type !== type), document];
       return storePackage(record, next);
     },

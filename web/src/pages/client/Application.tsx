@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { assessmentApi, clientApi, isMock } from "../../api/http";
+import { assessmentApi, clientApi, getSessionEpoch, isMock } from "../../api/http";
 import { ApiError, call } from "../../api/problem";
 import type { AssessmentPreferences, ApplicationFormPatch, DocumentMetadata, Requirement, ClientApplication, CompanyProfile, InfoField, Offer, Product, PurposeTag, TimelineEntry } from "../../api/types";
 import { useSession } from "../../auth/session";
-import { DocumentSlot, MoneyInput } from "../../components/inputs";
+import { DocumentSlot, MoneyInput, BoundedInput, TERM_INPUT_LIMIT } from "../../components/inputs";
 import { CompareBars, offerRows } from "../../components/Compare";
 import { ClientPipeline } from "../../components/Pipeline";
 import { Select, Badge, Dl, ErrorNote, Field, Loading, useAction, useNow, useTitle } from "../../components/ui";
 import { date, dateTime, money, moneyShort, monthlyPayment, months, rate, rub, timeLeft } from "../../lib/format";
 import { clientStatusLabel, clientStatusTone, documentLabel, infoFieldLabel, legalFormLabel, purposeLabel, purposeOrder, taxRegimeLabel } from "../../lib/labels";
-import { PURPOSE_DESCRIPTION_MAX, latestDocuments, validateInfoValue, validatePurposeDescription } from "../../lib/applicationValidation";
+import { CANCEL_REASON_MAX, PURPOSE_DESCRIPTION_MAX, isBoundedText, latestDocuments, limitCodePoints, validateInfoValue, validatePurposeDescription } from "../../lib/applicationValidation";
 import { usePolling, useIntent } from "../../lib/util";
+import { hasDraftConflict } from "./draftRecovery";
 import { forgetDraft, loadProducts, recallDraft, recallOffer, rememberDraft, rememberOffer } from "./products";
 import { HintsPanel, PreferencesSection, RequirementsSection } from "./DraftExtras";
 import { PurchaseGuidance } from "./PurchaseGuidance";
@@ -22,11 +23,26 @@ import { CreditRequestEditor } from "./CreditRequest";
 import { CreditTermsView, SecuritiesView } from "./CreditTerms";
 import { ApplicationAssistanceLink } from "./ApplicationAssistanceLink";
 import { assistanceHref } from "./clientAssistanceState";
+import { isCompanyReplyField, mergeRequestedProfile } from "./clientInfoReply";
 
 const settled = new Set(["DRAFT", "DISBURSED", "REJECTED", "CLOSED"]);
 
+function checkApplication(value: ClientApplication, id: string): ClientApplication {
+  if (value.id !== id || !Number.isSafeInteger(value.version) || typeof value.product_id !== "string" ||
+      !Object.hasOwn(clientStatusLabel, value.status) || !Array.isArray(value.documents) ||
+      !Array.isArray(value.allowed_actions) || !value.company || typeof value.company !== "object" ||
+      (value.form != null && (typeof value.form !== "object" || (value.form.amount != null && typeof value.form.amount.amount_kopecks !== "number")))) {
+    throw new ApiError(502, "Сервер вернул некорректную карточку заявки. Повторите позже.");
+  }
+  return value;
+}
+
 export function ApplicationPage() {
   const { id = "" } = useParams();
+  return <ApplicationDetails key={id} id={id} />;
+}
+
+function ApplicationDetails({ id }: { id: string }) {
   const [app, setApp] = useState<ClientApplication | null>(null);
   const [product, setProduct] = useState<Product | null>(null);
   const [productError, setProductError] = useState<unknown>(null);
@@ -37,7 +53,7 @@ export function ApplicationPage() {
   }, []);
 
   const fetchApp = useCallback(
-    () => call(clientApi.GET("/client/applications/{application_id}", { params: { path: { application_id: id } } })),
+    () => call(clientApi.GET("/client/applications/{application_id}", { params: { path: { application_id: id } } })).then(value => checkApplication(value, id)),
     [id],
   );
 
@@ -56,18 +72,21 @@ export function ApplicationPage() {
   }, [load]);
 
   const productId = app?.product_id;
-  const loadProduct = useCallback(() => {
+  const productRequest = useRef(0);
+  const loadProduct = useCallback((force = false) => {
+    const request = ++productRequest.current;
     if (!productId) return;
     setProductError(null);
-    loadProducts()
+    loadProducts(force)
       .then((items) => {
+        if (request !== productRequest.current) return;
         const found = items.find((p) => p.id === productId);
         setProduct(found ?? null);
         if (!found) setProductError(new ApiError(404, "Продукт этой заявки больше не в каталоге. Создайте заявку по другому продукту."));
       })
-      .catch(setProductError);
+      .catch((error) => { if (request === productRequest.current) setProductError(error); });
   }, [productId]);
-  useEffect(loadProduct, [loadProduct]);
+  useEffect(() => { loadProduct(); return () => { productRequest.current++; }; }, [loadProduct]);
 
   const waiting = !!app && (!settled.has(app.status) || !!app.pending_action || app.status === "DISBURSED" && !app.loan_id);
   useTitle(app ? `Заявка: ${clientStatusLabel[app.status].toLowerCase()}` : "Заявка");
@@ -99,14 +118,15 @@ export function ApplicationPage() {
         <Badge tone={clientStatusTone[app.status]}>{clientStatusLabel[app.status]}</Badge>
       </header>
 
+      {!isDraft && <ClientPipeline status={app.status} waiting={waiting} />}
       <ErrorNote error={error} onRetry={load} />
       {app.status === "DISBURSED" && !app.loan_id && <p role="status">Ожидаем синхронизацию данных обслуживания кредита.</p>}
       {app.loan_id && <p><Link className="btn btn-primary" to={`/cabinet/loans/${app.loan_id}`}>Перейти к обслуживанию кредита</Link></p>}
       {!!app.securities?.length && <section className="panel"><h2>Проверка обеспечения</h2><SecuritiesView securities={app.securities} /></section>}
       {isDraft ? (
         <>
-          <ErrorNote error={productError} onRetry={loadProduct} />
-          <DraftEditor app={app} product={product} onChange={apply} fetchApp={fetchApp} />
+          <ErrorNote error={productError} onRetry={() => loadProduct(true)} />
+          <DraftEditor key={app.id} app={app} product={product} onChange={apply} fetchApp={fetchApp} />
         </>
       ) : (
         <>
@@ -115,13 +135,9 @@ export function ApplicationPage() {
               <h2>{systemMessage(app.stage_label)}</h2>
               {!app.pending_action && app.next_action && <p className="next-action">{systemMessage(app.next_action)}</p>}
             </div>
-            <NextStep app={app} reload={load} onChange={apply} />
+            <NextStep app={app} product={product} reload={load} onChange={apply} />
           </section>
           <ApplicationAssistanceLink applicationId={app.id} />
-          <details className="panel summary application-progress">
-            <summary>Этапы заявки</summary>
-            <ClientPipeline status={app.status} waiting={waiting} />
-          </details>
           <AssessmentView app={app} />
           <Summary app={app} />
           <Timeline id={app.id} version={app.version} />
@@ -139,12 +155,12 @@ type StepProps = {
   fetchApp: () => Promise<ClientApplication>;
 };
 
-function NextStep({ app, onChange, reload }: Pick<StepProps, "app" | "onChange" | "reload">) {
+function NextStep({ app, product, onChange, reload }: Pick<StepProps, "app" | "product" | "onChange" | "reload">) {
   if (app.pending_action) return <Pending action={app.pending_action} />;
   return (
     <>
       {app.status === "NEEDS_INFO" && app.info_request && app.allowed_actions.includes("PROVIDE_INFO") && (
-        <InfoResponse key={app.info_request.id} app={app} onChange={onChange} reload={reload} />
+        <InfoResponse key={app.info_request.id} app={app} product={product?.version === app.product_version ? product : null} onChange={onChange} reload={reload} />
       )}
       {(app.allowed_actions.includes("ACCEPT_OFFER") || app.allowed_actions.includes("SIGN")) && <OfferStep app={app} reload={reload} />}
       {app.status === "DISBURSED" && (
@@ -183,31 +199,56 @@ type FormState = { amount: number | null | undefined; term: number | undefined; 
 
 function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "reload">) {
   const { user } = useSession();
-  const [form, setForm] = useState<FormState>(() => {
-    const saved = recallDraft(app.id);
-    return {
-      amount: app.form?.amount?.amount_kopecks ?? app.draft_fields?.amount?.amount_kopecks ?? saved.amount ?? undefined,
-      term: app.form?.term_months ?? app.draft_fields?.term_months ?? saved.term,
-      purpose: app.form?.purpose ?? app.draft_fields?.purpose ?? saved.purpose ?? (product?.purpose_tags.length === 1 ? product.purpose_tags[0] : undefined),
-      description: app.form?.purpose_description ?? app.draft_fields?.purpose_description ?? app.purpose_description ?? saved.description,
-    };
-  });
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [recovered] = useState(() => recallDraft(app.id));
+  const hasRecovered = !!(recovered.pendingPrefill || recovered.pendingPrefs);
+  const recoveredConflict = hasDraftConflict(recovered, app.version);
+  const matchingRecovery = recovered.baseVersion === app.version;
+  const [form, setForm] = useState<FormState>(() => ({
+    amount: recovered.pendingPrefill?.amount?.amount_kopecks ?? app.form?.amount?.amount_kopecks ?? app.draft_fields?.amount?.amount_kopecks ?? (matchingRecovery ? recovered.amount : undefined),
+    term: recovered.pendingPrefill?.term_months ?? app.form?.term_months ?? app.draft_fields?.term_months ?? (matchingRecovery ? recovered.term : undefined),
+    purpose: recovered.pendingPrefill?.purpose ?? app.form?.purpose ?? app.draft_fields?.purpose ?? (matchingRecovery ? recovered.purpose : undefined) ?? (product?.purpose_tags.length === 1 ? product.purpose_tags[0] : undefined),
+    description: recovered.pendingPrefill?.purpose_description ?? app.form?.purpose_description ?? app.draft_fields?.purpose_description ?? app.purpose_description ?? (matchingRecovery ? recovered.description : undefined),
+  }));
+  const formRef = useRef(form);
+  const [saveState, setSaveState] = useState<"idle" | "dirty" | "saving" | "saved" | "error">(recoveredConflict ? "error" : hasRecovered ? "dirty" : "idle");
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const navigate = useNavigate();
-  const [saveError, setSaveError] = useState<unknown>(null);
+  const conflictMessage = "Черновик изменился на сервере. Локальные изменения сохранены в этой вкладке, но не отправлены. Скопируйте нужные значения и загрузите серверную версию; автоматическая перезапись отключена.";
+  const [saveError, setSaveError] = useState<unknown>(recoveredConflict ? new ApiError(409, conflictMessage) : null);
+  const [conflict, setConflict] = useState(recoveredConflict);
+  const conflictRef = useRef(recoveredConflict);
   const submit = useAction();
   const help = useAction();
+  const companyUpdate = useAction();
+  const [companyUpdated, setCompanyUpdated] = useState(false);
   const submitIntent = useIntent();
   const latest = useRef(app);
   if (app.version >= latest.current.version) latest.current = app;
-  const [pendingPrefill] = useState(() => app.form || app.draft_fields ? undefined : recallDraft(app.id).pendingPrefill);
-  const queue = useRef<ApplicationFormPatch | null>(pendingPrefill ?? null);
-  const [prefs, setPrefs] = useState<AssessmentPreferences | null>(null);
-  const prefsQueue = useRef<AssessmentPreferences | null>(null);
+  const epoch = useRef(getSessionEpoch());
+  const baseVersion = useRef(recovered.baseVersion ?? app.version);
+  const queue = useRef<ApplicationFormPatch | null>(recovered.pendingPrefill ?? null);
+  const [prefs, setPrefs] = useState<AssessmentPreferences | null>(recovered.pendingPrefs ?? null);
+  const [prefsInvalid, setPrefsInvalid] = useState(false);
+  const prefsQueue = useRef<AssessmentPreferences | null>(recovered.pendingPrefs ?? null);
+  const prefsEdited = useRef(!!recovered.pendingPrefs);
+  const sendingPatch = useRef<ApplicationFormPatch | null>(null);
+  const sendingPrefs = useRef<AssessmentPreferences | null>(null);
   const inflight = useRef<Promise<boolean> | null>(null);
-  const failed = useRef(false);
+  const failed = useRef(recoveredConflict);
   const timer = useRef<number | undefined>(undefined);
+  const invalidFields = useRef(new Set<keyof FormState>());
+  const activeEditor = useRef(true);
+  useEffect(() => { activeEditor.current = true; return () => { activeEditor.current = false; }; }, []);
+
+  const persist = useCallback(() => {
+    if (!activeEditor.current || epoch.current !== getSessionEpoch()) return;
+    const combined = { ...sendingPatch.current, ...queue.current };
+    // Store only editable scalar fields, not the company profile or documents.
+    const patch: ApplicationFormPatch = { amount: combined.amount, term_months: combined.term_months, purpose: combined.purpose, purpose_description: combined.purpose_description };
+    const pendingPrefill = Object.values(patch).some(value => value !== undefined) ? patch : undefined;
+    const pendingPrefs = prefsQueue.current ?? sendingPrefs.current ?? undefined;
+    rememberDraft(app.id, { ...formRef.current, pendingPrefill, pendingPrefs, baseVersion: baseVersion.current });
+  }, [app.id]);
 
   const refresh = useCallback(async () => {
     const fresh = await fetchApp();
@@ -215,151 +256,162 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
     onChange(fresh);
   }, [fetchApp, onChange]);
 
-  const patchOnce = useCallback(
-    (patch: ApplicationFormPatch) =>
-      call(
-        clientApi.PATCH("/client/applications/{application_id}", {
-          params: { path: { application_id: latest.current.id }, header: { "If-Match": `"${latest.current.version}"` } },
-          body: patch,
-          headers: { "Content-Type": "application/merge-patch+json" },
-        }),
-      ),
-    [],
-  );
+  const failSave = useCallback((error: unknown) => {
+    failed.current = true;
+    const isConflict = error instanceof ApiError && error.status === 409;
+    if (isConflict) { conflictRef.current = true; setConflict(true); }
+    setSaveState("error");
+    setSaveError(isConflict ? new ApiError(409, conflictMessage) : error);
+    persist();
+  }, [persist, conflictMessage]);
 
-  const save = useCallback(
-    async (patch: ApplicationFormPatch): Promise<boolean> => {
-      setSaveState("saving");
-      try {
-        let next: ClientApplication;
-        try {
-          next = await patchOnce(patch);
-        } catch (e) {
-          if (!(e instanceof ApiError && e.status === 409)) throw e;
-          await refresh();
-          throw new ApiError(409,"Черновик изменился. Карточка обновлена. Проверьте изменения перед повторным сохранением.");
-        }
-        latest.current = next;
-        onChange(next);
-        const { pendingPrefill: savedPrefill, ...values } = recallDraft(app.id);
-        if (savedPrefill) rememberDraft(app.id, values);
-        setSaveState("saved");
-        setSavedAt(new Date());
-        setSaveError(null);
-        return true;
-      } catch (e) {
-        queue.current = { ...patch, ...queue.current };
-        failed.current = true;
-        setSaveState("error");
-        setSaveError(e);
-        return false;
-      }
-    },
-    [app.id, onChange, patchOnce, refresh],
-  );
+  const save = useCallback(async (patch: ApplicationFormPatch): Promise<boolean> => {
+    setSaveState("saving");
+    try {
+      const next = checkApplication(await call(clientApi.PATCH("/client/applications/{application_id}", {
+        params: { path: { application_id: app.id }, header: { "If-Match": `"${baseVersion.current}"` } },
+        body: patch, headers: { "Content-Type": "application/merge-patch+json" },
+      })), app.id);
+      if (!activeEditor.current || epoch.current !== getSessionEpoch()) return false;
+      if (next.version >= latest.current.version) latest.current = next;
+      baseVersion.current = Math.max(baseVersion.current, latest.current.version);
+      onChange(next);
+      sendingPatch.current = null;
+      persist();
+      return true;
+    } catch (error) {
+      queue.current = { ...patch, ...queue.current };
+      sendingPatch.current = null;
+      if (activeEditor.current && epoch.current === getSessionEpoch()) failSave(error);
+      return false;
+    }
+  }, [app.id, onChange, persist, failSave]);
 
-  const putPrefs = useCallback(
-    (preferences: AssessmentPreferences) =>
-      call(
-        assessmentApi.PUT("/client/applications/{application_id}/assessment-input", {
-          params: { path: { application_id: latest.current.id }, header: { "If-Match": `"${latest.current.version}"` } },
-          body: { schema_version: 1, preferences },
-        }),
-      ),
-    [],
-  );
-
-  const savePrefs = useCallback(
-    async (preferences: AssessmentPreferences): Promise<boolean> => {
-      setSaveState("saving");
-      try {
-        let saved;
-        try {
-          saved = await putPrefs(preferences);
-        } catch (e) {
-          if (!(e instanceof ApiError && e.status === 409)) throw e;
-          await refresh();
-          throw new ApiError(409,"Параметры изменились. Проверьте карточку перед повторным сохранением.");
-        }
+  const savePrefs = useCallback(async (preferences: AssessmentPreferences): Promise<boolean> => {
+    setSaveState("saving");
+    try {
+      const saved = await call(assessmentApi.PUT("/client/applications/{application_id}/assessment-input", {
+        params: { path: { application_id: app.id }, header: { "If-Match": `"${baseVersion.current}"` } },
+        body: { schema_version: 1, preferences },
+      }));
+      if (!activeEditor.current || epoch.current !== getSessionEpoch()) return false;
+      if (!Number.isSafeInteger(saved.version)) throw new ApiError(502, "Сервер не подтвердил версию сохранённых параметров.");
+      baseVersion.current = Math.max(baseVersion.current, latest.current.version, saved.version);
+      if (saved.version >= latest.current.version) {
         latest.current = { ...latest.current, version: saved.version };
         onChange(latest.current);
-        setSaveState("saved");
-        setSavedAt(new Date());
-        setSaveError(null);
-        return true;
-      } catch (e) {
-        prefsQueue.current ??= preferences;
-        failed.current = true;
-        setSaveState("error");
-        setSaveError(e);
-        return false;
       }
-    },
-    [onChange, putPrefs, refresh],
-  );
+      sendingPrefs.current = null;
+      persist();
+      return true;
+    } catch (error) {
+      prefsQueue.current ??= preferences;
+      sendingPrefs.current = null;
+      if (activeEditor.current && epoch.current === getSessionEpoch()) failSave(error);
+      return false;
+    }
+  }, [app.id, onChange, persist, failSave]);
 
   const flush = useCallback(async (): Promise<boolean> => {
     window.clearTimeout(timer.current);
-    while (!failed.current && (inflight.current || queue.current || prefsQueue.current)) {
+    let wrote = false;
+    while (activeEditor.current && !failed.current && epoch.current === getSessionEpoch() && (inflight.current || queue.current || prefsQueue.current)) {
       if (inflight.current) {
-        await inflight.current;
+        if (!(await inflight.current)) return false;
+        wrote = true;
         continue;
       }
       if (queue.current) {
         const patch = queue.current;
         queue.current = null;
+        sendingPatch.current = patch;
         inflight.current = save(patch);
       } else {
         const preferences = prefsQueue.current!;
         prefsQueue.current = null;
+        sendingPrefs.current = preferences;
         inflight.current = savePrefs(preferences);
       }
-      inflight.current = inflight.current.finally(() => {
-        inflight.current = null;
-      });
+      inflight.current = inflight.current.finally(() => { inflight.current = null; });
     }
-    return !failed.current;
+    if (!activeEditor.current || failed.current || epoch.current !== getSessionEpoch()) return false;
+    if (invalidFields.current.size) { setSaveState("dirty"); return false; }
+    if (wrote) { setSaveState("saved"); setSavedAt(new Date()); setSaveError(null); }
+    return true;
   }, [save, savePrefs]);
 
   useEffect(() => {
-    call(assessmentApi.GET("/client/applications/{application_id}/assessment-input", { params: { path: { application_id: app.id } } }))
-      .then((env) => setPrefs(env.assessment_input.preferences ?? {}))
-      .catch(() => setPrefs(null));
+    const request = new AbortController();
+    call(assessmentApi.GET("/client/applications/{application_id}/assessment-input", { params: { path: { application_id: app.id } }, signal: request.signal }))
+      .then((env) => { if (!request.signal.aborted && !prefsEdited.current) setPrefs(env.assessment_input.preferences ?? {}); })
+      .catch(() => { if (!request.signal.aborted && !prefsEdited.current) setPrefs(null); });
+    return () => request.abort();
   }, [app.id]);
 
-  function updatePrefs(next: AssessmentPreferences) {
+  const startDirty = useCallback(() => {
+    if (!queue.current && !prefsQueue.current && !inflight.current && !conflictRef.current) baseVersion.current = latest.current.version;
+    if (!conflictRef.current) { failed.current = false; setSaveState("dirty"); setSaveError(null); }
+  }, []);
+
+  const updatePrefs = useCallback((next: AssessmentPreferences) => {
+    startDirty();
+    prefsEdited.current = true;
     setPrefs(next);
     prefsQueue.current = next;
-    failed.current = false;
+    persist();
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => void flush(), 900);
-  }
+    if (!conflictRef.current) timer.current = window.setTimeout(() => void flush(), 900);
+  }, [flush, persist, startDirty]);
 
   const retry = () => {
+    if (conflictRef.current) return;
     failed.current = false;
     void flush();
   };
 
-  useEffect(() => () => void flush(), [flush]);
   useEffect(() => {
-    if (pendingPrefill) void flush();
-  }, [flush, pendingPrefill]);
+    if (hasRecovered && !conflictRef.current) void flush();
+    return () => window.clearTimeout(timer.current);
+  }, [flush, hasRecovered]);
+
+  useEffect(() => {
+    function warn(event: BeforeUnloadEvent) {
+      if (queue.current || prefsQueue.current || inflight.current || invalidFields.current.size) { event.preventDefault(); event.returnValue = ""; }
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, []);
+
+  const update = useCallback((next: Partial<FormState>, patch: ApplicationFormPatch | null) => {
+    startDirty();
+    formRef.current = { ...formRef.current, ...next };
+    setForm(formRef.current);
+    for (const key of Object.keys(next) as (keyof FormState)[]) {
+      if (patch) invalidFields.current.delete(key);
+      else invalidFields.current.add(key);
+    }
+    if (patch) queue.current = { ...queue.current, ...patch };
+    else if (queue.current) {
+      const keys = { amount: "amount", term: "term_months", purpose: "purpose", description: "purpose_description" } as const;
+      for (const key of Object.keys(next) as (keyof FormState)[]) delete queue.current[keys[key]];
+      if (!Object.keys(queue.current).length) queue.current = null;
+    }
+    persist();
+    window.clearTimeout(timer.current);
+    if (queue.current && !conflictRef.current) timer.current = window.setTimeout(() => void flush(), 700);
+  }, [flush, persist, startDirty]);
 
   useEffect(() => {
     if (form.purpose === undefined && product?.purpose_tags.length === 1) update({ purpose: product.purpose_tags[0] }, { purpose: product.purpose_tags[0] });
-  }, [product]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [form.purpose, product, update]);
 
-  function update(next: Partial<FormState>, patch: ApplicationFormPatch | null) {
-    setForm((f) => {
-      const merged = { ...f, ...next };
-      rememberDraft(app.id, { ...merged, pendingPrefill: recallDraft(app.id).pendingPrefill });
-      return merged;
-    });
-    if (!patch) return;
-    queue.current = { ...queue.current, ...patch };
-    failed.current = false;
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => void flush(), 700);
+  function discardConflict() {
+    if (!window.confirm("Отбросить локальные изменения и загрузить серверную версию?")) return;
+    queue.current = null;
+    prefsQueue.current = null;
+    invalidFields.current.clear();
+    forgetDraft(app.id);
+    window.location.reload();
   }
 
   const purposes = product ? purposeOrder.filter((p) => product.purpose_tags.includes(p)) : purposeOrder;
@@ -371,6 +423,8 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
   const amountError =
     form.amount === null
       ? "Введите сумму числом, например 1 500 000."
+      : form.amount === 0
+        ? "Укажите положительную сумму."
       : product && form.amount !== undefined && (form.amount < product.min_amount.amount_kopecks || form.amount > product.max_amount.amount_kopecks)
         ? `Для этого продукта сумма от ${moneyShort(product.min_amount)} до ${moneyShort(product.max_amount)}.`
         : null;
@@ -390,7 +444,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
   ].filter(Boolean);
   const formReady = form.amount != null && form.term !== undefined && form.purpose !== undefined && !amountError && !termError && !purposeError && !descriptionError;
   const canSubmit =
-    !!product && app.allowed_actions.includes("SUBMIT") && formReady && user?.can_submit !== false && saveState !== "error";
+    !!product && app.allowed_actions.includes("SUBMIT") && formReady && user?.can_submit !== false && saveState !== "error" && !companyUpdate.busy;
 
   async function remove(): Promise<string | null> {
     if (!(await flush())) await refresh().catch(() => undefined);
@@ -429,7 +483,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
         call(clientApi.POST("/client/applications/{application_id}/submit", { params: { path: { application_id: latest.current.id }, header: { "Idempotency-Key": key } } })),
       );
     });
-    if (result) onChange(result);
+    if (result) { forgetDraft(app.id); onChange(result); }
   }
 
   function openAssistance() {
@@ -438,6 +492,18 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
       if (!(await flush())) throw new ApiError(0, "Черновик не сохранился. Повторите сохранение, чтобы агент увидел актуальные данные.");
       navigate(assistanceHref({ draft: app.id }));
     });
+  }
+
+  async function updateCompany() {
+    setCompanyUpdated(false);
+    const updated = await companyUpdate.run(async () => {
+      const { profile } = await call(clientApi.GET("/client/company"));
+      if (conflictRef.current) return false;
+      startDirty();
+      queue.current = { ...queue.current, company: profile };
+      return flush();
+    });
+    if (updated) setCompanyUpdated(true);
   }
 
   const plan = app.requirements_plan;
@@ -458,8 +524,10 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
   });
   const planReady = !plan || plan.can_submit;
   const missingSubmitDocs = plan ? plan.items.filter((r) => r.kind === "DOCUMENT" && r.required_at === "SUBMIT" && r.status === "MISSING") : [];
+  const missingCompanyFields = plan?.items.some((r) => r.field_path?.startsWith("company.") && r.required_at === "SUBMIT" && r.status === "MISSING");
+  const [companyInitiallyOpen] = useState(missingCompanyFields);
   const docsReady = plan ? missingSubmitDocs.length === 0 : missingDocs.length === 0;
-  const ready = canSubmit && planReady && docsReady;
+  const ready = canSubmit && planReady && docsReady && !prefsInvalid;
   const onUploaded = (doc: DocumentMetadata) => {
     onChange({ ...latest.current, documents: [...latest.current.documents.filter((d) => d.id !== doc.id && (plan || d.document_type !== doc.document_type)), doc] });
     void refresh().catch(() => undefined);
@@ -475,11 +543,14 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
       <textarea
         id="purpose-description"
         rows={2}
-        maxLength={PURPOSE_DESCRIPTION_MAX}
+        maxLength={PURPOSE_DESCRIPTION_MAX * 2}
         value={form.description ?? ""}
         aria-invalid={form.purpose === "OTHER" && !!descriptionError}
         placeholder="Например, покупка оборудования"
-        onChange={(e) => update({ description: e.target.value }, { purpose_description: e.target.value })}
+        onChange={(e) => {
+          const description = limitCodePoints(e.target.value, PURPOSE_DESCRIPTION_MAX);
+          update({ description }, isBoundedText(description, PURPOSE_DESCRIPTION_MAX) ? { purpose_description: description } : null);
+        }}
       />
     </Field>
   );
@@ -491,7 +562,8 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
         saveState={saveState}
         savedAt={savedAt}
         saveError={saveError}
-        onRetry={retry}
+        onRetry={conflict ? undefined : retry}
+        onDiscardConflict={conflict ? discardConflict : undefined}
         onDelete={remove}
         onAssistance={openAssistance}
         assistanceBusy={help.busy}
@@ -507,15 +579,14 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
             error={amountError}
             hint={product ? `от ${moneyShort(product.min_amount)} до ${moneyShort(product.max_amount)}` : undefined}
           >
-            <MoneyInput id="amount" value={form.amount ?? undefined} invalid={!!amountError} onChange={(v) => update({ amount: v ?? null }, v == null ? null : { amount: rub(v) })} />
+            <MoneyInput id="amount" value={form.amount ?? undefined} invalid={!!amountError} onChange={(v) => update({ amount: v }, v != null && v > 0 ? { amount: rub(v) } : null)} />
           </Field>
           <Field label="Срок, месяцев" htmlFor="term" error={termError} hint={product ? `от ${product.min_term_months} до ${product.max_term_months}` : undefined}>
-            <input
+            <BoundedInput
               id="term"
-              type="number"
+              limit={TERM_INPUT_LIMIT}
+              digitsOnly
               inputMode="numeric"
-              min={product?.min_term_months ?? 1}
-              max={product?.max_term_months}
               value={form.term ?? ""}
               aria-invalid={!!termError}
               onChange={(e) => {
@@ -563,16 +634,25 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
       {prefs && (
         <details className="draft-disclosure">
           <summary>Если всю сумму дать не получится</summary>
-          <PreferencesSection prefs={prefs} onChange={updatePrefs} amountKopecks={form.amount ?? undefined} />
+          <PreferencesSection prefs={prefs} onChange={updatePrefs} amountKopecks={form.amount ?? undefined} onValidityChange={setPrefsInvalid} />
         </details>
       )}
 
-      <details className="draft-disclosure">
+      <details className="draft-disclosure" open={companyInitiallyOpen}>
         <summary>Данные компании</summary>
         <CompanySnapshot company={app.company} />
         <p className="field-hint">
-          Данные взяты из <Link to="/cabinet/company">профиля компании</Link> при создании заявки.
+          Если вы изменили <Link to="/cabinet/company">профиль компании</Link>, обновите данные в черновике.
         </p>
+        {app.allowed_actions.includes("EDIT_DRAFT") && (
+          <div className="form-actions">
+            <button type="button" className="btn btn-secondary btn-sm" disabled={companyUpdate.busy || submit.busy} onClick={() => void updateCompany()}>
+              {companyUpdate.busy ? "Обновляем…" : "Обновить данные из профиля"}
+            </button>
+            {companyUpdated && <span className="field-hint" role="status">Данные компании обновлены.</span>}
+          </div>
+        )}
+        <ErrorNote error={companyUpdate.error} />
       </details>
 
       <fieldset className="draft-step">
@@ -609,7 +689,12 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
           <p className="field-hint" role="status">Заполните перед отправкой: {missingFields.join(", ")}.</p>
         ) : !formReady && <p className="field-hint" role="status">Проверьте отмеченные поля.</p>}
         {!docsReady && <p className="field-hint" role="status">Приложите: {(plan ? missingSubmitDocs.map((r) => r.label) : missingDocs.map((type) => documentLabel[type])).join(", ")}.</p>}
-        {!planReady && docsReady && <p className="field-hint" role="status">Дополните сведения, которые просит банк.</p>}
+        {!planReady && docsReady && (
+          <p className="field-hint" role="status">
+            {missingCompanyFields ? "Заполните недостающие поля в профиле компании и обновите данные в черновике." : "Дополните сведения, которые просит банк."}
+          </p>
+        )}
+        {prefsInvalid && <p className="field-hint" role="status">Проверьте пожелания в разделе «Если всю сумму дать не получится».</p>}
         {user?.can_submit === false && <p className="field-hint">Заявку может отправить только уполномоченный сотрудник.</p>}
         <ErrorNote error={submit.error} />
         <button type="button" className="btn btn-primary" disabled={!ready || submit.busy} onClick={() => void send()}>
@@ -622,25 +707,35 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
 
 type ToolbarProps = {
   canDelete: boolean;
-  saveState: "idle" | "saving" | "saved" | "error";
+  saveState: "idle" | "dirty" | "saving" | "saved" | "error";
   savedAt: Date | null;
   saveError: unknown;
-  onRetry: () => void;
+  onRetry?: () => void;
+  onDiscardConflict?: () => void;
   onDelete: () => Promise<string | null>;
   onAssistance: () => void;
   assistanceBusy: boolean;
   assistanceError: unknown;
 };
 
-function DraftToolbar({ canDelete, saveState, savedAt, saveError, onRetry, onDelete, onAssistance, assistanceBusy, assistanceError }: ToolbarProps) {
+function DraftToolbar({ canDelete, saveState, savedAt, saveError, onRetry, onDiscardConflict, onDelete, onAssistance, assistanceBusy, assistanceError }: ToolbarProps) {
   const [confirming, setConfirming] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const del = useAction();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
+  useEffect(() => {
+    if (confirming) { cancel.current?.focus(); restoreFocus.current = true; }
+    else if (restoreFocus.current) { trigger.current?.focus(); restoreFocus.current = false; }
+  }, [confirming]);
   const status =
     saveState === "saving"
       ? "Сохраняем…"
-      : saveState === "error"
-        ? "Изменения не сохранились"
+      : saveState === "dirty"
+        ? "Есть несохранённые изменения"
+        : saveState === "error"
+          ? "Изменения не сохранились"
         : savedAt
           ? `Сохранено в ${savedAt.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}`
           : "Изменения сохраняются автоматически";
@@ -666,16 +761,17 @@ function DraftToolbar({ canDelete, saveState, savedAt, saveError, onRetry, onDel
             </button>
           )}
           {canDelete && !confirming && (
-            <button type="button" className="btn btn-quiet btn-sm" onClick={() => setConfirming(true)}>
+            <button type="button" ref={trigger} className="btn btn-quiet btn-sm" onClick={() => setConfirming(true)}>
               Удалить черновик
             </button>
           )}
         </div>
       </div>
       {saveState === "error" && <ErrorNote error={saveError} onRetry={onRetry} />}
+      {onDiscardConflict && <button type="button" className="btn btn-secondary btn-sm" onClick={onDiscardConflict}>Загрузить серверную версию</button>}
       <ErrorNote error={assistanceError} onRetry={onAssistance} />
       {confirming && (
-        <div className="note note-danger" role="alertdialog" aria-labelledby="delete-draft-title">
+        <div className="note note-danger" role="group" aria-labelledby="delete-draft-title">
           <p id="delete-draft-title">
             <strong>Удалить черновик?</strong> Черновик и приложенные файлы удалятся без возможности восстановления.
           </p>
@@ -683,7 +779,7 @@ function DraftToolbar({ canDelete, saveState, savedAt, saveError, onRetry, onDel
             <button type="button" className="btn btn-danger btn-sm" disabled={del.busy} onClick={() => void confirmDelete()}>
               {del.busy ? "Удаляем…" : "Удалить"}
             </button>
-            <button type="button" className="btn btn-quiet btn-sm" disabled={del.busy} onClick={() => setConfirming(false)}>
+            <button type="button" ref={cancel} className="btn btn-quiet btn-sm" disabled={del.busy} onClick={() => setConfirming(false)}>
               Отмена
             </button>
           </div>
@@ -734,13 +830,17 @@ const companyFields: Partial<Record<InfoField, "revenue_12m" | "profit_12m" | "o
   COMPANY_OBLIGATIONS: "obligations",
 };
 
-function InfoResponse({ app, onChange, reload }: { app: ClientApplication; onChange: (a: ClientApplication) => void; reload: () => Promise<void> }) {
+function InfoResponse({ app, product: initialProduct, onChange, reload }: Pick<StepProps, "app" | "product" | "onChange" | "reload">) {
   const request = app.info_request!;
-  const [product,setProduct]=useState<Product | null>(null);
-  const [credit,setCredit]=useState<ApplicationFormPatch["credit_request"]>(app.form?.credit_request);
-  const [currentProfile,setCurrentProfile]=useState<CompanyProfile | null>(null);
-  const [profileError,setProfileError]=useState<unknown>(null);
-  useEffect(()=>{let active=true;loadProducts().then((products)=>{if(active)setProduct(products.find((p)=>p.id===app.product_id)??null);}).catch(()=>undefined);return()=>{active=false};},[app.product_id]);
+  const [product, setProduct] = useState<Product | null>(initialProduct);
+  const [credit, setCredit] = useState<ApplicationFormPatch["credit_request"]>(app.form?.credit_request ?? app.draft_fields?.credit_request);
+  useEffect(() => {
+    let active = true;
+    loadProducts().then((products) => {
+      if (active) setProduct(products.find((item) => item.id === app.product_id) ?? initialProduct);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [app.product_id, initialProduct]);
 
   const [values, setValues] = useState<Partial<Record<InfoField, number | null | string>>>(() => ({
     COMPANY_REVENUE_12M: app.company.revenue_12m?.amount_kopecks,
@@ -757,25 +857,74 @@ function InfoResponse({ app, onChange, reload }: { app: ClientApplication; onCha
   const requirements = request.requirements ?? [];
   const v2 = requirements.length > 0;
   const docRequirements = requirements.filter((r) => r.kind === "DOCUMENT");
-  const requestedFields: InfoField[] = v2
+  const requestedFields = [...new Set(v2
     ? requirements.filter((r) => r.kind === "FIELD" && r.field_path && fieldByPath[r.field_path]).map((r) => fieldByPath[r.field_path!])
-    : request.required_fields;
+    : request.required_fields)];
   const otherFields = v2 ? requirements.filter((r) => r.kind === "FIELD" && (!r.field_path || !fieldByPath[r.field_path])) : [];
-  useEffect(()=>{if(!otherFields.length)return;let active=true;call(clientApi.GET("/client/company")).then((company)=>{if(active){setCurrentProfile(company.profile);setProfileError(null)}}).catch((e)=>{if(active)setProfileError(e)});return()=>{active=false};},[app.id,request.id,otherFields.length]);
+  const profileFields = otherFields.map((r) => r.field_path).filter(isCompanyReplyField);
+  const needsProfile = profileFields.length > 0;
+  const needsFinancials = otherFields.some((r) => r.id === "assessment_input");
+  const requestedDescription = otherFields.some((r) => r.field_path === "form.purpose_description");
+  const unsupported = otherFields.filter((r) =>
+    !isCompanyReplyField(r.field_path) && r.field_path !== "form.purpose_description" && r.id !== "assessment_input",
+  );
+  const [currentProfile, setCurrentProfile] = useState<CompanyProfile | null>(null);
+  const [profileError, setProfileError] = useState<unknown>(null);
+  const [financialsReady, setFinancialsReady] = useState<boolean>();
+  const fetchProfile = useCallback(async () => {
+    setProfileError(null);
+    try {
+      const result = await call(clientApi.GET("/client/company"));
+      setCurrentProfile(result.profile);
+    } catch (error) {
+      setCurrentProfile(null);
+      setProfileError(error);
+    }
+  }, []);
+  useEffect(() => {
+    if (otherFields.length) void fetchProfile();
+  }, [fetchProfile, otherFields.length]);
+  useEffect(() => {
+    if (!needsFinancials) return;
+    let active = true;
+    call(assessmentApi.GET("/client/applications/{application_id}/assessment-input", { params: { path: { application_id: app.id } } }))
+      .then((result) => { if (active) setFinancialsReady(!!result.assessment_input.financials); })
+      .catch(() => { if (active) setFinancialsReady(false); });
+    return () => { active = false; };
+  }, [app.id, needsFinancials]);
+  const profileReply = currentProfile && needsProfile ? mergeRequestedProfile(app.company, currentProfile, profileFields) : undefined;
   const attachedFor = (r: Requirement) => app.documents.filter((d) => d.requirement_id === r.id || r.document_ids.includes(d.id));
 
-  const fieldErrors = Object.fromEntries(requestedFields.map((field) => [field, validateInfoValue(field, values[field])])) as Partial<Record<InfoField, string | null>>;
+  const purposes = product ? purposeOrder.filter((purpose) => product.purpose_tags.includes(purpose)) : purposeOrder;
+  const fieldErrors = Object.fromEntries(requestedFields.map((field) => {
+    const value = values[field];
+    const invalid = validateInfoValue(field, value);
+    if (invalid || !product) return [field, invalid];
+    if (field === "APPLICATION_PURPOSE" && !purposes.includes(value as PurposeTag)) return [field, "Выберите цель, которую финансирует этот продукт."];
+    if (field === "APPLICATION_AMOUNT" && (Number(value) < product.min_amount.amount_kopecks || Number(value) > product.max_amount.amount_kopecks)) {
+      return [field, `Сумма для этого продукта от ${moneyShort(product.min_amount)} до ${moneyShort(product.max_amount)}.`];
+    }
+    if (field === "APPLICATION_TERM_MONTHS" && (Number(value) < product.min_term_months || Number(value) > product.max_term_months)) {
+      return [field, `Срок для этого продукта от ${product.min_term_months} до ${months(product.max_term_months)}.`];
+    }
+    return [field, null];
+  })) as Partial<Record<InfoField, string | null>>;
   const asksPurpose = requestedFields.includes("APPLICATION_PURPOSE");
-  const descriptionError = asksPurpose ? validatePurposeDescription(values.APPLICATION_PURPOSE as string | undefined, description) : null;
-  const invalidFields = requestedFields.filter((field) => fieldErrors[field] || (field === "APPLICATION_PURPOSE" && descriptionError));
+  const asksDescription = asksPurpose || requestedDescription;
+  const descriptionError = requestedDescription && !description.trim()
+    ? "Поясните, на что пойдут деньги."
+    : asksDescription ? validatePurposeDescription(values.APPLICATION_PURPOSE as string | undefined, description) : null;
+  const invalidFields = requestedFields.filter((field) => fieldErrors[field]);
   const missingDocuments = v2
     ? docRequirements.filter((r) => attachedFor(r).length === 0).map((r) => r.label)
     : request.required_document_types.filter((type) => !documents.some((document) => document.document_type === type)).map((t) => documentLabel[t]);
+  const canSend = !invalidFields.length && !descriptionError && !missingDocuments.length &&
+    (!needsProfile || (profileReply && !profileReply.missing.length)) && (!needsFinancials || financialsReady) && !unsupported.length;
 
   async function submit() {
-    if (invalidFields.length || missingDocuments.length || otherFields.length && !currentProfile) return;
-    const company = { ...(currentProfile ?? app.company) };
-    const fields: ApplicationFormPatch = credit ? {credit_request:credit} : {};
+    if (!canSend || send.busy) return;
+    const company = profileReply?.company ?? { ...app.company };
+    const fields: ApplicationFormPatch = credit ? { credit_request: credit } : {};
     for (const f of requestedFields) {
       const key = companyFields[f];
       if (key) company[key] = rub(values[f] as number);
@@ -783,9 +932,9 @@ function InfoResponse({ app, onChange, reload }: { app: ClientApplication; onCha
       if (f === "APPLICATION_TERM_MONTHS") fields.term_months = Number(values[f]);
       if (f === "APPLICATION_PURPOSE") {
         fields.purpose = values[f] as PurposeTag;
-        fields.purpose_description = description;
       }
     }
+    if (asksDescription) fields.purpose_description = description;
     await send.run(async () => {
       await intent.send((key) =>
         call(
@@ -793,9 +942,14 @@ function InfoResponse({ app, onChange, reload }: { app: ClientApplication; onCha
             params: { path: { application_id: app.id }, header: { "Idempotency-Key": key } },
             body: {
               request_id: request.id,
-              ...(requestedFields.some((f) => companyFields[f]) || otherFields.length ? { company } : {}),
+              ...(needsProfile || requestedFields.some((f) => companyFields[f]) ? { company } : {}),
               ...(Object.keys(fields).length ? { fields } : {}),
-              ...(v2 ? { document_ids: [...new Set([...docRequirements.flatMap((r) => attachedFor(r).map((d) => d.id)),...(credit?.securities.flatMap((item)=>item.document_ids)??[])])] } : {}),
+              ...(v2 ? {
+                document_ids: [...new Set([
+                  ...docRequirements.flatMap((r) => attachedFor(r).map((d) => d.id)),
+                  ...(credit?.securities.flatMap((item) => item.document_ids) ?? []),
+                ])],
+              } : {}),
             },
           }),
         ),
@@ -805,7 +959,7 @@ function InfoResponse({ app, onChange, reload }: { app: ClientApplication; onCha
   }
 
   return (
-    <div className="info-request">
+    <div className="info-request" id="requirements" tabIndex={-1}>
       <blockquote>{request.message}</blockquote>
       <p className="field-hint">Запрос от {dateTime(request.created_at)}</p>
       <div className="form-grid">
@@ -814,37 +968,59 @@ function InfoResponse({ app, onChange, reload }: { app: ClientApplication; onCha
             {f === "APPLICATION_PURPOSE" ? (
               <Select id={`info-${f}`} aria-invalid={!!fieldErrors[f]} value={(values[f] as string) ?? ""} onChange={(e) => setValues({ ...values, [f]: e.target.value })}>
                 <option value="">Выберите цель кредита</option>
-                {purposeOrder.map((p) => (
+                {purposes.map((p) => (
                   <option key={p} value={p}>
                     {purposeLabel[p]}
                   </option>
                 ))}
               </Select>
             ) : f === "APPLICATION_TERM_MONTHS" ? (
-              <input id={`info-${f}`} type="number" min={1} step={1} max={2147483647} aria-invalid={!!fieldErrors[f]} value={(values[f] as number) ?? ""} onChange={(e) => setValues({ ...values, [f]: e.target.value === "" ? null : Number(e.target.value) })} />
+              <BoundedInput id={`info-${f}`} limit={TERM_INPUT_LIMIT} digitsOnly inputMode="numeric" aria-invalid={!!fieldErrors[f]} value={(values[f] as number) ?? ""} onChange={(e) => setValues({ ...values, [f]: e.target.value === "" ? null : Number(e.target.value) })} />
             ) : (
               <MoneyInput id={`info-${f}`} invalid={!!fieldErrors[f]} allowNegative={f === "COMPANY_PROFIT_12M"} value={(values[f] as number) ?? undefined} onChange={(v) => setValues({ ...values, [f]: v ?? null })} />
             )}
           </Field>
         ))}
       </div>
-      {asksPurpose && (
+      {asksDescription && (
         <Field
           label="На что пойдут деньги"
           htmlFor="info-purpose-description"
-          error={values.APPLICATION_PURPOSE === "OTHER" || description.length > 0 ? descriptionError : null}
+          error={requestedDescription || values.APPLICATION_PURPOSE === "OTHER" || description.length > 0 ? descriptionError : null}
           hint={values.APPLICATION_PURPOSE === "OTHER" ? "Укажите, что планируете оплатить" : "Необязательно"}
         >
-          <textarea id="info-purpose-description" rows={3} maxLength={PURPOSE_DESCRIPTION_MAX} value={description} onChange={(e) => setDescription(e.target.value)} />
+          <textarea id="info-purpose-description" rows={3} maxLength={PURPOSE_DESCRIPTION_MAX * 2} value={description}
+            aria-invalid={!!descriptionError} onChange={(e) => setDescription(limitCodePoints(e.target.value, PURPOSE_DESCRIPTION_MAX))} />
         </Field>
       )}
-      {otherFields.length > 0 && (
-        <p className="note note-attention">
-          Банк просит уточнить: {otherFields.map((r) => r.label.toLowerCase()).join(", ")}. Обновите их в <Link to="/cabinet/company">сведениях о бизнесе</Link>.
-        </p>
+      {needsProfile && (
+        <div className="note note-attention">
+          <p>{profileReply && !profileReply.missing.length ? "Ответ будет включать запрошенные сведения из профиля компании." : "Банк просит уточнить сведения о компании. Заполните их в профиле и вернитесь к ответу."}{" "}
+            <Link to="/cabinet/company">Открыть сведения о бизнесе</Link></p>
+          <ErrorNote error={profileError} onRetry={fetchProfile} />
+        </div>
+      )}
+      {needsFinancials && !financialsReady && (
+        <p className="note note-attention" role="status">{financialsReady === undefined ? "Проверяем финансовые сведения…" : "Для расчёта нужны дополнительные финансовые сведения. Уточните у банка, как их передать."}</p>
+      )}
+      {unsupported.length > 0 && (
+        <p className="note note-attention">Уточните у банка, как передать сведения: {unsupported.map((r) => r.label.toLowerCase()).join(", ")}.</p>
       )}
       {otherFields.length>0 && <><ErrorNote error={profileError}/>{currentProfile ? <CompanySnapshot company={currentProfile}/> : <p>Загружаем сохранённые сведения компании…</p>}</>}
-      {(app.form?.credit_request || (product?.security_kinds?.length ?? 0)>0 || (product?.financing_modes?.length ?? 0)>1) && <CreditRequestEditor product={product} request={app.form?.credit_request} documents={app.documents} applicationId={app.id} beforeUpload={async()=>true} onChange={setCredit} onUploaded={(doc)=>{onChange({...app,documents:[...app.documents.filter((d)=>d.id!==doc.id),doc]});void reload();}}/>}
+      {(credit || (product?.security_kinds?.length ?? 0) > 0 || (product?.financing_modes?.length ?? 0) > 1) && (
+        <CreditRequestEditor
+          product={product}
+          request={credit}
+          documents={app.documents}
+          applicationId={app.id}
+          beforeUpload={async () => true}
+          onChange={setCredit}
+          onUploaded={(doc) => {
+            onChange({ ...app, documents: [...app.documents.filter((existing) => existing.id !== doc.id), doc] });
+            void reload();
+          }}
+        />
+      )}
       {v2
         ? docRequirements.map((r) => (
             <DocumentSlot
@@ -877,7 +1053,7 @@ function InfoResponse({ app, onChange, reload }: { app: ClientApplication; onCha
       {invalidFields.length > 0 && <p className="field-hint" role="status">Проверьте поля: {invalidFields.map((field) => infoFieldLabel[field]).join(", ")}.</p>}
       {missingDocuments.length > 0 && <p className="field-hint" role="status">Не хватает документов: {missingDocuments.join(", ")}.</p>}
       <ErrorNote error={send.error} />
-      <button type="button" className="btn btn-primary" disabled={invalidFields.length > 0 || missingDocuments.length > 0 || send.busy || !!otherFields.length && !currentProfile} onClick={() => void submit()}>
+      <button type="button" className="btn btn-primary" disabled={!canSend || send.busy} onClick={() => void submit()}>
         {send.busy ? "Отправляем…" : "Отправить ответ банку"}
       </button>
     </div>
@@ -923,7 +1099,7 @@ function OfferView({ app, offer, reload }: { app: ClientApplication; offer: Offe
   }
 
   return (
-    <div className={`offer${counter ? " offer-counter" : ""}`}>
+    <div className={`offer${counter ? " offer-counter" : ""}`} id="offer" tabIndex={-1}>
       {accepted && <p className="offer-accepted">Вы приняли эти условия. Осталось подписать договор.</p>}
       {counter && !accepted && (
         <p className="offer-note">
@@ -1001,6 +1177,7 @@ function CancelButton({ app, reload }: { app: ClientApplication; reload: () => P
   const [reason, setReason] = useState("");
   const act = useAction();
   const intent = useIntent();
+  const reasonError = isBoundedText(reason, CANCEL_REASON_MAX) ? null : "Проверьте причину отзыва, в ней должно быть до 500 символов.";
   if (!open) {
     return (
       <button type="button" className="btn btn-quiet cancel-link" onClick={() => setOpen(true)}>
@@ -1010,15 +1187,16 @@ function CancelButton({ app, reload }: { app: ClientApplication; reload: () => P
   }
   return (
     <div className="cancel-box">
-      <Field label="Почему отзываете? Необязательно" htmlFor="cancel-reason">
-        <textarea id="cancel-reason" rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+      <Field label="Почему отзываете? Необязательно" htmlFor="cancel-reason" error={reasonError}>
+        <textarea id="cancel-reason" rows={2} maxLength={CANCEL_REASON_MAX * 2} value={reason}
+          aria-invalid={!!reasonError} onChange={(e) => setReason(limitCodePoints(e.target.value, CANCEL_REASON_MAX))} />
       </Field>
       <ErrorNote error={act.error} />
       <div className="form-actions">
         <button
           type="button"
           className="btn btn-danger"
-          disabled={act.busy}
+          disabled={act.busy || !!reasonError}
           onClick={() =>
             void act.run(async () => {
               await intent.send((key) =>
@@ -1075,8 +1253,8 @@ function Timeline({ id, version }: { id: string; version: number }) {
   }, [id, version]);
   if (error instanceof ApiError && error.status === 501) return null;
   return (
-    <section className="timeline-wrap">
-      <h2>История</h2>
+    <section className="timeline-wrap" id="timeline" tabIndex={-1} aria-labelledby="timeline-title">
+      <h2 id="timeline-title">История</h2>
       <ErrorNote error={error} />
       {items && (
         <ol className="timeline">

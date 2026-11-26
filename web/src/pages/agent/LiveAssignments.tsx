@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import type { components, operations } from "../../api/generated/agent";
 import { agentAssignmentApi } from "../../api/http";
-import { ApiError, call } from "../../api/problem";
+import { ApiError, assertPage, call } from "../../api/problem";
 import { Badge, ErrorNote, Loading, useAction, useNow, useTitle } from "../../components/ui";
 import { dateTime } from "../../lib/format";
 import type { Tone } from "../../lib/labels";
@@ -111,31 +111,41 @@ export function LiveAssignments() {
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState<{ error: unknown; cursor?: string } | null>(null);
   const pending = useRef<AbortController | null>(null);
+  const loadedPages = useRef(1);
 
-  const load = useCallback(async (cursor?: string) => {
+  const load = useCallback(async (cursor?: string, background = false) => {
+    if (background && pending.current) return;
     pending.current?.abort();
     const request = new AbortController();
     pending.current = request;
-    setLoading(true);
-    setFailure(null);
+    if (!background) setLoading(true);
+    if (!background) setFailure(null);
+    const fetchPage = (nextCursor?: string) => call(agentAssignmentApi.GET("/agent/assignments", {
+      params: { query: { limit: 20, cursor: nextCursor } }, signal: request.signal,
+    })).then(assertPage);
     try {
-      const next = await call(agentAssignmentApi.GET("/agent/assignments", {
-        params: { query: { limit: 20, cursor } },
-        signal: request.signal,
-      }));
-      if (request.signal.aborted) return;
-      setPage((previous) => {
-        if (!previous) return next;
-        const existing = new Map(previous.items.map((item) => [item.assignment_id, item]));
-        for (const item of next.items) {
-          const old = existing.get(item.assignment_id);
-          if (!old || item.assignment_version >= old.assignment_version) existing.set(item.assignment_id, item);
+      let next = await fetchPage(cursor);
+      const fresh = [...next.items];
+      if (!cursor) {
+        for (let index = 1; index < loadedPages.current && next.next_cursor && !request.signal.aborted; index++) {
+          next = await fetchPage(next.next_cursor);
+          fresh.push(...next.items);
         }
-        const items = cursor
-          ? [...existing.values()]
-          : next.items.map((item) => existing.get(item.assignment_id) ?? item);
-        return { ...next, items };
+      }
+      if (request.signal.aborted) return;
+      if (cursor) loadedPages.current++;
+      setPage(previous => {
+        const old = new Map((previous?.items ?? []).map(item => [item.assignment_id, item]));
+        const items = cursor ? new Map(old) : new Map<string, Assignment>();
+        for (const item of fresh) {
+          const existing = old.get(item.assignment_id);
+          const value = existing && existing.assignment_version > item.assignment_version ? existing : item;
+          const duplicate = items.get(item.assignment_id);
+          if (!duplicate || value.assignment_version >= duplicate.assignment_version) items.set(item.assignment_id, value);
+        }
+        return { ...next, items: [...items.values()] };
       });
+      setFailure(null);
     } catch (reason) {
       if (request.signal.aborted) return;
       if (reason instanceof ApiError && [401, 403, 404].includes(reason.status)) setPage(null);
@@ -144,7 +154,10 @@ export function LiveAssignments() {
         : reason;
       setFailure({ error, cursor });
     } finally {
-      if (!request.signal.aborted) setLoading(false);
+      if (pending.current === request) {
+        pending.current = null;
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -152,6 +165,8 @@ export function LiveAssignments() {
     void load();
     return () => pending.current?.abort();
   }, [load]);
+
+  usePolling(() => load(undefined, true), 10_000, !!page);
 
   function update(item: Assignment) {
     setPage((previous) => previous && {

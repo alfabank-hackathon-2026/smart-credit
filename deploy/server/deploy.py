@@ -48,7 +48,7 @@ def read_env(path):
 
 def redact(value):
     for key, secret in settings.items():
-        if secret and any(word in key for word in ("PASSWORD", "TOKEN", "SECRET", "API_KEY", "DATABASE_URL")):
+        if secret and any(word in key for word in ("PASSWORD", "TOKEN", "SECRET", "API_KEY", "ACCESS_KEY", "DATABASE_URL")):
             value = value.replace(secret, "[REDACTED]")
     return value
 
@@ -103,6 +103,8 @@ def merge_env(release, final=False):
     existing = read_env(SHARED / "runtime.env")
     defaults = read_env(release / ".env.example")
     settings = defaults | existing
+    if "CLIENT_S3_ACCESS_KEY" in defaults:
+        settings.update(s3_credentials(defaults, existing))
     required = ["POSTGRES_SUPERUSER_PASSWORD", "AUTH_DB_PASSWORD", "CLIENT_DB_PASSWORD", "BANK_DB_PASSWORD",
                 "AUTH_DEV_CLIENT_PASSWORD", "AUTH_DEV_ANALYST_PASSWORD", "AUTH_DEV_ADMIN_PASSWORD"]
     if final:
@@ -119,6 +121,19 @@ def merge_env(release, final=False):
         settings[prefix + "_DATABASE_URL"] = (
             f"postgres://{database}_user:{settings[prefix + '_DB_PASSWORD']}@postgres:5432/{database}_db?sslmode=disable")
     atomic(SHARED / "runtime.env", "".join(f"{key}={value}\n" for key, value in settings.items()))
+
+
+def s3_credentials(defaults, existing):
+    keys = ("CLIENT_S3_ACCESS_KEY", "CLIENT_S3_SECRET_KEY")
+    default_endpoint = defaults.get("CLIENT_S3_ENDPOINT", "http://minio:9000")
+    endpoint = existing.get("CLIENT_S3_ENDPOINT", default_endpoint)
+    if not any(existing.get(key) for key in keys):
+        if endpoint != default_endpoint:
+            raise RuntimeError("External S3 requires explicit credentials")
+        return {keys[0]: "sc-" + secrets.token_hex(8), keys[1]: secrets.token_hex(32)}
+    if any(not existing.get(key) or existing[key] == defaults.get(key) for key in keys):
+        raise RuntimeError("Incomplete or unsafe S3 credentials in runtime.env")
+    return {key: existing[key] for key in keys}
 
 
 def initialize_final():

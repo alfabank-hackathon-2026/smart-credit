@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"math"
 	"strings"
 	"unicode/utf8"
 
@@ -26,7 +27,7 @@ func ValidateApplicationPatch(patch model.ApplicationPatch) error {
 	if patch.AmountKopecks != nil && (patch.AmountCurrency != "RUB" || *patch.AmountKopecks < 1 || *patch.AmountKopecks > maxSafeInteger) {
 		return ErrInvalidApplicationPatch
 	}
-	if patch.TermMonths != nil && *patch.TermMonths < 1 {
+	if patch.TermMonths != nil && (*patch.TermMonths < 1 || *patch.TermMonths > math.MaxInt32) {
 		return ErrInvalidApplicationPatch
 	}
 	if patch.Purpose != nil && !validPurpose(*patch.Purpose) {
