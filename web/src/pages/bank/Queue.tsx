@@ -25,6 +25,8 @@ export function QueuePage() {
   const productId = isUuid(productParam) ? productParam : undefined;
   const stale = status === "MANUAL_REVIEW" && params.get("waiting") === "day";
   const [all, setAll] = useState<{ items: CaseListItem[]; partial: boolean } | null>(null);
+  const [overviewOpen, setOverviewOpen] = useState(false);
+  const [overviewError, setOverviewError] = useState<unknown>(null);
   const [products, setProducts] = useState<Product[] | null>(null);
   const [productError, setProductError] = useState<unknown>(null);
   useTitle("Очередь дел");
@@ -33,12 +35,13 @@ export function QueuePage() {
     try {
       const overview = assertPage(await call(bankApi.GET("/backoffice/applications", { params: { query: { limit: 100 } } })));
       setAll({ items: overview.items, partial: !!overview.next_cursor });
-    } catch {
-      // The list remains usable while an overview request fails.
+      setOverviewError(null);
+    } catch (error) {
+      setOverviewError(error);
     }
   }, []);
-  useEffect(() => void loadOverview(), [loadOverview]);
-  usePolling(loadOverview, 30_000, true);
+  useEffect(() => { if (overviewOpen) void loadOverview(); }, [overviewOpen, loadOverview]);
+  usePolling(loadOverview, 30_000, overviewOpen);
 
   const loadProducts = useCallback(async () => {
     try {
@@ -64,14 +67,6 @@ export function QueuePage() {
       <div className="page-head">
         <h1>Очередь дел</h1>
       </div>
-      {all && (
-        <QueueSummary
-          items={all.items}
-          partial={all.partial}
-          me={user?.id}
-          onFilter={(f) => setParams({ ...(f.status ? { status: f.status } : {}), ...(f.assignee ? { assignee: f.assignee } : {}), ...(f.stale ? { waiting: "day" } : {}) })}
-        />
-      )}
       <div className="filters bank-queue-filters">
         <label>
           Статус
@@ -103,6 +98,21 @@ export function QueuePage() {
         </label>
       </div>
       <ErrorNote error={productError} onRetry={loadProducts} />
+      <details className="queue-overview" onToggle={(event) => setOverviewOpen(event.currentTarget.open)}>
+        <summary>Сводка очереди</summary>
+        {overviewOpen && (
+          <>
+            <ErrorNote error={overviewError} onRetry={loadOverview} />
+            {!all && !overviewError && <Loading label="Загружаем сводку…" />}
+            {all && <QueueSummary
+              items={all.items}
+              partial={all.partial}
+              me={user?.id}
+              onFilter={(f) => setParams({ ...(f.status ? { status: f.status } : {}), ...(f.assignee ? { assignee: f.assignee } : {}), ...(f.stale ? { waiting: "day" } : {}) })}
+            />}
+          </>
+        )}
+      </details>
       {stale && (
         <p className="note note-attention">
           Показаны дела на ручном разборе, которые ждут больше суток, — сначала самые старые.
@@ -174,33 +184,36 @@ function QueueResults({ status, assignee, productId, stale, me }: { status?: Ban
       <ErrorNote error={error} onRetry={load} />
       <ErrorNote error={pager.error} onRetry={more} />
       {!items && !error && <Loading />}
-      {rows && rows.length === 0 && <p className="empty panel">Под эти фильтры дел нет.</p>}
+      {rows && rows.length === 0 && <p className="empty panel">
+        {stale && cursor ? "Среди загруженных дел нет тех, что ждут больше суток. Откройте следующую страницу." : "Под эти фильтры дел нет."}
+      </p>}
       {items && <div className="form-actions"><button type="button" className="btn btn-secondary btn-sm" disabled={pager.busy} onClick={() => void load()}>Обновить очередь</button><span className="muted">Показано {rows?.length ?? 0}{cursor ? "; есть ещё дела" : ""}. Автообновление до {pollInterval / 1000} сек. при открытой вкладке.</span></div>}
       {rows && rows.length > 0 && (
         <div className="table-wrap panel">
-          <table className="cases">
-            <thead>
-              <tr>
-                <th>Компания</th>
-                <th className="num">Сумма</th>
-                <th>Этап</th>
-                <th>Исполнитель</th>
-                <th className="num">В работе</th>
+          <table className="cases queue-cases" role="table" aria-label="Дела в очереди">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th scope="col" role="columnheader">Компания</th>
+                <th scope="col" role="columnheader" className="num">Сумма</th>
+                <th scope="col" role="columnheader">Этап</th>
+                <th scope="col" role="columnheader">Исполнитель</th>
+                <th scope="col" role="columnheader" className="num">В работе</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {rows.map((c) => (
-                <tr key={c.id} className={c.status === "MANUAL_REVIEW" ? "row-manual" : ""}>
-                  <td>
+                <tr role="row" key={c.id} className={c.status === "MANUAL_REVIEW" ? "row-manual" : ""}>
+                  <td role="cell">
                     <Link to={`/bank/cases/${c.id}`}>{c.company_name ?? `Дело ${shortId(c.id)}`}</Link>
                     <small>№ {caseNumber(c.id)}</small>
                   </td>
-                  <td className="num">{money(c.requested_amount)}</td>
-                  <td>
+                  <td role="cell" className="num"><span className="queue-cell-label" aria-hidden="true">Сумма</span>{money(c.requested_amount)}</td>
+                  <td role="cell">
+                    <span className="queue-cell-label" aria-hidden="true">Этап</span>
                     <Badge tone={bankStatusTone[c.status]}>{bankStatusLabel[c.status]}</Badge>
                   </td>
-                  <td>{!c.assignee_id ? <span className="muted">свободно</span> : c.assignee_id === me ? "вы" : "другой аналитик"}</td>
-                  <td className="num">{age(c.created_at)}</td>
+                  <td role="cell"><span className="queue-cell-label" aria-hidden="true">Исполнитель</span>{!c.assignee_id ? <span className="muted">свободно</span> : c.assignee_id === me ? "вы" : "другой аналитик"}</td>
+                  <td role="cell" className="num"><span className="queue-cell-label" aria-hidden="true">В работе</span>{age(c.created_at)}</td>
                 </tr>
               ))}
             </tbody>

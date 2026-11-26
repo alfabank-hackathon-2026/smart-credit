@@ -88,7 +88,7 @@ export interface components {
         } & unknown;
         AssistanceHistoryItem: {
             /** @enum {string} */
-            stage: "RECOMMENDATION_ACCEPTED" | "PACKAGE_APPLIED" | "APPLICATION_SUBMITTED" | "INFO_PROVIDED" | "APPLICATION_TERMINAL";
+            stage: "RECOMMENDATION_ACCEPTED" | "PACKAGE_APPLIED" | "APPLICATION_SUBMITTED" | "INFO_PROVIDED" | "APPLICATION_TERMINAL" | "APPLICATION_DISBURSED" | "APPLICATION_REJECTED";
             application_id: components["schemas"]["schemas-Id"];
             resource_id: components["schemas"]["schemas-Id"];
             occurred_at: components["schemas"]["Timestamp"];

@@ -26,6 +26,7 @@ import {
 import { appendPage, etag, isUuid, useIntent, usePolling } from "../../lib/util";
 import { ScorePanel } from "./Score";
 import { productName, systemMessage } from "../../lib/presentation";
+import { BankCaseServicing } from "./LoanDecision";
 import { CaseRequest } from "./CaseRequest";
 import "./bank.css";
 
@@ -95,6 +96,7 @@ export function CasePage() {
         <div className="case-main">
           <BankAssessmentPanel kase={kase} onUse={(c) => setPrefill({ candidate: c, nonce: Date.now() })} onChanged={() => void load()} onBasis={setBasis} />
 
+          {!isMock && <BankCaseServicing kase={kase} reload={load} />}
           <AssistantSummary key={kase.version} id={kase.id} />
           {!isMock && (kase.allowed_actions.includes("DECIDE") || kase.status === "NEEDS_INFO") && (
             <CreditRecommendation

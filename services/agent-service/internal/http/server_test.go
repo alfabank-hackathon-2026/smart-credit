@@ -16,7 +16,7 @@ import (
 )
 
 func TestGeneratedRoutes(t *testing.T) {
-	handler := New(nil, nil, time.Second, nil, nil, nil)
+	handler := New(nil, nil, time.Second, nil, nil, nil, nil)
 
 	for _, tc := range []struct {
 		path   string
@@ -41,7 +41,7 @@ func TestBusinessRoutesRequireAgent(t *testing.T) {
 	verifier := &VerifierMock{VerifyFunc: func(context.Context, string) (jwt.Principal, error) {
 		return jwt.Principal{UserID: uuid.New(), Role: "AGENT"}, nil
 	}}
-	handler := New(nil, nil, time.Second, verifier, nil, nil)
+	handler := New(nil, nil, time.Second, verifier, nil, nil, nil)
 	id := uuid.NewString()
 	for _, tc := range []struct{ method, path, body string }{
 		{http.MethodGet, "/agent/assignments", ""},

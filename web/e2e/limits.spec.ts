@@ -57,24 +57,27 @@ test.describe("лимиты полей", () => {
     const amount = page.locator("#calc-amount");
     await amount.fill("1000000");
     await amount.fill("1234567890123456789012345");
-    await expect(page.getByText("Сумма слишком длинная")).toBeVisible();
+    await expect(page.getByText("Сумма слишком большая. Значение не изменено.")).toBeVisible();
     // the previous valid value stays, the overlong edit is not parsed into a different amount
     await expect(amount).toHaveValue("1000000");
   });
 
-  test("срок: не более 10 цифр и проверка диапазона продукта", async ({ page }) => {
+  test("срок ограничен диапазоном каталога при наборе и вставке", async ({ page }) => {
     await loginAs(page, DEMO.client);
     await page.goto("/cabinet/products");
     const term = page.locator("#calc-term");
 
+    await term.fill("abc");
+    await expect(page.getByText("Введите только цифры. Значение не изменено.")).toBeVisible();
     await term.fill("24");
     await term.press("1");
-    await expect(term).toHaveValue("241");
-    await expect(page.getByText("В каталоге — от 3 до 36 мес.")).toBeVisible();
+    await expect(term).toHaveValue("24");
+    await expect(page.getByText("Максимальный срок — 36 мес. Значение не изменено.")).toBeVisible();
 
     await term.fill("12");
     await term.fill("12345678901");
-    await expect(page.getByText("Введите не более 10 цифр")).toBeVisible();
+    await expect(term).toHaveValue("12");
+    await expect(page.getByText("Максимальный срок — 36 мес. Значение не изменено.")).toBeVisible();
   });
 
   test("вставка из нескольких строк не склеивает сумму и срок", async ({ page }) => {

@@ -38,6 +38,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent/coins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Баланс и журнал условных монет текущего агента
+         * @description Журнал сохраняется при отзыве доступа. Баланс включает все начисления. Записи отсортированы от новых к старым.
+         */
+        get: operations["listAgentCoins"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agent/assignments": {
         parameters: {
             query?: never;
@@ -122,6 +142,41 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        CoinEntry: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            assistance_id: string;
+            /** Format: uuid */
+            application_id: string;
+            /** @enum {string} */
+            stage: "SUBMISSION" | "TERMINAL";
+            amount: number;
+            /** @enum {string} */
+            reason: "PREPARED_APPLICATION_SUBMITTED" | "LOAN_DISBURSED" | "APPLICATION_REJECTED";
+            rule_version: number;
+            /** Format: date-time */
+            occurred_at: string;
+        };
+        CoinPage: {
+            /** Format: int64 */
+            balance: number;
+            items: components["schemas"]["CoinEntry"][];
+            next_cursor?: string;
+        };
+        Problem: {
+            /**
+             * Format: uri-reference
+             * @default about:blank
+             */
+            type: string;
+            title: string;
+            status: number;
+            detail?: string;
+            /** @description Машинный код ошибки в UPPER_SNAKE_CASE. */
+            code: string;
+            trace_id: string;
+        };
         /** @enum {string} */
         AssignmentStatus: "OFFERED" | "PENDING_ACTIVATION" | "ACTIVE" | "DECLINED" | "EXPIRED" | "ACTIVATION_REJECTED" | "CLOSED";
         /** Format: uuid */
@@ -133,7 +188,7 @@ export interface components {
         Timestamp: string;
         AssistanceHistoryItem: {
             /** @enum {string} */
-            stage: "RECOMMENDATION_ACCEPTED" | "PACKAGE_APPLIED" | "APPLICATION_SUBMITTED" | "INFO_PROVIDED" | "APPLICATION_TERMINAL";
+            stage: "RECOMMENDATION_ACCEPTED" | "PACKAGE_APPLIED" | "APPLICATION_SUBMITTED" | "INFO_PROVIDED" | "APPLICATION_TERMINAL" | "APPLICATION_DISBURSED" | "APPLICATION_REJECTED";
             application_id: components["schemas"]["Id"];
             resource_id: components["schemas"]["Id"];
             occurred_at: components["schemas"]["Timestamp"];
@@ -175,19 +230,6 @@ export interface components {
             /** @enum {string} */
             reason?: "AGENT_DECLINED" | "OFFER_TIMEOUT" | "REQUEST_CLOSED" | "SCOPE_CHANGED" | "CLIENT_CANCELLED" | "DRAFT_DELETED" | "APPLICATION_TERMINAL";
         } & (unknown & unknown);
-        Problem: {
-            /**
-             * Format: uri-reference
-             * @default about:blank
-             */
-            type: string;
-            title: string;
-            status: number;
-            detail?: string;
-            /** @description Машинный код ошибки в UPPER_SNAKE_CASE. */
-            code: string;
-            trace_id: string;
-        };
     };
     responses: {
         /** @description Некорректный JSON, UUID или обязательный заголовок. */
@@ -320,6 +362,35 @@ export interface operations {
                 };
                 content?: never;
             };
+        };
+    };
+    listAgentCoins: {
+        parameters: {
+            query?: {
+                /** @description Непрозрачный курсор из предыдущего ответа. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Собственные начисления агента. */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoinPage"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            503: components["responses"]["Error503"];
         };
     };
     listAgentAssignments: {

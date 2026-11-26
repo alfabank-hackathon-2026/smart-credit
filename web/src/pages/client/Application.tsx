@@ -4,11 +4,11 @@ import { assessmentApi, clientApi, getSessionEpoch, isMock } from "../../api/htt
 import { ApiError, call } from "../../api/problem";
 import type { AssessmentPreferences, ApplicationFormPatch, DocumentMetadata, Requirement, ClientApplication, CompanyProfile, InfoField, Offer, Product, PurposeTag, TimelineEntry } from "../../api/types";
 import { useSession } from "../../auth/session";
-import { DocumentSlot, MoneyInput, BoundedInput, TERM_INPUT_LIMIT } from "../../components/inputs";
+import { DocumentSlot, MoneyInput, TermInput } from "../../components/inputs";
 import { CompareBars, offerRows } from "../../components/Compare";
 import { ClientPipeline } from "../../components/Pipeline";
 import { Select, Badge, Dl, ErrorNote, Field, Loading, useAction, useNow, useTitle } from "../../components/ui";
-import { date, dateTime, money, moneyShort, monthlyPayment, months, rate, rub, timeLeft } from "../../lib/format";
+import { date, dateTime, money, moneyShort, monthlyPayment, months, rate, rub, timeLeft, moneyInputIssueMessage, type MoneyInputIssue } from "../../lib/format";
 import { clientStatusLabel, clientStatusTone, documentLabel, infoFieldLabel, legalFormLabel, purposeLabel, purposeOrder, taxRegimeLabel } from "../../lib/labels";
 import { CANCEL_REASON_MAX, PURPOSE_DESCRIPTION_MAX, isBoundedText, latestDocuments, limitCodePoints, validateInfoValue, validatePurposeDescription } from "../../lib/applicationValidation";
 import { usePolling, useIntent } from "../../lib/util";
@@ -19,7 +19,7 @@ import { PurchaseGuidance } from "./PurchaseGuidance";
 import { AssessmentView } from "./AssessmentView";
 import { loanHints, monthsBetween } from "../../lib/hints";
 import { productName, systemMessage } from "../../lib/presentation";
-import { CreditRequestEditor } from "./CreditRequest";
+import { CreditRequestEditor, securitySubmitHint } from "./CreditRequest";
 import { CreditTermsView, SecuritiesView } from "./CreditTerms";
 import { ApplicationAssistanceLink } from "./ApplicationAssistanceLink";
 import { assistanceHref } from "./clientAssistanceState";
@@ -209,6 +209,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
     purpose: recovered.pendingPrefill?.purpose ?? app.form?.purpose ?? app.draft_fields?.purpose ?? (matchingRecovery ? recovered.purpose : undefined) ?? (product?.purpose_tags.length === 1 ? product.purpose_tags[0] : undefined),
     description: recovered.pendingPrefill?.purpose_description ?? app.form?.purpose_description ?? app.draft_fields?.purpose_description ?? app.purpose_description ?? (matchingRecovery ? recovered.description : undefined),
   }));
+  const [amountIssue, setAmountIssue] = useState<MoneyInputIssue>();
   const formRef = useRef(form);
   const [saveState, setSaveState] = useState<"idle" | "dirty" | "saving" | "saved" | "error">(recoveredConflict ? "error" : hasRecovered ? "dirty" : "idle");
   const [savedAt, setSavedAt] = useState<Date | null>(null);
@@ -236,7 +237,8 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
   const inflight = useRef<Promise<boolean> | null>(null);
   const failed = useRef(recoveredConflict);
   const timer = useRef<number | undefined>(undefined);
-  const invalidFields = useRef(new Set<keyof FormState>());
+  const invalidFields = useRef(new Set<keyof FormState | "credit_request">());
+  const [creditHint, setCreditHint] = useState(() => securitySubmitHint(app.form?.credit_request ?? app.draft_fields?.credit_request));
   const activeEditor = useRef(true);
   useEffect(() => { activeEditor.current = true; return () => { activeEditor.current = false; }; }, []);
 
@@ -398,7 +400,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
     }
     persist();
     window.clearTimeout(timer.current);
-    if (queue.current && !conflictRef.current) timer.current = window.setTimeout(() => void flush(), 700);
+    if ((queue.current || prefsQueue.current) && !conflictRef.current) timer.current = window.setTimeout(() => void flush(), 700);
   }, [flush, persist, startDirty]);
 
   useEffect(() => {
@@ -420,7 +422,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
       ? `Продукт «${product.name}» не финансирует цель «${purposeLabel[form.purpose]}». Выберите одну из доступных целей.`
       : null;
   const descriptionError = validatePurposeDescription(form.purpose, form.description);
-  const amountError =
+  const amountError = amountIssue ? moneyInputIssueMessage(amountIssue) :
     form.amount === null
       ? "Введите сумму числом, например 1 500 000."
       : form.amount === 0
@@ -527,7 +529,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
   const missingCompanyFields = plan?.items.some((r) => r.field_path?.startsWith("company.") && r.required_at === "SUBMIT" && r.status === "MISSING");
   const [companyInitiallyOpen] = useState(missingCompanyFields);
   const docsReady = plan ? missingSubmitDocs.length === 0 : missingDocs.length === 0;
-  const ready = canSubmit && planReady && docsReady && !prefsInvalid;
+  const ready = canSubmit && planReady && docsReady && !prefsInvalid && !creditHint;
   const onUploaded = (doc: DocumentMetadata) => {
     onChange({ ...latest.current, documents: [...latest.current.documents.filter((d) => d.id !== doc.id && (plan || d.document_type !== doc.document_type)), doc] });
     void refresh().catch(() => undefined);
@@ -569,7 +571,15 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
         assistanceBusy={help.busy}
         assistanceError={help.error}
       />
-      <CreditRequestEditor product={product} request={app.form?.credit_request ?? app.draft_fields?.credit_request} documents={app.documents} applicationId={app.id} beforeUpload={flush} onUploaded={onUploaded} onChange={(credit_request) => update({}, { credit_request })} />
+      <CreditRequestEditor product={product} request={app.form?.credit_request ?? app.draft_fields?.credit_request} documents={app.documents} applicationId={app.id} beforeUpload={flush} onUploaded={onUploaded} onChange={(credit_request, valid) => {
+        setCreditHint(securitySubmitHint(credit_request, valid));
+        if (valid) invalidFields.current.delete("credit_request");
+        else {
+          invalidFields.current.add("credit_request");
+          if (queue.current) delete queue.current.credit_request;
+        }
+        update({}, valid ? { credit_request } : null);
+      }} />
       <fieldset className="draft-step">
         <legend>Условия кредита</legend>
         <div className="form-grid">
@@ -579,19 +589,21 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
             error={amountError}
             hint={product ? `от ${moneyShort(product.min_amount)} до ${moneyShort(product.max_amount)}` : undefined}
           >
-            <MoneyInput id="amount" value={form.amount ?? undefined} invalid={!!amountError} onChange={(v) => update({ amount: v }, v != null && v > 0 ? { amount: rub(v) } : null)} />
+            <MoneyInput id="amount" value={form.amount ?? undefined} invalid={!!amountError} onChange={(v, issue) => {
+              setAmountIssue(issue);
+              update({ amount: v }, v != null && v > 0 ? { amount: rub(v) } : null);
+            }} />
           </Field>
           <Field label="Срок, месяцев" htmlFor="term" error={termError} hint={product ? `от ${product.min_term_months} до ${product.max_term_months}` : undefined}>
-            <BoundedInput
+            <TermInput
               id="term"
-              limit={TERM_INPUT_LIMIT}
-              digitsOnly
-              inputMode="numeric"
+              maxMonths={product?.max_term_months}
               value={form.term ?? ""}
               aria-invalid={!!termError}
               onChange={(e) => {
                 const n = e.target.value === "" ? undefined : Number(e.target.value);
-                update({ term: n }, n !== undefined && Number.isSafeInteger(n) && n > 0 && n <= 2147483647 ? { term_months: n } : null);
+                const valid = n !== undefined && n >= (product?.min_term_months ?? 1) && n <= (product?.max_term_months ?? 2147483647);
+                update({ term: n }, valid ? { term_months: n } : null);
               }}
             />
           </Field>
@@ -694,6 +706,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
             {missingCompanyFields ? "Заполните недостающие поля в профиле компании и обновите данные в черновике." : "Дополните сведения, которые просит банк."}
           </p>
         )}
+        {creditHint && <p className="field-hint" role="status">{creditHint}</p>}
         {prefsInvalid && <p className="field-hint" role="status">Проверьте пожелания в разделе «Если всю сумму дать не получится».</p>}
         {user?.can_submit === false && <p className="field-hint">Заявку может отправить только уполномоченный сотрудник.</p>}
         <ErrorNote error={submit.error} />
@@ -833,6 +846,7 @@ const companyFields: Partial<Record<InfoField, "revenue_12m" | "profit_12m" | "o
 function InfoResponse({ app, product: initialProduct, onChange, reload }: Pick<StepProps, "app" | "product" | "onChange" | "reload">) {
   const request = app.info_request!;
   const [product, setProduct] = useState<Product | null>(initialProduct);
+  const [creditFieldsValid, setCreditFieldsValid] = useState(true);
   const [credit, setCredit] = useState<ApplicationFormPatch["credit_request"]>(app.form?.credit_request ?? app.draft_fields?.credit_request);
   useEffect(() => {
     let active = true;
@@ -898,6 +912,7 @@ function InfoResponse({ app, product: initialProduct, onChange, reload }: Pick<S
   const purposes = product ? purposeOrder.filter((purpose) => product.purpose_tags.includes(purpose)) : purposeOrder;
   const fieldErrors = Object.fromEntries(requestedFields.map((field) => {
     const value = values[field];
+    if (value === "tooLarge" || value === "format") return [field, moneyInputIssueMessage(value)];
     const invalid = validateInfoValue(field, value);
     if (invalid || !product) return [field, invalid];
     if (field === "APPLICATION_PURPOSE" && !purposes.includes(value as PurposeTag)) return [field, "Выберите цель, которую финансирует этот продукт."];
@@ -918,7 +933,8 @@ function InfoResponse({ app, product: initialProduct, onChange, reload }: Pick<S
   const missingDocuments = v2
     ? docRequirements.filter((r) => attachedFor(r).length === 0).map((r) => r.label)
     : request.required_document_types.filter((type) => !documents.some((document) => document.document_type === type)).map((t) => documentLabel[t]);
-  const canSend = !invalidFields.length && !descriptionError && !missingDocuments.length &&
+  const creditHint = securitySubmitHint(credit, creditFieldsValid);
+  const canSend = !creditHint && !invalidFields.length && !descriptionError && !missingDocuments.length &&
     (!needsProfile || (profileReply && !profileReply.missing.length)) && (!needsFinancials || financialsReady) && !unsupported.length;
 
   async function submit() {
@@ -975,9 +991,9 @@ function InfoResponse({ app, product: initialProduct, onChange, reload }: Pick<S
                 ))}
               </Select>
             ) : f === "APPLICATION_TERM_MONTHS" ? (
-              <BoundedInput id={`info-${f}`} limit={TERM_INPUT_LIMIT} digitsOnly inputMode="numeric" aria-invalid={!!fieldErrors[f]} value={(values[f] as number) ?? ""} onChange={(e) => setValues({ ...values, [f]: e.target.value === "" ? null : Number(e.target.value) })} />
+              <TermInput id={`info-${f}`} maxMonths={product?.max_term_months} aria-invalid={!!fieldErrors[f]} value={(values[f] as number) ?? ""} onChange={(e) => setValues({ ...values, [f]: e.target.value === "" ? null : Number(e.target.value) })} />
             ) : (
-              <MoneyInput id={`info-${f}`} invalid={!!fieldErrors[f]} allowNegative={f === "COMPANY_PROFIT_12M"} value={(values[f] as number) ?? undefined} onChange={(v) => setValues({ ...values, [f]: v ?? null })} />
+              <MoneyInput id={`info-${f}`} invalid={!!fieldErrors[f]} allowNegative={f === "COMPANY_PROFIT_12M"} value={typeof values[f] === "number" ? values[f] : undefined} onChange={(v, issue) => setValues({ ...values, [f]: issue ?? v ?? null })} />
             )}
           </Field>
         ))}
@@ -1014,7 +1030,7 @@ function InfoResponse({ app, product: initialProduct, onChange, reload }: Pick<S
           documents={app.documents}
           applicationId={app.id}
           beforeUpload={async () => true}
-          onChange={setCredit}
+          onChange={(next, valid) => { setCredit(next); setCreditFieldsValid(valid); }}
           onUploaded={(doc) => {
             onChange({ ...app, documents: [...app.documents.filter((existing) => existing.id !== doc.id), doc] });
             void reload();
@@ -1050,6 +1066,7 @@ function InfoResponse({ app, product: initialProduct, onChange, reload }: Pick<S
               }}
             />
           ))}
+      {creditHint && <p className="field-hint" role="status">{creditHint}</p>}
       {invalidFields.length > 0 && <p className="field-hint" role="status">Проверьте поля: {invalidFields.map((field) => infoFieldLabel[field]).join(", ")}.</p>}
       {missingDocuments.length > 0 && <p className="field-hint" role="status">Не хватает документов: {missingDocuments.join(", ")}.</p>}
       <ErrorNote error={send.error} />

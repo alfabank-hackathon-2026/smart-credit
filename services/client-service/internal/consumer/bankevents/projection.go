@@ -239,7 +239,7 @@ func applyApplicationState(ctx context.Context, tx Tx, event *eventspb.Event) er
 		uuid.New(), applicationID, status, message, event.GetEventId(), event.GetOccurredAt().AsTime()); err != nil {
 		return fmt.Errorf("create bank state timeline: %w", err)
 	}
-	if err := closeCompletedAssistance(ctx, tx, applicationID, status, event.GetEventId()); err != nil {
+	if err := closeCompletedAssistance(ctx, tx, applicationID, status, state.GetPublicReason(), event.GetEventId()); err != nil {
 		return err
 	}
 
@@ -495,14 +495,24 @@ func validateRequirements(items []*commonpb.Requirement) error {
 	return nil
 }
 
-func closeCompletedAssistance(ctx context.Context, tx Tx, id uuid.UUID, status, eventID string) error {
+func closeCompletedAssistance(ctx context.Context, tx Tx, id uuid.UUID, status, publicReason, eventID string) error {
+	var stage string
 	switch status {
-	case "DISBURSED", "REJECTED", "CLOSED":
-		key, _ := uuid.Parse(eventID)
-		if err := assistance.RecordApplicationMilestone(ctx, tx, id, "APPLICATION_TERMINAL", key, nil); err != nil {
-			return err
+	case "DISBURSED":
+		stage = "APPLICATION_DISBURSED"
+	case "REJECTED":
+		stage = "APPLICATION_TERMINAL"
+		if strings.TrimSpace(publicReason) != "" {
+			stage = "APPLICATION_REJECTED"
 		}
-		return assistance.CloseApplication(ctx, tx, id, assistanceapi.AssistanceCloseReasonAPPLICATIONTERMINAL, key)
+	case "CLOSED":
+		stage = "APPLICATION_TERMINAL"
+	default:
+		return nil
 	}
-	return nil
+	key, _ := uuid.Parse(eventID)
+	if err := assistance.RecordApplicationMilestone(ctx, tx, id, stage, key, nil); err != nil {
+		return err
+	}
+	return assistance.CloseApplication(ctx, tx, id, assistanceapi.AssistanceCloseReasonAPPLICATIONTERMINAL, key)
 }

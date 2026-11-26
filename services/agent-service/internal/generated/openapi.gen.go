@@ -10,12 +10,78 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	externalRef0 "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/assistance"
 	externalRef1 "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/go-chi/chi/v5"
 	"github.com/oapi-codegen/runtime"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
+
+// Defines values for CoinEntryReason.
+const (
+	APPLICATIONREJECTED          CoinEntryReason = "APPLICATION_REJECTED"
+	LOANDISBURSED                CoinEntryReason = "LOAN_DISBURSED"
+	PREPAREDAPPLICATIONSUBMITTED CoinEntryReason = "PREPARED_APPLICATION_SUBMITTED"
+)
+
+// Valid indicates whether the value is a known member of the CoinEntryReason enum.
+func (e CoinEntryReason) Valid() bool {
+	switch e {
+	case APPLICATIONREJECTED:
+		return true
+	case LOANDISBURSED:
+		return true
+	case PREPAREDAPPLICATIONSUBMITTED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CoinEntryStage.
+const (
+	SUBMISSION CoinEntryStage = "SUBMISSION"
+	TERMINAL   CoinEntryStage = "TERMINAL"
+)
+
+// Valid indicates whether the value is a known member of the CoinEntryStage enum.
+func (e CoinEntryStage) Valid() bool {
+	switch e {
+	case SUBMISSION:
+		return true
+	case TERMINAL:
+		return true
+	default:
+		return false
+	}
+}
+
+// CoinEntry defines model for CoinEntry.
+type CoinEntry struct {
+	Amount        int                `json:"amount"`
+	ApplicationId openapi_types.UUID `json:"application_id"`
+	AssistanceId  openapi_types.UUID `json:"assistance_id"`
+	Id            openapi_types.UUID `json:"id"`
+	OccurredAt    time.Time          `json:"occurred_at"`
+	Reason        CoinEntryReason    `json:"reason"`
+	RuleVersion   int                `json:"rule_version"`
+	Stage         CoinEntryStage     `json:"stage"`
+}
+
+// CoinEntryReason defines model for CoinEntry.Reason.
+type CoinEntryReason string
+
+// CoinEntryStage defines model for CoinEntry.Stage.
+type CoinEntryStage string
+
+// CoinPage defines model for CoinPage.
+type CoinPage struct {
+	Balance    int64       `json:"balance"`
+	Items      []CoinEntry `json:"items"`
+	NextCursor *string     `json:"next_cursor,omitempty"`
+}
 
 // Error400 defines model for Error400.
 type Error400 = externalRef1.Problem
@@ -70,6 +136,13 @@ type DeclineAgentAssignmentParams struct {
 	IfMatch externalRef1.IfMatch `json:"If-Match"`
 }
 
+// ListAgentCoinsParams defines parameters for ListAgentCoins.
+type ListAgentCoinsParams struct {
+	// Cursor Непрозрачный курсор из предыдущего ответа.
+	Cursor *externalRef1.Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *externalRef1.Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// ListAgentAssignments Список собственных предложений и назначений
@@ -84,6 +157,9 @@ type ServerInterface interface {
 	// DeclineAgentAssignment Отклонить предложение
 	// (POST /agent/assignments/{assignment_id}/decline)
 	DeclineAgentAssignment(w http.ResponseWriter, r *http.Request, assignmentId externalRef0.AssignmentId, params DeclineAgentAssignmentParams)
+	// ListAgentCoins Баланс и журнал условных монет текущего агента
+	// (GET /agent/coins)
+	ListAgentCoins(w http.ResponseWriter, r *http.Request, params ListAgentCoinsParams)
 	// AgentHealth Liveness процесса
 	// (GET /healthz)
 	AgentHealth(w http.ResponseWriter, r *http.Request)
@@ -117,6 +193,12 @@ func (_ Unimplemented) AcceptAgentAssignment(w http.ResponseWriter, r *http.Requ
 // DeclineAgentAssignment Отклонить предложение
 // (POST /agent/assignments/{assignment_id}/decline)
 func (_ Unimplemented) DeclineAgentAssignment(w http.ResponseWriter, r *http.Request, assignmentId externalRef0.AssignmentId, params DeclineAgentAssignmentParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListAgentCoins Баланс и журнал условных монет текущего агента
+// (GET /agent/coins)
+func (_ Unimplemented) ListAgentCoins(w http.ResponseWriter, r *http.Request, params ListAgentCoinsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -393,6 +475,52 @@ func (siw *ServerInterfaceWrapper) DeclineAgentAssignment(w http.ResponseWriter,
 	handler.ServeHTTP(w, r)
 }
 
+// ListAgentCoins operation middleware
+func (siw *ServerInterfaceWrapper) ListAgentCoins(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListAgentCoinsParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAgentCoins(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // AgentHealth operation middleware
 func (siw *ServerInterfaceWrapper) AgentHealth(w http.ResponseWriter, r *http.Request) {
 
@@ -539,6 +667,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/readyz", wrapper.AgentReady)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/agent/coins", wrapper.ListAgentCoins)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/agent/assignments", wrapper.ListAgentAssignments)
@@ -1165,6 +1296,102 @@ func (response DeclineAgentAssignment503ApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
+type ListAgentCoinsRequestObject struct {
+	Params ListAgentCoinsParams
+}
+
+type ListAgentCoinsResponseObject interface {
+	VisitListAgentCoinsResponse(w http.ResponseWriter) error
+}
+
+type ListAgentCoins200ResponseHeaders struct {
+	CacheControl *string
+}
+
+type ListAgentCoins200JSONResponse struct {
+	Body    CoinPage
+	Headers ListAgentCoins200ResponseHeaders
+}
+
+func (response ListAgentCoins200JSONResponse) VisitListAgentCoinsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAgentCoins400ApplicationProblemPlusJSONResponse struct {
+	Error400ApplicationProblemPlusJSONResponse
+}
+
+func (response ListAgentCoins400ApplicationProblemPlusJSONResponse) VisitListAgentCoinsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAgentCoins401ApplicationProblemPlusJSONResponse struct {
+	Error401ApplicationProblemPlusJSONResponse
+}
+
+func (response ListAgentCoins401ApplicationProblemPlusJSONResponse) VisitListAgentCoinsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAgentCoins403ApplicationProblemPlusJSONResponse struct {
+	Error403ApplicationProblemPlusJSONResponse
+}
+
+func (response ListAgentCoins403ApplicationProblemPlusJSONResponse) VisitListAgentCoinsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAgentCoins503ApplicationProblemPlusJSONResponse struct {
+	Error503ApplicationProblemPlusJSONResponse
+}
+
+func (response ListAgentCoins503ApplicationProblemPlusJSONResponse) VisitListAgentCoinsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type AgentHealthRequestObject struct {
 }
 
@@ -1217,6 +1444,9 @@ type StrictServerInterface interface {
 	// DeclineAgentAssignment Отклонить предложение
 	// (POST /agent/assignments/{assignment_id}/decline)
 	DeclineAgentAssignment(ctx context.Context, request DeclineAgentAssignmentRequestObject) (DeclineAgentAssignmentResponseObject, error)
+	// ListAgentCoins Баланс и журнал условных монет текущего агента
+	// (GET /agent/coins)
+	ListAgentCoins(ctx context.Context, request ListAgentCoinsRequestObject) (ListAgentCoinsResponseObject, error)
 	// AgentHealth Liveness процесса
 	// (GET /healthz)
 	AgentHealth(ctx context.Context, request AgentHealthRequestObject) (AgentHealthResponseObject, error)
@@ -1363,6 +1593,32 @@ func (sh *strictHandler) DeclineAgentAssignment(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeclineAgentAssignmentResponseObject); ok {
 		if err := validResponse.VisitDeclineAgentAssignmentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAgentCoins operation middleware
+func (sh *strictHandler) ListAgentCoins(w http.ResponseWriter, r *http.Request, params ListAgentCoinsParams) {
+	var request ListAgentCoinsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListAgentCoins(ctx, request.(ListAgentCoinsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAgentCoins")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAgentCoinsResponseObject); ok {
+		if err := validResponse.VisitListAgentCoinsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

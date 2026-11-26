@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "web/src/styles.css"
+        ],
+        "createdAt": "2026-11-26T12:53:47.843Z",
+        "reason": "Frontend audit: the left border marks a quoted bank request in a blockquote, and the inset stripe marks manual-review rows beside their visible status label."
+      }
+    ]
+  }
+}

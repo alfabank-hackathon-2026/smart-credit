@@ -66,31 +66,6 @@ export function recommendationChoice(productId: string, currentProductId: string
   return confirmTransfer ? { productId, move: true } : undefined;
 }
 
-export type AssistanceReference = { id: string; applicationId?: string; createdAt?: string };
-
-const refsKey = (orgId: string) => `smart-credit:assistance-refs-v2:${orgId}`;
-
-export function readAssistanceRefs(orgId: string): AssistanceReference[] {
-  try {
-    const refs: unknown = JSON.parse(sessionStorage.getItem(refsKey(orgId)) ?? "[]");
-    if (!Array.isArray(refs)) return [];
-    return refs.filter((row): row is AssistanceReference => row && typeof row.id === "string" &&
-      (row.applicationId === undefined || typeof row.applicationId === "string") &&
-      (row.createdAt === undefined || (typeof row.createdAt === "string" && Number.isFinite(Date.parse(row.createdAt)))));
-  } catch {
-    return [];
-  }
-}
-
-export function rememberAssistance(orgId: string, ref: AssistanceReference) {
-  try {
-    const previous = readAssistanceRefs(orgId).filter((row) => row.id !== ref.id);
-    sessionStorage.setItem(refsKey(orgId), JSON.stringify([ref, ...previous]));
-  } catch {
-    // The detail URL still allows opening this request with the current session.
-  }
-}
-
 export function assistanceHref(params: { id: string } | { draft: string; new?: "1" }): string {
   return `/cabinet/assistance?${new URLSearchParams(params)}`;
 }

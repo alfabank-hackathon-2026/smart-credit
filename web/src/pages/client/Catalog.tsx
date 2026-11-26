@@ -2,15 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useSession } from "../../auth/session";
 import { demoCompany } from "../../lib/demoCompanies";
-import { productDescription, productName } from "../../lib/presentation";
 import { clientApi, isMock } from "../../api/http";
 import { ApiError, call } from "../../api/problem";
 import type { Product } from "../../api/types";
-import { MoneyInput, BoundedInput, TERM_INPUT_LIMIT } from "../../components/inputs";
+import { MoneyInput, TermInput } from "../../components/inputs";
 import { ErrorNote, Field, Loading, Select, useAction, useTitle } from "../../components/ui";
-import { money, moneyInputIssueMessage, months, moneyShort, monthlyPayment, rate, rub, type MoneyInputIssue } from "../../lib/format";
-import { documentLabel, purposeHint, purposeLabel, purposeOrder } from "../../lib/labels";
+import { money, moneyInputIssueMessage, monthlyPayment, rub, type MoneyInputIssue } from "../../lib/format";
+import { purposeHint, purposeLabel, purposeOrder } from "../../lib/labels";
 import { useIntents } from "../../lib/util";
+import { CatalogProduct } from "./CatalogProduct";
 import { createDraft, misfit, parseCatalogTerm, prefillFromParams, prefillToParams, type Prefill } from "./products";
 
 export function CatalogPage() {
@@ -144,7 +144,7 @@ export function CatalogPage() {
             }} />
           </Field>
           <Field label="Срок, месяцев" htmlFor="calc-term" error={termError}>
-            <BoundedInput id="calc-term" limit={TERM_INPUT_LIMIT} digitsOnly inputMode="numeric" value={termText} aria-invalid={!!termError} onChange={(event) => {
+            <TermInput id="calc-term" maxMonths={limits?.maxTerm} value={termText} aria-invalid={!!termError} onChange={(event) => {
               const text = event.target.value;
               setTermText(text);
               syncPrefill({ ...prefill, term: parseCatalogTerm(text.trim()) });
@@ -162,20 +162,13 @@ export function CatalogPage() {
               : "Укажите сумму и срок, чтобы сравнить платежи"}
           </p>}
         </div>
-      </section>
-
-      <section className="panel next">
-        <h2>Нужна помощь с выбором?</h2>
-        <p className="next-action">Агент сравнит условия и поможет подготовить заявку.</p>
-        <div className="form-actions">
-          <Link to="/cabinet/assistance" className="btn btn-secondary" state={{ assistanceNeed: {
-            purpose: prefill.purpose,
-            requested_amount_kopecks: prefill.amount,
-            requested_term_months: prefill.term,
-          } }}>
-            Помогите подобрать кредит
-          </Link>
-        </div>
+        <Link className="catalog-help" to="/cabinet/assistance?new=1" state={{ assistanceNeed: {
+          purpose: prefill.purpose,
+          requested_amount_kopecks: prefill.amount,
+          requested_term_months: prefill.term,
+        } }}>
+          Помогите подобрать кредит
+        </Link>
       </section>
 
       <ErrorNote error={error} onRetry={() => setCatalogAttempt((attempt) => attempt + 1)} />
@@ -186,56 +179,20 @@ export function CatalogPage() {
           <p>Банк сейчас не публикует продукты. Загляните чуть позже.</p>
         </div>
       )}
+      {Boolean(ranked?.length) && <p className="catalog-note">Ставка и платёж предварительные. Точные условия банк предложит после проверки.</p>}
       <div className="products">
         {ranked?.map(({ p, why }) => {
           const estimate = !paramsInvalid && !why && prefill.amount && term && p.indicative_rate_bps !== undefined
             ? monthlyPayment(rub(prefill.amount), term, p.indicative_rate_bps) : null;
           return (
-            <article key={p.id} className={`product panel${why ? " product-off" : ""}`}>
-              <header>
-                <h2>{productName(p.name)}</h2>
-                <p>{productDescription(p.code, p.description)}</p>
-              </header>
-              {why && <p className="product-why">Не подходит: {why.toLowerCase()}</p>}
-              {estimate && (
-                <p className="product-estimate">
-                  <span className="amount">≈ {money(estimate)}</span> в месяц
-                </p>
-              )}
-              <dl className="product-terms">
-                <div>
-                  <dt>Сумма</dt>
-                  <dd>
-                    {moneyShort(p.min_amount)} – {moneyShort(p.max_amount)}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Срок</dt>
-                  <dd>
-                    {p.min_term_months}–{months(p.max_term_months)}
-                  </dd>
-                </div>
-                {p.indicative_rate_bps !== undefined && (
-                  <div>
-                    <dt>Ставка</dt>
-                    <dd>от {rate(p.indicative_rate_bps)}</dd>
-                  </div>
-                )}
-              </dl>
-              <p>Режимы: {(p.financing_modes ?? ["SINGLE"]).map((mode)=>mode==="SINGLE"?"разовый кредит":"невозобновляемая линия").join(", ")}. {!!p.security_kinds?.length && `Обеспечение: ${p.security_kinds.map((kind)=>kind==="GUARANTEE"?"поручительство":"залог").join(", ")}.`}</p>
-              <p className="product-purposes">Цели: {purposeOrder.filter((t) => p.purpose_tags.includes(t)).map((t) => purposeLabel[t].toLowerCase()).join(", ")}</p>
-              <p className="product-docs">
-                {p.required_document_types.length
-                  ? `Понадобится: ${p.required_document_types.map((d) => documentLabel[d].toLowerCase()).join(", ")}`
-                  : "Документы банк подберёт по форме бизнеса и налоговому режиму"}
-              </p>
-              <footer>
-                <button type="button" className={`btn ${why ? "btn-secondary" : "btn-primary"}`} disabled={create.busy || paramsInvalid || Boolean(why)} onClick={() => void apply(p)}>
-                  Оформить заявку
-                </button>
-                {!why && <small>Ставка и платёж предварительные: точные условия банк предложит после проверки.</small>}
-              </footer>
-            </article>
+            <CatalogProduct
+              key={p.id}
+              product={p}
+              mismatch={why}
+              estimate={estimate}
+              disabled={create.busy || paramsInvalid}
+              onApply={() => void apply(p)}
+            />
           );
         })}
       </div>

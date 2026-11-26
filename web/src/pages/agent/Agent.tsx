@@ -4,7 +4,7 @@ import type { AssistanceCase, CoinEntry, HistoryEntry, NeedFields } from "../../
 import { AGENT_CAPACITY } from "../../assistance/model";
 import { demoAssistance, useAssistanceCases } from "../../assistance/useDemo";
 import { Badge, Dl, ErrorNote, Loading, Select, useAction, useNow, useTitle } from "../../components/ui";
-import { dateTime, money, months, rub } from "../../lib/format";
+import { caseNumber, dateTime, money, months, rub } from "../../lib/format";
 import { clientStatusLabel, clientStatusTone, documentLabel, purposeLabel, type Tone } from "../../lib/labels";
 import { agentStatus, awaitingPackage, offerExpired, remainingAssignmentTime, reservedPlaces } from "./agentWorkflow";
 import { PackageEditor } from "./PackageEditor";
@@ -108,13 +108,17 @@ function CoinLedger({ entries }: { entries: CoinEntry[] }) {
   const balance = entries.reduce((total, entry) => total + entry.amount, 0);
   return (
     <details className="panel agent-disclosure">
-      <summary>Монеты · {balance}</summary>
+      <summary>Условные монеты · {balance}</summary>
       <p className="muted">Условные единицы за сопровождения.</p>
       {entries.length > 0 ? (
         <ul className="agent-ledger">
           {[...entries].sort((a, b) => b.at.localeCompare(a.at)).map((entry, index) => (
             <li key={entry.at + "-" + index}>
-              <div><strong>{entry.text}</strong><small>{dateTime(entry.at)}</small></div>
+              <div>
+                <strong>{entry.text}</strong>
+                {entry.applicationId && entry.assistanceId && <small>Заявка №{caseNumber(entry.applicationId)} · сопровождение №{caseNumber(entry.assistanceId)}</small>}
+                <small>{dateTime(entry.at)}</small>
+              </div>
               <span>{entry.amount > 0 ? "+" : ""}{entry.amount}</span>
             </li>
           ))}

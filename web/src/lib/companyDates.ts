@@ -1,6 +1,7 @@
 type CompanyDates = {
   registered_at: string;
   regime_since: string;
+  tax_periods?: readonly { from: string; to?: string }[];
   period_from: string;
   period_to: string;
   obligations_as_of: string;
@@ -18,15 +19,21 @@ function checkDate(value: string, today: string, emptyMessage: string): string |
 }
 
 export function companyDateErrors(dates: CompanyDates, today: string, profileV2 = true) {
-  const errors: Partial<Record<keyof CompanyDates, string>> = {};
+  const errors: Partial<Record<Exclude<keyof CompanyDates, "tax_periods">, string>> = {};
   const registeredError = checkDate(dates.registered_at, today, "Укажите дату регистрации.");
   if (registeredError) errors.registered_at = registeredError;
   if (!profileV2) return errors;
 
+  const previousEnd = dates.tax_periods?.at(-2)?.to;
+  const currentEnd = dates.tax_periods?.at(-1)?.to;
   const regimeError = checkDate(dates.regime_since, today, "Укажите, с какой даты действует режим.");
   if (regimeError) errors.regime_since = regimeError;
   else if (!registeredError && dates.regime_since < dates.registered_at) {
     errors.regime_since = "Режим не может действовать до даты регистрации.";
+  } else if (previousEnd && dates.regime_since <= previousEnd) {
+    errors.regime_since = `Начало должно быть позже окончания предыдущего периода (${previousEnd.split("-").reverse().join(".")}).`;
+  } else if (currentEnd && dates.regime_since > currentEnd) {
+    errors.regime_since = "Начало режима не может быть позже его окончания.";
   }
   const startError = checkDate(dates.period_from, today, "Укажите начало периода.");
   const endError = checkDate(dates.period_to, today, "Укажите конец периода.");

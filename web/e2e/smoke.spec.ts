@@ -15,6 +15,26 @@ test.describe("кабинеты: страницы и изоляция ролей
     await company.press("Enter");
     await expect(page.getByRole("heading", { level: 1, name: "Сведения о бизнесе" })).toBeVisible();
     await expect(page.getByRole("main")).toBeFocused();
+    await expect(page.getByRole("main")).toHaveCSS("outline-style", "none");
+    await page.keyboard.press("Tab");
+    await expect(page.locator("main :focus-visible")).toHaveCSS("outline-style", "solid");
+  });
+
+  test("условия продукта можно раскрыть с клавиатуры отдельно от оформления заявки", async ({ page }) => {
+    await loginAs(page, DEMO.client);
+    await page.goto("/cabinet/products");
+    const card = page.getByRole("article").first();
+    const details = card.getByRole("button", { name: "Подробнее" });
+    const documents = card.getByText("Документы", { exact: true });
+    await expect(documents).toBeHidden();
+    await details.focus();
+    await details.press("Enter");
+    const collapse = card.getByRole("button", { name: "Свернуть" });
+    await expect(collapse).toHaveAttribute("aria-expanded", "true");
+    await expect(documents).toBeVisible();
+    await collapse.press("Space");
+    await expect(documents).toBeHidden();
+    await expect(page).toHaveURL(/\/cabinet\/products$/);
   });
 
   test("клиент открывает все разделы без ошибок консоли и сети", async ({ page }) => {

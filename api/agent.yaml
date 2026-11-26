@@ -31,6 +31,35 @@ paths:
           description: Сервис готов.
         '503':
           description: Сервис ещё не готов.
+  /agent/coins:
+    get:
+      operationId: listAgentCoins
+      summary: Баланс и журнал условных монет текущего агента
+      x-required-role: AGENT
+      description: Журнал сохраняется при отзыве доступа. Баланс включает все начисления. Записи отсортированы от новых к старым.
+      parameters:
+      - $ref: ./common.yaml#/components/parameters/Cursor
+      - $ref: ./common.yaml#/components/parameters/Limit
+      responses:
+        '200':
+          description: Собственные начисления агента.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoinPage'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '503':
+          $ref: '#/components/responses/Error503'
   /agent/assignments:
     get:
       operationId: listAgentAssignments
@@ -223,6 +252,29 @@ paths:
         результат, не меняет резерв повторно. Другому агенту — 404. Освобождение резерва
         и новое событие выполняются одной транзакцией; следующая попытка с новым assignment_id.
 components:
+  schemas:
+    CoinEntry:
+      type: object
+      additionalProperties: false
+      required: [id, assistance_id, application_id, stage, amount, reason, rule_version, occurred_at]
+      properties:
+        id: {type: string, format: uuid}
+        assistance_id: {type: string, format: uuid}
+        application_id: {type: string, format: uuid}
+        stage: {type: string, enum: [SUBMISSION, TERMINAL]}
+        amount: {type: integer, minimum: 1}
+        reason: {type: string, enum: [PREPARED_APPLICATION_SUBMITTED, LOAN_DISBURSED, APPLICATION_REJECTED]}
+        rule_version: {type: integer, minimum: 1}
+        occurred_at: {type: string, format: date-time}
+    CoinPage:
+      type: object
+      required: [balance, items]
+      properties:
+        balance: {type: integer, format: int64, minimum: 0}
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/CoinEntry'}
+        next_cursor: {type: string}
   securitySchemes:
     BearerAuth:
       $ref: ./common.yaml#/components/securitySchemes/BearerAuth

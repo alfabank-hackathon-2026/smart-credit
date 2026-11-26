@@ -44,7 +44,7 @@ func TestAssignmentResponseHTTP(t *testing.T) {
 					GrantID: &grantID, GrantVersion: &grantVersion,
 				}, nil
 			}}
-			handler := New(nil, nil, time.Second, verifier, nil, responder)
+			handler := New(nil, nil, time.Second, verifier, nil, responder, nil)
 			request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/agent/assignments/"+id.String()+"/"+action, nil)
 			request.Header.Set("Authorization", "Bearer checked-agent")
 			request.Header.Set("Idempotency-Key", key.String())
@@ -100,7 +100,7 @@ func TestAssignmentResponseHTTPValidation(t *testing.T) {
 				t.Fatal("invalid command reached usecase")
 				return domain.Assignment{}, nil
 			}}
-			handler := New(nil, nil, time.Second, verifier, nil, responder)
+			handler := New(nil, nil, time.Second, verifier, nil, responder, nil)
 			request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/agent/assignments/"+tc.id+"/"+action, nil)
 			request.Header.Set("Authorization", "Bearer checked-agent")
 			request.Header.Set("Idempotency-Key", tc.key)
@@ -136,7 +136,7 @@ func TestAssignmentResponseHTTPErrors(t *testing.T) {
 			responder := &ResponderMock{ExecuteFunc: func(context.Context, model.AssignmentCommand) (domain.Assignment, error) {
 				return domain.Assignment{}, tc.err
 			}}
-			handler := New(nil, nil, time.Second, verifier, nil, responder)
+			handler := New(nil, nil, time.Second, verifier, nil, responder, nil)
 			request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/agent/assignments/"+uuid.NewString()+"/"+action, nil)
 			request.Header.Set("Authorization", "Bearer checked-agent")
 			request.Header.Set("Idempotency-Key", uuid.NewString())

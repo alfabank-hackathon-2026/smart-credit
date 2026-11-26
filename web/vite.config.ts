@@ -13,6 +13,7 @@ export default defineConfig(({ mode }) => {
     ?? `http://127.0.0.1:${root.AGENT_GATEWAY_PORT || "8002"}`;
   return {
     plugins: [react()],
+    cacheDir: mode === "mock" ? "node_modules/.vite-mock" : "node_modules/.vite",
     server: {
       port: 5173,
       proxy: env.VITE_API_MOCK === "true" ? undefined : {

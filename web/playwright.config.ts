@@ -1,6 +1,9 @@
 import { defineConfig } from "@playwright/test";
 
-const baseURL = process.env.E2E_BASE ?? "http://localhost:5199";
+const demoURL = process.env.E2E_BASE ?? "http://localhost:5199";
+const apiURL = process.env.E2E_API_BASE ?? "http://localhost:5200";
+const reuseExistingServer = !process.env.CI;
+const browserName = process.env.E2E_BROWSER === "webkit" ? "webkit" : "chromium";
 
 export default defineConfig({
   testDir: "./e2e",
@@ -11,16 +14,18 @@ export default defineConfig({
   retries: 0,
   reporter: [["list"]],
   use: {
-    baseURL,
-    channel: "chrome",
+    browserName,
+    channel: browserName === "chromium" ? "chrome" : undefined,
     viewport: { width: 1440, height: 900 },
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
-  webServer: {
-    command: "npm run dev:mock -- --port 5199 --strictPort",
-    url: baseURL,
-    reuseExistingServer: !process.env.CI,
-    timeout: 60_000,
-  },
+  projects: [
+    { name: "demo", testIgnore: /live-.*\.spec\.ts$/, use: { baseURL: demoURL } },
+    { name: "api", testMatch: /live-.*\.spec\.ts$/, use: { baseURL: apiURL } },
+  ],
+  webServer: [
+    { command: "npm run dev:mock -- --port 5199 --strictPort", url: demoURL, reuseExistingServer, timeout: 60_000 },
+    { command: "npm run dev -- --port 5200 --strictPort", url: apiURL, reuseExistingServer, timeout: 60_000 },
+  ],
 });

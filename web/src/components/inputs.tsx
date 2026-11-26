@@ -13,12 +13,13 @@ import { ErrorNote, Select, useAction } from "./ui";
 type BoundedInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "maxLength" | "type"> & {
   limit: number;
   digitsOnly?: boolean;
+  limitMessage?: string;
 };
 
 // A native maxlength can silently truncate a pasted number into a different valid number.
 // Keep the previous value instead, including for drag/drop and autofill.
-export function BoundedInput({ limit, digitsOnly, onChange, onPaste, id, "aria-describedby": describedBy, ...props }: BoundedInputProps) {
-  const [rejected, setRejected] = useState<"limit" | "multiline">();
+export function BoundedInput({ limit, digitsOnly, limitMessage, onChange, onPaste, id, "aria-describedby": describedBy, ...props }: BoundedInputProps) {
+  const [rejected, setRejected] = useState<string>();
   const note = rejected && props["aria-invalid"] !== true ? `${id}-limit-note` : undefined;
   return <>
     <input {...props} id={id} type="text" aria-describedby={[describedBy, note].filter(Boolean).join(" ") || undefined}
@@ -26,25 +27,32 @@ export function BoundedInput({ limit, digitsOnly, onChange, onPaste, id, "aria-d
         onPaste?.(event);
         if (!event.defaultPrevented && /[\r\n]/.test(event.clipboardData.getData("text"))) {
           event.preventDefault();
-          setRejected("multiline");
+          setRejected("Вставьте значение одной строкой.");
         }
       }}
       onChange={(event) => {
         const value = event.currentTarget.value;
         if (!acceptsRawInput(value, limit, digitsOnly)) {
-          setRejected("limit");
+          if (digitsOnly && /\D/.test(value)) setRejected("Введите только цифры.");
+          else setRejected(limitMessage ?? (digitsOnly ? `Введите не более ${limit} цифр.` : `Допустимо не более ${limit} символов.`));
           return;
         }
         setRejected(undefined);
         onChange?.(event);
       }} />
     {note && <p id={note} className="field-error" role="status">
-      {rejected === "multiline" ? "Вставьте значение одной строкой." : digitsOnly ? `Введите не более ${limit} цифр.` : `Допустимо не более ${limit} символов.`} Значение не изменено.
+      {rejected} Значение не изменено.
     </p>}
   </>;
 }
 
 export const TERM_INPUT_LIMIT = 10;
+
+export function TermInput({ maxMonths, ...props }: Omit<BoundedInputProps, "limit" | "digitsOnly" | "limitMessage"> & { maxMonths?: number }) {
+  return <BoundedInput {...props} inputMode="numeric" digitsOnly
+    limit={maxMonths ? String(maxMonths).length : TERM_INPUT_LIMIT}
+    limitMessage={maxMonths ? `Максимальный срок — ${maxMonths} мес.` : undefined} />;
+}
 
 type MoneyInputProps = {
   id: string;
@@ -113,7 +121,7 @@ export function MoneyInput({ id, value, onChange, allowNegative, disabled, inval
         <span aria-hidden>₽</span>
       </div>
       {pasteHint && <p id={pasteHint} className="field-error" role="status">
-        {rejected === "multiline" ? "Вставьте сумму одной строкой." : "Сумма слишком длинная."} Значение не изменено.
+        {rejected === "multiline" ? "Вставьте сумму одной строкой." : "Сумма слишком большая."} Значение не изменено.
       </p>}
     </>
   );

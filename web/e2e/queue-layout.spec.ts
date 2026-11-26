@@ -1,0 +1,43 @@
+import { expect, test } from "@playwright/test";
+import { DEMO, loginAs } from "./support";
+
+test("the compact header follows its visual tab order and links directly to help from the calculator", async ({ page, browserName }) => {
+  await page.setViewportSize({ width: 375, height: 900 });
+  await loginAs(page, DEMO.clientWarehouse);
+  await page.goto("/cabinet/products");
+  const nav = page.getByRole("navigation", { name: "Разделы" });
+  const lastLink = nav.getByRole("link").last();
+  const logout = page.getByRole("button", { name: "Выйти" });
+  await lastLink.focus();
+  // macOS WebKit uses Option-Tab to include all interactive controls.
+  await lastLink.press(browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab");
+  await expect(logout).toBeFocused();
+  const last = await lastLink.boundingBox();
+  const end = await logout.boundingBox();
+  expect(end!.y + end!.height).toBeGreaterThanOrEqual(last!.y + last!.height / 2);
+  await expect(nav.getByRole("link", { name: "Мои кредиты" })).toHaveCount(0);
+  await page.getByRole("region", { name: "Параметры кредита" }).getByRole("link", { name: "Помогите подобрать кредит" }).click();
+  await expect(page).toHaveURL(/\/cabinet\/assistance/);
+});
+
+test("queue metrics leave filters in place and each case fits the mobile viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 900 });
+  await loginAs(page, DEMO.analyst);
+  const status = page.getByRole("combobox", { name: /Статус/ });
+  const summary = page.locator("summary").filter({ hasText: "Сводка очереди" });
+  const before = await status.boundingBox();
+  await summary.click();
+  await expect(page.getByRole("button", { name: /Ждут больше суток/ })).toBeVisible();
+  const after = await status.boundingBox();
+  expect(Math.abs(after!.y - before!.y)).toBeLessThanOrEqual(1);
+  await summary.click();
+  for (const width of [375, 430, 768, 1024, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const row = page.getByRole("row").filter({ has: page.getByRole("link", { name: /Балтийский склад/ }) });
+    await expect(row).toBeVisible();
+    const left = await row.getByRole("cell").first().boundingBox();
+    const right = await row.getByRole("cell").last().boundingBox();
+    expect(left!.x).toBeGreaterThanOrEqual(0);
+    expect(right!.x + right!.width, String(width)).toBeLessThanOrEqual(width);
+  }
+});

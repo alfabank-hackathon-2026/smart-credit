@@ -43,6 +43,8 @@ func decode(w http.ResponseWriter, r *http.Request, target any) bool {
 
 func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
+	case errors.Is(err, domain.ErrInvalidAssistancePage):
+		problem(w, r, http.StatusBadRequest, "INVALID_PAGE", "Проверьте параметры списка сопровождений.")
 	case errors.Is(err, domain.ErrInvalidNeed):
 		problem(w, r, http.StatusUnprocessableEntity, "INVALID_NEED", err.Error())
 	case errors.Is(err, domain.ErrInvalidAssistanceRequest):

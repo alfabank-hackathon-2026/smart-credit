@@ -1,5 +1,5 @@
 import { lazy, useCallback, useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { clientAssistanceApi, isMock } from "../../api/http";
 import type { components } from "../../api/generated/assistance-common";
 import { ApiError, call } from "../../api/problem";
@@ -12,7 +12,8 @@ import { etag, isUuid, useIntents, usePolling } from "../../lib/util";
 import { AssistanceWorkspace } from "./AssistanceWorkspace";
 import { AssistanceRequestStart } from "./AssistanceRequestStart";
 import { ConsentScope } from "./AssistanceNeedForm";
-import { assistanceHref, readAssistanceRefs, rememberAssistance, type AssistanceReference } from "./clientAssistanceState";
+import { assistanceHref } from "./clientAssistanceState";
+import { useClientAssistances } from "./useClientAssistances";
 import "./clientAssistance.css";
 
 const DemoPage = isMock ? lazy(() => import("./ClientAssistanceDemo").then((m) => ({ default: m.ClientAssistanceDemo }))) : null;
@@ -25,7 +26,6 @@ export type AssistancePageLocation = {
 };
 
 export function ClientAssistancePage() {
-  useTitle("Помощь с кредитом");
   const [search] = useSearchParams();
   const location = useLocation();
   const id = search.get("id") ?? undefined;
@@ -36,13 +36,17 @@ export function ClientAssistancePage() {
     initial: location.state?.assistanceNeed ?? {},
     newRequest: search.get("new") === "1",
   };
+  const list = !isMock && !id && !draftId && !props.newRequest;
+  const title = list ? "Мои сопровождения" : id ? "Помощь с кредитом" : "Помогите подобрать кредит";
+  useTitle(title);
   return (
     <div className="application-page client-assistance">
-      <Link className="back" to={draftId ? `/cabinet/applications/${encodeURIComponent(draftId)}` : "/cabinet/products"}>
-        {draftId ? "К заявке" : "К подбору кредита"}
+      <Link className="back" to={draftId ? `/cabinet/applications/${encodeURIComponent(draftId)}` : id && !isMock ? "/cabinet/assistance" : "/cabinet/products"}>
+        {draftId ? "К заявке" : id && !isMock ? "К своим сопровождениям" : "К подбору кредита"}
       </Link>
       <header className="page-head">
-        <h1>{id ? "Помощь с кредитом" : "Помогите подобрать кредит"}</h1>
+        <h1>{title}</h1>
+        {list && <Link className="btn btn-primary" to="/cabinet/assistance?new=1">Запросить помощь</Link>}
       </header>
       {(id && !isUuid(id)) || (draftId && !isUuid(draftId))
         ? <MissingAssistance />
@@ -59,18 +63,50 @@ type Assistance = components["schemas"]["Assistance"];
 type Need = components["schemas"]["Need"];
 
 function LiveAssistance({ id, draftId, initial, newRequest }: AssistancePageLocation) {
-  const { user } = useSession();
-  const orgId = user?.organization?.id;
-  const refs = orgId ? readAssistanceRefs(orgId) : [];
-  const forDraft = draftId && !newRequest ? refs.find((candidate) => candidate.applicationId === draftId) : undefined;
-  const viewedId = id ?? forDraft?.id;
-
-  if (viewedId) return <LiveAssistanceDetails id={viewedId} />;
-  return <LiveAssistanceStart draftId={draftId} initial={initial} refs={refs} />;
+  if (id) return <LiveAssistanceDetails id={id} />;
+  if (newRequest) return <LiveAssistanceStart draftId={draftId} initial={initial} />;
+  if (draftId) return <DraftAssistance draftId={draftId} initial={initial} />;
+  return <AssistanceList />;
 }
 
-function LiveAssistanceStart({ draftId, initial, refs }: { draftId?: string; initial: NeedFields; refs: AssistanceReference[] }) {
-  const { user } = useSession();
+function DraftAssistance({ draftId, initial }: { draftId: string; initial: NeedFields }) {
+  const { page, failure, load } = useClientAssistances(draftId);
+  if (failure) return <ErrorNote error={failure.error} onRetry={() => void load()} />;
+  if (!page) return <Loading label="Проверяем сопровождение заявки…" />;
+  if (page.items[0]) return <Navigate replace to={assistanceHref({ id: page.items[0].assistance_id })} />;
+  return <LiveAssistanceStart draftId={draftId} initial={initial} />;
+}
+
+function AssistanceList() {
+  const { page, failure, loading, load } = useClientAssistances();
+  return (
+    <section className="panel assistance-panel" aria-label="Список сопровождений">
+      {failure && <ErrorNote error={failure.error} onRetry={() => void load(failure.cursor)} />}
+      {!page && loading && <Loading label="Загружаем сопровождения…" />}
+      {page && (page.items.length === 0
+        ? <p>Сопровождений пока нет. Вы можете попросить агента подобрать кредит.</p>
+        : <ul className="assistance-history">
+          {page.items.map(item => (
+            <li key={item.assistance_id}>
+              <div>
+                <Link to={assistanceHref({ id: item.assistance_id })}>
+                  {item.scope.application_id ? `Помощь с заявкой №${caseNumber(item.scope.application_id)}` : `Подбор кредита №${caseNumber(item.assistance_id)}`}
+                </Link>
+                <p>{liveStep(item)[0]}</p>
+              </div>
+              <time dateTime={item.created_at}>{dateTime(item.created_at)}</time>
+            </li>
+          ))}
+        </ul>)}
+      {page?.next_cursor && !failure &&
+        <button type="button" className="btn btn-secondary" disabled={loading} onClick={() => void load(page.next_cursor)}>
+          {loading ? "Загружаем…" : "Ещё сопровождения"}
+        </button>}
+    </section>
+  );
+}
+
+function LiveAssistanceStart({ draftId, initial }: { draftId?: string; initial: NeedFields }) {
   const navigate = useNavigate();
   const intentFor = useIntents();
   const needRef = useRef<{ fields: string; need: Need }>(undefined);
@@ -93,31 +129,10 @@ function LiveAssistanceStart({ draftId, initial, refs }: { draftId?: string; ini
     const result = await intentFor(`request:${JSON.stringify(body)}`).send((key) =>
       call(clientAssistanceApi.POST("/client/assistance-requests", { params: { header: { "Idempotency-Key": key } }, body })),
     );
-    if (user?.organization) {
-      rememberAssistance(user.organization.id, { id: result.assistance_id, applicationId: result.scope.application_id, createdAt: result.created_at });
-    }
     navigate(assistanceHref({ id: result.assistance_id }), { replace: true });
   }
 
-  return (
-    <AssistanceRequestStart draftId={draftId} initial={initial} request={request}>
-      {!draftId && (
-        <section className="panel assistance-panel">
-          <h2>Мои запросы</h2>
-          <p className="muted">Здесь только ссылки, сохранённые в этом браузере в текущей сессии. После выхода история очищается. Ранее созданный запрос можно открыть по его сохранённой ссылке; если ссылки нет, обратитесь в банк.</p>
-          {refs.length === 0 && <p>В этой сессии нет сохранённых ссылок.</p>}
-          <ul className="assistance-history">
-            {refs.map((ref) => (
-              <li key={ref.id}>
-                <Link to={assistanceHref({ id: ref.id })}>{ref.applicationId ? `Помощь с заявкой №${caseNumber(ref.applicationId)}` : "Подбор кредита"}</Link>
-                {ref.createdAt && <time dateTime={ref.createdAt}>{dateTime(ref.createdAt)}</time>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </AssistanceRequestStart>
-  );
+  return <AssistanceRequestStart draftId={draftId} initial={initial} request={request} />;
 }
 
 function liveStep(item: Assistance): [string, string] {
@@ -167,15 +182,6 @@ function LiveAssistanceDetails({ id }: { id: string }) {
     return () => abort.current?.abort();
   }, [load]);
   usePolling(load, 5000, !!item && item.lifecycle === "OPEN" && !cancel.busy);
-
-  useEffect(() => {
-    const org = user?.organization;
-    if (!org || !item) return;
-    const old = readAssistanceRefs(org.id).find((row) => row.id === item.assistance_id);
-    if (!old || old.applicationId !== item.scope.application_id) {
-      rememberAssistance(org.id, { id: item.assistance_id, applicationId: item.scope.application_id, createdAt: item.created_at });
-    }
-  }, [user, item]);
 
   async function revoke(version: number) {
     abort.current?.abort();

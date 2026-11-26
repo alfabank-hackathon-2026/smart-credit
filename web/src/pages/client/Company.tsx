@@ -24,6 +24,7 @@ type Draft = {
   name: string;
   okved: string;
   registered_at: string;
+  tax_periods: NonNullable<CompanyProfile["tax_periods"]>;
   regimes: TaxRegime[];
   regime_since: string;
   vat_status: Vat;
@@ -63,6 +64,7 @@ function fromProfile(p: CompanyProfile): Draft {
     name: p.name,
     okved: p.okved,
     registered_at: p.registered_at,
+    tax_periods: p.tax_periods ?? [],
     regimes: tax?.regimes ?? [],
     regime_since: tax?.from ?? p.registered_at,
     vat_status: (tax?.vat_status as Vat | undefined) ?? "UNKNOWN",
@@ -102,7 +104,10 @@ function toProfile(d: Draft): CompanyProfile {
     ...(!isMock ? {
       profile_schema_version: 2,
       legal_form: d.legal_form,
-      tax_periods: [{ from: d.regime_since, regimes: d.regimes, vat_status: d.vat_status }],
+      tax_periods: [
+        ...d.tax_periods.slice(0, -1),
+        { ...d.tax_periods.at(-1), from: d.regime_since, regimes: d.regimes, vat_status: d.vat_status },
+      ],
       financial_period: { from: d.period_from, to: d.period_to },
       financial_basis: d.financial_basis,
       obligations_as_of: d.obligations_as_of,
@@ -162,6 +167,7 @@ export function CompanyPage() {
             name: org?.name ?? "",
             okved: "",
             registered_at: "",
+            tax_periods: [],
             regimes: [],
             regime_since: "",
             vat_status: "UNKNOWN",

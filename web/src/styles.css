@@ -148,6 +148,8 @@ code {
 
 .nav {
   display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
   gap: 4px;
   flex: 1;
 }
@@ -169,6 +171,11 @@ code {
   color: var(--ink);
   box-shadow: inset 0 -2px 0 var(--red);
   border-radius: 0;
+}
+
+.whoami-name {
+  max-inline-size: 18ch;
+  overflow-wrap: anywhere;
 }
 
 .whoami {
@@ -201,6 +208,11 @@ code {
   max-width: var(--page);
   margin: 0 auto;
   padding: 32px 24px 80px;
+}
+
+/* The route and skip link focus this landmark. Interactive controls keep their own ring. */
+main.page[tabindex="-1"]:focus {
+  outline: none;
 }
 
 .page-head {
@@ -628,59 +640,126 @@ legend {
   overflow-wrap: anywhere;
 }
 
+.catalog-note {
+  color: var(--muted);
+  font-size: 0.875rem;
+  margin-bottom: 14px;
+}
+
 .products {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
   gap: 20px;
 }
 
 .product {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: #fafbfc;
 }
 
-.product header p {
+.product-summary {
+  position: relative;
+  padding: clamp(24px, 3vw, 40px);
+  padding-right: 39%;
+}
+
+.product-art {
+  position: absolute;
+  right: 1%;
+  bottom: 5%;
+  width: 37%;
+  height: auto;
+  pointer-events: none;
+}
+
+.product-purpose {
+  display: inline-block;
+  background: #e9ecf0;
   color: var(--ink-2);
-  margin-top: 6px;
+  border-radius: 100px;
+  padding: 5px 12px;
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
+.product-intro {
+  margin: 28px 0;
+}
+
+.product-intro h2 {
+  font-size: clamp(1.5rem, 2.6vw, 2.1rem);
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+
+.product-intro p {
+  max-width: 60ch;
+  color: var(--ink-2);
+  margin-top: 10px;
 }
 
 .product-terms {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 32px;
+  gap: 14px clamp(18px, 3vw, 46px);
   margin: 0;
-  padding: 16px 0;
-  border-block: 1px solid var(--line);
 }
 
-.product-terms dt {
-  font-size: 0.82rem;
+.product-terms > div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.product-terms dt, .product-details dt {
   color: var(--muted);
+  font-size: 0.85rem;
 }
 
 .product-terms dd {
+  margin: 0 0 2px;
+  font-size: clamp(1.05rem, 1.7vw, 1.35rem);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.product-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 20px;
+  margin-top: 26px;
+}
+
+.product-more {
+  min-height: 44px;
+  border: 0;
+  padding: 4px;
+  background: none;
+  color: var(--info);
+  font: 500 0.95rem/1.3 var(--text);
+  cursor: pointer;
+}
+
+.product-more:hover {
+  text-decoration: underline;
+}
+
+.product-details {
   margin: 0;
-  font-weight: 600;
-  font-size: 1.05rem;
-  white-space: nowrap;
+  padding: 20px clamp(24px, 3vw, 40px) 28px;
+  border-top: 1px solid var(--line);
 }
 
-.product-docs,
-.product-purposes {
-  color: var(--ink-2);
-  font-size: 0.92rem;
-}
-
-.product footer {
-  margin-top: auto;
+.product-details:not([hidden]) {
   display: grid;
-  gap: 8px;
-  justify-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 16px 24px;
 }
 
-.product footer small {
-  color: var(--muted);
+.product-details dd {
+  margin: 3px 0 0;
+  overflow-wrap: anywhere;
 }
 
 .app-list {
@@ -1786,14 +1865,7 @@ legend {
   }
 
   .topbar-inner {
-    flex-wrap: wrap;
-    gap: 8px 16px;
-  }
-
-  .nav {
-    order: 3;
-    flex-basis: 100%;
-    overflow-x: auto;
+    gap: 12px;
   }
 }
 
@@ -1825,7 +1897,19 @@ legend {
   }
 
   .topbar-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 8px;
     padding: 10px 16px;
+  }
+
+  .brand {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
+  .whoami {
+    align-self: end;
   }
 
   .whoami-name {
@@ -1833,9 +1917,7 @@ legend {
   }
 
   .nav {
-    flex-wrap: wrap;
     gap: 0;
-    overflow-x: visible;
   }
 
   .nav a {
@@ -1843,12 +1925,34 @@ legend {
     font-size: 0.92rem;
   }
 
-  .products {
-    grid-template-columns: 1fr;
+  .product-summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(96px, 36%);
+    align-items: center;
+    padding: 20px;
+  }
+
+  .product-summary > * {
+    grid-column: 1 / -1;
+  }
+
+  .product-art {
+    position: static;
+    grid-area: 1 / 2;
+    width: 100%;
+  }
+
+  .product-purpose {
+    grid-area: 1 / 1;
+    justify-self: start;
+  }
+
+  .product-intro {
+    margin: 14px 0 20px;
   }
 
   .product-terms {
-    gap: 10px 24px;
+    gap: 12px 20px;
   }
 
   .app-row {
@@ -2018,37 +2122,30 @@ fieldset.group > legend {
   grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr));
 }
 
+.catalog-help {
+  display: inline-block;
+  margin-top: 10px;
+  padding-block: 4px;
+}
+
 .calc-result {
   grid-column: 1 / -1;
   color: var(--ink-2);
   font-weight: 500;
 }
 
-.product-off {
-  background: color-mix(in srgb, var(--paper) 60%, var(--bg));
-}
-
-.product-off header,
-.product-off .product-terms,
-.product-off .product-docs {
-  opacity: 0.7;
+.product-why, .product-estimate {
+  margin-top: 18px;
 }
 
 .product-why {
   color: var(--warn);
   font-weight: 500;
-  font-size: 0.92rem;
 }
 
-.product-estimate {
-  color: var(--ink-2);
-}
-
-.product-estimate .amount {
-  font-size: 1.6rem;
-  font-weight: 500;
-  color: var(--ink);
-  margin-right: 4px;
+.product-estimate strong {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 @media (max-width: 720px) {

@@ -17,21 +17,26 @@ func TestTelemetryUsesSafeRoutesForUnauthorizedRequests(t *testing.T) {
 	old := otel.GetTracerProvider()
 	otel.SetTracerProvider(provider)
 	t.Cleanup(func() { otel.SetTracerProvider(old); _ = provider.Shutdown(t.Context()) })
-	handler := New(nil, nil, time.Second, nil, nil, nil)
-	for _, path := range []string{"/agent/assignments/11111111-1111-4111-8111-111111111111", "/agent/assignments/11111111-1111-4111-8111-111111111111/workspace/documents/22222222-2222-4222-8222-222222222222"} {
-		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, path, nil))
+	handler := New(nil, nil, time.Second, nil, nil, nil, nil)
+	routes := []struct{ path, label string }{
+		{"/agent/assignments/11111111-1111-4111-8111-111111111111", "/agent/assignments/{assignment_id}"},
+		{"/agent/assignments/11111111-1111-4111-8111-111111111111/workspace/documents/22222222-2222-4222-8222-222222222222", "/agent/assignments/{assignment_id}/workspace/documents/{document_id}"},
+		{"/agent/coins", "/agent/coins"},
+	}
+	for _, route := range routes {
+		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, route.path, nil))
 	}
 	spans := recorder.Ended()
-	if len(spans) != 2 {
-		t.Fatalf("want two request spans, got %d", len(spans))
+	if len(spans) != len(routes) {
+		t.Fatalf("want %d request spans, got %d", len(routes), len(spans))
 	}
-	for i, want := range []string{"/agent/assignments/{assignment_id}", "/agent/assignments/{assignment_id}/workspace/documents/{document_id}"} {
+	for i, route := range routes {
 		found := false
 		for _, a := range spans[i].Attributes() {
 			if string(a.Key) == "http.route" {
 				found = true
-				if a.Value.AsString() != want {
-					t.Errorf("route=%s want=%s", a.Value.AsString(), want)
+				if a.Value.AsString() != route.label {
+					t.Errorf("route=%s want=%s", a.Value.AsString(), route.label)
 				}
 			}
 		}

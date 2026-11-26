@@ -151,8 +151,10 @@ func TestMigrationRoundTrip(t *testing.T) {
 	up, _ := migration(t)
 	exec(t, db, up)
 
-	if err := db.QueryRow(t.Context(), `SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema()`).Scan(&count); err != nil || count != 9 {
-		t.Fatalf("reapply created %d tables: %v", count, err)
+	var views int
+	if err := db.QueryRow(t.Context(), `SELECT count(*) FILTER (WHERE table_type='BASE TABLE'), count(*) FILTER (WHERE table_type='VIEW')
+        FROM information_schema.tables WHERE table_schema = current_schema()`).Scan(&count, &views); err != nil || count != 10 || views != 1 {
+		t.Fatalf("reapply created %d tables and %d views: %v", count, views, err)
 	}
 }
 

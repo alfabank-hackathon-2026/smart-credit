@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -51,16 +52,40 @@ func scan(row pgx.Row) (api.Assistance, error) {
 	return a, err
 }
 
-func (r *Repository) Get(ctx context.Context, org, id uuid.UUID) (api.Assistance, error) {
-	a, err := scan(r.db.QueryRow(ctx, `SELECT `+fields+`, state.snapshot, state.updated_at
+const assistanceRead = `SELECT ` + fields + `, state.snapshot, state.updated_at
         FROM client_assistances a
         LEFT JOIN LATERAL (
             SELECT snapshot, updated_at FROM client_assignment_states
             WHERE assistance_id = a.id
             ORDER BY offered_at DESC, assignment_id DESC LIMIT 1
-        ) state ON a.closed_at IS NULL
-        WHERE a.org_id = $1 AND a.id = $2`, org, id))
+        ) state ON a.closed_at IS NULL`
+
+func (r *Repository) Get(ctx context.Context, org, id uuid.UUID) (api.Assistance, error) {
+	a, err := scan(r.db.QueryRow(ctx, assistanceRead+` WHERE a.org_id = $1 AND a.id = $2`, org, id))
 	return a, notFound(err)
+}
+
+func (r *Repository) List(ctx context.Context, org uuid.UUID, application, after *uuid.UUID, limit int) ([]api.Assistance, error) {
+	var createdAt *time.Time
+	if after != nil {
+		err := r.db.QueryRow(ctx, `SELECT created_at FROM client_assistances
+			WHERE org_id = $1 AND id = $2 AND ($3::uuid IS NULL OR application_id = $3)`,
+			org, after, application).Scan(&createdAt)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, domain.ErrInvalidAssistancePage
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	rows, err := r.db.Query(ctx, assistanceRead+`
+		WHERE a.org_id = $1 AND ($2::uuid IS NULL OR a.application_id = $2)
+			AND ($3::timestamptz IS NULL OR (a.created_at, a.id) < ($3, $4::uuid))
+		ORDER BY a.created_at DESC, a.id DESC LIMIT $5`, org, application, createdAt, after, limit)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (api.Assistance, error) { return scan(row) })
 }
 
 func (r *Repository) Request(ctx context.Context, cmd model.AssistanceCommand, input model.AssistanceRequest) (api.Assistance, error) {

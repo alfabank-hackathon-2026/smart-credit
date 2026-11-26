@@ -20,6 +20,7 @@ type Usecase interface {
 	CreateNeed(context.Context, model.AssistanceCommand, api.CreateNeed) (api.Need, error)
 	Request(context.Context, model.AssistanceCommand, model.AssistanceRequest) (api.Assistance, error)
 	Get(context.Context, uuid.UUID, uuid.UUID) (api.Assistance, error)
+	List(ctx context.Context, org uuid.UUID, application *uuid.UUID, limit *int, cursor *string) ([]api.Assistance, *string, error)
 	Cancel(context.Context, model.AssistanceCommand, uuid.UUID, int64) (api.Assistance, error)
 }
 
@@ -78,6 +79,21 @@ func (h *Handler) GetClientAssistance(w http.ResponseWriter, r *http.Request, id
 		return
 	}
 	write(w, http.StatusOK, a.RequestVersion, a)
+}
+
+func (h *Handler) ListClientAssistances(w http.ResponseWriter, r *http.Request, params generated.ListClientAssistancesParams) {
+	actor, ok := middleware.Client(r.Context())
+	if !ok {
+		problem(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "Требуется действительная сессия.")
+		return
+	}
+	items, next, err := h.usecase.List(r.Context(), actor.OrgID, params.ApplicationId, params.Limit, params.Cursor)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	httpjson.Write(w, http.StatusOK, generated.ClientAssistancePage{Items: items, NextCursor: next})
 }
 
 func (h *Handler) CancelClientAssistance(w http.ResponseWriter, r *http.Request, id api.AssistanceId, params generated.CancelClientAssistanceParams) {

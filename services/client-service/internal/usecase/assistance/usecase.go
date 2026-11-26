@@ -38,6 +38,33 @@ func (u *Usecase) Get(ctx context.Context, org, id uuid.UUID) (api.Assistance, e
 	return u.store.Get(ctx, org, id)
 }
 
+func (u *Usecase) List(ctx context.Context, org uuid.UUID, application *uuid.UUID, limit *int, cursor *string) ([]api.Assistance, *string, error) {
+	size := 20
+	if limit != nil {
+		size = *limit
+	}
+	if size < 1 || size > 100 || (application != nil && *application == uuid.Nil) {
+		return nil, nil, domain.ErrInvalidAssistancePage
+	}
+	var after *uuid.UUID
+	if cursor != nil {
+		id, err := uuid.Parse(*cursor)
+		if err != nil || id == uuid.Nil {
+			return nil, nil, domain.ErrInvalidAssistancePage
+		}
+		after = &id
+	}
+	items, err := u.store.List(ctx, org, application, after, size+1)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(items) <= size {
+		return items, nil, nil
+	}
+	next := items[size-1].AssistanceId.String()
+	return items[:size], &next, nil
+}
+
 func (u *Usecase) Cancel(ctx context.Context, cmd model.AssistanceCommand, id uuid.UUID, version int64) (api.Assistance, error) {
 	return u.store.Cancel(ctx, cmd, id, version)
 }
