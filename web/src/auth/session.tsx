@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { authApi, getSessionEpoch, onSessionExpired, refreshAccessToken, refreshFailure, setAccessToken } from "../api/http";
 import { ApiError, call } from "../api/problem";
-import type { CurrentUser } from "../api/types";
+import type { AccessToken, CurrentUser } from "../api/types";
 
 type Session = {
   user: CurrentUser | null;
@@ -9,6 +9,7 @@ type Session = {
   restoreError: string | null;
   retryRestore: () => void;
   login: (email: string, password: string) => Promise<CurrentUser>;
+  loginDemo: (email: string) => Promise<CurrentUser>;
   logout: () => Promise<boolean>;
 };
 
@@ -113,10 +114,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => { active = false; };
   }, [attempt, clearSession]);
 
-  const login = useCallback(async (email: string, password: string) => {
+  const authenticate = useCallback(async (requestToken: () => Promise<AccessToken>) => {
     setAccessToken(null);
     const epoch = getSessionEpoch();
-    const token = await call(authApi.POST("/auth/login", { body: { email, password } }));
+    const token = await requestToken();
     if (epoch !== getSessionEpoch()) throw new Error("Сессия изменилась");
     if (typeof token.access_token !== "string" || !token.access_token) throw new Error("Некорректный токен");
     setAccessToken(token.access_token);
@@ -134,6 +135,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const login = useCallback((email: string, password: string) =>
+    authenticate(() => call(authApi.POST("/auth/login", { body: { email, password } }))), [authenticate]);
+
+  const loginDemo = useCallback((email: string) =>
+    authenticate(() => call(authApi.POST("/auth/login", {
+      baseUrl: "/api/local-demo",
+      headers: { "X-Demo-Account": email },
+      body: { email, password: "" },
+    }))), [authenticate]);
+
   const logout = useCallback(async () => {
     const epoch = getSessionEpoch();
     try {
@@ -150,7 +161,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return true;
   }, [clearSession]);
 
-  const value = useMemo(() => ({ user, loading, restoreError, retryRestore, login, logout }), [user, loading, restoreError, retryRestore, login, logout]);
+  const value = useMemo(() => ({ user, loading, restoreError, retryRestore, login, loginDemo, logout }), [user, loading, restoreError, retryRestore, login, loginDemo, logout]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

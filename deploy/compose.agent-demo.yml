@@ -1,4 +1,12 @@
 services:
+  web:
+    build:
+      args:
+        VITE_LOCAL_DEMO_LOGIN: "true"
+    volumes:
+      - ./nginx/local-demo:/etc/nginx/local-demo:ro
+      - ../.data/demo-agent-identity/web-login:/run/local-demo:ro
+
   agent-service:
     build:
       context: ..

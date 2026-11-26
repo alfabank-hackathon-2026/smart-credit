@@ -2607,6 +2607,12 @@ fieldset.group > legend {
   margin-bottom: 6px;
 }
 
+.demo-role-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .demo-group ul {
   list-style: none;
   margin: 0;

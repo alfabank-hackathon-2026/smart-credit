@@ -9,6 +9,11 @@ const date = new Date().toISOString();
 const validUntil = new Date(Date.now() + 86_400_000).toISOString();
 
 async function dossier(page: Page, options: { needsInfo?: boolean; assigned?: boolean; planned?: boolean; submissionChannel?: "DIRECT" | "AGENT"; audit?: Record<string, unknown>[] } = {}) {
+  if (page.url() !== "about:blank") {
+    // Stop the previous case's background requests before replacing its API routes.
+    await page.goto("about:blank");
+    await page.unrouteAll({ behavior: "wait" });
+  }
   const base = "/api/backoffice/applications/" + id;
   const state = {
     status: options.needsInfo ? "NEEDS_INFO" : "MANUAL_REVIEW", version: 3,
@@ -135,7 +140,6 @@ test("an assigned employee can restart a waiting case and an unassigned viewer c
   await page.getByRole("button", { name: "Пересчитать оценку" }).click();
   await expect.poll(() => state.commands.length).toBe(1);
   expect(state.commands[0].version).toBe('"3"');
-  await page.unrouteAll({ behavior: "wait" });
   await dossier(page, { needsInfo: true, assigned: false });
   await expect(page.getByRole("heading", { name: "Оценка денежного потока" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Пересчитать оценку" })).toHaveCount(0);
@@ -163,7 +167,6 @@ test("requests distinguish repeatable fields from completed documents and accept
   await expect.poll(() => planned.commands.length).toBe(1);
   expect(JSON.parse(planned.commands[0].body!).info_request).toEqual({ message: "Уточните прибыль.", required_fields: [], required_document_types: [], requirement_ids: ["profit"] });
 
-  await page.unrouteAll({ behavior: "wait" });
   const legacy = await dossier(page);
   await page.getByRole("radio", { name: /Запросить данные/ }).check();
   await page.getByRole("checkbox", { name: "Документы по залогу" }).check();

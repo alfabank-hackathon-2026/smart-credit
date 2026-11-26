@@ -506,7 +506,9 @@ web-build:
 	npm --prefix web run build
 
 web-up: require-env
+	$(if $(AGENT_COMPOSE),@python3 -m scripts.demo_login_accounts)
 	$(COMPOSE) up -d --build --wait web
+	$(if $(AGENT_COMPOSE),@$(COMPOSE) exec -T web nginx -s reload)
 	@echo 'Web: http://localhost:$(WEB_PORT)'
 
 web-down: require-env
