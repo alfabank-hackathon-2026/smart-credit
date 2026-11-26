@@ -39,6 +39,7 @@ message AssistanceSnapshot {
   google.protobuf.Timestamp created_at = 8;
   optional CloseReason close_reason = 9;
   google.protobuf.Timestamp closed_at = 10;
+  repeated AssistanceMilestone milestones = 11;
 }
 
 enum AssistanceLifecycle {
@@ -126,4 +127,18 @@ enum AssignmentReason {
   ASSIGNMENT_REASON_CLIENT_CANCELLED = 5;
   ASSIGNMENT_REASON_DRAFT_DELETED = 6;
   ASSIGNMENT_REASON_APPLICATION_TERMINAL = 7;
+}
+
+// Safe facts for the agent's own history and future reward processing. No money,
+// documents, company financials or reward amounts are sent in this stream.
+message AssistanceMilestone {
+  string stage = 1;
+  string application_id = 2;
+  string resource_id = 3;
+  string agent_id = 4;
+  string assignment_id = 5;
+  string grant_id = 6;
+  int64 grant_version = 7;
+  optional string confirmed_by = 8;
+  google.protobuf.Timestamp occurred_at = 9;
 }

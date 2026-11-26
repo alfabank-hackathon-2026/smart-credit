@@ -12,10 +12,12 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"google.golang.org/protobuf/encoding/protojson"
 
+	assistanceapi "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/assistance"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assessment"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/assistance"
 )
 
 var ErrEventConflict = errors.New("bank event ID or aggregate version conflicts with a different event")
@@ -237,6 +239,10 @@ func applyApplicationState(ctx context.Context, tx Tx, event *eventspb.Event) er
 		uuid.New(), applicationID, status, message, event.GetEventId(), event.GetOccurredAt().AsTime()); err != nil {
 		return fmt.Errorf("create bank state timeline: %w", err)
 	}
+	if err := closeCompletedAssistance(ctx, tx, applicationID, status, event.GetEventId()); err != nil {
+		return err
+	}
+
 	return nil
 }
 
@@ -485,6 +491,18 @@ func validateRequirements(items []*commonpb.Requirement) error {
 				return errors.New("invalid requirement document id")
 			}
 		}
+	}
+	return nil
+}
+
+func closeCompletedAssistance(ctx context.Context, tx Tx, id uuid.UUID, status, eventID string) error {
+	switch status {
+	case "DISBURSED", "REJECTED", "CLOSED":
+		key, _ := uuid.Parse(eventID)
+		if err := assistance.RecordApplicationMilestone(ctx, tx, id, "APPLICATION_TERMINAL", key, nil); err != nil {
+			return err
+		}
+		return assistance.CloseApplication(ctx, tx, id, assistanceapi.AssistanceCloseReasonAPPLICATIONTERMINAL, key)
 	}
 	return nil
 }

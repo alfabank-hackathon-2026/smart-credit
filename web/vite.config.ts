@@ -9,11 +9,14 @@ export default defineConfig(({ mode }) => {
     ?? `http://127.0.0.1:${root.CLIENT_GATEWAY_PORT || root.GATEWAY_PORT || "8000"}`;
   const backofficeTarget = env.WEB_BACKOFFICE_API_PROXY ?? env.WEB_API_PROXY
     ?? `http://127.0.0.1:${root.BACKOFFICE_GATEWAY_PORT || "8001"}`;
+  const agentTarget = env.WEB_AGENT_API_PROXY ?? env.WEB_API_PROXY
+    ?? `http://127.0.0.1:${root.AGENT_GATEWAY_PORT || "8002"}`;
   return {
     plugins: [react()],
     server: {
       port: 5173,
       proxy: env.VITE_API_MOCK === "true" ? undefined : {
+        "/api/agent": { target: agentTarget, changeOrigin: false },
         "/api/backoffice": { target: backofficeTarget, changeOrigin: false },
         "/api": { target: clientTarget, changeOrigin: false },
       },

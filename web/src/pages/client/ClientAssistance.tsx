@@ -9,6 +9,7 @@ import { useSession } from "../../auth/session";
 import { ErrorNote, Loading, useAction, useTitle } from "../../components/ui";
 import { caseNumber, dateTime } from "../../lib/format";
 import { etag, isUuid, useIntents, usePolling } from "../../lib/util";
+import { AssistanceWorkspace } from "./AssistanceWorkspace";
 import { AssistanceRequestStart } from "./AssistanceRequestStart";
 import { ConsentScope } from "./AssistanceNeedForm";
 import { assistanceHref, readAssistanceRefs, rememberAssistance, type AssistanceReference } from "./clientAssistanceState";
@@ -220,6 +221,7 @@ function LiveAssistanceDetails({ id }: { id: string }) {
         )}
         <ErrorNote error={cancel.error} />
       </section>
+      {item.lifecycle === "OPEN" && <AssistanceWorkspace id={item.assistance_id} agent={false} />}
       <section className="panel assistance-panel"><ConsentScope applicationId={applicationId} company={user?.organization?.name} closed={item.lifecycle === "CLOSED"} /></section>
     </>
   );

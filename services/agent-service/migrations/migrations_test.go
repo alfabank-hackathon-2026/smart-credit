@@ -385,3 +385,12 @@ func TestAcceptBundleRollbackAndCommit(t *testing.T) {
 		}
 	}
 }
+
+func TestScopeChangeAuditIsAllowed(t *testing.T) {
+	db := database(t)
+	agentID := agent(t, db, 5)
+	id := assignment(t, db, agentID, request(t, db, uuid.New(), nil), 1, "OFFERED")
+	exec(t, db, `INSERT INTO assignment_audit(id,assignment_id,assignment_version,action,actor_type) VALUES($1,$2,2,'SCOPE_CHANGED','SYSTEM')`, uuid.New(), id)
+	_, err := db.Exec(t.Context(), `INSERT INTO assignment_audit(id,assignment_id,assignment_version,action,actor_type) VALUES($1,$2,3,'UNKNOWN','SYSTEM')`, uuid.New(), id)
+	sqlState(t, err, "23514")
+}

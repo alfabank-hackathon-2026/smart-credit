@@ -14,6 +14,7 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/http/domainerror"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/http/health"
 	authmiddleware "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/http/middleware/auth"
+	workflowhandler "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/http/workflow"
 )
 
 type server struct {
@@ -28,6 +29,7 @@ func New(
 	verifier authmiddleware.Verifier,
 	reader assignment.Reader,
 	responder assignment.Responder,
+	workflowHandlers ...*workflowhandler.Handler,
 ) http.Handler {
 	strictHandler := generated.NewStrictHandlerWithOptions(&server{
 		health:      health.New(db, consumer, readinessTimeout),
@@ -42,6 +44,10 @@ func New(
 		},
 	})
 
+	routed := handler
+	if len(workflowHandlers) > 0 && workflowHandlers[0] != nil {
+		routed = workflowHandlers[0].Wrap(handler)
+	}
 	authenticated := authmiddleware.RequireAgent(verifier, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet && r.URL.Path == "/agent/assignments" {
 			for name, values := range r.URL.Query() {
@@ -54,7 +60,7 @@ func New(
 		}
 
 		ctx := propagation.TraceContext{}.Extract(r.Context(), propagation.HeaderCarrier(r.Header))
-		handler.ServeHTTP(w, r.WithContext(ctx))
+		routed.ServeHTTP(w, r.WithContext(ctx))
 	}))
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

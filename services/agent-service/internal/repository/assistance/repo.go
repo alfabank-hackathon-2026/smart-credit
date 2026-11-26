@@ -75,6 +75,9 @@ func (r *Repository) Lock(ctx context.Context, id uuid.UUID) (*domain.Assistance
 }
 
 func (r *Repository) Save(ctx context.Context, a domain.Assistance) error {
+	if a.Milestones == nil {
+		a.Milestones = []domain.AssistanceMilestone{}
+	}
 	query, args, err := sq.Insert("assistance_requests").
 		Columns(
 			"assistance_id",
@@ -89,9 +92,10 @@ func (r *Repository) Save(ctx context.Context, a domain.Assistance) error {
 			"created_at",
 			"closed_at",
 			"close_reason",
+			"milestones",
 		).Values(
 		a.ID, a.RequestID, a.OrgID, a.Scope.NeedID, a.Scope.ApplicationID, a.RequestVersion,
-		a.ConsentVersion, a.ClientEventVersion, a.Lifecycle, a.CreatedAt, a.ClosedAt, a.CloseReason,
+		a.ConsentVersion, a.ClientEventVersion, a.Lifecycle, a.CreatedAt, a.ClosedAt, a.CloseReason, a.Milestones,
 	).Suffix(`ON CONFLICT (assistance_id) DO UPDATE SET
    application_id = EXCLUDED.application_id,
    request_version = EXCLUDED.request_version,
@@ -99,7 +103,8 @@ func (r *Repository) Save(ctx context.Context, a domain.Assistance) error {
    client_event_version = EXCLUDED.client_event_version,
    lifecycle = EXCLUDED.lifecycle,
    closed_at = EXCLUDED.closed_at,
-   close_reason = EXCLUDED.close_reason`).
+   close_reason = EXCLUDED.close_reason,
+ milestones=CASE WHEN EXCLUDED.milestones='[]'::jsonb THEN assistance_requests.milestones ELSE EXCLUDED.milestones END`).
 		PlaceholderFormat(sq.Dollar).
 		ToSql()
 	if err != nil {

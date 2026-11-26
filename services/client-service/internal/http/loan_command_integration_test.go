@@ -173,3 +173,21 @@ func (f loanFixture) assertCommandCounts(t *testing.T, id string, commands, pend
 		t.Fatalf("loan command counts: sequence=%d accepted=%d events=%d pending=%d", sequence, accepted, events, requests)
 	}
 }
+
+func TestLoanStrictCommandBodiesIntegration(t *testing.T) {
+	f := newLoanFixture(t)
+	snapshot := bankLoanSnapshot(f.org)
+	snapshot.Loan.Version = 1
+	f.project(t, snapshot, true)
+	base := loansPath + "/" + snapshot.Loan.Id
+	for _, body := range []string{`null`, `{}`, `{"amount":{"amount_kopecks":100,"currency":"RUB"},"unknown":true}`, `{"amount":{"amount_kopecks":100,"currency":"RUB"}} {}`, `{"amount":{"amount_kopecks":100,"currency":"RUB"},"kind":"EARLY_FULL"}`} {
+		response := f.post(base+"/tranche-requests", body, "client", uuid.NewString(), `"1"`)
+		expected := 400
+		if body == `{}` {
+			expected = 422
+		}
+		if response.Code != expected {
+			t.Fatalf("tranche body %s: %d %s", body, response.Code, response.Body.String())
+		}
+	}
+}

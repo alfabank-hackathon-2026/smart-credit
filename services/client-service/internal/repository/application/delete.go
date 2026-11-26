@@ -48,6 +48,9 @@ func (r *Repository) Delete(ctx context.Context, params model.DeleteApplicationP
 	if _, err = tx.Exec(ctx, `UPDATE idempotency_keys SET application_id=NULL, response_status=410, response_body='{}'::jsonb, response_headers='{}'::jsonb WHERE application_id=$1`, params.ApplicationID); err != nil {
 		return fmt.Errorf("tombstone draft creation keys: %w", err)
 	}
+	if _, err = tx.Exec(ctx, `UPDATE document_objects SET delete_requested_at=now() WHERE application_id=$1 AND deleted_at IS NULL`, params.ApplicationID); err != nil {
+		return fmt.Errorf("queue document objects for deletion: %w", err)
+	}
 	if _, err = tx.Exec(ctx, `DELETE FROM application_documents WHERE application_id=$1`, params.ApplicationID); err != nil {
 		return fmt.Errorf("delete draft document metadata: %w", err)
 	}

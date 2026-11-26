@@ -8,6 +8,7 @@ import (
 )
 
 type Assignment struct {
+	History        []AssistanceMilestone
 	ID             uuid.UUID
 	AssistanceID   uuid.UUID
 	RequestID      uuid.UUID
@@ -33,7 +34,7 @@ func (a Assignment) Close(closeReason string) (Assignment, error) {
 	a.Status = StatusClosed
 	a.Version++
 	switch closeReason {
-	case "CLIENT_CANCELLED", ReasonDraftDeleted, "APPLICATION_TERMINAL":
+	case "CLIENT_CANCELLED", ReasonDraftDeleted, ReasonApplicationTerminal:
 		a.Reason = closeReason
 	case "NEED_COMPLETED":
 		a.Reason = "REQUEST_CLOSED"

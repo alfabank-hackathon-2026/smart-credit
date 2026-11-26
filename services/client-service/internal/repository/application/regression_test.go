@@ -65,7 +65,7 @@ func newApplicationFixture(t *testing.T) applicationFixture {
 		    100, 100000000, 1, 36, ARRAY['BANK_STATEMENT', 'BUSINESS_PLAN'])`, params.ProductID); err != nil {
 		t.Fatal(err)
 	}
-	repo := New(Adapt(db), t.TempDir())
+	repo := New(Adapt(db), testutil.Documents(t))
 	draft, err := repo.Create(t.Context(), params)
 	if err != nil {
 		t.Fatal(err)

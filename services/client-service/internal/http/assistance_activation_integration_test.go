@@ -12,6 +12,7 @@ import (
 	pb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistance"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	applicationrepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/application"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/testutil"
 )
 
 func activationBody(t *testing.T, in api.ActivationCommand) string {
@@ -98,7 +99,7 @@ func TestActivateAssistanceGrantAfterDraftDeletion(t *testing.T) {
 	key := uuid.New()
 	cmd := activationBody(t, in)
 	callAssistance(t, handler, http.MethodPost, path, cmd, "service", key, "", 200)
-	repo := applicationrepo.New(applicationrepo.Adapt(f.db), t.TempDir())
+	repo := applicationrepo.New(applicationrepo.Adapt(f.db), testutil.Documents(t))
 	if err := repo.Delete(t.Context(), model.DeleteApplicationParams{OrgID: f.org, ApplicationID: draft, ExpectedVersion: 2}); err != nil {
 		t.Fatal(err)
 	}

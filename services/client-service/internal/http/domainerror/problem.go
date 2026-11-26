@@ -13,6 +13,7 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/storage"
 )
 
 type traceKey struct{}
@@ -42,6 +43,9 @@ func TraceID(ctx context.Context) string {
 }
 
 func Map(ctx context.Context, err error) common.Problem {
+	if errors.Is(err, storage.ErrUnavailable) {
+		return Problem(ctx, 503, "DOCUMENT_STORAGE_UNAVAILABLE", "Хранилище документов временно недоступно. Повторите запрос.")
+	}
 	var rule *requirements.RuleError
 	if errors.As(err, &rule) {
 		switch rule.Code {

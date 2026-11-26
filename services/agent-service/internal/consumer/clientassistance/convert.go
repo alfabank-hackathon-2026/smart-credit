@@ -25,7 +25,7 @@ var (
 func convert(record *kgo.Record) (model.AssistanceEvent, error) {
 	var input model.AssistanceEvent
 
-	if record == nil || record.Topic != topic {
+	if record == nil || record.Topic != topic || len(record.Value) > 1024*1024 {
 		return input, domain.ErrInvalidEvent
 	}
 	event := new(assistancepb.AssistanceEvent)
@@ -131,6 +131,28 @@ func convertSnapshot(record *kgo.Record, event *assistancepb.AssistanceEvent, sn
 		return input, domain.ErrInvalidEvent
 	}
 	input.Snapshot.CreatedAt = snapshot.GetCreatedAt().AsTime().UTC().Truncate(time.Microsecond)
+	for _, v := range snapshot.GetMilestones() {
+		ids := []uuid.UUID{}
+		for _, raw := range []string{v.GetApplicationId(), v.GetResourceId(), v.GetAgentId(), v.GetAssignmentId(), v.GetGrantId()} {
+			id, err := uuid.Parse(raw)
+			if err != nil || id == uuid.Nil {
+				return input, domain.ErrInvalidEvent
+			}
+			ids = append(ids, id)
+		}
+		if v.GetOccurredAt() == nil || v.GetOccurredAt().CheckValid() != nil {
+			return input, domain.ErrInvalidEvent
+		}
+		m := domain.AssistanceMilestone{Stage: v.GetStage(), ApplicationID: ids[0], ResourceID: ids[1], AgentID: ids[2], AssignmentID: ids[3], GrantID: ids[4], GrantVersion: v.GetGrantVersion(), OccurredAt: v.GetOccurredAt().AsTime().UTC()}
+		if v.ConfirmedBy != nil {
+			id, err := uuid.Parse(v.GetConfirmedBy())
+			if err != nil {
+				return input, domain.ErrInvalidEvent
+			}
+			m.ConfirmedBy = &id
+		}
+		input.Snapshot.Milestones = append(input.Snapshot.Milestones, m)
+	}
 	input.Snapshot.ClientEventVersion = event.GetAggregateVersion()
 	input.Snapshot.RequestVersion = snapshot.GetRequestVersion()
 	input.Snapshot.ConsentVersion = snapshot.GetConsentVersion()

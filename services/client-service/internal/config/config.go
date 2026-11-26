@@ -10,9 +10,12 @@ import (
 
 	"github.com/go-playground/validator/v10"
 	"github.com/ilyakaznacheev/cleanenv"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/storage"
 )
 
 type Config struct {
+	S3                  storage.Config
 	AssistantTarget     string `env:"CLIENT_ASSISTANT_TARGET" env-default:""`
 	JWT                 JWTConfig
 	AgentServiceJWT     AgentServiceJWTConfig

@@ -12,6 +12,7 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/config"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/consumer/clientassistance"
 	httpapi "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/http"
+	workflowhandler "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/http/workflow"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/infra/jwt"
 	kafkapublisher "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/infra/kafka"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/infra/postgres"
@@ -107,6 +108,7 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 			jwt.New(cfg.JWT),
 			read.New(assignments, access, cfg.ClientAccess.ReadTimeout),
 			respond.New(transactions, requests, assignments, idempotencyrepository.New(db), events),
+			workflowhandler.New(read.New(assignments, access, cfg.ClientAccess.ReadTimeout), access),
 		),
 	}, nil
 }
