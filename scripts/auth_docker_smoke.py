@@ -65,7 +65,7 @@ def main():
         print(f"Starting isolated smoke project: {project}", flush=True)
         try:
             run(compose + ["config", "--quiet"])
-            run(compose + ["build", "auth", "client-service"])
+            run(compose + ["build", "auth", "client-service", "minio", "document-storage-init"])
             run(compose + [
                 "run", "--rm", "--no-deps", "--entrypoint", "/usr/local/bin/keygen",
                 "auth", "-out", "/var/lib/smart-credit/auth/private.pem",
