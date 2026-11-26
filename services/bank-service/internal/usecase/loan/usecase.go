@@ -110,6 +110,8 @@ func (u *UseCase) Decide(ctx context.Context, in Decision) (Result, error) {
 			} else {
 				e = s.Repay(in.RequestID, now)
 			}
+			// A successful operation replaces the request slice with its calculated copy.
+			r = &(*requests)[index]
 			if e != nil {
 				var rule *domain.Error
 				if !errors.As(e, &rule) || rule.Status != 422 {
