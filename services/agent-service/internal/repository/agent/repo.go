@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	sq "github.com/Masterminds/squirrel"
 	"github.com/google/uuid"
@@ -14,11 +15,12 @@ import (
 )
 
 type Repository struct {
-	db transaction.Queryer
+	db                   transaction.Queryer
+	reassignmentCooldown time.Duration
 }
 
-func New(db transaction.Queryer) *Repository {
-	return &Repository{db: db}
+func New(db transaction.Queryer, reassignmentCooldown time.Duration) *Repository {
+	return &Repository{db: db, reassignmentCooldown: reassignmentCooldown}
 }
 
 func (r *Repository) LockAvailable(
@@ -30,12 +32,15 @@ func (r *Repository) LockAvailable(
 		"a.slot_no IS NOT NULL)"
 	query, args, err := sq.Select("agents.id").
 		From("agents").
+		LeftJoin(`LATERAL (SELECT agent_id, updated_at FROM assignments
+    WHERE assistance_id = ? AND status IN ('DECLINED', 'EXPIRED')
+    ORDER BY updated_at DESC, id DESC LIMIT 1) previous ON true`, assistanceID).
 		Where(sq.Eq{"agents.is_active": true}).
 		Where(sq.Lt{occupied: capacity}).
-		Where(sq.Expr(`agents.id IS DISTINCT FROM (SELECT agent_id FROM assignments
-    WHERE assistance_id = ? AND status IN ('DECLINED', 'EXPIRED')
-	ORDER BY offered_at DESC, id DESC LIMIT 1)`, assistanceID)).
+		Where(sq.Expr(`(agents.id IS DISTINCT FROM previous.agent_id OR
+    previous.updated_at + ? * interval '1 microsecond' <= statement_timestamp())`, r.reassignmentCooldown.Microseconds())).
 		OrderBy(
+			"CASE WHEN agents.id = previous.agent_id THEN 1 ELSE 0 END",
 			occupied,
 			"(SELECT max(offered_at) FROM assignments a WHERE a.agent_id = agents.id) NULLS FIRST",
 			"agents.id",

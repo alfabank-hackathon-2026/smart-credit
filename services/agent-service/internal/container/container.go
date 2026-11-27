@@ -65,7 +65,7 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 	assignments := assignmentrepository.New(db)
 	events := outboxrepository.New(db)
 	receiver := receive.New(transactions, processedrepository.New(db), requests, assignments, events)
-	dispatcher := dispatch.New(transactions, requests, agentrepository.New(db), assignments, events,
+	dispatcher := dispatch.New(transactions, requests, agentrepository.New(db, cfg.Dispatch.ReassignmentCooldown), assignments, events,
 		cfg.Dispatch.Capacity, cfg.Dispatch.OfferTTL, cfg.Dispatch.RetryDelay)
 	brokers := strings.Split(cfg.KafkaBrokers, ",")
 	for i := range brokers {
