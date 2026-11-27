@@ -79,6 +79,8 @@ func relevant(s *pb.Statement, r *pb.HelpRequest) bool {
 func primaryTopic(s *pb.Statement, r *pb.HelpRequest) bool {
 	m := mode(r)
 	switch m {
+	case modeQuestion:
+		return true
 	case modeRequirement:
 		return topic(s) == modeRequirement
 	case modeCompareOptions:

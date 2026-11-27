@@ -3,9 +3,11 @@
 These checks do not prove semantic entailment of arbitrary natural language.
 """
 import re
+import unicodedata
 from decimal import Decimal
 from datetime import date
 from .validation import PlanError
+from .composition_actions import negated_command
 
 QUANTITY = re.compile(r"([+−-]?[0-9]+(?:[ \u00a0\u202f][0-9]{3})*(?:[.,][0-9]+)?)\s*(млн|миллион[а-яё]*|тыс\.?|тысяч[а-яё]*)?\s*(руб(?:\.|[а-яё]*)?|₽|%|процент[а-яё]*|мес(?:\.|[а-яё]*)?|лет|год[а-яё]*|дней|дня|день|минут[а-яё]*|час[а-яё]*)?",re.I)
 DATES = re.compile(r"\b(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{2}\.[0-9]{2}\.[0-9]{4})\b")
@@ -77,6 +79,8 @@ def quantities(text):
 
 
 def validate_quantities(text,source):
+    if any(not ch.isascii() and unicodedata.category(ch).startswith("N") for ch in text):
+        raise PlanError("Ungrounded number")
     text,dates=canonical_dates(text);source,source_dates=canonical_dates(source)
     if not dates<=source_dates:raise PlanError("Ungrounded number")
     known=quantities(source);pairs={(value,unit) for value,unit,_ in known}
@@ -98,7 +102,7 @@ def assertion_key(value):
     elif re.search(r'провер[а-яё]*',value):key='verified'
     elif re.search(r'одобр[а-яё]*',value):key='approved'
     elif re.search(r'подпис[а-яё]*',value):key='signed'
-    elif re.search(r'отклон[а-яё]*',value):key='declined'
+    elif re.search(r'отклон[а-яё]*|отказ[а-яё]*',value):key='declined'
     elif re.search(r'отправл|отправи|подан|подали',value):key='submitted'
     elif re.search(r'принят',value):key='accepted'
     else:return re.sub(r'ещ[её]\s+','',value).strip()
@@ -121,8 +125,19 @@ def validate_claims(text,source,policy):
     for match in NAMED_PRODUCT.finditer(text):
         if match[1].casefold() not in source.casefold():raise PlanError("Unsupported product or markup")
     lower=text.casefold();trusted=source.casefold()
+    score_pattern = policy["private_score_pattern"]
+    claimed_scores = {value for _, value in re.findall(score_pattern, text)}
+    if claimed_scores and not claimed_scores <= {value for _, value in re.findall(score_pattern, source)}:
+        raise PlanError("Ungrounded number")
     if DECISION_DENIED.search(trusted) and DECISION_ALLOWED.search(lower):
         raise PlanError("Contradictory decision permission")
+    if re.search(policy["notification_pattern"], lower) and not re.search(policy["notification_pattern"], trusted):
+        raise PlanError("Unsupported notification")
+    if re.search(policy["staging_denied_pattern"], trusted):
+        for clause in re.split(r"[.!?;,\n]|\b(?:но|однако)\b", lower):
+            for match in re.finditer(policy["staging_recommendation_pattern"], clause):
+                if not negated_command(clause, match):
+                    raise PlanError("Contradictory purchase staging")
     # Cyrillic phrasing is free; new implementation names and foreign identifiers are not facts.
     allowed_latin=set(re.findall('[a-z]+',trusted))|{'pdf','png','jpg','jpeg','txt','rub'}
     if any(word not in allowed_latin for word in re.findall('[a-z]+',lower)):

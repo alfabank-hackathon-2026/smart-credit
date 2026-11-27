@@ -108,7 +108,7 @@ func (s *compositionRPC) Help(_ context.Context, r *pb.HelpRequest) (*pb.HelpRes
 }
 
 func TestCallValidatesCompositionOverGRPC(t *testing.T) {
-	for _, text := range []string{"Проверьте сведения в заявке.", "Откройте Т-Банк."} {
+	for _, text := range []string{"Проверьте сведения в заявке.", "Откройте Т-Банк.", "Уточните валюту суммы."} {
 		t.Run(text, func(t *testing.T) {
 			listener, err := net.Listen("tcp", "127.0.0.1:0")
 			if err != nil {
@@ -121,6 +121,16 @@ func TestCallValidatesCompositionOverGRPC(t *testing.T) {
 			now := time.Now().UTC()
 			c := Context(View{ApplicationID: "22222222-2222-4222-8222-222222222222", Revision: "1", Status: "DRAFT"}, pb.Audience_AUDIENCE_CLIENT, now)
 			request := &pb.HelpRequest{RequestId: "11111111-1111-4111-8111-111111111111", Context: c, Mode: pb.HelpMode_HELP_MODE_NEXT_STEP, Detail: pb.Detail_DETAIL_CONCISE, Locale: "ru-RU"}
+			if text == "Уточните валюту суммы." {
+				request.Mode = pb.HelpMode_HELP_MODE_QUESTION
+				request.Question = "Каких данных не хватает?"
+				for _, statement := range c.Statements {
+					statement.Topic = pb.StatementTopic_STATEMENT_TOPIC_DATA_QUALITY
+					for _, variant := range statement.Variants {
+						variant.Text = "Валюта суммы не подтверждена. Уточните валюту."
+					}
+				}
+			}
 			reply, err := Call(context.Background(), listener.Addr().String(), request)
 			if text == "Откройте Т-Банк." {
 				if !errors.Is(err, ErrModelRejected) {

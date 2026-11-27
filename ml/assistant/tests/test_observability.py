@@ -7,10 +7,20 @@ from unittest.mock import Mock, patch
 from proto.assistant import help_pb2
 from test_help import request, Context, CATALOG, NOW
 from help.service import HelpService
-from help.observability import response_kind, model_timings, stage, measure_request
+from help.observability import response_kind, model_timings, stage, measure_request, note_repair
 
 
 class MeasurementTests(unittest.TestCase):
+    def test_repair_metrics_keep_only_bounded_outcomes_and_request_labels(self):
+        with patch("help.observability._REPAIRS") as counter:
+            with measure_request("client", "QUESTION"):
+                note_repair("attempted")
+                note_repair("succeeded")
+                note_repair("private-response-text")
+        self.assertEqual(counter.add.call_count, 2)
+        self.assertEqual(counter.add.call_args.args,
+                         (1, {"role": "client", "mode": "QUESTION", "outcome": "succeeded"}))
+
     def test_fact_selection_and_rules_are_not_generated_prose(self):
         cases = [(help_pb2.RESPONSE_SOURCE_MODEL,"help-plan-v1","model_selection"),
                  (help_pb2.RESPONSE_SOURCE_MODEL,"help-compose-v1","model_prose"),

@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 )
 
 const (
@@ -17,10 +18,14 @@ const (
 )
 
 var (
-	proseNumericRelation = regexp.MustCompile(`^\s*(?:[-—–:]\s*|это\s+)`)
-	proseFollowingClause = regexp.MustCompile(`[.;!?,\n0-9]`)
-	proseDocument        = regexp.MustCompile(`документ[а-яё]*|выписк[а-яё]*|справк[а-яё]*`)
-	proseNavigation      = regexp.MustCompile(`открой[а-яё]*|откр[ыо]ть|перейд[а-яё]*|посмотр[а-яё]*|проверь[а-яё]*`)
+	prosePrivateScore          = regexp.MustCompile(compositionPolicy.PrivateScore)
+	proseStagingDenied         = regexp.MustCompile(compositionPolicy.StagingDenied)
+	proseStagingRecommendation = regexp.MustCompile(compositionPolicy.StagingRecommendation)
+	proseNotification          = regexp.MustCompile(compositionPolicy.Notification)
+	proseNumericRelation       = regexp.MustCompile(`^\s*(?:[-—–:]\s*|это\s+)`)
+	proseFollowingClause       = regexp.MustCompile(`[.;!?,\n0-9]`)
+	proseDocument              = regexp.MustCompile(`документ[а-яё]*|выписк[а-яё]*|справк[а-яё]*`)
+	proseNavigation            = regexp.MustCompile(`открой[а-яё]*|откр[ыо]ть|перейд[а-яё]*|посмотр[а-яё]*|проверь[а-яё]*`)
 
 	proseDecisionDenied  = regexp.MustCompile(`решени[а-яё]*\s+(?:сейчас\s+)?(?:нельзя|невозможно)\s+(?:подготовить|принять)|(?:нельзя|невозможно)\s+(?:подготовить|принять)\s+решени[а-яё]*`)
 	proseDecisionAllowed = regexp.MustCompile(`(?:^|[.!?;,\n])\s*(?:(?:да|сейчас|теперь|уже)\s+)?(?:можно|(?:вы\s+)?можете)\s+(?:принимать|принять|подготовить)\s+решени[а-яё]*`)
@@ -120,6 +125,11 @@ func proseQuantities(text string) []proseNumeric {
 }
 
 func validateProseQuantities(text, source string) error {
+	for _, r := range text {
+		if r > unicode.MaxASCII && unicode.IsNumber(r) {
+			return errors.New("UNGROUNDED_COMPOSITION_NUMBER")
+		}
+	}
 	text, dates, err := proseCanonicalDates(text)
 	if err != nil {
 		return err
@@ -169,7 +179,7 @@ func proseAssertionKey(value string) string {
 		key = "approved"
 	case strings.Contains(value, "подпис"):
 		key = "signed"
-	case strings.Contains(value, "отклон"):
+	case strings.Contains(value, "отклон") || strings.Contains(value, "отказ"):
 		key = "declined"
 	case strings.Contains(value, "отправл") || strings.Contains(value, "отправи") || strings.Contains(value, "подан") || strings.Contains(value, "подали"):
 		key = "submitted"
@@ -198,8 +208,32 @@ func validateProseClaims(text, source string) error {
 		}
 	}
 	text, source = strings.ToLower(text), strings.ToLower(source)
+	if claimed := prosePrivateScore.FindAllStringSubmatch(text, -1); len(claimed) > 0 {
+		scores := map[string]bool{}
+		for _, match := range prosePrivateScore.FindAllStringSubmatch(source, -1) {
+			scores[match[2]] = true
+		}
+		for _, match := range claimed {
+			if !scores[match[2]] {
+				return errors.New("UNGROUNDED_COMPOSITION_NUMBER")
+			}
+		}
+	}
 	if proseDecisionDenied.MatchString(source) && proseDecisionAllowed.MatchString(text) {
 		return errors.New("CONTRADICTORY_DECISION_PERMISSION")
+	}
+	if proseNotification.MatchString(text) && !proseNotification.MatchString(source) {
+		return errors.New("UNSUPPORTED_NOTIFICATION")
+	}
+	if proseStagingDenied.MatchString(source) {
+		for _, clause := range commandClauses.Split(text, -1) {
+			for _, match := range proseStagingRecommendation.FindAllStringIndex(clause, -1) {
+				before, after := strings.TrimSpace(clause[:match[0]]), strings.TrimSpace(clause[match[1]:])
+				if !commandNegativeBefore.MatchString(before) && !commandNegativeAfter.MatchString(after) {
+					return errors.New("CONTRADICTORY_PURCHASE_STAGING")
+				}
+			}
+		}
 	}
 	latin := map[string]bool{"pdf": true, "png": true, "jpg": true, "jpeg": true, "txt": true, proseUnitRub: true}
 	for _, word := range proseLatin.FindAllString(source, -1) {

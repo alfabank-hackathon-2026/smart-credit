@@ -13,7 +13,10 @@ _STAGE = _METER.create_histogram("smartcredit.assistant.stage.duration", unit="s
     explicit_bucket_boundaries_advisory=(.001,.005,.01,.025,.05,.1,.25,.5,1,2,5,10,20,40,60,90))
 _RESPONSES = _METER.create_counter("smartcredit.assistant.responses")
 _VALIDATION_ERRORS = _METER.create_counter("smartcredit.assistant.validation_errors")
+_REPAIRS = _METER.create_counter("smartcredit.assistant.repairs")
 _VALIDATION_CODES = {
+    "Unsupported notification":"UNSUPPORTED_NOTIFICATION",
+    "Contradictory purchase staging":"CONTRADICTORY_PURCHASE_STAGING",
     "Contradictory decision permission":"CONTRADICTORY_DECISION_PERMISSION",
     "Ungrounded vocabulary":"UNGROUNDED_VOCABULARY", "Implementation details":"IMPLEMENTATION_DETAILS",
     "Unsupported document purpose":"UNSUPPORTED_PURPOSE", "Ungrounded financial field":"FINANCIAL_FIELD_MISMATCH", "Ungrounded number":"UNGROUNDED_NUMBER",
@@ -75,6 +78,13 @@ def note_validation_error(error):
     current = _CURRENT.get()
     if current is not None:
         current[0]["validation.reason"] = _VALIDATION_CODES.get(str(error), "OTHER")
+
+
+def note_repair(outcome):
+    current = _CURRENT.get()
+    if current is not None and outcome in ("attempted", "succeeded", "failed"):
+        labels = {key: current[0][key] for key in ("role", "mode")}
+        _REPAIRS.add(1, {**labels, "outcome": outcome})
 
 
 def _timing_trailers(values):

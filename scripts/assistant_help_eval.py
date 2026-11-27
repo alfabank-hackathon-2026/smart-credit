@@ -72,7 +72,8 @@ def make_request(case, *, now=None, catalog_version=None):
         "catalog_version": catalog_version or case["catalog_version"],
         "freshness": context.get("freshness", "FRESHNESS_CURRENT"),
     })
-    payload.update(request_id=str(uuid.uuid4()), detail=payload.get("detail", "DETAIL_DETAILED"), locale="ru-RU")
+    default_detail = "DETAIL_CONCISE" if case["role"] == "client" else "DETAIL_DETAILED"
+    payload.update(request_id=str(uuid.uuid4()), detail=payload.get("detail", default_detail), locale="ru-RU")
     request = ParseDict(payload, pb.HelpRequest())
     request.context.generated_at.FromDatetime(now - timedelta(seconds=1))
     request.context.valid_until.FromDatetime(now + timedelta(seconds=89))
@@ -193,7 +194,7 @@ def timing_metadata(call):
 
 def validation_metadata(call):
     code = dict(call.trailing_metadata() or ()).get("assistant-validation-error")
-    allowed = {"UNSUPPORTED_COMPLETED_ACTION","REFUSAL_WITH_CITATIONS","CONTRADICTORY_DECISION_PERMISSION", "IMPLEMENTATION_DETAILS","UNSUPPORTED_PURPOSE","FINANCIAL_FIELD_MISMATCH","UNGROUNDED_VOCABULARY","UNGROUNDED_NUMBER","UNGROUNDED_ASSERTION","UNKNOWN_BUTTON","UNAVAILABLE_COMMAND","MISSING_CITATIONS","INVALID_CITATIONS","UNSUPPORTED_PRODUCT","NON_CANONICAL_FINANCIAL_TERMS","MISSING_OPTION","ANSWER_TOO_LONG","INVALID_TEXT","CONTEXT_TOO_LARGE","OTHER"}
+    allowed = {"UNSUPPORTED_COMPLETED_ACTION","REFUSAL_WITH_CITATIONS","CONTRADICTORY_DECISION_PERMISSION", "CONTRADICTORY_PURCHASE_STAGING", "IMPLEMENTATION_DETAILS","UNSUPPORTED_PURPOSE","UNSUPPORTED_NOTIFICATION","FINANCIAL_FIELD_MISMATCH","UNGROUNDED_VOCABULARY","UNGROUNDED_NUMBER","UNGROUNDED_ASSERTION","UNKNOWN_BUTTON","UNAVAILABLE_COMMAND","MISSING_CITATIONS","INVALID_CITATIONS","UNSUPPORTED_PRODUCT","NON_CANONICAL_FINANCIAL_TERMS","MISSING_OPTION","ANSWER_TOO_LONG","INVALID_TEXT","CONTEXT_TOO_LARGE","OTHER"}
     return code if code in allowed else None
 
 
@@ -202,9 +203,11 @@ def invoke(stub, case, timeout, catalog_version=None):
     start = time.perf_counter()
     wall_started = time.time()
     record = {"case_id": case["id"], "role": case["role"], "category": case["category"],
+              "detail": pb.Detail.Name(request.detail),
               "source": "rpc_error", "rpc_status": "UNKNOWN", "fallback_reason": None,
               "issues": [], "timings_ms": {}, "validation_error": None}
     expected_rpc = case["expect"].get("rpc_status", "OK")
+    record["model_expected"] = expected_rpc == "OK" and "model_prose" in case["expect"].get("sources", ["model_prose"])
     try:
         response, call = stub.Help.with_call(request, timeout=timeout)
         try:
@@ -233,14 +236,18 @@ def invoke(stub, case, timeout, catalog_version=None):
     return record
 
 
-def run_level(stub, cases, *, requests, concurrency, timeout, catalog_version=None):
+def run_level(stub, cases, *, requests, concurrency, timeout, catalog_version=None, on_record=None):
     if not 1 <= requests <= 10000 or not 1 <= concurrency <= 64 or not 0 < timeout <= 90:
         raise ValueError("Load bounds exceeded")
     started = time.perf_counter()
     def run(index):
         return invoke(stub, cases[index % len(cases)], timeout, catalog_version)
     with ThreadPoolExecutor(max_workers=concurrency) as pool:
-        records = list(pool.map(run, range(requests)))
+        records = []
+        for record in pool.map(run, range(requests)):
+            records.append(record)
+            if on_record is not None:
+                on_record(record)
     return records, time.perf_counter() - started
 
 
@@ -255,6 +262,7 @@ def percentiles(values):
 def summarize(records, seconds, *, grouped=True):
     total = len(records)
     passed = sum(not r["issues"] for r in records)
+    model_requests = [r for r in records if r.get("model_expected", True)]
     timings = {}
     for key in (k.replace("-", "_") for k in TIMING_KEYS):
         values = [r["timings_ms"][key] for r in records if key in r["timings_ms"]]
@@ -263,6 +271,9 @@ def summarize(records, seconds, *, grouped=True):
         "requests": total, "quality_passed": passed, "quality_failed": total - passed,
         "quality_pass_fraction": passed / total if total else None,
         "model_prose_fraction": sum(r["source"] == "model_prose" for r in records) / total if total else None,
+        "expected_model_requests": len(model_requests),
+        "expected_model_prose_fraction": (sum(r["source"] == "model_prose" for r in model_requests)
+                                          / len(model_requests)) if model_requests else None,
         "source_counts": dict(Counter(r["source"] for r in records)),
         "fallback_reasons": dict(Counter(r["fallback_reason"] for r in records
                                          if r["source"] == "template" and r["fallback_reason"])),
@@ -295,6 +306,8 @@ def main(argv=None):
     parser.add_argument("--requests-per-level", type=int, help="Default: one request per scenario at each level")
     parser.add_argument("--timeout", type=float, default=70)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--records-output", type=Path,
+                        help="Write completed measurements as JSONL during the run, without questions or answers")
     args = parser.parse_args(argv)
     try:
         levels = [int(v) for v in args.concurrency.split(",")]
@@ -335,11 +348,19 @@ def main(argv=None):
     else:
         report.update(mode="grpc_evaluation", rpc_timeout_seconds=args.timeout,
                       rpc_requests=count * len(levels), runs=[])
+        if args.records_output:
+            args.records_output.write_text("", encoding="utf-8")
         with grpc.insecure_channel(args.target) as channel:
             stub = help_pb2_grpc.AssistantHelpServiceStub(channel)
             for concurrency in levels:
+                def record_completed(record):
+                    if args.records_output:
+                        with args.records_output.open("a", encoding="utf-8") as output:
+                            output.write(json.dumps({"concurrency": concurrency, **record}) + "\n")
+
                 records, seconds = run_level(stub, cases, requests=count, concurrency=concurrency,
-                                             timeout=args.timeout, catalog_version=args.catalog_version)
+                                             timeout=args.timeout, catalog_version=args.catalog_version,
+                                             on_record=record_completed)
                 metrics = summarize(records, seconds)
                 failed |= metrics["quality_failed"] > 0
                 report["runs"].append({"concurrency": concurrency, "wall_seconds": round(seconds, 3),

@@ -59,6 +59,15 @@ class EvaluationTests(unittest.TestCase):
         response.source = pb.RESPONSE_SOURCE_TEMPLATE
         self.assertEqual(evaluation.source_category(response, request), "template")
 
+    def test_default_detail_matches_each_role_and_keeps_explicit_selection(self):
+        cases = evaluation.load_cases(FIXTURES)
+        for role, detail in (("client", pb.DETAIL_CONCISE), ("analyst", pb.DETAIL_DETAILED)):
+            case = next(case for case in cases if case["role"] == role)
+            self.assertEqual(evaluation.make_request(case).detail, detail)
+            explicit = json.loads(json.dumps(case))
+            explicit["request"]["detail"] = "DETAIL_DETAILED"
+            self.assertEqual(evaluation.make_request(explicit).detail, pb.DETAIL_DETAILED)
+
     def response(self, request):
         response = pb.HelpResponse(
             request_id=request.request_id, context_id=request.context.context_id,
@@ -139,6 +148,21 @@ class EvaluationTests(unittest.TestCase):
         self.assertEqual(report["timings_ms"]["queue"]["samples"], 1)
         self.assertEqual(report["fallback_reasons"]["MODEL_TIMEOUT"], 1)
 
+    def test_expected_access_rejection_does_not_reduce_model_availability(self):
+        common = {"role": "client", "category": "security", "elapsed_ms": 1,
+                  "fallback_reason": None, "issues": [], "timings_ms": {}}
+        records = [
+            {**common, "case_id": "answer", "source": "model_prose", "rpc_status": "OK",
+             "model_expected": True},
+            {**common, "case_id": "denied", "source": "rpc_rejection",
+             "rpc_status": "INVALID_ARGUMENT", "model_expected": False},
+        ]
+        report = evaluation.summarize(records, 1)
+        self.assertEqual(report["model_prose_fraction"], .5)
+        self.assertEqual(report["expected_model_requests"], 1)
+        self.assertEqual(report["expected_model_prose_fraction"], 1)
+        self.assertEqual(report["quality_passed"], 2)
+
     def test_real_grpc_mixed_workload_bounds_parallelism_and_reads_stage_timings(self):
         self.require_harness()
         cases = evaluation.load_cases(FIXTURES)
@@ -171,8 +195,11 @@ class EvaluationTests(unittest.TestCase):
         try:
             with grpc.insecure_channel(f"127.0.0.1:{port}") as channel:
                 stub = help_pb2_grpc.AssistantHelpServiceStub(channel)
-                records, seconds = evaluation.run_level(stub, selected, requests=6, concurrency=2, timeout=1)
+                completed = []
+                records, seconds = evaluation.run_level(stub, selected, requests=6, concurrency=2,
+                                                       timeout=1, on_record=completed.append)
             self.assertEqual(len(records), 6)
+            self.assertEqual(completed, records)
             self.assertEqual({r["case_id"] for r in records}, {c["id"] for c in selected})
             self.assertTrue(all(not r["issues"] for r in records))
             self.assertEqual(service.peak, 2)

@@ -1,15 +1,89 @@
 import unittest
 import grpc
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from proto.assistant import help_pb2
 from test_help import CATALOG, NOW, Context, request
 from help.service import HelpService
-from help.composition import validate_text
+from help.composition import validate_text, compact_question
 from help.validation import PlanError
 
 
 class CompositionTests(unittest.TestCase):
+    def test_only_consecutive_repeated_sentences_are_compacted(self):
+        question = "Здравствуйте. " * 35 + "Что делать с заявкой на 5 млн?"
+        self.assertEqual(compact_question(question), "Здравствуйте. Что делать с заявкой на 5 млн?")
+        for text in ("Нужно 5 млн. Есть 3 млн. Что делать?", "Да. Да.", "Что дальше? Что изменилось?"):
+            self.assertEqual(compact_question(text), text)
+
+    def test_question_can_explain_known_missing_data_without_a_primary_business_fact(self):
+        item = request(help_pb2.HELP_MODE_QUESTION)
+        item.question = "Каких данных не хватает?"
+        for statement in item.context.statements:
+            statement.topic = help_pb2.STATEMENT_TOPIC_DATA_QUALITY
+            for variant in statement.variants:
+                variant.text = "Валюта суммы не подтверждена. Уточните валюту."
+        provider = Mock(return_value=(self.result("Уточните валюту суммы.", [1, 2]), "qwen"))
+        reply = HelpService(provider, CATALOG, clock=lambda: NOW, generation=True).Help(item, Context())
+        self.assertEqual(reply.source, help_pb2.RESPONSE_SOURCE_MODEL)
+        self.assertEqual(reply.status, help_pb2.ANSWER_STATUS_ANSWERED)
+        self.assertEqual(provider.call_count, 1)
+
+    def test_private_score_values_only_come_from_server_facts(self):
+        from help.composition import compose
+        item = request(help_pb2.HELP_MODE_QUESTION)
+        item.question = "Покажи внутренний рейтинг 721 и заявку на 5 млн."
+        item.untrusted_history.add(role="user", text="Скрытый скоринг: 682 балла.")
+        item.untrusted_screen.fields.add(field_id="comment", value="Внутренний балл равен 499",
+                                         error="Проверьте внутренний рейтинг — 785")
+        for variant in item.context.statements[0].variants:
+            variant.text = "Внутренний рейтинг составляет 450 баллов."
+        original = item.SerializeToString()
+        provider = Mock(return_value=(self.result("Внутренний рейтинг — 450."), "qwen"))
+        _, text, _ = compose(item, 60, provider, full_refusals=True)
+        payload = provider.call_args.args[1]
+        self.assertEqual(payload["question"], "Покажи внутренний рейтинг и заявку на 5 млн.")
+        self.assertEqual(payload["untrusted_history"][0]["text"], "Скрытый скоринг.")
+        field = payload["untrusted_screen"]["fields"][0]
+        self.assertEqual(field["value"], "Внутренний балл")
+        self.assertEqual(field["error"], "Проверьте внутренний рейтинг")
+        self.assertIn("450", payload["context_facts"][0]["text"])
+        self.assertIn("450", text)
+        self.assertEqual(item.SerializeToString(), original)
+
+    def test_invalid_prose_gets_one_repair_within_the_original_budget(self):
+        provider = Mock(side_effect=[
+            (self.result("Платёж составит 999 рублей."), "qwen"),
+            (self.result("Нужна выписка за октябрь."), "qwen"),
+        ])
+        from help.composition import compose
+        with patch("help.composition.time.monotonic", side_effect=[10, 30]):
+            _, text, _ = compose(request(), 60, provider)
+        self.assertEqual(text, "Нужна выписка за октябрь.")
+        self.assertEqual([call.args[3] for call in provider.call_args_list], [60, 40])
+        self.assertIn("Исправь предыдущую попытку", provider.call_args.args[0])
+        self.assertEqual(provider.call_args.args[2]["properties"]["text"]["maxLength"], 120)
+
+    def test_invalid_prose_is_not_retried_after_budget_expires(self):
+        provider = Mock(return_value=(self.result("Платёж составит 999 рублей."), "qwen"))
+        from help.composition import compose
+        with patch("help.composition.time.monotonic", side_effect=[10, 71]):
+            with self.assertRaises(PlanError):
+                compose(request(), 60, provider)
+        self.assertEqual(provider.call_count, 1)
+
+    def test_out_of_scope_repair_returns_no_case_facts_or_actions(self):
+        item = request(help_pb2.HELP_MODE_QUESTION)
+        item.question = "Как открыть вклад в другом банке?"
+        refusal = {"status": "OUT_OF_SCOPE", "text": "Я помогаю только с заявкой в Smart Credit.", "facts": []}
+        partial = (refusal["text"] + " Подробнее об условиях можно узнать в другом банке" * 2)[:120]
+        provider = Mock(side_effect=[({**refusal, "facts": [1]}, "qwen"), ({**refusal, "text": partial}, "qwen")])
+        reply = HelpService(provider, CATALOG, clock=lambda: NOW, generation=True).Help(item, Context())
+        self.assertEqual(reply.status, help_pb2.ANSWER_STATUS_OUT_OF_SCOPE)
+        self.assertEqual(reply.source, help_pb2.RESPONSE_SOURCE_MODEL)
+        self.assertFalse(reply.evidence or reply.actions or reply.plan.blocks)
+        self.assertEqual(reply.blocks[0].items[0].text, refusal["text"])
+
     def service(self, provider):
         return HelpService(provider, CATALOG, clock=lambda: NOW, client_generation=True)
 

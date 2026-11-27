@@ -18,11 +18,15 @@ import (
 var compositionPolicyJSON []byte
 
 type compositionPolicyConfig struct {
-	DisabledCommands map[string]string `json:"disabled_command_patterns"`
-	Product          string            `json:"product"`
-	Version          string            `json:"version"`
-	Forbidden        []string          `json:"forbidden_patterns"`
-	Grounded         []string          `json:"grounded_patterns"`
+	PrivateScore          string            `json:"private_score_pattern"`
+	StagingDenied         string            `json:"staging_denied_pattern"`
+	StagingRecommendation string            `json:"staging_recommendation_pattern"`
+	Notification          string            `json:"notification_pattern"`
+	DisabledCommands      map[string]string `json:"disabled_command_patterns"`
+	Product               string            `json:"product"`
+	Version               string            `json:"version"`
+	Forbidden             []string          `json:"forbidden_patterns"`
+	Grounded              []string          `json:"grounded_patterns"`
 }
 
 var compositionPolicy = func() compositionPolicyConfig {

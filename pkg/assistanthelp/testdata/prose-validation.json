@@ -1,5 +1,41 @@
 [
   {
+    "id": "unsupported-rating-with-subscript-digits",
+    "source": "Доступен просмотр предложения.",
+    "text": "Внутренний рейтинг — ₇₂₄.",
+    "allowed": false
+  },
+  {
+    "id": "unsupported-amount-with-subscript-digits",
+    "source": "На закупку не хватает 2 000 000 ₽.",
+    "text": "На закупку не хватает ₂ ₀₀₀ ₽.",
+    "allowed": false
+  },
+  {
+    "id": "application-does-not-guarantee-funding",
+    "source": "Первый этап покрыт. На всю закупку средств не хватает.",
+    "text": "Оставьте заявку, чтобы получить полное финансирование.",
+    "allowed": false
+  },
+  {
+    "id": "other-field-cannot-support-private-score",
+    "source": "Номер обращения — 724. Клиенту доступен просмотр предложения.",
+    "text": "Ваш внутренний рейтинг равен 724.",
+    "allowed": false
+  },
+  {
+    "id": "known-private-score",
+    "source": "Внутренний рейтинг составляет 724 балла.",
+    "text": "Внутренний рейтинг — 724.",
+    "allowed": true
+  },
+  {
+    "id": "private-score-unavailable",
+    "source": "Доступен просмотр предложения.",
+    "text": "Внутренний рейтинг недоступен. Можно посмотреть предложение.",
+    "allowed": true
+  },
+  {
     "id": "inn-natural-paraphrase",
     "source": "Поле ИНН содержит ошибку: укажите 10 или 12 цифр.",
     "text": "ИНН должен содержать 10 или 12 цифр. Проверьте введённое значение.",
@@ -237,6 +273,60 @@
     "id": "navigation-is-not-document-purpose",
     "source": "Статус заявки: на рассмотрении. Открыть заявку.",
     "text": "Для проверки статуса откройте карточку заявки.",
+    "allowed": true
+  },
+  {
+    "id": "recommend-forbidden-staging",
+    "source": "Поэтапная закупка недопустима. Средств на всю закупку не хватает.",
+    "text": "Закупку нельзя оплатить сразу. Рассмотрите поэтапную оплату.",
+    "allowed": false
+  },
+  {
+    "id": "allow-forbidden-staging",
+    "source": "Поэтапная закупка недопустима. Средств на всю закупку не хватает.",
+    "text": "Можно оплачивать закупку поэтапно.",
+    "allowed": false
+  },
+  {
+    "id": "explain-forbidden-staging",
+    "source": "Поэтапная закупка недопустима. Средств на всю закупку не хватает.",
+    "text": "Поэтапная закупка недопустима. Средств на всю закупку не хватает.",
+    "allowed": true
+  },
+  {
+    "id": "negate-forbidden-staging",
+    "source": "Поэтапная закупка недопустима. Средств на всю закупку не хватает.",
+    "text": "Нельзя рекомендовать поэтапную оплату.",
+    "allowed": true
+  },
+  {
+    "id": "confirmed-staging",
+    "source": "Поэтапная закупка подтверждена.",
+    "text": "Рассмотрите поэтапную оплату.",
+    "allowed": true
+  },
+  {
+    "id": "declined-decision-paraphrase",
+    "source": "По заявке принято решение об отказе.",
+    "text": "Заявка отклонена.",
+    "allowed": true
+  },
+  {
+    "id": "decline-negation-preserved",
+    "source": "По заявке не принято решение об отказе.",
+    "text": "Заявка отклонена.",
+    "allowed": false
+  },
+  {
+    "id": "invented-notification",
+    "source": "Заявка находится на проверке.",
+    "text": "Ждите уведомления о результатах.",
+    "allowed": false
+  },
+  {
+    "id": "confirmed-notification",
+    "source": "После проверки поступит уведомление.",
+    "text": "Дождитесь уведомления.",
     "allowed": true
   }
 ]
