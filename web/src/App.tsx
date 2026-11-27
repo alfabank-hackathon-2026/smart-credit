@@ -6,6 +6,7 @@ import type { CurrentUser } from "./api/types";
 import { homeFor, useSession } from "./auth/session";
 import { Layout } from "./components/Layout";
 import { ErrorBoundary, ErrorNote, Loading } from "./components/ui";
+import { AgentLayout } from "./pages/agent/AgentLayout";
 import { LoginPage } from "./pages/Login";
 
 const QueuePage = lazy(() => import("./pages/bank/Queue").then((m) => ({ default: m.QueuePage })));
@@ -79,7 +80,7 @@ export function App() {
         <Route path="/bank/loans/:id" element={<LoanPage bank />} />
         <Route path="/bank/cases/:id" element={<CasePage />} />
       </Route>
-      <Route element={<RequireRole roles={["AGENT"]}><Layout /></RequireRole>}>
+      <Route element={<RequireRole roles={["AGENT"]}><AgentLayout /></RequireRole>}>
         <Route path="/agent/assignments/:id/workspace" element={<LiveWorkspace />} />
         <Route path="/agent" element={AgentPage ? <AgentPage /> : <LiveAssignments />} />
         {AgentCasePage && <Route path="/agent/:id" element={<AgentCasePage />} />}

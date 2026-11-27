@@ -85,7 +85,7 @@ try {
     readFileSync(new URL("../../.data/demo-agent-identity/password", import.meta.url), "utf8").trim();
   await checkRole("agent@smart-credit.test", agentPassword, "/agent", async page => {
     await visit(page, "/agent", "Кабинет агента", "/agent/assignments", "/agent/coins");
-    await page.getByText(/^Условные монеты/).click();
+    await page.getByRole("banner").getByRole("button", { name: /^Условные монеты/ }).click();
     await expect(page.getByRole("button", { name: "Обновить журнал" })).toBeVisible();
   });
 } finally {

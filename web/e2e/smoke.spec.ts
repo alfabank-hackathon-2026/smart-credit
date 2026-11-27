@@ -68,8 +68,21 @@ test.describe("кабинеты: страницы и изоляция ролей
 
   test("агент видит свой кабинет", async ({ page }) => {
     const problems = trackProblems(page);
+    await page.setViewportSize({ width: 320, height: 800 });
     await loginAs(page, DEMO.agent);
     await expect(page.getByRole("heading", { level: 1, name: "Кабинет агента" })).toBeVisible();
+    const coins = page.getByRole("banner").getByRole("button", { name: /^Условные монеты/ });
+    await expect(coins).toHaveText("0");
+    await coins.click();
+    const history = page.getByRole("dialog", { name: "История начислений" });
+    await expect(history.getByText("Начислений пока нет.")).toBeVisible();
+    await history.getByRole("button", { name: "Закрыть" }).click();
+    await expect(history).toBeHidden();
+    const nav = page.getByRole("navigation", { name: "Разделы" });
+    const coinBounds = (await coins.boundingBox())!;
+    const navBounds = (await nav.boundingBox())!;
+    expect(coinBounds.y + coinBounds.height).toBeLessThanOrEqual(navBounds.y);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     expect(problems, problems.join("\n")).toEqual([]);
   });
 

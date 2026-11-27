@@ -8,7 +8,6 @@ import { dateTime } from "../../lib/format";
 import { assistanceHistoryLabel, type Tone } from "../../lib/labels";
 import { etag, useIntents, usePolling } from "../../lib/util";
 import { offerExpired, remainingAssignmentTime } from "./agentWorkflow";
-import { AgentCoinLedger } from "./AgentCoinLedger";
 import "./agent.css";
 
 type Assignment = components["schemas"]["Assignment"];
@@ -122,7 +121,6 @@ export function LiveAssignments() {
   const status = assignmentStatuses.find(value => value === params.get("status"));
   return <div className="agent-page">
     <header className="page-head agent-head"><h1>Кабинет агента</h1></header>
-    <AgentCoinLedger />
     <section className="agent-section" aria-labelledby="assignments-title">
       <h2 id="assignments-title">Мои сопровождения</h2>
       <label className="field assignment-filter">
