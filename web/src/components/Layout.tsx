@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, Outlet, useLocation, useNavigationType } from "react-router-dom";
 import { useSession } from "../auth/session";
 import { isMock } from "../api/http";
@@ -22,10 +22,10 @@ const workspaces = {
   CLIENT: { className: "app-client", nav: clientNav, subtitle: "для бизнеса" },
   ANALYST: { className: "app-bank", nav: bankNav, subtitle: "рабочее место аналитика", roleLabel: "Кредитный аналитик" },
   ADMIN: { className: "app-bank", nav: bankNav, subtitle: "рабочее место аналитика", roleLabel: "Администратор" },
-  AGENT: { className: "app-bank", nav: agentNav, subtitle: "кабинет агента", roleLabel: "Агент" },
+  AGENT: { className: "app-bank app-agent", nav: agentNav, subtitle: "кабинет агента", roleLabel: "Агент" },
 };
 
-export function Layout() {
+export function Layout({ accountAction, outletContext }: { accountAction?: ReactNode; outletContext?: unknown }) {
   const { user, logout } = useSession();
   const [logoutFailed, setLogoutFailed] = useState(false);
   const main = useRef<HTMLElement>(null);
@@ -65,6 +65,7 @@ export function Layout() {
             ))}
           </nav>
           <div className="whoami">
+            {accountAction}
             <span className="whoami-name">
               {user.full_name}
               <small>{roleLabel}</small>
@@ -82,7 +83,7 @@ export function Layout() {
       </header>
       <main ref={main} className="page" id="main" tabIndex={-1}>
         <Suspense fallback={<Loading />}>
-          <Outlet />
+          <Outlet context={outletContext} />
         </Suspense>
       </main>
     </div>

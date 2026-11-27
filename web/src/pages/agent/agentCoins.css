@@ -1,0 +1,126 @@
+.agent-coin-button {
+  flex: none;
+  gap: 6px;
+  padding-inline: 10px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-coin-button:not(:disabled):hover {
+  background: var(--warn-tint);
+  border-color: var(--warn);
+}
+
+.agent-coin-button img {
+  flex: none;
+  display: block;
+}
+
+.coin-history {
+  width: min(24rem, calc(100% - 32px));
+  max-height: min(80dvh, calc(100dvh - 32px));
+  padding: clamp(12px, 4vw, 16px);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  color: var(--ink);
+  background: var(--paper);
+  font-size: 1rem;
+  text-align: start;
+}
+
+.coin-history[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.coin-history::backdrop {
+  background: rgb(30 32 38 / 40%);
+}
+
+.coin-history-body {
+  display: grid;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.coin-history-header {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.coin-history-close {
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  font-size: 1.5rem;
+  font-weight: 400;
+}
+
+.coin-history-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.coin-history-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.coin-history-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding-block: 10px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.coin-history-list time {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.coin-history-amount {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 720px) {
+  .app-agent .brand {
+    grid-area: 1 / 1;
+    overflow-wrap: anywhere;
+  }
+
+  .app-agent .whoami {
+    display: contents;
+  }
+
+  .app-agent .agent-coin-button {
+    grid-area: 1 / 2;
+    justify-self: end;
+  }
+
+  .app-agent .nav {
+    grid-area: 2 / 1;
+  }
+
+  .app-agent .whoami > .btn-quiet {
+    grid-area: 2 / 2;
+    justify-self: end;
+  }
+}

@@ -24,6 +24,7 @@ test("editing a company name preserves every tax period in the submitted profile
 async function workspace(page: Page) {
   await session(page, "AGENT");
   await page.clock.install();
+  await page.route("**/api/agent/coins?*", route => route.fulfill({ json: { balance: 0, items: [] } }));
   const data = {
     assistance: { lifecycle: "OPEN" }, profile, profile_version: 1, need: { need_version: 1 },
     products: [product], prepared_documents: [],
@@ -260,14 +261,20 @@ test("an agent sees the server balance, award reasons and older entries even wit
   });
   await page.goto("/agent");
   await expect(page.getByText("Назначений пока нет.")).toBeVisible();
-  await page.locator("summary").filter({ hasText: "Условные монеты" }).click();
-  await expect(page.locator("summary")).toContainText("100");
-  await expect(page.getByText("Банк отказал по заявке")).toBeVisible();
-  await expect(page.getByText("+40", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Ещё начисления" }).click();
-  await expect(page.getByText("Подготовленная заявка отправлена в банк")).toBeVisible();
-  await expect(page.getByText("+60", { exact: true })).toBeVisible();
-  await expect(page.locator("summary")).toContainText("100");
+  const coins = page.getByRole("banner").getByRole("button", { name: /^Условные монеты/ });
+  const history = page.getByRole("dialog", { name: "История начислений" });
+  await expect(coins).toHaveText("100");
+  await expect(history).toBeHidden();
+  await coins.press("Enter");
+  await expect(history.getByText("Банк отказал по заявке")).toBeVisible();
+  await expect(history.getByText("+40", { exact: true })).toBeVisible();
+  await history.getByRole("button", { name: "Ещё начисления" }).click();
+  await expect(history.getByText("Подготовленная заявка отправлена в банк")).toBeVisible();
+  await expect(history.getByText("+60", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(history).toBeHidden();
+  await expect(coins).toBeFocused();
+  await expect(coins).toHaveText("100");
 });
 
 test("the ledger distinguishes a temporary error from an empty balance", async ({ page }) => {
@@ -278,13 +285,16 @@ test("the ledger distinguishes a temporary error from an empty balance", async (
     ? route.fulfill({ json: { items: [], balance: 0 } })
     : route.fulfill({ status: 503, json: {} }));
   await page.goto("/agent");
-  await page.locator("summary").filter({ hasText: "Условные монеты" }).click();
-  await expect(page.getByRole("alert")).toBeVisible();
-  await expect(page.getByText("Начислений пока нет.")).toHaveCount(0);
+  const coins = page.getByRole("banner").getByRole("button", { name: /^Условные монеты/ });
+  const history = page.getByRole("dialog", { name: "История начислений" });
+  await coins.click();
+  await expect(history.getByRole("alert")).toBeVisible();
+  await expect(history.getByText("Начислений пока нет.")).toHaveCount(0);
   recovered = true;
-  await page.getByRole("button", { name: "Повторить" }).click();
-  await expect(page.getByText("Начислений пока нет.")).toBeVisible();
-  await expect(page.locator("summary")).toContainText("0");
+  await history.getByRole("button", { name: "Повторить" }).click();
+  await expect(history.getByText("Начислений пока нет.")).toBeVisible();
+  await history.getByRole("button", { name: "Закрыть" }).click();
+  await expect(coins).toHaveText("0");
 });
 
 test("a client sees only changed draft fields and can save without sending or return them to the agent", async ({ page }, testInfo) => {

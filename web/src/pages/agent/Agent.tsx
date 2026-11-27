@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import type { AssistanceCase, CoinEntry, HistoryEntry, NeedFields } from "../../assistance/model";
+import type { AssistanceCase, HistoryEntry, NeedFields } from "../../assistance/model";
 import { AGENT_CAPACITY } from "../../assistance/model";
-import { demoAssistance, useAssistanceCases } from "../../assistance/useDemo";
+import { demoAssistance } from "../../assistance/useDemo";
 import { Badge, Dl, ErrorNote, Loading, Select, useAction, useNow, useTitle } from "../../components/ui";
 import { dateTime, money, months, rub } from "../../lib/format";
 import { clientStatusLabel, clientStatusTone, documentLabel, purposeLabel, type Tone } from "../../lib/labels";
+import { useDemoAgentCases } from "./AgentLayout";
 import { agentStatus, awaitingPackage, offerExpired, remainingAssignmentTime, reservedPlaces } from "./agentWorkflow";
 import { PackageEditor } from "./PackageEditor";
 import { RecommendationEditor } from "./RecommendationEditor";
@@ -104,32 +105,9 @@ function OfferControls({ item, now, refresh }: { item: AssistanceCase; now: numb
   );
 }
 
-function CoinLedger({ entries }: { entries: CoinEntry[] }) {
-  const balance = entries.reduce((total, entry) => total + entry.amount, 0);
-  return (
-    <details className="panel agent-disclosure">
-      <summary>Условные монеты · {balance}</summary>
-      <p className="muted">Условные единицы за сопровождения.</p>
-      {entries.length > 0 ? (
-        <ul className="agent-ledger">
-          {[...entries].sort((a, b) => b.at.localeCompare(a.at)).map((entry, index) => (
-            <li key={entry.at + "-" + index}>
-              <div>
-                <strong>{entry.text}</strong>
-                <small>{dateTime(entry.at)}</small>
-              </div>
-              <span>{entry.amount > 0 ? "+" : ""}{entry.amount}</span>
-            </li>
-          ))}
-        </ul>
-      ) : <p>Начислений пока нет.</p>}
-    </details>
-  );
-}
-
 export function AgentPage() {
   useTitle("Кабинет агента");
-  const { cases, loading, error, refresh } = useAssistanceCases();
+  const { cases, loading, error, refresh } = useDemoAgentCases();
   const [status, setStatus] = useState("working");
   const [orgId, setOrgId] = useState("");
   const now = useNow(1_000);
@@ -216,8 +194,6 @@ export function AgentPage() {
               ))}
             </div>
           </section>
-
-          <CoinLedger entries={cases.flatMap((item) => item.coins)} />
         </>
       )}
     </div>
@@ -259,7 +235,7 @@ function History({ entries }: { entries: HistoryEntry[] }) {
 
 export function AgentCasePage() {
   const { id = "" } = useParams();
-  const { cases, loading, error, refresh } = useAssistanceCases();
+  const { cases, loading, error, refresh } = useDemoAgentCases();
   const now = useNow(1_000);
   const item = cases.find((row) => row.id === id && row.stage !== "QUEUED");
   useTitle(item ? companyName(item) : "Сопровождение");
@@ -328,7 +304,6 @@ export function AgentCasePage() {
             </>
           )}
           {showSafeHistory && <History entries={item.history} />}
-          {showSafeHistory && item.coins.length > 0 && <CoinLedger entries={item.coins} />}
         </>
       )}
     </div>
