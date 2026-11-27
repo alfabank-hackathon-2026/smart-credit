@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import type { ScoreResult } from "../src/api/types";
 
 const id = "00000000-0000-4000-8000-000000000001";
@@ -8,6 +9,29 @@ const employee = "00000000-0000-4000-8000-000000000004";
 const rub = (amount_kopecks: number) => ({ currency: "RUB", amount_kopecks });
 const date = new Date().toISOString();
 const validUntil = new Date(Date.now() + 86_400_000).toISOString();
+
+// A real one-page PDF lets the browser exercise its PDF viewer as well as download.
+function documentPDF() {
+  const stream = "BT /F1 12 Tf 30 100 Td (Bank document) Tj ET\n";
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+    `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}endstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets = objects.map((object, index) => {
+    const offset = Buffer.byteLength(pdf);
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    return offset;
+  });
+  const xref = Buffer.byteLength(pdf);
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  pdf += offsets.map(offset => `${String(offset).padStart(10, "0")} 00000 n \n`).join("");
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(pdf);
+}
 
 async function dossier(page: Page, options: { needsInfo?: boolean; assigned?: boolean; planned?: boolean; submissionChannel?: "DIRECT" | "AGENT"; audit?: Record<string, unknown>[]; score?: ScoreResult } = {}) {
   if (page.url() !== "about:blank") {
@@ -19,7 +43,7 @@ async function dossier(page: Page, options: { needsInfo?: boolean; assigned?: bo
   const state = {
     status: options.needsInfo ? "NEEDS_INFO" : "MANUAL_REVIEW", version: 3,
     commands: [] as { path: string; version: string; key: string; body: string | null }[],
-    help: [] as Record<string, unknown>[], revision: 1, downloads: 0,
+    help: [] as Record<string, unknown>[], revision: 1, downloads: 0, documentQueries: [] as string[],
   };
   const application = {
     id, submission_channel: options.submissionChannel, company: { name: "ИП Тест", inn: "385000000001", okved: "62", registered_at: "2020-01-01" },
@@ -32,7 +56,7 @@ async function dossier(page: Page, options: { needsInfo?: boolean; assigned?: bo
         { id: "collateral", kind: "DOCUMENT", label: "Подтверждение залога", status: "PROVIDED", required_at: "SUBMIT", document_ids: [document], accepted_document_types: ["COLLATERAL_DOCUMENT"] },
         { id: "profit", kind: "FIELD", label: "Уточнение прибыли", status: "PROVIDED", required_at: "ASSESSMENT", document_ids: [], accepted_document_types: [] },
       ] } } : {}),
-    documents: [{ id: document, file_name: "Залог.pdf", document_type: "COLLATERAL_DOCUMENT", content_type: "application/pdf", size_bytes: 145, uploaded_at: date }],
+    documents: [{ id: document, file_name: "Залог.pdf", document_type: "COLLATERAL_DOCUMENT", content_type: "application/pdf", size_bytes: documentPDF().length, uploaded_at: date }],
     assignee_id: options.assigned === false ? product : employee, created_at: date, updated_at: date,
   };
   const assessment = {
@@ -55,7 +79,8 @@ async function dossier(page: Page, options: { needsInfo?: boolean; assigned?: bo
     if (path === base + "/documents/" + document + "/content") {
       expect(req.headers().authorization).toBe("Bearer employee-session");
       state.downloads++;
-      return route.fulfill({ body: "bank-document", contentType: "application/octet-stream" });
+      state.documentQueries.push(new URL(req.url()).searchParams.get("download") ?? "false");
+      return route.fulfill({ body: documentPDF(), contentType: "application/pdf" });
     }
     if (path === base + "/assessment") return route.fulfill({ json: {
       version: state.version, case_status: state.status, freshness: "CURRENT", assessment,
@@ -132,11 +157,22 @@ test("an employee can inspect a bank document and send a secured line offer with
   await page.getByText("Файлы заявки (1)").click();
   await page.getByText("Сведения о файле").click();
   await expect(page.getByText("Формат · application/pdf")).toBeVisible();
-  await expect(page.getByText("Размер · 145 байт")).toBeVisible();
+  await expect(page.getByText(`Размер · ${documentPDF().length} байт`)).toBeVisible();
+  await page.getByRole("button", { name: "Залог.pdf", exact: true }).click();
+  const preview = page.getByRole("dialog", { name: "Просмотр Залог.pdf", exact: true });
+  await expect(preview).toBeVisible();
+  await expect(preview.getByTitle("PDF: Залог.pdf", { exact: true })).toHaveAttribute("src", /^blob:/);
+  await preview.getByRole("button", { name: "Закрыть просмотр", exact: true }).click();
+  await expect(preview).toHaveCount(0);
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Залог.pdf" }).click();
-  expect((await download).suggestedFilename()).toBe("Залог.pdf");
-  expect(state.downloads).toBe(1);
+  await page.getByRole("button", { name: "Скачать Залог.pdf", exact: true }).click();
+  const downloaded = await download;
+  expect(downloaded.suggestedFilename()).toBe("Залог.pdf");
+  const saved = await downloaded.path();
+  expect(saved).not.toBeNull();
+  expect(await readFile(saved!)).toEqual(documentPDF());
+  expect(state.downloads).toBe(2);
+  expect(state.documentQueries).toEqual(["false", "true"]);
   await page.getByRole("button", { name: "История оценок" }).click();
   await page.getByText("Открыть исторический расчёт").click();
   const archive = page.locator("details").filter({ has: page.getByText("Открыть исторический расчёт", { exact: true }) });

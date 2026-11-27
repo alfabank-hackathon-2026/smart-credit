@@ -12,13 +12,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/documentdelivery"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/generated"
 	auth "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/middleware/auth"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/jwt"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
 	getcase "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/get"
-	"github.com/google/uuid"
 )
 
 type caseReaderFunc func(context.Context, getcase.Input) (getcase.Output, error)

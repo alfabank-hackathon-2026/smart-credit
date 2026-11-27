@@ -38,8 +38,7 @@ func (h *Handler) Wrap(next http.Handler) http.Handler {
 		if len(parts) > 4 {
 			suffix = "/" + strings.Join(parts[4:], "/")
 		}
-		allowed := r.Method == http.MethodGet && suffix == "" || r.Method == http.MethodPost && (suffix == "/recommendations" || suffix == "/packages" || suffix == "/documents" || suffix == "/document-requests" || suffix == "/document-review") || r.Method == http.MethodGet && len(parts) == 6 && parts[4] == "documents"
-		if !allowed {
+		if !allowedWorkspaceRoute(r.Method, suffix, parts) {
 			httpjson.Problem(w, 404, "NOT_FOUND")
 			return
 		}
@@ -86,4 +85,17 @@ func (h *Handler) Wrap(next http.Handler) http.Handler {
 		w.WriteHeader(response.StatusCode)
 		_, _ = w.Write(raw)
 	})
+}
+
+func allowedWorkspaceRoute(method, suffix string, parts []string) bool {
+	switch method {
+	case http.MethodGet:
+		return suffix == "" || len(parts) == 6 && parts[4] == "documents"
+	case http.MethodPost:
+		switch suffix {
+		case "/recommendations", "/packages", "/documents", "/document-requests", "/document-review":
+			return true
+		}
+	}
+	return false
 }
