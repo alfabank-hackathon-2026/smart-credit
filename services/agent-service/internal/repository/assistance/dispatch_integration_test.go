@@ -22,7 +22,7 @@ import (
 )
 
 func dispatcher(db *pgxpool.Pool, capacity int) *dispatch.UseCase {
-	return dispatch.New(transaction.New(db), assistancerepository.New(db), agentrepository.New(db),
+	return dispatch.New(transaction.New(db), assistancerepository.New(db), agentrepository.New(db, 3*time.Minute),
 		assignmentrepository.New(db), outboxrepository.New(db), capacity, 5*time.Minute, 5*time.Second)
 }
 

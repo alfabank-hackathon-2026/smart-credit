@@ -35,7 +35,7 @@ func TestLoad(t *testing.T) {
 	if cfg.ClientAccess.Issuer != "agent-service" {
 		t.Fatalf("service JWT issuer=%q", cfg.ClientAccess.Issuer)
 	}
-	if cfg.Dispatch.Capacity != 5 || cfg.Dispatch.OfferTTL != 5*time.Minute || cfg.Dispatch.RetryDelay != 5*time.Second ||
+	if cfg.Dispatch.ReassignmentCooldown != 3*time.Minute || cfg.Dispatch.Capacity != 5 || cfg.Dispatch.OfferTTL != 5*time.Minute || cfg.Dispatch.RetryDelay != 5*time.Second ||
 		cfg.Dispatch.PollInterval != time.Second || cfg.Dispatch.OperationTimeout != 5*time.Second {
 		t.Fatalf("Dispatch=%+v", cfg.Dispatch)
 	}
@@ -80,6 +80,9 @@ func TestLoad(t *testing.T) {
 		{"AGENT_ASSIGNMENT_READ_TIMEOUT", "10s"},
 		{"AGENT_SERVICE_JWT_PRIVATE_KEY_PATH", "key.pem"},
 		{"AGENT_SERVICE_JWT_KEY_ID", "kid-without-key"},
+		{"AGENT_REASSIGNMENT_COOLDOWN", "0s"},
+		{"AGENT_REASSIGNMENT_COOLDOWN", "-1s"},
+		{"AGENT_REASSIGNMENT_COOLDOWN", "1ns"},
 		{"AGENT_CAPACITY", "0"},
 		{"AGENT_OFFER_TTL", "0s"},
 		{"AGENT_OFFER_TTL", "1ns"},
@@ -121,5 +124,14 @@ func TestLoadJWT(t *testing.T) {
 	if err != nil || cfg.JWT.JWKSURL != "http://auth:8082/.well-known/jwks.json" || cfg.JWT.Issuer != "custom-auth" ||
 		cfg.JWT.Audience != "custom-audience" || cfg.JWT.Timeout != time.Second || cfg.JWT.CacheTTL != 2*time.Minute {
 		t.Fatalf("JWT=%+v err=%v", cfg.JWT, err)
+	}
+}
+
+func TestLoadReassignmentCooldown(t *testing.T) {
+	t.Setenv("AGENT_DATABASE_URL", "postgres://localhost/agent_test_db")
+	t.Setenv("AGENT_REASSIGNMENT_COOLDOWN", "7m")
+	cfg, err := Load()
+	if err != nil || cfg.Dispatch.ReassignmentCooldown != 7*time.Minute {
+		t.Fatalf("cooldown=%v err=%v", cfg.Dispatch.ReassignmentCooldown, err)
 	}
 }

@@ -37,11 +37,12 @@ type ClientAccessConfig struct {
 }
 
 type DispatchConfig struct {
-	Capacity         int           `env:"AGENT_CAPACITY" env-default:"5" validate:"gt=0"`
-	OfferTTL         time.Duration `env:"AGENT_OFFER_TTL" env-default:"5m" validate:"gt=0"`
-	RetryDelay       time.Duration `env:"AGENT_DISPATCH_RETRY_DELAY" env-default:"5s" validate:"gt=0"`
-	PollInterval     time.Duration `env:"AGENT_DISPATCH_POLL_INTERVAL" env-default:"1s" validate:"gt=0"`
-	OperationTimeout time.Duration `env:"AGENT_DISPATCH_OPERATION_TIMEOUT" env-default:"5s" validate:"gt=0"`
+	ReassignmentCooldown time.Duration `env:"AGENT_REASSIGNMENT_COOLDOWN" env-default:"3m" validate:"gt=0"`
+	Capacity             int           `env:"AGENT_CAPACITY" env-default:"5" validate:"gt=0"`
+	OfferTTL             time.Duration `env:"AGENT_OFFER_TTL" env-default:"5m" validate:"gt=0"`
+	RetryDelay           time.Duration `env:"AGENT_DISPATCH_RETRY_DELAY" env-default:"5s" validate:"gt=0"`
+	PollInterval         time.Duration `env:"AGENT_DISPATCH_POLL_INTERVAL" env-default:"1s" validate:"gt=0"`
+	OperationTimeout     time.Duration `env:"AGENT_DISPATCH_OPERATION_TIMEOUT" env-default:"5s" validate:"gt=0"`
 }
 
 type ActivationConfig struct {
@@ -101,8 +102,9 @@ func Load() (Config, error) {
 	if err := validator.New(validator.WithRequiredStructEnabled()).Struct(cfg); err != nil {
 		return Config{}, errors.New("invalid agent-service configuration limits")
 	}
-	if cfg.Dispatch.OfferTTL < time.Microsecond || cfg.Dispatch.RetryDelay < time.Microsecond {
-		return Config{}, errors.New("agent dispatch offer TTL and retry delay must be at least one microsecond")
+	if cfg.Dispatch.OfferTTL < time.Microsecond || cfg.Dispatch.RetryDelay < time.Microsecond ||
+		cfg.Dispatch.ReassignmentCooldown < time.Microsecond {
+		return Config{}, errors.New("agent dispatch offer TTL, retry delay and reassignment cooldown must be at least one microsecond")
 	}
 	if cfg.ClientAccess.ReadTimeout >= cfg.HTTP.WriteTimeout || cfg.ClientAccess.Timeout > cfg.ClientAccess.ReadTimeout {
 		return Config{}, errors.New("agent access deadlines must fit within the assignment read and HTTP write timeouts")
