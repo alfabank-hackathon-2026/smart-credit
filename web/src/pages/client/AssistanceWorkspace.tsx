@@ -6,7 +6,7 @@ import { ApiError, call } from "../../api/problem";
 import { useSession } from "../../auth/session";
 import { MoneyInput, TermInput } from "../../components/inputs";
 import { Dl, ErrorNote, Field, Loading, Select, useAction, useTitle } from "../../components/ui";
-import { date, dateTime, money, months, rate, rub, moneyInputIssueMessage, type MoneyInputIssue } from "../../lib/format";
+import { date, dateTime, money, months, rub, moneyInputIssueMessage, type MoneyInputIssue } from "../../lib/format";
 import { limitCodePoints, PURPOSE_DESCRIPTION_MAX, validatePurposeDescription } from "../../lib/applicationValidation";
 import { assistanceHistoryLabel, documentLabel, purposeLabel, purposeOrder, legalFormLabel, taxRegimeLabel, financialBasisLabel, infoFieldLabel } from "../../lib/labels";
 import { productName } from "../../lib/presentation";
@@ -15,6 +15,7 @@ import { MAX_COMPARISON } from "../agent/agentWorkflow";
 import { DocumentViewer } from "../../components/DocumentViewer";
 import { DocumentRequests } from "./DocumentRequests";
 import { AssistanceDocumentUpload } from "./AssistanceDocumentUpload";
+import { RecommendationCard, RecommendationReason, recommendationTerms } from "./AssistanceRecommendation";
 import { ReturnForm } from "./ReturnForm";
 import { CreditRequestEditor } from "./CreditRequest";
 import { isCompanyReplyField, mergeRequestedProfile } from "./clientInfoReply";
@@ -124,7 +125,7 @@ function WorkspaceContents({ id, agent }: { id: string; agent: boolean }) {
 }
 
 function ProductSummary({ product }: { product: S["Product"] }) {
-  return <Dl items={[["Цели кредита", product.purpose_tags.map(p => purposeLabel[p]).join(", ")], ["Сумма", `${money(product.min_amount)} — ${money(product.max_amount)}`], ["Срок", `${product.min_term_months}–${months(product.max_term_months)}`], ["Ставка из каталога", product.indicative_rate_bps === undefined ? "Банк определит индивидуально" : `${rate(product.indicative_rate_bps)} годовых, предварительно`], ["Документы", product.required_document_types.map((type) => documentLabel[type]).join(", ") || "Банк уточнит требования"]]} />;
+  return <Dl items={recommendationTerms(product).map(([, label, value]) => [label, value])} />;
 }
 
 const needFieldLabel: Record<S["RecommendationCheck"]["missing_fields"][number], string> = {
@@ -233,29 +234,41 @@ function RecommendationReview({ workspace: w, agent, busy, mutate }: { workspace
   const different = !!w.application && (chosen !== w.application.product_id || chosenProduct?.version !== w.application.product_version);
   const canChoose = !agent && rec.status === "AWAITING_CLIENT";
   const canConfirm = canChoose && (!w.application || w.application.status === "DRAFT" && !w.application.pending_action);
+  const confirmedProductId = rec.status === "ACCEPTED" && rec.application_id === w.application?.id
+    ? w.application?.product_id
+    : undefined;
+  const selectedProductId = canConfirm ? chosenProduct?.id : confirmedProductId;
   const hasProducts = rec.input.kind === "PRODUCTS";
-  return <section className="panel">
-    <header><h2>{hasProducts ? "Варианты от агента" : "Подходящих кредитов пока нет"}</h2>
-      <p className="muted">{status[rec.status]} · {dateTime(rec.created_at)}</p>
+  const clientComparison = !agent && hasProducts;
+  return <section className={clientComparison ? "panel recommendation-review" : "panel"}>
+    <header>
+      <h2>{hasProducts ? "Варианты от агента" : "Подходящих кредитов пока нет"}</h2>
+      <p className="muted">{status[rec.status]} · <time dateTime={rec.created_at}>{dateTime(rec.created_at)}</time></p>
     </header>
-    <p className="assistance-text">{rec.input.reason}</p>
+    {clientComparison ? <RecommendationReason reason={rec.input.reason} /> : <p className="assistance-text">{rec.input.reason}</p>}
     {rec.status === "REJECTED" && rec.comment && <p className="assistance-text"><strong>Комментарий клиента</strong><br />{rec.comment}</p>}
     {!hasProducts && <p>Можно уточнить сумму, срок или цель и попросить агента повторить подбор.</p>}
     {!hasProducts && rec.no_match_products?.map(match => <div key={match.product_id}>
       <strong>{productName(match.product_name)}</strong><Limitations match={match} />
     </div>)}
-    {hasProducts && <div className="assistance-products">
+    {hasProducts && <div className={clientComparison ? "recommendation-cards" : "assistance-products"}>
       {rec.input.options.map(option => {
         const product = w.products.find(p => p.id === option.product_id);
-        return <article className="assistance-option" key={option.product_id}>
-          <h3>{product ? productName(product.name) : "Продукт больше недоступен"}</h3>
-          {option.product_id === rec.input.selected_product_id && <strong>Агент рекомендует</strong>}
-          {product && <ProductSummary product={product} />}
+        const recommended = option.product_id === rec.input.selected_product_id;
+        if (agent) {
+          return <article className="assistance-option" key={option.product_id}>
+            <h3>{product ? productName(product.name) : "Продукт больше недоступен"}</h3>
+            {recommended && <strong>Агент рекомендует</strong>}
+            {product && <ProductSummary product={product} />}
+          </article>;
+        }
+        return <RecommendationCard product={product} recommended={recommended}
+          selected={option.product_id === selectedProductId} key={option.product_id}>
           {canConfirm && product && <label className="check"><input type="radio" name="client-product-choice"
             checked={chosen === option.product_id} onChange={() => { setChosen(option.product_id); setMove(false); }} />
-            Выбрать {productName(product.name)}
+            <span>Выбрать {productName(product.name)}</span>
           </label>}
-        </article>;
+        </RecommendationCard>;
       })}
     </div>}
     {canChoose && <>
