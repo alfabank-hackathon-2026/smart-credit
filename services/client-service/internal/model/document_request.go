@@ -3,8 +3,9 @@ package model
 import (
 	"time"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/google/uuid"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 )
 
 // A request belongs to one assistance and grant, never to the whole organization.

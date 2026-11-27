@@ -361,14 +361,14 @@ func (r *Repository) freshness(s *state) {
 	a := s.workspace.Assistance
 	if rec := s.workspace.Recommendation; rec != nil && rec.Status == statusAwaitingClient {
 		if a.ClosedAt != nil || s.grant == nil || s.grant.GrantId != rec.GrantId {
-			rec.Status = "CANCELLED"
+			rec.Status = statusCancelled
 		} else if rec.Input.NeedVersion != s.workspace.Need.NeedVersion || rec.Input.ProfileVersion != s.workspace.ProfileVersion || !optionsCurrent(rec.Input.Options, s.workspace.Products) {
 			rec.Status = statusStale
 		}
 	}
 	if p := s.workspace.ChangeSet; p != nil && p.Status == statusAwaitingClient {
 		if a.ClosedAt != nil || s.grant == nil || s.grant.GrantId != p.GrantId {
-			p.Status = "CANCELLED"
+			p.Status = statusCancelled
 		} else if s.workspace.Application == nil || p.Input.BaseApplicationVersion != s.workspace.Application.Version || p.Input.Context == contextInfoResponse && (s.workspace.Application.InfoRequest == nil || p.Input.RequestId == nil || *p.Input.RequestId != s.workspace.Application.InfoRequest.Id) {
 			p.Status = statusStale
 		}
@@ -456,7 +456,7 @@ func (r *Repository) reviewRecommendation(ctx context.Context, tx pgx.Tx, c mode
 		return err
 	}
 	rec.Version++
-	rec.Status = "ACCEPTED"
+	rec.Status = statusAccepted
 	rec.ApplicationId = target
 	if err := saveRecommendation(ctx, tx, *rec); err != nil {
 		return err
@@ -572,7 +572,7 @@ func (r *Repository) preparePackage(ctx context.Context, tx pgx.Tx, c model.Work
 	if c.Version != a.Version || in.BaseApplicationVersion != a.Version || a.PendingAction != nil {
 		return domain.WorkflowStale("STALE_CHANGE_SET", "Заявка изменилась. Просмотрите её заново.")
 	}
-	if in.Context == contextSubmission && a.Status != statusDraft || in.Context == contextInfoResponse && (a.Status != "NEEDS_INFO" || a.InfoRequest == nil || in.RequestId == nil || *in.RequestId != a.InfoRequest.Id) || in.Context != contextSubmission && in.Context != contextInfoResponse {
+	if in.Context == contextSubmission && a.Status != statusDraft || in.Context == contextInfoResponse && (a.Status != statusNeedsInfo || a.InfoRequest == nil || in.RequestId == nil || *in.RequestId != a.InfoRequest.Id) || in.Context != contextSubmission && in.Context != contextInfoResponse {
 		return domain.WorkflowStale("STALE_CHANGE_SET", "Пакет не соответствует текущему этапу заявки.")
 	}
 	patch := toPatch(in.Patch)
@@ -590,22 +590,8 @@ func (r *Repository) preparePackage(ctx context.Context, tx pgx.Tx, c model.Work
 	if err != nil {
 		return err
 	}
-	for _, binding := range c.DocumentBindings {
-		var staged bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM assistance_prepared_documents WHERE id=$1 AND assistance_id=$2 AND grant_id=$3 AND application_id=$4 AND request_id IS NOT NULL AND applied_at IS NULL AND expires_at>now())`, binding.DocumentID, c.AssistanceID, s.grant.GrantId, a.Id).Scan(&staged); err != nil {
-			return err
-		}
-		if !staged {
-			return domain.ErrDocumentNotFound
-		}
-	}
-	if err := bindPackageDocuments(docs, c.DocumentBindings); err != nil {
+	if err := validatePackageDocuments(ctx, tx, c, s, docs); err != nil {
 		return err
-	}
-	for _, d := range docs {
-		if err := validateRequestedDocumentForPackage(ctx, tx, s, d, in.RequestId); err != nil {
-			return err
-		}
 	}
 	p := flow.ChangeSet{Id: uuid.New(), Version: 1, AssistanceId: c.AssistanceID, ApplicationId: a.Id, AssignmentId: s.grant.AssignmentId, GrantId: s.grant.GrantId, AuthorId: c.Actor.UserID, CreatedAt: time.Now().UTC(), Status: statusAwaitingClient, Input: *in, Before: *a, Documents: docs}
 	if _, err := tx.Exec(ctx, `UPDATE assistance_change_sets SET snapshot=jsonb_set(snapshot,'{status}','"STALE"') WHERE assistance_id=$1 AND snapshot->>'status'='AWAITING_CLIENT'`, c.AssistanceID); err != nil {
@@ -838,4 +824,25 @@ func optionalPatch(p model.ApplicationPatch) *model.ApplicationPatch {
 		return nil
 	}
 	return &p
+}
+
+func validatePackageDocuments(ctx context.Context, tx pgx.Tx, c model.WorkflowCommand, s *state, docs []common.DocumentMetadata) error {
+	for _, binding := range c.DocumentBindings {
+		var staged bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM assistance_prepared_documents WHERE id=$1 AND assistance_id=$2 AND grant_id=$3 AND application_id=$4 AND request_id IS NOT NULL AND applied_at IS NULL AND expires_at>now())`, binding.DocumentID, c.AssistanceID, s.grant.GrantId, s.workspace.Application.Id).Scan(&staged); err != nil {
+			return err
+		}
+		if !staged {
+			return domain.ErrDocumentNotFound
+		}
+	}
+	if err := bindPackageDocuments(docs, c.DocumentBindings); err != nil {
+		return err
+	}
+	for _, d := range docs {
+		if err := validateRequestedDocumentForPackage(ctx, tx, s, d, c.Package.RequestId); err != nil {
+			return err
+		}
+	}
+	return nil
 }

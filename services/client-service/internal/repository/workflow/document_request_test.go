@@ -4,10 +4,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
-	"github.com/google/uuid"
 )
 
 func TestDocumentRequestValidation(t *testing.T) {

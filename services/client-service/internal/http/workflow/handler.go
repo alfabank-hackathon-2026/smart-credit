@@ -27,11 +27,13 @@ import (
 )
 
 const (
-	operationPackages        = "packages"
-	codeUnauthorized         = "UNAUTHORIZED"
-	operationRecommendations = "recommendations"
-	kindUnauthorized         = "unauthorized"
-	kindSyntax               = "syntax"
+	operationDocumentRequests = "document-requests"
+	operationDocumentReview   = "document-review"
+	operationPackages         = "packages"
+	codeUnauthorized          = "UNAUTHORIZED"
+	operationRecommendations  = "recommendations"
+	kindUnauthorized          = "unauthorized"
+	kindSyntax                = "syntax"
 )
 
 type Usecase interface {
@@ -73,7 +75,7 @@ func (h *Handler) RegisterInternal(router chi.Router) {
 	router.Get(base, h.handle(true, "read"))
 	router.Get(base+"/documents/{document_id}", h.download(true))
 	router.Post(base+"/documents", h.upload)
-	for _, action := range []string{operationRecommendations, operationPackages, "document-requests", "document-review"} {
+	for _, action := range []string{operationRecommendations, operationPackages, operationDocumentRequests, operationDocumentReview} {
 		router.Post(base+"/"+action, h.handle(true, action))
 	}
 }
@@ -131,10 +133,10 @@ func (h *Handler) handle(agent bool, action string) http.HandlerFunc {
 			DocumentBindings []model.DocumentBinding `json:"document_bindings,omitempty"`
 		}
 		switch action {
-		case "document-requests":
+		case operationDocumentRequests:
 			c.DocumentRequest = &model.DocumentRequestInput{}
 			target = c.DocumentRequest
-		case "document-review":
+		case operationDocumentReview:
 			c.DocumentReview = &model.DocumentReview{}
 			target = c.DocumentReview
 		case "need":
@@ -164,9 +166,9 @@ func (h *Handler) handle(agent bool, action string) http.HandlerFunc {
 		}
 		var version int64
 		switch action {
-		case "document-requests":
+		case operationDocumentRequests:
 			version = result.DocumentRequests[len(result.DocumentRequests)-1].Version
-		case "document-review":
+		case operationDocumentReview:
 			for _, request := range result.DocumentRequests {
 				if request.ID == c.DocumentReview.RequestID {
 					version = request.Version

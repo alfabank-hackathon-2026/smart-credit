@@ -43,10 +43,10 @@ func (f fixture) documentRequest(t *testing.T, count int) model.DocumentRequest 
 	return w.DocumentRequests[len(w.DocumentRequests)-1]
 }
 
-func (f fixture) requestedUpload(request model.DocumentRequest, item int) model.WorkflowCommand {
+func (f fixture) requestedUpload(request model.DocumentRequest) model.WorkflowCommand {
 	c := f.client
 	c.Key, c.Version = uuid.New(), request.Version
-	c.DocumentRequestID, c.DocumentItemID = request.ID, request.Items[item].ID
+	c.DocumentRequestID, c.DocumentItemID = request.ID, request.Items[0].ID
 	return c
 }
 
@@ -65,7 +65,7 @@ func (f fixture) reviewDocument(t *testing.T, request model.DocumentRequest, doc
 func TestRequestedDocumentsBeforeApplicationApplyWithoutReuploadIntegration(t *testing.T) {
 	f := newFixture(t)
 	request := f.documentRequest(t, 2)
-	upload := f.requestedUpload(request, 0)
+	upload := f.requestedUpload(request)
 	params := model.AddApplicationDocumentParams{DocumentType: "BANK_STATEMENT", FileName: "Выписка.pdf", Content: requestedPDF}
 	doc, err := f.repo.StageDocument(t.Context(), upload, params)
 	if err != nil {
@@ -85,7 +85,7 @@ func TestRequestedDocumentsBeforeApplicationApplyWithoutReuploadIntegration(t *t
 		t.Fatalf("foreign request: %v", err)
 	}
 	request = f.reviewDocument(t, request, doc.Id, "REJECTED")
-	replacement := f.requestedUpload(request, 0)
+	replacement := f.requestedUpload(request)
 	params.Content = append(bytes.Clone(requestedPDF[:len(requestedPDF)-6]), []byte("\n%%EOF\n")...)
 	newDoc, err := f.repo.StageDocument(t.Context(), replacement, params)
 	if err != nil || newDoc.Id == doc.Id {
@@ -105,7 +105,7 @@ func TestRequestedDocumentsBeforeApplicationApplyWithoutReuploadIntegration(t *t
 		t.Fatal(err)
 	}
 	// A replacement cannot mutate a version already presented to the client.
-	replacement = f.requestedUpload(request, 0)
+	replacement = f.requestedUpload(request)
 	if _, err := f.repo.StageDocument(t.Context(), replacement, params); err == nil {
 		t.Fatal("accepted package attachment replaced")
 	}
@@ -124,7 +124,7 @@ func TestRequestedDocumentsBeforeApplicationApplyWithoutReuploadIntegration(t *t
 		t.Fatalf("reuploaded during apply: %d %v", objectCount, err)
 	}
 	// A submitted application alone does not authorize an untransmitted file.
-	if _, err := f.db.Exec(t.Context(), `UPDATE applications SET submitted_at=now(),status='NEEDS_INFO' WHERE id=$1`, w.Application.Id); err != nil {
+	if _, err := f.db.Exec(t.Context(), `UPDATE applications SET submitted_at=now(),status='NEEDS_INFO',client_event_version=1 WHERE id=$1`, w.Application.Id); err != nil {
 		t.Fatal(err)
 	}
 	repo := apprepo.New(apprepo.Adapt(f.db), f.repo.store)
@@ -145,7 +145,7 @@ func TestRequestedDocumentsBeforeApplicationApplyWithoutReuploadIntegration(t *t
 func TestRequestedDocumentSubmissionRecordsTransferIntegration(t *testing.T) {
 	f := newFixture(t)
 	request := f.documentRequest(t, 1)
-	doc, err := f.repo.StageDocument(t.Context(), f.requestedUpload(request, 0), model.AddApplicationDocumentParams{DocumentType: "BANK_STATEMENT", FileName: "original.pdf", Content: requestedPDF})
+	doc, err := f.repo.StageDocument(t.Context(), f.requestedUpload(request), model.AddApplicationDocumentParams{DocumentType: "BANK_STATEMENT", FileName: "original.pdf", Content: requestedPDF})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +183,7 @@ func TestRequestedDocumentSubmissionRecordsTransferIntegration(t *testing.T) {
 func TestRequestedUploadConcurrentReplayFormatAndRevocationIntegration(t *testing.T) {
 	f := newFixture(t)
 	request := f.documentRequest(t, 1)
-	c := f.requestedUpload(request, 0)
+	c := f.requestedUpload(request)
 	params := model.AddApplicationDocumentParams{DocumentType: "BANK_STATEMENT", FileName: "file.pdf", Content: requestedPDF}
 	foreign := c
 	foreign.Actor.OrgID = uuid.New()
@@ -246,7 +246,7 @@ func TestRequestedDocumentBankRequestBindingAndMissingFileIntegration(t *testing
 	f := newFixture(t)
 	w := f.confirm(t, f.recommend(t).Recommendation)
 	bankID := uuid.New()
-	if _, err := f.db.Exec(t.Context(), `UPDATE applications SET status='NEEDS_INFO',submitted_at=now() WHERE id=$1`, w.Application.Id); err != nil {
+	if _, err := f.db.Exec(t.Context(), `UPDATE applications SET status='NEEDS_INFO',submitted_at=now(),client_event_version=1 WHERE id=$1`, w.Application.Id); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.db.Exec(t.Context(), `INSERT INTO info_requests(id,application_id,message,required_document_types,created_at) VALUES($1,$2,'Выписка',ARRAY['BANK_STATEMENT'],now())`, bankID, w.Application.Id); err != nil {
@@ -261,7 +261,7 @@ func TestRequestedDocumentBankRequestBindingAndMissingFileIntegration(t *testing
 	}
 	request := w.DocumentRequests[0]
 	params := model.AddApplicationDocumentParams{DocumentType: "BANK_STATEMENT", FileName: "bank.pdf", Content: requestedPDF}
-	doc, err := f.repo.StageDocument(t.Context(), f.requestedUpload(request, 0), params)
+	doc, err := f.repo.StageDocument(t.Context(), f.requestedUpload(request), params)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,7 +279,7 @@ func TestRequestedDocumentBankRequestBindingAndMissingFileIntegration(t *testing
 		t.Fatal(err)
 	}
 	request.Version++
-	retry := f.requestedUpload(request, 0)
+	retry := f.requestedUpload(request)
 	if _, err := f.repo.StageDocument(t.Context(), retry, params); err == nil {
 		t.Fatal("obsolete bank request accepted upload")
 	}

@@ -16,6 +16,13 @@ import (
 	apprepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/application"
 )
 
+const (
+	statusUploaded  = "UPLOADED"
+	statusNeedsInfo = "NEEDS_INFO"
+	statusCancelled = "CANCELLED"
+	statusAccepted  = "ACCEPTED"
+)
+
 func validateDocumentRequest(in *model.DocumentRequestInput) error {
 	if in == nil || len(in.Items) == 0 || len(in.Items) > 100 || in.BankRequestID != nil && *in.BankRequestID == uuid.Nil {
 		return domain.ErrInvalidDocumentUpload
@@ -45,7 +52,7 @@ func (r *Repository) createDocumentRequest(ctx context.Context, tx pgx.Tx, c mod
 	in := c.DocumentRequest
 	if in.BankRequestID != nil {
 		a := s.workspace.Application
-		if a == nil || a.Status != "NEEDS_INFO" || a.InfoRequest == nil || a.InfoRequest.Id != *in.BankRequestID {
+		if a == nil || a.Status != statusNeedsInfo || a.InfoRequest == nil || a.InfoRequest.Id != *in.BankRequestID {
 			return domain.WorkflowStale("STALE_BANK_REQUEST", "Запрос банка изменился.")
 		}
 	}
@@ -103,11 +110,12 @@ func loadDocumentRequests(ctx context.Context, tx pgx.Tx, id uuid.UUID, s *state
 		}
 		for i := range request.Items {
 			item := &request.Items[i]
-			if s.workspace.Assistance.ClosedAt != nil || s.grant == nil || s.grant.GrantId != request.GrantID {
-				item.Status = "CANCELLED"
-			} else if request.BankRequestID != nil && (s.workspace.Application == nil || s.workspace.Application.InfoRequest == nil || s.workspace.Application.InfoRequest.Id != *request.BankRequestID) {
+			switch {
+			case s.workspace.Assistance.ClosedAt != nil || s.grant == nil || s.grant.GrantId != request.GrantID:
+				item.Status = statusCancelled
+			case request.BankRequestID != nil && (s.workspace.Application == nil || s.workspace.Application.InfoRequest == nil || s.workspace.Application.InfoRequest.Id != *request.BankRequestID):
 				item.Status = "STALE"
-			} else if len(item.Documents) > 0 {
+			case len(item.Documents) > 0:
 				id := item.Documents[len(item.Documents)-1].Id
 				present := false
 				for _, d := range s.workspace.PreparedDocuments {
@@ -146,7 +154,7 @@ func lockDocumentRequirement(ctx context.Context, tx pgx.Tx, c model.WorkflowCom
 	}
 	if request.BankRequestID != nil {
 		a := s.workspace.Application
-		if a == nil || a.InfoRequest == nil || a.Status != "NEEDS_INFO" || a.InfoRequest.Id != *request.BankRequestID {
+		if a == nil || a.InfoRequest == nil || a.Status != statusNeedsInfo || a.InfoRequest.Id != *request.BankRequestID {
 			return request, 0, domain.WorkflowStale("STALE_BANK_REQUEST", "Запрос банка изменился.")
 		}
 	}
@@ -168,7 +176,7 @@ func (r *Repository) reviewRequestedDocument(ctx context.Context, tx pgx.Tx, c m
 	if !c.Agent || in == nil {
 		return domain.ErrAssistanceNotFound
 	}
-	if in.Decision != "ACCEPTED" && in.Decision != "REJECTED" || len(in.Reason) > 2000 || in.Decision == "REJECTED" && strings.TrimSpace(in.Reason) == "" {
+	if in.Decision != statusAccepted && in.Decision != statusRejected || len(in.Reason) > 2000 || in.Decision == statusRejected && strings.TrimSpace(in.Reason) == "" {
 		return domain.ErrInvalidDocumentUpload
 	}
 	request, i, err := lockDocumentRequirement(ctx, tx, c, s, in.RequestID, in.ItemID)
@@ -176,7 +184,7 @@ func (r *Repository) reviewRequestedDocument(ctx context.Context, tx pgx.Tx, c m
 		return err
 	}
 	item := &request.Items[i]
-	if c.Version != request.Version || item.Status != "UPLOADED" || len(item.Documents) == 0 || item.Documents[len(item.Documents)-1].Id != in.DocumentID {
+	if c.Version != request.Version || item.Status != statusUploaded || len(item.Documents) == 0 || item.Documents[len(item.Documents)-1].Id != in.DocumentID {
 		return domain.ErrAssistanceVersion
 	}
 	tag, err := tx.Exec(ctx, `UPDATE assistance_prepared_documents SET review_status=$2 WHERE id=$1 AND request_id=$3 AND item_id=$4 AND applied_at IS NULL AND expires_at>now()`, in.DocumentID, in.Decision, request.ID, item.ID)
@@ -204,7 +212,7 @@ func validateRequestedDocumentForPackage(ctx context.Context, tx pgx.Tx, s *stat
 	if err != nil {
 		return err
 	}
-	if status != "ACCEPTED" {
+	if status != statusAccepted {
 		return domain.WorkflowStale("DOCUMENT_NOT_ACCEPTED", "Агент должен принять документ перед включением в пакет.")
 	}
 	if request.BankRequestID != nil && (bankRequestID == nil || *bankRequestID != *request.BankRequestID) {
