@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/web.yml"
       - ".github/workflows/deploy-final.yml"
+      - "deploy/compose.observability.yml"
       - "deploy/server/deploy-main.py"
       - "api/**"
       - "web/**"
@@ -13,6 +14,7 @@ on:
     paths:
       - ".github/workflows/web.yml"
       - ".github/workflows/deploy-final.yml"
+      - "deploy/compose.observability.yml"
       - "deploy/server/deploy-main.py"
       - "api/**"
       - "web/**"
@@ -35,6 +37,9 @@ jobs:
       - name: Verify rootless Docker on the VPS
         shell: bash
         run: docker info --format '{{json .SecurityOptions}}' | grep -F 'name=rootless'
+      - name: Validate observability Compose configuration
+        working-directory: .
+        run: docker compose --env-file .env.example -f deploy/docker-compose.yml -f deploy/compose.observability.yml config --quiet
       - uses: actions/setup-node@v4
         with:
           node-version: 22.12.0
