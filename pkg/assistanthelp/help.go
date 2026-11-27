@@ -41,9 +41,11 @@ var catalogJSON []byte
 const CatalogVersion = "smart-credit-help-v1"
 
 var (
-	ErrIncompatible = errors.New("UNSUPPORTED_CATALOG_VERSION")
-	ErrExpired      = errors.New("CONTEXT_EXPIRED")
-	phrases         = func() map[string]string {
+	ErrModelBusy     = errors.New("HELP_QUEUE_FULL")
+	ErrModelRejected = errors.New("HELP_INVALID_MODEL_OUTPUT")
+	ErrIncompatible  = errors.New("UNSUPPORTED_CATALOG_VERSION")
+	ErrExpired       = errors.New("CONTEXT_EXPIRED")
+	phrases          = func() map[string]string {
 		var c struct {
 			Phrases map[string]string `json:"phrases"`
 		}
@@ -77,6 +79,8 @@ func relevant(s *pb.Statement, r *pb.HelpRequest) bool {
 func primaryTopic(s *pb.Statement, r *pb.HelpRequest) bool {
 	m := mode(r)
 	switch m {
+	case modeQuestion:
+		return true
 	case modeRequirement:
 		return topic(s) == modeRequirement
 	case modeCompareOptions:
@@ -140,6 +144,9 @@ func Validate(r *pb.HelpRequest, now time.Time) error {
 		return errors.New("INVALID_CONTEXT")
 	}
 	c := r.Context
+	if err := validateUntrustedContext(r); err != nil {
+		return err
+	}
 	if err := validateHelpMetadata(r, now); err != nil {
 		return err
 	}
@@ -202,7 +209,7 @@ func validateHelpMetadata(r *pb.HelpRequest, now time.Time) error {
 }
 
 func validateHelpFreshness(c *pb.HelpContext, now time.Time) error {
-	if c.GeneratedAt == nil || c.ValidUntil == nil || c.GeneratedAt.CheckValid() != nil || c.ValidUntil.CheckValid() != nil || c.GeneratedAt.AsTime().After(now) || !c.ValidUntil.AsTime().After(now) || c.ValidUntil.AsTime().Sub(c.GeneratedAt.AsTime()) > 60*time.Second || !c.ValidUntil.AsTime().After(c.GeneratedAt.AsTime()) || c.Freshness == pb.Freshness_FRESHNESS_STALE {
+	if c.GeneratedAt == nil || c.ValidUntil == nil || c.GeneratedAt.CheckValid() != nil || c.ValidUntil.CheckValid() != nil || c.GeneratedAt.AsTime().After(now) || !c.ValidUntil.AsTime().After(now) || c.ValidUntil.AsTime().Sub(c.GeneratedAt.AsTime()) > 90*time.Second || !c.ValidUntil.AsTime().After(c.GeneratedAt.AsTime()) || c.Freshness == pb.Freshness_FRESHNESS_STALE {
 		return ErrExpired
 	}
 	if c.Freshness != pb.Freshness_FRESHNESS_CURRENT && c.Freshness != pb.Freshness_FRESHNESS_PENDING {
@@ -519,7 +526,7 @@ func ValidatePlan(p *pb.AnswerPlan, r *pb.HelpRequest) error {
 	if p.Status == pb.AnswerStatus_ANSWER_STATUS_ANSWERED && (count == 0 || !hasMain || !primary(r)) {
 		return errors.New("EMPTY_ANSWER")
 	}
-	return validatePlanActions(p, r.Context)
+	return validatePlanActions(p, r.Context, r.Mode)
 }
 
 func missingPlanLimitation(statements []*pb.Statement, seen map[string]bool) bool {
@@ -534,7 +541,7 @@ func missingPlanLimitation(statements []*pb.Statement, seen map[string]bool) boo
 	return hasLimit && !requiredLimit && !selectedLimit
 }
 
-func validatePlanActions(p *pb.AnswerPlan, c *pb.HelpContext) error {
+func validatePlanActions(p *pb.AnswerPlan, c *pb.HelpContext, mode pb.HelpMode) error {
 	actions := map[string]bool{}
 	targets := map[string]bool{}
 	for _, a := range c.Actions {
@@ -558,13 +565,17 @@ func validatePlanActions(p *pb.AnswerPlan, c *pb.HelpContext) error {
 	if (p.Status == pb.AnswerStatus_ANSWER_STATUS_CLARIFY) != (len(p.ClarifyTargetIds) > 0) {
 		return errors.New("INVALID_CLARIFICATION")
 	}
-	if (p.Status == pb.AnswerStatus_ANSWER_STATUS_OUT_OF_SCOPE || p.Status == pb.AnswerStatus_ANSWER_STATUS_INSUFFICIENT_DATA) && len(p.ActionIds) > 0 {
+	if (p.Status == pb.AnswerStatus_ANSWER_STATUS_OUT_OF_SCOPE || p.Status == pb.AnswerStatus_ANSWER_STATUS_INSUFFICIENT_DATA && mode != pb.HelpMode_HELP_MODE_QUESTION) && len(p.ActionIds) > 0 {
 		return errors.New("UNSUPPORTED_ACTION")
 	}
 	return nil
 }
 
 func Render(r *pb.HelpRequest, plan *pb.AnswerPlan, source pb.ResponseSource, model string, reason pb.FallbackReason, now time.Time) (*pb.HelpResponse, error) {
+	return renderPlan(r, plan, source, model, reason, now, true)
+}
+
+func renderPlan(r *pb.HelpRequest, plan *pb.AnswerPlan, source pb.ResponseSource, model string, reason pb.FallbackReason, now time.Time, enforceLength bool) (*pb.HelpResponse, error) {
 	if err := Validate(r, now); err != nil {
 		return nil, err
 	}
@@ -632,7 +643,7 @@ func Render(r *pb.HelpRequest, plan *pb.AnswerPlan, source pb.ResponseSource, mo
 	if c.Audience == pb.Audience_AUDIENCE_ANALYST {
 		limit = 5000
 	}
-	if chars > limit {
+	if enforceLength && chars > limit {
 		out.Blocks = []*pb.Block{{Kind: pb.BlockKind_BLOCK_KIND_SUMMARY, Items: []*pb.BlockItem{{Text: phrases["LIMITED"]}}}}
 		out.Evidence = nil
 		out.Actions = nil
@@ -710,6 +721,12 @@ func Call(ctx context.Context, target string, r *pb.HelpRequest) (*pb.HelpRespon
 			callCtx, cancel := context.WithTimeout(ctx, rpcTimeout())
 			defer cancel()
 			response, e := pb.NewAssistantHelpServiceClient(conn).Help(callCtx, r)
+			if status.Code(e) == codes.ResourceExhausted {
+				return nil, ErrModelBusy
+			}
+			if status.Code(e) == codes.DataLoss {
+				return nil, ErrModelRejected
+			}
 			if status.Code(e) == codes.FailedPrecondition {
 				return nil, fmt.Errorf("assistant incompatible or stale: %w", e)
 			}
@@ -722,8 +739,16 @@ func Call(ctx context.Context, target string, r *pb.HelpRequest) (*pb.HelpRespon
 					return nil, ErrIncompatible
 				}
 				if response != nil && response.RequestId == r.RequestId && response.ContextId == r.Context.ContextId && response.SourceRevision == r.Context.SourceRevision && response.Status == response.GetPlan().GetStatus() && response.Source >= 1 && response.Source <= 2 && response.FallbackReason >= 1 && response.FallbackReason <= 7 {
-					if rendered, e := Render(r, response.Plan, response.Source, response.ModelVersion, response.FallbackReason, time.Now().UTC()); e == nil {
-						return rendered, nil
+					composing := response.PromptVersion == compositionPolicy.Version && response.Source == pb.ResponseSource_RESPONSE_SOURCE_MODEL && response.FallbackReason == pb.FallbackReason_FALLBACK_REASON_NONE
+					if rendered, e := renderPlan(r, response.Plan, response.Source, response.ModelVersion, response.FallbackReason, time.Now().UTC(), !composing); e == nil {
+						if response.PromptVersion == compositionPolicy.Version {
+							if composed, err := applyComposition(r, rendered, response); err == nil {
+								return composed, nil
+							}
+							return nil, ErrModelRejected
+						} else {
+							return rendered, nil
+						}
 					}
 				}
 			}

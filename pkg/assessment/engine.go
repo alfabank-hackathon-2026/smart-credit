@@ -26,6 +26,9 @@ func ValidateSubmission(s Submission, amount int64) error {
 	if p.Priority != "" && !slices.Contains([]string{"KEEP_AMOUNT", "LOW_PAYMENT", "LOW_TOTAL_COST"}, p.Priority) || p.MinimumUsefulAmountKopecks != nil && (*p.MinimumUsefulAmountKopecks <= 0 || *p.MinimumUsefulAmountKopecks > amount) || p.MaxTermMonths != nil && (*p.MaxTermMonths < 1 || *p.MaxTermMonths > 120) || p.MaxPaymentKopecks != nil && (*p.MaxPaymentKopecks <= 0 || *p.MaxPaymentKopecks > creditcalc.MaxMoney) {
 		return errors.New("INVALID_PREFERENCES")
 	}
+	if err := ValidatePurchaseNeed(p.PurchaseNeed); err != nil {
+		return err
+	}
 	if s.Financials != nil {
 		if len(s.Financials.Months) > 12 || len(s.Financials.DebtPayments) > 1200 {
 			return errors.New("INPUT_TOO_LARGE")

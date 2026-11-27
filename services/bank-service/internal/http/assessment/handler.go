@@ -133,6 +133,10 @@ func (h *Handler) load(ctx context.Context, id uuid.UUID) (Snapshot, assistanthe
 		v.Public = &p
 		v.Risk = &s.Assessment.Risk
 		v.Checks = &s.Assessment.Checks
+		v.OriginalFailureCodes = append([]string(nil), s.Assessment.OriginalFailureCodes...)
+	}
+	if err = h.authority(ctx, id, s.Version, &v); err != nil {
+		return s, v, err
 	}
 	rows, err := h.db.Query(ctx, `SELECT requirements FROM info_requests WHERE case_id=$1 AND status='OPEN'`, id)
 	if err != nil {

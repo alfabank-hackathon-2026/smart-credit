@@ -34,6 +34,13 @@ def _choices(request, base=None):
     return sorted(candidates, key=order)[:MAX_FACTS]
 
 
+def can_answer_next_step_directly(request):
+    # The sole verified next step cannot be improved by selecting it with a model.
+    return (request.context.audience == help_pb2.AUDIENCE_CLIENT
+            and request.mode == help_pb2.HELP_MODE_NEXT_STEP
+            and len(_choices(request)) == 1)
+
+
 def build_prompt(request, choices=None):
     if choices is None:
         choices = _choices(request)

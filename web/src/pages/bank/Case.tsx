@@ -103,7 +103,7 @@ function CaseWorkspace({ id }: { id: string }) {
           <BankAssessmentPanel kase={kase} onUse={(c) => setPrefill({ candidate: c, nonce: Date.now() })} onChanged={() => void load()} onBasis={setBasis} />
 
           {!isMock && <BankCaseServicing kase={kase} reload={load} />}
-          <AssistantSummary key={kase.version} id={kase.id} />
+          {isMock && <AssistantSummary key={kase.version} id={kase.id} />}
           {!isMock && ((user && kase.assignee_id === user.id) || kase.status === "NEEDS_INFO") && (
             <CreditRecommendation
               key={kase.id + ":" + kase.version}

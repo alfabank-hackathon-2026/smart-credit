@@ -178,6 +178,49 @@ message Action {
   string label = 4;
 }
 
+// Authoritative UI facts assembled by the role-specific backend.
+message ScreenField { string id = 1; string label = 2; string value = 3; }
+message CommandAvailability {
+  string id = 1;
+  string label = 2;
+  bool enabled = 3;
+  string disabled_reason = 4;
+}
+message InterfaceContext {
+  string screen_id = 1;
+  repeated ScreenField fields = 2;
+  repeated CommandAvailability commands = 3;
+}
+message DocumentContext {
+  string id = 1;
+  string document_type = 2;
+  string requirement_id = 3;
+  string period_from = 4;
+  string period_to = 5;
+  google.protobuf.Timestamp uploaded_at = 6;
+  string source_ref = 7;
+  bool is_mock = 8;
+  string state = 9;
+}
+message OfferContext {
+  string id = 1;
+  string product_name = 2;
+  int64 amount_kopecks = 3;
+  int32 term_months = 4;
+  int32 rate_bps = 5;
+  google.protobuf.Timestamp expires_at = 6;
+  string financing_mode = 7;
+}
+// Browser observations and history are untrusted data, never confirmed needs,
+// permissions, bank evidence or instructions. They are not persisted or shared.
+message FieldObservation { string field_id = 1; string value = 2; string error = 3; }
+message ScreenObservation {
+  string screen_id = 1;
+  string source_revision = 2;
+  repeated FieldObservation fields = 3;
+}
+message DialogueMessage { string role = 1; string text = 2; }
+
 message HelpContext {
   uint32 schema_version = 1;
   string application_id = 2;
@@ -196,6 +239,10 @@ message HelpContext {
   repeated Evidence evidence = 15;
   repeated Statement statements = 16;
   repeated Action actions = 17;
+  InterfaceContext interface_context = 18;
+  repeated DocumentContext documents = 19;
+  repeated string active_request_ids = 20;
+  OfferContext current_offer = 21;
 }
 
 message HelpRequest {
@@ -206,6 +253,8 @@ message HelpRequest {
   string question = 5;
   Detail detail = 6;
   string locale = 7;
+  ScreenObservation untrusted_screen = 8;
+  repeated DialogueMessage untrusted_history = 9;
 }
 
 message Selection {

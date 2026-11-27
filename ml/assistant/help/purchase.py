@@ -23,7 +23,7 @@ _LATER = re.compile(r"\b(?:позже|потом|(?:втор\w*|2(?:-?(?:й|ой
 _PURCHASE = re.compile(r"\b(?:закуп\w*|смет\w*|оборудован\w*|станок|станк\w*|сто(?:ит|ят)|стоимост\w*|цен[ауы]|приобр\w*|куп\w*|расход\w*|обойд\w*|товар\w*)\b")
 _OTHER = re.compile(r"\b(?:банк\w*|кредит\w*|оферт\w*|плат[её]ж\w*|сво[ийхе]\w*\s+средств\w*|собственн\w*\s+средств\w*|остат\w*\s+на\s+счет\w*|долг\w*|лимит\w*)\b")
 _SUBTOTAL = re.compile(r"\b(?:в\s+том\s+числе|включая|входит|уже\s+включ\w*|внутри\s+суммы|без\s+ндс|с\s+ндс)\b")
-_UNKNOWN_STAGES = re.compile(r"\b(?:пока\s+не\s+реш\w*|ещ[её]\s+не\s+зна\w*|неизвестно)\b")
+_UNKNOWN_STAGES = re.compile(r"\b(?:пока\s+не\s+реш\w*|ещ[её]\s+не\s+зна\w*|неизвестно|(?:можно|нуж\w*|обязательн\w*)\s+ли)\b")
 _UNMARKED = re.compile(
     r"(?<![\w.,])(?:[0-9]{1,3}(?:[ \xa0\u202f][0-9]{3})+|[0-9]{4,})(?!\w|[.,][0-9]|\s*(?:год\w*|г\.))"
 )
@@ -167,7 +167,9 @@ def parse_purchase(text: str) -> Facts:
     return Facts(
         refs=tuple(refs),
         all_now=bool(_ALL_NOW.search(lowered)) and not _NOT_ALL_NOW.search(lowered),
-        stages_uncertain=bool(_UNKNOWN_STAGES.search(lowered)),
+        stages_uncertain=bool(_UNKNOWN_STAGES.search(lowered)) or any(
+            _ALL_NOW.search(question) for question in re.findall(r"[^.!?\n]*\?", lowered)
+        ),
         additive=additive,
         all_priced=not (unpriced or _UNMARKED.search(unmatched) or _SEPARATE_COST.search(unmatched)),
     )

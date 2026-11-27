@@ -29,13 +29,13 @@ func TestCallPropagatesConfiguredDeadline(t *testing.T) {
 		parent time.Duration
 		want   time.Duration
 	}{
-		{name: "default", want: 5 * time.Second},
-		{name: "cpu model", value: "45s", want: 45 * time.Second},
-		{name: "invalid", value: "invalid", want: 5 * time.Second},
-		{name: "zero", value: "0s", want: 5 * time.Second},
-		{name: "negative", value: "-1s", want: 5 * time.Second},
-		{name: "exceeds HTTP budget", value: "60s", want: 5 * time.Second},
-		{name: "parent deadline", value: "45s", parent: 2 * time.Second, want: 2 * time.Second},
+		{name: "default", want: 70 * time.Second},
+		{name: "cpu model", value: "70s", want: 70 * time.Second},
+		{name: "invalid", value: "invalid", want: 70 * time.Second},
+		{name: "zero", value: "0s", want: 70 * time.Second},
+		{name: "negative", value: "-1s", want: 70 * time.Second},
+		{name: "exceeds HTTP budget", value: "90s", want: 70 * time.Second},
+		{name: "parent deadline", value: "70s", parent: 2 * time.Second, want: 2 * time.Second},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("ASSISTANT_HELP_TIMEOUT", tc.value)

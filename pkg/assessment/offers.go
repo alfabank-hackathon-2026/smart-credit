@@ -60,10 +60,7 @@ func checkTerms(in Input, f FinancialSnapshot, risk RiskResult, productID string
 		return Candidate{}, errors.New("PRODUCT_RANGE")
 	}
 	pref := in.Submission.Preferences
-	minimum := in.RequestedAmount
-	if pref.MinimumUsefulAmountKopecks != nil {
-		minimum = *pref.MinimumUsefulAmountKopecks
-	}
+	minimum, _ := UsefulMinimum(in.RequestedAmount, pref)
 	if t.AmountKopecks < minimum {
 		return Candidate{}, errors.New("BELOW_USEFUL_AMOUNT")
 	}
@@ -138,10 +135,7 @@ func Generate(in Input, f FinancialSnapshot, risk RiskResult) []Candidate {
 	if risk.Status != statusAssessed || risk.Grade != "A" && risk.Grade != "B" {
 		return options
 	}
-	minimum := in.RequestedAmount
-	if in.Submission.Preferences.MinimumUsefulAmountKopecks != nil {
-		minimum = *in.Submission.Preferences.MinimumUsefulAmountKopecks
-	}
+	minimum, _ := UsefulMinimum(in.RequestedAmount, in.Submission.Preferences)
 	for _, p := range in.Products {
 		if !slices.Contains(p.Purposes, in.Purpose) {
 			continue

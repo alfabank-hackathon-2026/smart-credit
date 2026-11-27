@@ -365,6 +365,7 @@ export interface components {
              * @enum {string}
              */
             priority: "" | "KEEP_AMOUNT" | "LOW_PAYMENT" | "LOW_TOTAL_COST";
+            purchase_need?: components["schemas"]["PurchaseNeed"];
         };
         Product: {
             id: string;
@@ -546,7 +547,7 @@ export interface components {
             target_id?: string;
             label?: string;
         };
-        /** @description Backend-generated authorized context, valid for at most 60 seconds. ProtoJSON enums retain their full prefixed names. Source revision includes assessment generation via snapshot version/hash. */
+        /** @description Backend-generated authorized context, valid for at most 90 seconds. ProtoJSON enums retain their full prefixed names. Source revision includes assessment generation via snapshot version/hash. */
         HelpContext: {
             /** Format: int32 */
             schema_version?: number;
@@ -571,6 +572,10 @@ export interface components {
             evidence?: components["schemas"]["Evidence"][];
             statements?: components["schemas"]["Statement"][];
             actions?: components["schemas"]["Action"][];
+            interface_context?: components["schemas"]["InterfaceContext"];
+            documents?: components["schemas"]["HelpDocumentContext"][];
+            current_offer?: components["schemas"]["HelpOfferContext"];
+            active_request_ids?: string[];
         };
         HelpRequest: {
             request_id?: string;
@@ -582,6 +587,8 @@ export interface components {
             /** @enum {string} */
             detail?: "DETAIL_UNSPECIFIED" | "DETAIL_CONCISE" | "DETAIL_DETAILED";
             locale?: string;
+            untrusted_screen?: components["schemas"]["ScreenObservation"];
+            untrusted_history?: components["schemas"]["DialogueMessage"][];
         };
         Selection: {
             statement_id?: string;
@@ -680,6 +687,8 @@ export interface components {
             detail: "CONCISE" | "DETAILED";
             target_ids?: string[];
             question?: string;
+            untrusted_screen?: components["schemas"]["ScreenObservation"];
+            untrusted_history?: components["schemas"]["DialogueMessage"][];
         };
         Problem: {
             type: string;
@@ -743,6 +752,72 @@ export interface components {
         RecheckAccepted: {
             /** Format: int64 */
             assessment_generation: number;
+        };
+        PurchaseNeed: {
+            /** Format: int64 */
+            total_kopecks: number;
+            /** Format: int64 */
+            required_now_kopecks?: number | null;
+            /** Format: int64 */
+            own_funds_kopecks?: number | null;
+            /** @enum {string} */
+            mode?: "" | "STAGED" | "ALL_NOW";
+            confirmed: boolean;
+        };
+        DialogueMessage: {
+            /** @enum {string} */
+            role: "user" | "assistant";
+            text: string;
+        };
+        FieldObservation: {
+            field_id?: string;
+            value?: string;
+            error?: string;
+        };
+        ScreenObservation: {
+            /** @enum {string} */
+            screen_id: "APPLICATION_DETAILS" | "ANALYST_CASE";
+            source_revision: string;
+            fields?: components["schemas"]["FieldObservation"][];
+        };
+        ScreenField: {
+            id?: string;
+            label?: string;
+            value?: string;
+        };
+        CommandAvailability: {
+            id?: string;
+            label?: string;
+            disabled_reason?: string;
+            enabled?: boolean;
+        };
+        InterfaceContext: {
+            screen_id?: string;
+            fields?: components["schemas"]["ScreenField"][];
+            commands?: components["schemas"]["CommandAvailability"][];
+        };
+        HelpDocumentContext: {
+            id?: string;
+            document_type?: string;
+            requirement_id?: string;
+            period_from?: string;
+            period_to?: string;
+            source_ref?: string;
+            state?: string;
+            /** Format: date-time */
+            uploaded_at?: string;
+            is_mock?: boolean;
+        };
+        HelpOfferContext: {
+            id?: string;
+            product_name?: string;
+            financing_mode?: string;
+            /** @description ProtoJSON int64 decimal string. */
+            amount_kopecks?: string;
+            term_months?: number;
+            rate_bps?: number;
+            /** Format: date-time */
+            expires_at?: string;
         };
     };
     responses: never;

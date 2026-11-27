@@ -24,11 +24,19 @@ import (
 )
 
 type Handler struct {
-	db        *pgxpool.Pool
-	assistant string
+	db              *pgxpool.Pool
+	assistant       string
+	loadApplication applicationLoader
 }
 
-func New(db *pgxpool.Pool, target string) *Handler { return &Handler{db, target} }
+func New(db *pgxpool.Pool, target string, loaders ...applicationLoader) *Handler {
+	h := &Handler{db: db, assistant: target}
+	if len(loaders) > 0 {
+		h.loadApplication = loaders[0]
+	}
+	return h
+}
+
 func (h *Handler) Wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
@@ -97,9 +105,9 @@ type Snapshot struct {
 
 func (h *Handler) load(ctx context.Context, id, org uuid.UUID) (Snapshot, assistanthelp.View, error) {
 	var s Snapshot
-	var raw []byte
+	var raw, submission []byte
 	var next, reason string
-	err := h.db.QueryRow(ctx, `SELECT version,bank_event_version,status,pending_action,next_action,COALESCE(public_reason,''),public_assessment FROM applications WHERE id=$1 AND org_id=$2`, id, org).Scan(&s.Version, &s.BankVersion, &s.Status, &s.Pending, &next, &reason, &raw)
+	err := h.db.QueryRow(ctx, `SELECT version,bank_event_version,status,pending_action,next_action,COALESCE(public_reason,''),public_assessment,assessment_input FROM applications WHERE id=$1 AND org_id=$2`, id, org).Scan(&s.Version, &s.BankVersion, &s.Status, &s.Pending, &next, &reason, &raw, &submission)
 	if err != nil {
 		return s, assistanthelp.View{}, err
 	}
@@ -117,6 +125,9 @@ func (h *Handler) load(ctx context.Context, id, org uuid.UUID) (Snapshot, assist
 		s.Freshness = "PENDING"
 	}
 	v := assistanthelp.View{ApplicationID: id.String(), Revision: fmt.Sprintf("client:%d:%d", s.Version, s.BankVersion), Status: s.Status, NextStep: next, Reason: reason, Pending: s.Freshness != "CURRENT", Public: s.Assessment}
+	if err = h.authority(ctx, id, org, s.Version, submission, &v); err != nil {
+		return s, v, err
+	}
 	rows, err := h.db.Query(ctx, `SELECT requirements FROM info_requests WHERE application_id=$1 AND is_active`, id)
 	if err != nil {
 		return s, v, err

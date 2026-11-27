@@ -117,7 +117,7 @@ def _plan_proto(plan: dict):
     return result
 
 
-def render_plan(plan: dict, request, catalog: dict, source: int, model_version: str, reason: str, now) -> help_pb2.HelpResponse:
+def render_plan(plan: dict, request, catalog: dict, source: int, model_version: str, reason: str, now, *, enforce_length=True) -> help_pb2.HelpResponse:
     expanded = expand_required(plan, request)
     context = request.context
     statements = {item.id: item for item in context.statements}
@@ -152,7 +152,7 @@ def render_plan(plan: dict, request, catalog: dict, source: int, model_version: 
     response.clarify_targets.extend(targets[key] for key in expanded["clarify_target_ids"])
     response.evidence.extend(evidence[key] for key in sorted(used))
     limit = 1800 if context.audience == help_pb2.AUDIENCE_CLIENT else 5000
-    if sum(len(item.text) for block in response.blocks for item in block.items) > limit:
+    if enforce_length and sum(len(item.text) for block in response.blocks for item in block.items) > limit:
         response.ClearField("blocks")
         response.ClearField("evidence")
         response.ClearField("actions")

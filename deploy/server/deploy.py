@@ -183,7 +183,8 @@ def initialize_final():
                      "AUTH_DEV_ADMIN_PASSWORD", "OBS_GRAFANA_PASSWORD")
         values = {name: secrets.token_hex(24) for name in passwords}
         values.update(AUTH_REFRESH_COOKIE_SECURE="true", OLLAMA_URL="http://ollama:11434",
-                      BANK_ASSISTANT_TIMEOUT="20s", ASSISTANT_HELP_TIMEOUT="25s",
+                      BANK_ASSISTANT_TIMEOUT="70s", ASSISTANT_HELP_TIMEOUT="70s",
+                      BANK_HTTP_WRITE_TIMEOUT="90s", CLIENT_HTTP_WRITE_TIMEOUT="90s",
                       APP_ENVIRONMENT="final", OTEL_TRACES_SAMPLER_ARG="0.1")
         atomic(SHARED / "runtime.env", "".join(f"{key}={value}\n" for key, value in values.items()))
     if not (SHARED / "edge.final.conf").exists():
@@ -217,8 +218,8 @@ def prepare(release, tag, final=False):
     for name, source in (("web", "web.conf"), ("client-gateway", "client.conf"),
                          ("backoffice-gateway", "backoffice.conf")):
         content = (release / "deploy/nginx" / source).read_text()
-        content = content.replace("proxy_read_timeout 30s;", "proxy_read_timeout 65s;")
-        content = content.replace("proxy_send_timeout 30s;", "proxy_send_timeout 65s;")
+        content = content.replace("proxy_read_timeout 30s;", "proxy_read_timeout 95s;")
+        content = content.replace("proxy_send_timeout 30s;", "proxy_send_timeout 95s;")
         if name == "web":
             content = content.replace("proxy_set_header X-Real-IP $remote_addr;",
                                       "proxy_set_header X-Real-IP $http_x_real_ip;")

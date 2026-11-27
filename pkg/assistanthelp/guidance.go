@@ -96,9 +96,10 @@ func adviseAnalyst(in AnalystInput, now time.Time) (Recommendation, []assessment
 			rec.Reasons = []string{"Результат оценки требует ручного разбора."}
 		}
 	default:
-		minimum := in.Amount
-		if in.Preferences.MinimumUsefulAmountKopecks != nil {
-			minimum = *in.Preferences.MinimumUsefulAmountKopecks
+		minimum, err := assessment.UsefulMinimum(in.Amount, in.Preferences)
+		if err != nil {
+			rec.Reasons = []string{"Уточните и подтвердите обязательные расходы, собственные средства и возможность закупки по этапам. Полезность варианта для клиента пока не подтверждена."}
+			return rec, nil
 		}
 		var choices []assessment.Candidate
 		for _, c := range r.Candidates {
@@ -151,6 +152,9 @@ func withCandidate(rec Recommendation, in AnalystInput, c assessment.Candidate) 
 	}
 	if in.Result.Risk.Grade == "A" || in.Result.Risk.Grade == "B" {
 		rec.Reasons = append(rec.Reasons, fmt.Sprintf("Категория риска %s допускает расчёт предложения по действующим правилам.", in.Result.Risk.Grade))
+	}
+	if coverage, err := assessment.PurchaseCoverageFor(c.Schedule.AmountKopecks, in.Preferences.PurchaseNeed); err == nil {
+		rec.Reasons = append(rec.Reasons, fmt.Sprintf("По подтверждённой закупке: дефицит обязательных расходов сейчас — %s руб.; дефицит всей закупки — %s руб. Собственные средства учтены один раз.", money(coverage.FirstGapKopecks), money(coverage.TotalGapKopecks)))
 	}
 	if c.Schedule.AmountKopecks < in.Amount {
 		rec.Reasons = append(rec.Reasons, "Сумма ниже запрошенной, но покрывает минимум, указанный клиентом.")

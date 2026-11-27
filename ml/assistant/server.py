@@ -5,6 +5,7 @@ import re
 import socket
 import signal
 import threading
+import time
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from urllib.request import Request, urlopen
@@ -15,6 +16,9 @@ import grpc
 
 from smart_credit_telemetry import ServerTelemetry, observe_model, start
 
+from readiness import register_readiness
+from help.transport import read_ollama_stream
+from help.observability import model_timings
 from help.guidance import MODEL_BUDGET_SECONDS
 from proto.assistant import assistant_pb2, assistant_pb2_grpc, help_pb2
 
@@ -23,6 +27,14 @@ LLM_PROVIDER = os.getenv("LLM_PROVIDER", "ollama").strip().lower()
 LLM_BASE_URL = (os.getenv("LLM_BASE_URL") or os.getenv("OLLAMA_URL", "http://127.0.0.1:11434")).rstrip("/")
 LLM_MODEL = os.getenv("LLM_MODEL") or os.getenv("OLLAMA_MODEL", "")
 LLM_API_KEY = os.getenv("LLM_API_KEY", "")
+LLM_STREAM = os.getenv("LLM_STREAM", "false").lower() == "true"
+_think = os.getenv("LLM_THINK", "").lower()
+if _think not in ("", "true", "false"):
+    raise SystemExit("LLM_THINK must be empty, true or false")
+LLM_THINK = None if _think == "" else _think == "true"
+LLM_NUM_THREADS = int(os.getenv("LLM_NUM_THREADS", "0"))
+if not 0 <= LLM_NUM_THREADS <= 128:
+    raise SystemExit("LLM_NUM_THREADS must be between 0 and 128")
 ASSISTANT_ADDR = os.getenv("ASSISTANT_ADDR", "127.0.0.1:50052")
 TEMPLATE_VERSION = "template"
 LOGGER = logging.getLogger(__name__)
@@ -62,20 +74,28 @@ def clean(value: str) -> str:
 @observe_model
 def generate_json(system_prompt: str, facts: dict, output_format: dict, timeout: float) -> tuple[dict, str]:
     keys = set(output_format.get("properties", {}))
-    if keys in ({"i"}, {"style"}):
+    if keys == {"status", "text", "facts"}:
+        max_output_tokens = 650
+    elif keys in ({"i"}, {"style"}):
         max_output_tokens = 24
     else:
         max_output_tokens = 80
     if LLM_PROVIDER == "ollama":
-        endpoint = f"{LLM_BASE_URL}/api/generate"
+        endpoint = f"{LLM_BASE_URL}/api/chat"
         payload = {
             "model": LLM_MODEL,
-            "system": system_prompt,
-            "prompt": json.dumps(facts, ensure_ascii=False, separators=(",", ":")),
+            "messages": [
+                {"role":"system","content":system_prompt},
+                {"role":"user","content":json.dumps(facts,ensure_ascii=False,separators=(",",":"))},
+            ],
             "format": output_format,
-            "stream": False,
+            "stream": LLM_STREAM,
             "options": {"temperature": 0, "num_predict": max_output_tokens},
         }
+        if LLM_THINK is not None:
+            payload["think"] = LLM_THINK
+        if LLM_NUM_THREADS:
+            payload["options"]["num_thread"] = LLM_NUM_THREADS
     else:
         endpoint = f"{LLM_BASE_URL}/chat/completions"
         payload = {
@@ -98,9 +118,13 @@ def generate_json(system_prompt: str, facts: dict, output_format: dict, timeout:
         method="POST",
     )
 
+    raw = None
     try:
-        with urlopen(request, timeout=timeout) as http_response:
-            raw = http_response.read(65537)
+        if LLM_PROVIDER == "ollama" and LLM_STREAM:
+            result = read_ollama_stream(request, timeout)
+        else:
+            with urlopen(request, timeout=timeout) as http_response:
+                raw = http_response.read(65537)
     except (socket.timeout, TimeoutError) as exc:
         raise ModelTimeout("Model timeout") from exc
     except URLError as exc:
@@ -109,11 +133,18 @@ def generate_json(system_prompt: str, facts: dict, output_format: dict, timeout:
         raise ModelUnavailable("Model unavailable") from exc
     except OSError as exc:
         raise ModelUnavailable("Model unavailable") from exc
-    if len(raw) > 65536:
+    except ValueError as exc:
+        raise ModelOutputError("Invalid model stream") from exc
+    if raw is not None and len(raw) > 65536:
         raise ModelOutputError("Model response too large")
     try:
-        result = json.loads(raw)
-        content = result["response"] if LLM_PROVIDER == "ollama" else result["choices"][0]["message"]["content"]
+        if raw is not None:
+            result = json.loads(raw)
+        model_timings(result)
+        if LLM_PROVIDER == "ollama":
+            content = result["response"] if LLM_STREAM else result["message"]["content"]
+        else:
+            content = result["choices"][0]["message"]["content"]
         data = json.loads(content)
     except (ValueError, KeyError, TypeError, IndexError) as exc:
         raise ModelOutputError("Invalid model JSON") from exc
@@ -331,6 +362,60 @@ def fallback_reason(response):
     return ""
 
 
+def warm_model():
+    """Load Ollama independently of short-lived business RPCs, with no client data."""
+    if LLM_PROVIDER != "ollama":
+        return False
+    started = time.monotonic()
+    headers = {"Content-Type": "application/json"}
+    if LLM_API_KEY:
+        headers["Authorization"] = f"Bearer {LLM_API_KEY}"
+    payload = {"model": LLM_MODEL, "prompt": "", "keep_alive": -1, "stream": False}
+    if LLM_NUM_THREADS:
+        payload["options"] = {"num_thread": LLM_NUM_THREADS}
+    if LLM_THINK is not None:
+        payload["think"] = LLM_THINK
+    request = Request(f"{LLM_BASE_URL}/api/generate", headers=headers, method="POST", data=json.dumps(payload).encode())
+    try:
+        with urlopen(request, timeout=180) as response:
+            raw = response.read(65537)
+        if len(raw) > 65536:
+            raise ValueError("Warmup response too large")
+        result = json.loads(raw)
+        if not isinstance(result, dict) or result.get("done") is not True:
+            raise ValueError("Invalid warmup response")
+    except (OSError, ValueError, TypeError):
+        LOGGER.warning("Model warmup failed; verified answers remain available")
+        return False
+    LOGGER.info("Model warmup completed", extra={"duration_ms": round((time.monotonic()-started)*1000)})
+    return True
+
+
+def is_model_loaded():
+    headers = {"Authorization":f"Bearer {LLM_API_KEY}"} if LLM_API_KEY else {}
+    try:
+        with urlopen(Request(f"{LLM_BASE_URL}/api/ps",headers=headers),timeout=3) as response:
+            raw=response.read(65537)
+        if len(raw)>65536:
+            return False
+        result=json.loads(raw)
+        wanted=LLM_MODEL.lower().removesuffix(":latest")
+        return isinstance(result,dict) and isinstance(result.get("models"),list) and any(
+            isinstance(model,dict) and isinstance(model.get("name"),str) and model["name"].lower().removesuffix(":latest")==wanted for model in result["models"])
+    except (OSError,ValueError,TypeError):
+        return False
+
+
+def maintain_model(stopping, ready):
+    while not stopping.is_set():
+        if not ready.is_set() or not is_model_loaded():
+            ready.clear()
+            if warm_model():
+                ready.set()
+        if stopping.wait(15):
+            return
+
+
 def serve():
     if LLM_PROVIDER not in ("ollama", "openai"):
         raise SystemExit("LLM_PROVIDER должен быть ollama или openai")
@@ -340,7 +425,11 @@ def serve():
     if parsed_url.scheme not in ("http", "https") or not parsed_url.netloc or parsed_url.username or parsed_url.password or parsed_url.query or parsed_url.fragment:
         raise SystemExit("LLM_BASE_URL/OLLAMA_URL должен быть HTTP(S) URL без учётных данных, параметров и фрагмента")
 
+    model_ready=threading.Event()
+    if LLM_PROVIDER != "ollama":
+        model_ready.set()
     server = grpc.server(ThreadPoolExecutor(max_workers=4), interceptors=(ServerTelemetry(fallback_reason),))
+    register_readiness(server,model_ready.is_set)
     assistant_pb2_grpc.add_AssistantServiceServicer_to_server(AssistantService(), server)
     from proto.assistant import help_pb2_grpc
     from help.catalog import load_catalog
@@ -348,7 +437,9 @@ def serve():
     default_catalog = Path(__file__).resolve().parents[2] / "pkg/assistanthelp/catalog.json"
     catalog = load_catalog(os.getenv("ASSISTANT_CATALOG_PATH") or default_catalog)
     help_pb2_grpc.add_AssistantHelpServiceServicer_to_server(
-        HelpService(generate_json, catalog, timeout_error=ModelTimeout, output_error=ModelOutputError), server
+        HelpService(generate_json, catalog, timeout_error=ModelTimeout, output_error=ModelOutputError,
+                    client_generation=os.getenv("ASSISTANT_CLIENT_GENERATION", "false").lower() == "true",
+                    generation=os.getenv("ASSISTANT_GENERATION", "true").lower() == "true",ready=model_ready.is_set), server
     )
     port = server.add_insecure_port(ASSISTANT_ADDR)
     if port == 0:
@@ -363,10 +454,13 @@ def serve():
     for signum in (signal.SIGTERM, signal.SIGINT):
         signal.signal(signum, stop_requested)
     server.start()
-    LOGGER.info("Assistant gRPC server is ready")
+    LOGGER.info("Assistant gRPC listener started")
+    if LLM_PROVIDER == "ollama":
+        threading.Thread(target=maintain_model,args=(stopping,model_ready),name="model-warmup",daemon=True).start()
     try:
         stopping.wait()
     finally:
+        model_ready.clear()
         server.stop(grace=5).wait()
         stop_telemetry()
 

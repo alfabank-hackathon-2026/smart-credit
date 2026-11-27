@@ -38,7 +38,9 @@ class GuidanceTelemetryTests(unittest.TestCase):
         self.assertEqual(server.fallback_reason(result), "")
 
     def test_legacy_model_deadline_has_same_cap(self):
-        self.assertEqual(server.timeout_for(Context()), 19.0)
+        with patch.object(Context, "time_remaining", return_value=75):
+            self.assertEqual(server.timeout_for(Context()), 60.0)
+        self.assertAlmostEqual(server.timeout_for(Context()), 29.7)
 
 
 class Context:
@@ -208,12 +210,15 @@ class AssistantTests(unittest.TestCase):
         self.assertNotIn("Грейд", result.text)
 
     def test_ollama_transport_uses_custom_url_model_and_key(self):
-        answer = BytesIO(json.dumps({"response": '{"style":"neutral"}', "model": "local"}).encode())
+        answer = BytesIO(json.dumps({"message": {"content": '{"style":"neutral"}'}, "model": "local"}).encode())
         with patch.multiple(server, LLM_PROVIDER="ollama", LLM_BASE_URL="http://localhost:11434", LLM_MODEL="local", LLM_API_KEY="secret"):
             with patch.object(server, "urlopen", return_value=answer) as open_mock:
                 data, version = server.generate_json("Выбери стиль", {"outcome": "COUNTER"}, server.STYLE_FORMAT, 5)
         request = open_mock.call_args.args[0]
-        self.assertEqual(request.full_url, "http://localhost:11434/api/generate")
+        self.assertEqual(request.full_url, "http://localhost:11434/api/chat")
+        payload=json.loads(request.data)
+        self.assertEqual(payload["messages"][0],{"role":"system","content":"Выбери стиль"})
+        self.assertEqual(json.loads(payload["messages"][1]["content"]),{"outcome":"COUNTER"})
         self.assertEqual(request.get_header("Authorization"), "Bearer secret")
         self.assertEqual(json.loads(request.data)["model"], "local")
         self.assertEqual((data, version), ({"style": "neutral"}, "local"))

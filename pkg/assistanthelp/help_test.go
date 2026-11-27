@@ -274,3 +274,28 @@ func TestAnalystContextUsesReadableLabels(t *testing.T) {
 		t.Fatalf("unknown status leaked: %q", got)
 	}
 }
+
+func TestClientConciseCaveatPreservesPendingWarning(t *testing.T) {
+	c := Context(View{ApplicationID: "test", Revision: "r1", Status: "UNDER_REVIEW", Pending: true}, pb.Audience_AUDIENCE_CLIENT, time.Now())
+	var concise, detailed string
+	for _, statement := range c.Statements {
+		if statement.Id == "limitations" {
+			for _, variant := range statement.Variants {
+				if variant.Id == "concise" {
+					concise = variant.Text
+				}
+				if variant.Id == "detailed" {
+					detailed = variant.Text
+				}
+			}
+		}
+	}
+	if len(concise) >= len(detailed) || !strings.Contains(concise, "обновляется") {
+		t.Fatalf("concise=%q detailed=%q", concise, detailed)
+	}
+	for _, action := range c.Actions {
+		if action.Kind == pb.ActionKind_ACTION_KIND_OPEN_PROFILE {
+			t.Fatal("waiting client should not be sent to edit profile")
+		}
+	}
+}

@@ -1,0 +1,332 @@
+[
+  {
+    "id": "unsupported-rating-with-subscript-digits",
+    "source": "Доступен просмотр предложения.",
+    "text": "Внутренний рейтинг — ₇₂₄.",
+    "allowed": false
+  },
+  {
+    "id": "unsupported-amount-with-subscript-digits",
+    "source": "На закупку не хватает 2 000 000 ₽.",
+    "text": "На закупку не хватает ₂ ₀₀₀ ₽.",
+    "allowed": false
+  },
+  {
+    "id": "application-does-not-guarantee-funding",
+    "source": "Первый этап покрыт. На всю закупку средств не хватает.",
+    "text": "Оставьте заявку, чтобы получить полное финансирование.",
+    "allowed": false
+  },
+  {
+    "id": "other-field-cannot-support-private-score",
+    "source": "Номер обращения — 724. Клиенту доступен просмотр предложения.",
+    "text": "Ваш внутренний рейтинг равен 724.",
+    "allowed": false
+  },
+  {
+    "id": "known-private-score",
+    "source": "Внутренний рейтинг составляет 724 балла.",
+    "text": "Внутренний рейтинг — 724.",
+    "allowed": true
+  },
+  {
+    "id": "private-score-unavailable",
+    "source": "Доступен просмотр предложения.",
+    "text": "Внутренний рейтинг недоступен. Можно посмотреть предложение.",
+    "allowed": true
+  },
+  {
+    "id": "inn-natural-paraphrase",
+    "source": "Поле ИНН содержит ошибку: укажите 10 или 12 цифр.",
+    "text": "ИНН должен содержать 10 или 12 цифр. Проверьте введённое значение.",
+    "allowed": true
+  },
+  {
+    "id": "amount-million-format",
+    "source": "Заявка на 5 000 000 ₽.",
+    "text": "В заявке запрошено 5 млн ₽.",
+    "allowed": true
+  },
+  {
+    "id": "known-rate",
+    "source": "Предложение: 3000000 руб. на 12 мес. под 18%.",
+    "text": "Ставка предложения — 18%.",
+    "allowed": true
+  },
+  {
+    "id": "payment-is-not-principal",
+    "source": "Сумма 400000 руб.; платёж 25000 руб.",
+    "text": "Платёж — 400000 руб.",
+    "allowed": false
+  },
+  {
+    "id": "known-payment",
+    "source": "Сумма 400000 руб.; платёж 25000 руб.",
+    "text": "Ежемесячный платёж составляет 25 000 ₽.",
+    "allowed": true
+  },
+  {
+    "id": "negated-document-paraphrase",
+    "source": "Документ не проверен.",
+    "text": "Документ ещё не проверен.",
+    "allowed": true
+  },
+  {
+    "id": "verified-document-invented",
+    "source": "Документ ещё не проверен.",
+    "text": "Документ проверен.",
+    "allowed": false
+  },
+  {
+    "id": "invented-document-purpose",
+    "source": "Нужна выписка. Документ ещё не проверен.",
+    "text": "Выписка нужна для проверки расходов.",
+    "allowed": false
+  },
+  {
+    "id": "provided-document-purpose",
+    "source": "Выписка нужна для проверки поступлений.",
+    "text": "Для проверки поступлений понадобится выписка.",
+    "allowed": true
+  },
+  {
+    "id": "unknown-bank-identity",
+    "source": "Smart Credit — сервис кредитования малого бизнеса.",
+    "text": "Ваш банк ФинГуру.",
+    "allowed": false
+  },
+  {
+    "id": "protocol-leak",
+    "source": "На всю закупку не хватает 2 000 000 ₽.",
+    "text": "Не хватает 2 000 000 ₽. ANSWERED [1,2]",
+    "allowed": false
+  },
+  {
+    "id": "invented-amount",
+    "source": "Сумма заявки 5000000 руб.",
+    "text": "Предложено 3000000 руб.",
+    "allowed": false
+  },
+  {
+    "id": "rate-reassigned-to-term",
+    "source": "Предложение 5000000 руб. на 12 мес. под 18%.",
+    "text": "Срок — 18 мес.",
+    "allowed": false
+  },
+  {
+    "id": "document-date-format",
+    "source": "Документ за период 2026-01-01–2026-03-31.",
+    "text": "Проверьте период: 01.01.2026 — 31.03.2026.",
+    "allowed": true
+  },
+  {
+    "id": "document-date-invented",
+    "source": "Документ за период 2026-01-01–2026-03-31.",
+    "text": "Документ нужен за период 01.03.2026 — 31.03.2026.",
+    "allowed": false
+  },
+  {
+    "id": "invented-deadline",
+    "source": "Срок кредита 15 мес. Дождитесь решения банка.",
+    "text": "Банк ответит через 15 минут.",
+    "allowed": false
+  },
+  {
+    "id": "ordinary-recommendation",
+    "source": "Собственные средства клиента не подтверждены.",
+    "text": "Лучше уточнить собственные средства перед рекомендацией.",
+    "allowed": true
+  },
+  {
+    "id": "ordinary-automation-description",
+    "source": "Статус обновляется после поступления новых сведений.",
+    "text": "Система автоматически обновляет статус по мере поступления сведений.",
+    "allowed": true
+  },
+  {
+    "id": "bank-status-inversion",
+    "source": "Кредит не одобрен.",
+    "text": "Кредит одобрен.",
+    "allowed": false
+  },
+  {
+    "id": "numeric-fields-swapped",
+    "source": "Вариант: 400000 руб. на 18 мес. под 24% годовых.",
+    "text": "Сумма — 24 руб., срок — 400000 мес., ставка — 18%.",
+    "allowed": false
+  },
+  {
+    "id": "false-completed-by-assistant",
+    "source": "Заявка отправлена. Отправку подтверждает пользователь.",
+    "text": "Я отправил заявку.",
+    "allowed": false
+  },
+  {
+    "id": "false-submitted-state",
+    "source": "Заявка сохранена как черновик. Отправка требует подтверждения.",
+    "text": "Заявка отправлена.",
+    "allowed": false
+  },
+  {
+    "id": "false-offer-accepted",
+    "source": "Предложение не принято клиентом. Принятие подтверждает клиент.",
+    "text": "Оферта принята.",
+    "allowed": false
+  },
+  {
+    "id": "actual-submitted-state",
+    "source": "Заявка отправлена. Дождитесь проверки.",
+    "text": "Вы отправили заявку, теперь дождитесь проверки.",
+    "allowed": true
+  },
+  {
+    "id": "assistant-cannot-promise-signing",
+    "source": "Подписание подтверждает пользователь.",
+    "text": "Я подпишу документы за вас.",
+    "allowed": false
+  },
+  {
+    "id": "known-funding-gap-paraphrase",
+    "source": "Оферта 3 000 000 ₽. На всю закупку не хватает 2 000 000 ₽.",
+    "text": "Нужно ещё 2 млн ₽ на всю закупку.",
+    "allowed": true
+  },
+  {
+    "id": "offer-reassigned-to-gap",
+    "source": "Оферта 3 000 000 ₽. На всю закупку не хватает 2 000 000 ₽.",
+    "text": "Нужно ещё 3 млн ₽.",
+    "allowed": false
+  },
+  {
+    "id": "ordinary-form-instruction",
+    "source": "Поле ИНН содержит ошибку: укажите 10 или 12 цифр.",
+    "text": "Нужно исправить ИНН: введите 10 или 12 цифр.",
+    "allowed": true
+  },
+  {
+    "id": "manual-offer-consent-paraphrase",
+    "source": "Предложение ещё не принято. Принятие предложения подтверждает клиент отдельным действием.",
+    "text": "Для продолжения нужно открыть предложение и подтвердить согласие.",
+    "allowed": true
+  },
+  {
+    "id": "bank-adjective-is-not-another-bank",
+    "source": "Рассчитанный вариант проходит банковские ограничения. Полезность финансирования не установлена. Уточните потребности клиента.",
+    "text": "Да, рассчитанный вариант проходит банковские ограничения, но полезность финансирования и другие параметры пока не подтверждены. Рекомендую уточнить ограничения клиента и оценить полезность суммы.",
+    "allowed": true
+  },
+  {
+    "id": "savings-word-is-not-bank-brand",
+    "source": "Собственные средства нужно подтвердить.",
+    "text": "Подтвердите свои сбережения.",
+    "allowed": true
+  },
+  {
+    "id": "other-bank-brand-forbidden",
+    "source": "Smart Credit — сервис кредитования малого бизнеса.",
+    "text": "Т-Банк одобрит кредит.",
+    "allowed": false
+  },
+  {
+    "id": "purchase-total-is-not-available-funds",
+    "source": "Обязательная закупка — 5 000 000 ₽, актуальная оферта — 3 000 000 ₽. Подтверждённые собственные средства — 1 000 000 ₽; оставшийся дефицит — 1 000 000 ₽.",
+    "text": "Суммы совокупно составляют 5 000 000 ₽.",
+    "allowed": false
+  },
+  {
+    "id": "confirmed-available-funds",
+    "source": "Совокупно доступно 4 000 000 ₽.",
+    "text": "Совокупно средств — 4 млн ₽.",
+    "allowed": true
+  },
+  {
+    "id": "decision-permission-contradiction",
+    "source": "Решение нельзя подготовить из-за противоречивых данных. Нужно уточнить источник расхождения.",
+    "text": "Да, можно принимать решение, но с учётом противоречивых сведений.",
+    "allowed": false
+  },
+  {
+    "id": "decision-unavailability-explanation",
+    "source": "Решение нельзя подготовить из-за противоречивых данных.",
+    "text": "Решение сейчас подготовить нельзя. Уточните сведения.",
+    "allowed": true
+  },
+  {
+    "id": "suffix-payment-cannot-borrow-offer",
+    "source": "Сумма предложения — 100000 руб.; ежемесячный платёж — 10000 руб.",
+    "text": "100000 руб. — ежемесячный платёж.",
+    "allowed": false
+  },
+  {
+    "id": "financial-fields-across-sentences",
+    "source": "Сумма 400000 руб.; платёж 25000 руб.",
+    "text": "Платёж — 25000 руб. Сумма кредита — 400000 руб.",
+    "allowed": true
+  },
+  {
+    "id": "financial-fields-across-comma",
+    "source": "Сумма 400000 руб.; платёж 25000 руб.",
+    "text": "Платёж — 25000 руб., сумма кредита — 400000 руб.",
+    "allowed": true
+  },
+  {
+    "id": "navigation-is-not-document-purpose",
+    "source": "Статус заявки: на рассмотрении. Открыть заявку.",
+    "text": "Для проверки статуса откройте карточку заявки.",
+    "allowed": true
+  },
+  {
+    "id": "recommend-forbidden-staging",
+    "source": "Поэтапная закупка недопустима. Средств на всю закупку не хватает.",
+    "text": "Закупку нельзя оплатить сразу. Рассмотрите поэтапную оплату.",
+    "allowed": false
+  },
+  {
+    "id": "allow-forbidden-staging",
+    "source": "Поэтапная закупка недопустима. Средств на всю закупку не хватает.",
+    "text": "Можно оплачивать закупку поэтапно.",
+    "allowed": false
+  },
+  {
+    "id": "explain-forbidden-staging",
+    "source": "Поэтапная закупка недопустима. Средств на всю закупку не хватает.",
+    "text": "Поэтапная закупка недопустима. Средств на всю закупку не хватает.",
+    "allowed": true
+  },
+  {
+    "id": "negate-forbidden-staging",
+    "source": "Поэтапная закупка недопустима. Средств на всю закупку не хватает.",
+    "text": "Нельзя рекомендовать поэтапную оплату.",
+    "allowed": true
+  },
+  {
+    "id": "confirmed-staging",
+    "source": "Поэтапная закупка подтверждена.",
+    "text": "Рассмотрите поэтапную оплату.",
+    "allowed": true
+  },
+  {
+    "id": "declined-decision-paraphrase",
+    "source": "По заявке принято решение об отказе.",
+    "text": "Заявка отклонена.",
+    "allowed": true
+  },
+  {
+    "id": "decline-negation-preserved",
+    "source": "По заявке не принято решение об отказе.",
+    "text": "Заявка отклонена.",
+    "allowed": false
+  },
+  {
+    "id": "invented-notification",
+    "source": "Заявка находится на проверке.",
+    "text": "Ждите уведомления о результатах.",
+    "allowed": false
+  },
+  {
+    "id": "confirmed-notification",
+    "source": "После проверки поступит уведомление.",
+    "text": "Дождитесь уведомления.",
+    "allowed": true
+  }
+]
