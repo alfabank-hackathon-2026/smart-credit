@@ -367,21 +367,23 @@ export function CompanyPage() {
               <Field label="Режим действует с" htmlFor="regime_since" error={dateError("regime_since")}>
                 <input id="regime_since" type="date" required min={dateErrors.registered_at ? COMPANY_DATE_MIN : draft.registered_at} max={latestDate} value={draft.regime_since} onChange={(e) => set("regime_since", e.target.value)} aria-invalid={!!dateError("regime_since")} />
               </Field>
-              <Field label="НДС" htmlFor="vat" error={errors.vat_status}>
-                <Select id="vat" value={draft.vat_status} onChange={(e) => set("vat_status", e.target.value as Vat)} aria-invalid={!!errors.vat_status}>
-                  {Object.entries(vatStatusLabel).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <label className="field">Окончание последнего периода, если режим больше не действует
-                <input type="date" min={draft.regime_since || COMPANY_DATE_MIN} max={latestDate} value={draft.tax_periods.at(-1)?.to ?? ""}
-                  onChange={e => set("tax_periods", [...draft.tax_periods.slice(0, -1), {
-                    from: draft.regime_since, regimes: draft.regimes, vat_status: draft.vat_status, to: e.target.value || undefined,
-                  }])} />
-              </label>
+              <div className="form-grid form-grid-wide company-tax-period-fields">
+                <Field label="НДС" htmlFor="vat" error={errors.vat_status}>
+                  <Select id="vat" value={draft.vat_status} onChange={(e) => set("vat_status", e.target.value as Vat)} aria-invalid={!!errors.vat_status}>
+                    {Object.entries(vatStatusLabel).map(([k, v]) => (
+                      <option key={k} value={k}>
+                        {v}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Окончание последнего периода, если режим больше не действует" htmlFor="tax_period_end">
+                  <input id="tax_period_end" type="date" min={draft.regime_since || COMPANY_DATE_MIN} max={latestDate} value={draft.tax_periods.at(-1)?.to ?? ""}
+                    onChange={e => set("tax_periods", [...draft.tax_periods.slice(0, -1), {
+                      from: draft.regime_since, regimes: draft.regimes, vat_status: draft.vat_status, to: e.target.value || undefined,
+                    }])} />
+                </Field>
+              </div>
               <CompanyTaxHistory periods={draft.tax_periods.slice(0, -1)} form={form} registered={draft.registered_at} today={latestDate}
                 error={errors.tax_periods} onChange={periods => set("tax_periods", [...periods,
                   draft.tax_periods.at(-1) ?? { from: draft.regime_since, regimes: draft.regimes, vat_status: draft.vat_status },

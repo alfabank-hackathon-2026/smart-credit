@@ -152,6 +152,7 @@ test("a draft uses its original product terms after a catalog update", async ({ 
   const app = fixture("application-draft-ip-psn") as ClientApplication;
   app.product_snapshot = { ...product, name: "Исходные условия", min_term_months: 12, max_term_months: 18 };
   await serveApplication(page, app, { schema_version: 1, preferences: { priority: "" } });
+  await expect(page.getByText("Финансовые сведения для оценки", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Исходные условия", { exact: true })).toBeVisible();
   await expect(page.getByText("Срок от 12 до 18 месяцев.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Отправить заявку" })).toBeDisabled();
@@ -159,7 +160,11 @@ test("a draft uses its original product terms after a catalog update", async ({ 
 
 
 test("the financial editor validates debt payments and the balance sheet before writing", async ({ page }) => {
-  const app = fixture("application-draft-ip-psn") as ClientApplication;
+  const app = fixture("application-needs-info") as ClientApplication;
+  app.info_request!.requirements = [{
+    id: "assessment_input", code: "ASSESSMENT_INPUT", label: "Финансовые сведения", reason: "Нужны сведения",
+    field_path: "assessment_input", kind: "FIELD", required_at: "ASSESSMENT", status: "MISSING", accepted_document_types: [], document_ids: [],
+  }];
   app.company = fixture("company-llc-usn");
   const { writes } = await serveApplication(page, app, { schema_version: 1, preferences: { priority: "" } });
   await page.getByRole("button", { name: "Заполнить финансовые сведения" }).click();
@@ -187,4 +192,27 @@ test("the financial editor validates debt payments and the balance sheet before 
     debt_payments: [{ obligation_id: "Договор 1", period: "2099-01", amount_kopecks: 12345 }],
     balance_sheet: { as_of: "2025-12-31", equity_kopecks: -5000, receivables_kopecks: 0, provenance: { quality: "DECLARED" } },
   });
+});
+
+test("a bank request for one monthly amount only asks for that amount", async ({ page }) => {
+  const app = fixture("application-needs-info") as ClientApplication;
+  const path = "months.2026-03.taxes_kopecks";
+  app.info_request!.requirements = [{
+    id: "assessment_input:" + path, code: "ASSESSMENT_INPUT", label: "Налоги за март", reason: "Сумма неизвестна",
+    field_path: "financials." + path, kind: "FIELD", required_at: "ASSESSMENT", status: "MISSING", accepted_document_types: [], document_ids: [],
+  }];
+  const { writes, answer } = await serveApplication(page, app, { schema_version: 1, preferences: { priority: "" } });
+  const send = page.getByRole("button", { name: "Отправить ответ банку" });
+  await expect(send).toBeDisabled();
+  await page.getByRole("button", { name: "Заполнить финансовые сведения" }).click();
+  await expect(page.getByLabel("Поступления от клиентов")).toHaveCount(0);
+  await expect(page.getByLabel("Доступный денежный резерв")).toHaveCount(0);
+  await expect(page.getByText("Действующие долги", { exact: true })).toHaveCount(0);
+  await page.getByLabel("Налоги, ₽").fill("0");
+  await page.getByRole("button", { name: "Сохранить финансовые сведения" }).click();
+  await expect(send).toBeEnabled();
+  expect(writes[0].financials?.months).toHaveLength(1);
+  expect(writes[0].financials?.months?.[0]).toMatchObject({ period: "2026-03", taxes_kopecks: 0 });
+  await send.click();
+  await expect.poll(answer).toMatchObject({ request_id: app.info_request!.id });
 });

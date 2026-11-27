@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -15,6 +16,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assessment"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/events/publicstate"
@@ -258,7 +260,7 @@ func (r *Repository) applyV2InfoProvided(ctx context.Context, q transaction.Quer
 func evaluateInfoAnswer(request []*commonpb.Requirement, plan *commonpb.RequirementsPlan, buildErr error, answeredIDs []string) (status, reason, publicReason string, pending []*commonpb.Requirement) {
 	filtered := make([]*commonpb.Requirement, 0, len(request))
 	for _, item := range request {
-		if item.Id != "assessment_input" {
+		if item.Id != "assessment_input" && !strings.HasPrefix(item.Id, assessment.FinancialReplyPrefix) {
 			filtered = append(filtered, item)
 		}
 	}

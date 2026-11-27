@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/big"
-	"reflect"
 	"sort"
 	"time"
 )
@@ -46,39 +45,23 @@ func validProvenance(p Provenance, asOf time.Time) bool {
 	return p.SourceRef != "" && !p.ObservedAt.IsZero() && !p.ObservedAt.After(asOf.Add(24*time.Hour)) && (p.Quality == qualityDeclared || p.Quality == qualityProvided || p.Quality == "VERIFIED")
 }
 
-func comparable(f *FinancialInput) *FinancialInput {
-	if f == nil {
-		return nil
+func forecastHorizon(in Input) int {
+	horizon := in.RequestedTerm
+	for _, p := range in.Products {
+		horizon = max(horizon, p.MaxTerm)
 	}
-	v := *f
-	v.Provenance = Provenance{}
-	v.Months = append([]Month(nil), f.Months...)
-	for i := range v.Months {
-		v.Months[i].Provenance = Provenance{}
+	horizon = min(horizon, 120)
+	if in.Submission.Preferences.MaxTermMonths != nil {
+		horizon = min(horizon, *in.Submission.Preferences.MaxTermMonths)
 	}
-	sort.Slice(v.Months, func(i, j int) bool { return v.Months[i].Period < v.Months[j].Period })
-	if v.BalanceSheet != nil {
-		b := *v.BalanceSheet
-		b.Provenance = Provenance{}
-		v.BalanceSheet = &b
-	}
-	v.DebtPayments = append([]DebtPayment(nil), f.DebtPayments...)
-	sort.Slice(v.DebtPayments, func(i, j int) bool {
-		return v.DebtPayments[i].ObligationID+v.DebtPayments[i].Period < v.DebtPayments[j].ObligationID+v.DebtPayments[j].Period
-	})
-	return &v
+	return horizon
 }
 
 func Normalize(in Input) (FinancialSnapshot, []Issue) {
 	issues := []Issue{}
-	f := in.Sources.Financials
-	if declared := in.Submission.Financials; declared != nil {
-		if f != nil && !reflect.DeepEqual(comparable(f), comparable(declared)) {
-			return FinancialSnapshot{}, []Issue{issue("SOURCE_CONFLICT", "financials", "Заявленные и полученные финансовые данные различаются")}
-		}
-		if f == nil {
-			f = declared
-		}
+	f, ok := combinedFinancials(in)
+	if !ok {
+		return FinancialSnapshot{}, []Issue{issue("SOURCE_CONFLICT", "financials", "Заявленные и полученные финансовые данные различаются")}
 	}
 	if f == nil {
 		return FinancialSnapshot{}, []Issue{issue("MISSING_FINANCIALS", "financials", "Передайте помесячные денежные потоки и график действующих долгов")}
@@ -92,14 +75,7 @@ func Normalize(in Input) (FinancialSnapshot, []Issue) {
 	if f.DebtScheduleKnown == nil || !*f.DebtScheduleKnown {
 		issues = append(issues, issue("UNKNOWN_DEBT_SCHEDULE", "financials.debt_schedule_known", "Неизвестный график долга не равен отсутствию долга"))
 	}
-	horizon := in.RequestedTerm
-	for _, p := range in.Products {
-		horizon = max(horizon, p.MaxTerm)
-	}
-	horizon = min(horizon, 120)
-	if in.Submission.Preferences.MaxTermMonths != nil {
-		horizon = min(horizon, *in.Submission.Preferences.MaxTermMonths)
-	}
+	horizon := forecastHorizon(in)
 	month := time.Date(in.AsOf.Year(), in.AsOf.Month(), 1, 0, 0, 0, 0, time.UTC)
 	through, err := time.Parse("2006-01", f.DebtScheduleThrough)
 	if err != nil || through.Before(month.AddDate(0, horizon, 0)) {
@@ -121,12 +97,25 @@ func Normalize(in Input) (FinancialSnapshot, []Issue) {
 	} else if f.BalanceSheet != nil {
 		s.BalanceStatus = f.BalanceSheet.Provenance.Quality
 	}
+	// A supplemented month retains the ledger reference alongside the declaration.
+	monthRefs := make(map[string][]string, len(months))
+	for _, m := range months {
+		monthRefs[m.Period] = []string{m.Provenance.SourceRef}
+	}
+	if src := in.Sources.Financials; src != nil && in.Submission.Financials != nil {
+		for _, m := range src.Months {
+			refs := monthRefs[m.Period]
+			if len(refs) > 0 && refs[0] != m.Provenance.SourceRef {
+				monthRefs[m.Period] = append(refs, m.Provenance.SourceRef)
+			}
+		}
+	}
 	var receipts, total int64
 	for _, m := range months {
 		cf := *m.Receipts - *m.VariableCosts - *m.FixedCosts - *m.Taxes - *m.Maintenance - *m.OwnerDrawings
 		receipts += *m.Receipts
 		total += cf
-		s.History = append(s.History, HistoricalCashMonth{Period: m.Period, CFADSKopecks: cf, ReceiptsKopecks: *m.Receipts, Quality: m.Provenance.Quality, EvidenceRefs: []string{m.Provenance.SourceRef}})
+		s.History = append(s.History, HistoricalCashMonth{Period: m.Period, CFADSKopecks: cf, ReceiptsKopecks: *m.Receipts, Quality: m.Provenance.Quality, EvidenceRefs: monthRefs[m.Period]})
 	}
 	if receipts <= 0 {
 		return FinancialSnapshot{}, []Issue{issue("ZERO_OPERATING_RECEIPTS", "financials.months", "Нет операционных поступлений для оценки устойчивого денежного потока")}
@@ -151,7 +140,7 @@ func Normalize(in Input) (FinancialSnapshot, []Issue) {
 		delayed = nextDelayed
 		stress := stressedReceipts - scale(*m.VariableCosts, 9000) - *m.FixedCosts - *m.Taxes - *m.Maintenance - *m.OwnerDrawings
 		period := future.Format("2006-01")
-		row := CashMonth{Period: period, CFADSKopecks: base, ReceiptsKopecks: *m.Receipts, ExistingDebtKopecks: debts[period], Quality: "PROJECTED", EvidenceRefs: []string{m.Provenance.SourceRef, f.Provenance.SourceRef}}
+		row := CashMonth{Period: period, CFADSKopecks: base, ReceiptsKopecks: *m.Receipts, ExistingDebtKopecks: debts[period], Quality: "PROJECTED", EvidenceRefs: append(append([]string(nil), monthRefs[m.Period]...), f.Provenance.SourceRef)}
 		baseCash += base - debts[period]
 		row.ClosingCashKopecks = baseCash
 		s.Base = append(s.Base, row)
