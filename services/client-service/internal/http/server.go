@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/documentdelivery"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/generated"
 	assistanceapi "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/generated/assistance"
@@ -118,6 +119,7 @@ func New(params Params) http.Handler {
 	})
 	router := chi.NewRouter()
 	router.Use(telemetry.CaptureRoute)
+	router.Use(documentdelivery.Preference)
 	handler := generated.HandlerWithOptions(strictHandler, generated.ChiServerOptions{BaseRouter: router, ErrorHandlerFunc: requestErrorHandler})
 	if params.Assistance != nil {
 		assistanceapi.HandlerWithOptions(params.Assistance, assistanceapi.ChiServerOptions{BaseRouter: router, ErrorHandlerFunc: requestErrorHandler})

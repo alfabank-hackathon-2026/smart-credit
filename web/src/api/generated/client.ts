@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * Скачать оригинал документа отправленной заявки
-         * @description Требует Bearer JWT с ролью ANALYST или ADMIN. Документ должен принадлежать указанной заявке; заявка должна иметь submitted_at и не быть DRAFT. Возвращает исходные байты с Content-Type формата файла, без storage_key. Отсутствующий документ, несовпадающая заявка, черновик или отсутствующий файл в хранилище возвращают 404 DOCUMENT_NOT_FOUND.
+         * @description PDF выдаётся с application/pdf и безопасным Content-Disposition inline; download=true переключает на attachment. Исторические форматы сохранены. Требует Bearer JWT с ролью ANALYST или ADMIN. Документ должен принадлежать указанной заявке; заявка должна иметь submitted_at и не быть DRAFT. Возвращает исходные байты с Content-Type формата файла, без storage_key. Отсутствующий документ, несовпадающая заявка, черновик или отсутствующий файл в хранилище возвращают 404 DOCUMENT_NOT_FOUND.
          */
         get: operations["getInternalApplicationDocumentContent"];
         put?: never;
@@ -33,7 +33,7 @@ export interface paths {
         };
         /**
          * Скачать оригинал документа своей заявки
-         * @description Требует роль CLIENT. org_id берётся из JWT; документ доступен только владельцу заявки, включая черновик. Сбой S3 возвращает 503; bucket/key не публикуются.
+         * @description PDF выдаётся с application/pdf и безопасным Content-Disposition inline; download=true переключает на attachment. Исторические форматы сохранены. Требует роль CLIENT. org_id берётся из JWT; документ доступен только владельцу заявки, включая черновик. Сбой S3 возвращает 503; bucket/key не публикуются.
          */
         get: operations["getApplicationDocumentContent"];
         put?: never;
@@ -726,7 +726,10 @@ export type $defs = Record<string, never>;
 export interface operations {
     getInternalApplicationDocumentContent: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description true — скачать как attachment; по умолчанию PDF открывается inline. */
+                download?: boolean;
+            };
             header?: never;
             path: {
                 application_id: components["parameters"]["ApplicationId"];
@@ -745,6 +748,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/pdf": string;
                     "*/*": string;
                 };
             };
@@ -766,7 +770,10 @@ export interface operations {
     };
     getApplicationDocumentContent: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description true — скачать как attachment; по умолчанию PDF открывается inline. */
+                download?: boolean;
+            };
             header?: never;
             path: {
                 application_id: components["parameters"]["ApplicationId"];
@@ -785,6 +792,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/pdf": string;
                     "*/*": string;
                 };
             };

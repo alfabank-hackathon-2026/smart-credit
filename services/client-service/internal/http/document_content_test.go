@@ -54,8 +54,10 @@ func TestInternalDocumentContentHTTP(t *testing.T) {
 		status     int
 		code       string
 		called     bool
+		download   bool
 	}{
 		{name: "analyst", role: "ANALYST", header: "Bearer test", status: 200, called: true},
+		{name: "analyst download", role: "ANALYST", header: "Bearer test", status: 200, called: true, download: true},
 		{name: "admin", role: "ADMIN", header: "bearer test", status: 200, called: true},
 		{name: "client", role: "CLIENT", header: "Bearer test", status: 403, code: "FORBIDDEN"},
 		{name: "unknown role", role: "OTHER", header: "Bearer test", status: 403, code: "FORBIDDEN"},
@@ -100,6 +102,9 @@ func TestInternalDocumentContentHTTP(t *testing.T) {
 				docID = documentID.String()
 			}
 			request := httptest.NewRequest(http.MethodGet, "/internal/client/applications/"+appID+"/documents/"+docID+"/content", nil)
+			if tc.download {
+				request.URL.RawQuery = "download=true"
+			}
 			request.Header.Set("Authorization", tc.header)
 			recorder := httptest.NewRecorder()
 			handler.ServeHTTP(recorder, request)
@@ -114,7 +119,11 @@ func TestInternalDocumentContentHTTP(t *testing.T) {
 					t.Fatal("original bytes or content headers changed")
 				}
 				disposition, params, err := mime.ParseMediaType(recorder.Header().Get("Content-Disposition"))
-				if err != nil || disposition != "attachment" || params["filename"] != "Выписка.pdf" || recorder.Header().Get("Cache-Control") != "no-store" || recorder.Header().Get("X-Content-Type-Options") != "nosniff" {
+				want := "inline"
+				if tc.download {
+					want = "attachment"
+				}
+				if err != nil || disposition != want || params["filename"] != "Выписка.pdf" || recorder.Header().Get("Cache-Control") != "private, no-store" || recorder.Header().Get("X-Content-Type-Options") != "nosniff" {
 					t.Fatalf("download headers=%v, err=%v", recorder.Header(), err)
 				}
 				return

@@ -23,7 +23,7 @@ func TestDocumentContentTypes(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			recorder := httptest.NewRecorder()
-			response := documentResponse{model.DocumentContent{FileName: tc.name, Content: []byte{0, 0xff, 10}}}
+			response := documentResponse{DocumentContent: model.DocumentContent{FileName: tc.name, Content: []byte{0, 0xff, 10}}}
 			if err := response.VisitGetInternalApplicationDocumentContentResponse(recorder); err != nil {
 				t.Fatal(err)
 			}

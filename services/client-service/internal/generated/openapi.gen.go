@@ -179,6 +179,12 @@ type AddApplicationDocumentParams struct {
 	IdempotencyKey externalRef0.IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// GetApplicationDocumentContentParams defines parameters for GetApplicationDocumentContent.
+type GetApplicationDocumentContentParams struct {
+	// Download true — скачать как attachment; по умолчанию PDF открывается inline.
+	Download *bool `form:"download,omitempty" json:"download,omitempty"`
+}
+
 // ProvideInfoParams defines parameters for ProvideInfo.
 type ProvideInfoParams struct {
 	// IdempotencyKey UUID действия. Повтор с другим телом возвращает 409.
@@ -218,6 +224,12 @@ type UpdateCompanyParams struct {
 // ListClientProductsParams defines parameters for ListClientProducts.
 type ListClientProductsParams struct {
 	Purpose *externalRef0.PurposeTag `form:"purpose,omitempty" json:"purpose,omitempty"`
+}
+
+// GetInternalApplicationDocumentContentParams defines parameters for GetInternalApplicationDocumentContent.
+type GetInternalApplicationDocumentContentParams struct {
+	// Download true — скачать как attachment; по умолчанию PDF открывается inline.
+	Download *bool `form:"download,omitempty" json:"download,omitempty"`
 }
 
 // CreateApplicationJSONRequestBody defines body for CreateApplication for application/json ContentType.
@@ -272,7 +284,7 @@ type ServerInterface interface {
 	AddApplicationDocument(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, params AddApplicationDocumentParams)
 	// GetApplicationDocumentContent Скачать оригинал документа своей заявки
 	// (GET /client/applications/{application_id}/documents/{document_id}/content)
-	GetApplicationDocumentContent(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id)
+	GetApplicationDocumentContent(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id, params GetApplicationDocumentContentParams)
 	// ProvideInfo Ответить на актуальный запрос банка
 	// (POST /client/applications/{application_id}/info)
 	ProvideInfo(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, params ProvideInfoParams)
@@ -308,7 +320,7 @@ type ServerInterface interface {
 	ClientHealth(w http.ResponseWriter, r *http.Request)
 	// GetInternalApplicationDocumentContent Скачать оригинал документа отправленной заявки
 	// (GET /internal/client/applications/{application_id}/documents/{document_id}/content)
-	GetInternalApplicationDocumentContent(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id)
+	GetInternalApplicationDocumentContent(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id, params GetInternalApplicationDocumentContentParams)
 	// ClientReady Готовность обслуживать запросы, включая client_db
 	// (GET /readyz)
 	ClientReady(w http.ResponseWriter, r *http.Request)
@@ -362,7 +374,7 @@ func (_ Unimplemented) AddApplicationDocument(w http.ResponseWriter, r *http.Req
 
 // GetApplicationDocumentContent Скачать оригинал документа своей заявки
 // (GET /client/applications/{application_id}/documents/{document_id}/content)
-func (_ Unimplemented) GetApplicationDocumentContent(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id) {
+func (_ Unimplemented) GetApplicationDocumentContent(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id, params GetApplicationDocumentContentParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -434,7 +446,7 @@ func (_ Unimplemented) ClientHealth(w http.ResponseWriter, r *http.Request) {
 
 // GetInternalApplicationDocumentContent Скачать оригинал документа отправленной заявки
 // (GET /internal/client/applications/{application_id}/documents/{document_id}/content)
-func (_ Unimplemented) GetInternalApplicationDocumentContent(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id) {
+func (_ Unimplemented) GetInternalApplicationDocumentContent(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id, params GetInternalApplicationDocumentContentParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -823,8 +835,24 @@ func (siw *ServerInterfaceWrapper) GetApplicationDocumentContent(w http.Response
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetApplicationDocumentContentParams
+
+	// ------------- Optional query parameter "download" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "download", r.URL.Query(), &params.Download, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "download"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "download", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetApplicationDocumentContent(w, r, applicationId, documentId)
+		siw.Handler.GetApplicationDocumentContent(w, r, applicationId, documentId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1282,8 +1310,24 @@ func (siw *ServerInterfaceWrapper) GetInternalApplicationDocumentContent(w http.
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetInternalApplicationDocumentContentParams
+
+	// ------------- Optional query parameter "download" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "download", r.URL.Query(), &params.Download, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "download"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "download", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetInternalApplicationDocumentContent(w, r, applicationId, documentId)
+		siw.Handler.GetInternalApplicationDocumentContent(w, r, applicationId, documentId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2134,6 +2178,7 @@ func (response AddApplicationDocument503ApplicationProblemPlusJSONResponse) Visi
 type GetApplicationDocumentContentRequestObject struct {
 	ApplicationId externalRef0.ApplicationId `json:"application_id"`
 	DocumentId    externalRef0.Id            `json:"document_id"`
+	Params        GetApplicationDocumentContentParams
 }
 
 type GetApplicationDocumentContentResponseObject interface {
@@ -2156,6 +2201,36 @@ type GetApplicationDocumentContent200AsteriskResponse struct {
 func (response GetApplicationDocumentContent200AsteriskResponse) VisitGetApplicationDocumentContentResponse(w http.ResponseWriter) error {
 
 	w.Header().Set("Content-Type", response.ContentType)
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	if response.Headers.ContentDisposition != nil {
+		w.Header().Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	if response.Headers.XContentTypeOptions != nil {
+		w.Header().Set("X-Content-Type-Options", fmt.Sprint(*response.Headers.XContentTypeOptions))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetApplicationDocumentContent200ApplicationpdfResponse struct {
+	Body          io.Reader
+	Headers       GetApplicationDocumentContent200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetApplicationDocumentContent200ApplicationpdfResponse) VisitGetApplicationDocumentContentResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/pdf")
 	if response.ContentLength != 0 {
 		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
 	}
@@ -2927,6 +3002,7 @@ func (response ClientHealth204Response) VisitClientHealthResponse(w http.Respons
 type GetInternalApplicationDocumentContentRequestObject struct {
 	ApplicationId externalRef0.ApplicationId `json:"application_id"`
 	DocumentId    externalRef0.Id            `json:"document_id"`
+	Params        GetInternalApplicationDocumentContentParams
 }
 
 type GetInternalApplicationDocumentContentResponseObject interface {
@@ -2949,6 +3025,36 @@ type GetInternalApplicationDocumentContent200AsteriskResponse struct {
 func (response GetInternalApplicationDocumentContent200AsteriskResponse) VisitGetInternalApplicationDocumentContentResponse(w http.ResponseWriter) error {
 
 	w.Header().Set("Content-Type", response.ContentType)
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	if response.Headers.ContentDisposition != nil {
+		w.Header().Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	if response.Headers.XContentTypeOptions != nil {
+		w.Header().Set("X-Content-Type-Options", fmt.Sprint(*response.Headers.XContentTypeOptions))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetInternalApplicationDocumentContent200ApplicationpdfResponse struct {
+	Body          io.Reader
+	Headers       GetInternalApplicationDocumentContent200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetInternalApplicationDocumentContent200ApplicationpdfResponse) VisitGetInternalApplicationDocumentContentResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/pdf")
 	if response.ContentLength != 0 {
 		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
 	}
@@ -3411,11 +3517,12 @@ func (sh *strictHandler) AddApplicationDocument(w http.ResponseWriter, r *http.R
 }
 
 // GetApplicationDocumentContent operation middleware
-func (sh *strictHandler) GetApplicationDocumentContent(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id) {
+func (sh *strictHandler) GetApplicationDocumentContent(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id, params GetApplicationDocumentContentParams) {
 	var request GetApplicationDocumentContentRequestObject
 
 	request.ApplicationId = applicationId
 	request.DocumentId = documentId
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.GetApplicationDocumentContent(ctx, request.(GetApplicationDocumentContentRequestObject))
@@ -3760,11 +3867,12 @@ func (sh *strictHandler) ClientHealth(w http.ResponseWriter, r *http.Request) {
 }
 
 // GetInternalApplicationDocumentContent operation middleware
-func (sh *strictHandler) GetInternalApplicationDocumentContent(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id) {
+func (sh *strictHandler) GetInternalApplicationDocumentContent(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id, params GetInternalApplicationDocumentContentParams) {
 	var request GetInternalApplicationDocumentContentRequestObject
 
 	request.ApplicationId = applicationId
 	request.DocumentId = documentId
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.GetInternalApplicationDocumentContent(ctx, request.(GetInternalApplicationDocumentContentRequestObject))

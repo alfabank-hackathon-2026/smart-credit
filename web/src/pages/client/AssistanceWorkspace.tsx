@@ -12,6 +12,8 @@ import { assistanceHistoryLabel, documentLabel, purposeLabel, purposeOrder, lega
 import { productName } from "../../lib/presentation";
 import { etag, useIntents, usePolling } from "../../lib/util";
 import { MAX_COMPARISON } from "../agent/agentWorkflow";
+import { DocumentViewer } from "../../components/DocumentViewer";
+import { DocumentRequests } from "./DocumentRequests";
 import { AssistanceDocumentUpload } from "./AssistanceDocumentUpload";
 import { ReturnForm } from "./ReturnForm";
 import { CreditRequestEditor } from "./CreditRequest";
@@ -21,7 +23,7 @@ import { AssistanceNeedForm, NeedSummary } from "./AssistanceNeedForm";
 
 type S = components["schemas"];
 type Workspace = S["Workspace"];
-type Mutation = (operation: "need" | "recommendations" | "recommendation-review" | "packages" | "package-review" | "complete", version: number, body?: S["CreateNeed"] | S["RecommendationInput"] | S["RecommendationReview"] | S["PackageInput"] | S["PackageReview"]) => Promise<void>;
+type Mutation = (operation: "need" | "recommendations" | "recommendation-review" | "packages" | "package-review" | "complete" | "document-requests" | "document-review", version: number, body?: S["CreateNeed"] | S["RecommendationInput"] | S["RecommendationReview"] | S["PackageInput"] | S["PackageReview"] | S["DocumentRequestInput"] | S["DocumentReview"]) => Promise<void>;
 const status = { AWAITING_CLIENT: "Ожидает подтверждения", ACCEPTED: "Выбор подтверждён", REJECTED: "Возвращено агенту", STALE: "Устарело — нужна новая версия", CANCELLED: "Отменено", APPLIED: "Изменения подтверждены" };
 const publicBase = "/client/assistances/{assistance_id}/workspace";
 const agentBase = "/agent/assignments/{assignment_id}/workspace";
@@ -64,6 +66,8 @@ function WorkspaceContents({ id, agent }: { id: string; agent: boolean }) {
         await intents(identity).send(async (key) => {
           const params = { path, header: { "Idempotency-Key": key, "If-Match": etag(version) } };
           switch (operation) {
+            case "document-requests": return call(workflowApi.POST("/agent/assignments/{assignment_id}/workspace/document-requests", { params, body: body as S["DocumentRequestInput"] }));
+            case "document-review": return call(workflowApi.POST("/agent/assignments/{assignment_id}/workspace/document-review", { params, body: body as S["DocumentReview"] }));
             case "need": return call(workflowApi.PUT("/client/assistances/{assistance_id}/workspace/need", { params, body: body as S["CreateNeed"] }));
             case "recommendations": return call(workflowApi.POST("/agent/assignments/{assignment_id}/workspace/recommendations", { params, body: body as S["RecommendationInput"] }));
             case "recommendation-review": return call(workflowApi.POST("/client/assistances/{assistance_id}/workspace/recommendation-review", { params, body: body as S["RecommendationReview"] }));
@@ -79,13 +83,8 @@ function WorkspaceContents({ id, agent }: { id: string; agent: boolean }) {
       await load();
     });
   };
-  async function download(document: S["DocumentMetadata"]) {
-    await action.run(async () => {
-      const blob = await call(workflowApi.GET(agent ? "/agent/assignments/{assignment_id}/workspace/documents/{document_id}" : "/client/assistances/{assistance_id}/workspace/documents/{document_id}", { params: { path: { ...path, document_id: document.id } }, parseAs: "blob" }));
-      const url = URL.createObjectURL(blob);
-      const anchor = window.document.createElement("a"); anchor.href = url; anchor.download = document.file_name; anchor.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    });
+  async function loadDocument(document: S["DocumentMetadata"], download: boolean) {
+    return call(workflowApi.GET(agent ? "/agent/assignments/{assignment_id}/workspace/documents/{document_id}" : "/client/assistances/{assistance_id}/workspace/documents/{document_id}", { params: { path: { ...path, document_id: document.id }, query: { download } }, parseAs: "blob" }));
   }
   const profileIssue = [error, action.error].some(failure => failure instanceof ApiError &&
     ["COMPANY_NOT_FOUND", "INVALID_PROFILE", "INVALID_COMPANY_PROFILE"].includes(failure.code ?? ""));
@@ -114,10 +113,11 @@ function WorkspaceContents({ id, agent }: { id: string; agent: boolean }) {
       {!agent && active && !workspace.application && <button className="btn btn-quiet" disabled={busy} onClick={() => void mutate("complete", workspace.assistance.request_version)}>Завершить подбор без заявки</button>}
     </section>
     {agent && (!app || app.status === "DRAFT" && !app.pending_action) && <RecommendationForm key={`${workspace.need.need_version}:${workspace.profile_version}`} workspace={workspace} busy={busy} mutate={mutate} />}
+    <DocumentRequests workspace={workspace} agent={agent} id={id} busy={busy} mutate={mutate} reload={load} />
     {agent && editable && <PackageEditor key={app.id} workspace={workspace} busy={busy} mutate={mutate} />}
     {!!workspace.history?.length && <details className="panel"><summary>История сопровождения</summary>{workspace.history.map((entry)=><p key={entry.stage+":"+entry.resource_id}>{dateTime(entry.occurred_at)} · {assistanceHistoryLabel[entry.stage]}</p>)}</details>}
     {(app?.documents.length || workspace.prepared_documents.length || (agent && editable)) ? <section className="panel"><h2>Документы</h2>
-      {[...(workspace.application?.documents ?? []), ...workspace.prepared_documents].map((document) => <p key={document.id}><button className="btn btn-quiet" disabled={busy} onClick={() => void download(document)}>{document.file_name}</button> · {documentLabel[document.document_type]}{workspace.prepared_documents.some((d) => d.id === document.id) && " · Подготовлен агентом, ещё не применён"}</p>)}
+      {[...(workspace.application?.documents ?? []), ...workspace.prepared_documents].map((document) => <p key={document.id}><DocumentViewer name={document.file_name} disabled={busy} load={download => loadDocument(document, download)} /> · {documentLabel[document.document_type]}{workspace.prepared_documents.some((d) => d.id === document.id) && " · Ещё не применён к заявке"}</p>)}
       {agent && editable && <AssistanceDocumentUpload key={`${app.id}:${app.info_request?.id ?? ""}`} disabled={busy} id={id} workspace={workspace} reload={load} />}
     </section> : null}
   </div>;
@@ -305,6 +305,7 @@ function PackageForm({ workspace: w, busy, mutate, onEdit }: PackageProps & { on
   const [purpose, setPurpose] = useState<S["PurposeTag"] | "">(source?.purpose ?? "");
   const [description, setDescription] = useState(app.form?.purpose_description ?? app.draft_fields?.purpose_description ?? "");
   const [documents, setDocuments] = useState<string[]>([]);
+  const [bindings, setBindings] = useState<Record<string, S["DocumentBinding"]>>({});
   const [editFinancial, setEditFinancial] = useState(false);
   const [credit, setCredit] = useState<S["CreditRequest"]>();
   const [creditValid, setCreditValid] = useState(true);
@@ -332,7 +333,9 @@ function PackageForm({ workspace: w, busy, mutate, onEdit }: PackageProps & { on
   const minTerm = product?.min_term_months ?? 1;
   const termError = term && (!/^\d+$/.test(term) || Number(term) < minTerm || Number(term) > maxTerm)
     ? `Укажите срок от ${minTerm} до ${months(maxTerm)}.` : undefined;
-  const attachmentOptions = [...app.documents, ...w.prepared_documents];
+  const requested = (w.document_requests ?? []).flatMap(request => request.items.flatMap(item => item.documents.map(document => ({ id: document.id, accepted: item.status === "ACCEPTED" && item.documents.at(-1)?.id === document.id }))));
+  const attachmentOptions = [...app.documents, ...w.prepared_documents.filter(document => !requested.some(item => item.id === document.id) || requested.some(item => item.id === document.id && item.accepted))];
+  const bindingRequirements = (info ? app.info_request?.requirements : app.requirements_plan?.items)?.filter(item => item.kind === "DOCUMENT") ?? [];
   const selectedDocuments = [...new Set([...documents, ...(credit?.securities.flatMap(security => security.document_ids) ?? [])])];
   const lostAttachment = selectedDocuments.some(id => !attachmentOptions.some(doc => doc.id === id));
   const profileFields = (app.info_request?.requirements ?? []).map(r => r.field_path).filter(isCompanyReplyField);
@@ -371,6 +374,7 @@ function PackageForm({ workspace: w, busy, mutate, onEdit }: PackageProps & { on
           } }),
         },
         document_ids: selectedDocuments,
+        document_bindings: selectedDocuments.flatMap(id => bindings[id] ? [bindings[id]] : []),
       });
     }}>
       <div className="form-grid">
@@ -393,11 +397,16 @@ function PackageForm({ workspace: w, busy, mutate, onEdit }: PackageProps & { on
         product={product ?? null} request={source?.credit_request} documents={attachmentOptions}
         onChange={(value, valid) => { onEdit(); setCredit(value); setCreditValid(valid); }} />}
       {attachmentOptions.length > 0 && <fieldset><legend>Документы для пакета</legend>
-        {attachmentOptions.map(document => <label className="check" key={document.id}>
+        {attachmentOptions.map(document => <div key={document.id}><label className="check">
           <input type="checkbox" checked={selectedDocuments.includes(document.id)} disabled={credit?.securities.some(security => security.document_ids.includes(document.id))}
             onChange={e => setDocuments(e.target.checked ? [...documents, document.id] : documents.filter(id => id !== document.id))} />
           {document.file_name} · {documentLabel[document.document_type]}
-        </label>)}
+        </label>
+          {selectedDocuments.includes(document.id) && w.prepared_documents.some(d => d.id === document.id) && requested.some(d => d.id === document.id) && bindingRequirements.length > 0 && <Field label="Требование для файла" htmlFor={`binding-${document.id}`}><Select id={`binding-${document.id}`} value={bindings[document.id]?.requirement_id ?? document.requirement_id ?? ""} onChange={event => {
+            const requirement = bindingRequirements.find(r => r.id === event.target.value);
+            setBindings(previous => { const next = { ...previous }; if (requirement) next[document.id] = { document_id: document.id, requirement_id: requirement.id, ...(requirement.period && { coverage_period: requirement.period }) }; else delete next[document.id]; return next; });
+          }}><option value="">Из метаданных загрузки</option>{bindingRequirements.filter(r => r.accepted_document_types.includes(document.document_type)).map(r => <option key={r.id} value={r.id}>{r.label}</option>)}</Select></Field>}
+        </div>)}
       </fieldset>}
       {lostAttachment && <div className="note note-warn">Один из выбранных документов больше недоступен. Обновите документы обеспечения или загрузите файл заново.
         <button type="button" className="btn btn-quiet" onClick={() => setDocuments(documents.filter(id => attachmentOptions.some(doc => doc.id === id)))}>Убрать недоступные вложения</button>

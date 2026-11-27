@@ -21,6 +21,11 @@ type WorkflowCommand struct {
 	RecommendationReview *flow.RecommendationReview
 	Package              *flow.PackageInput
 	PackageReview        *flow.PackageReview
+	DocumentRequest      *DocumentRequestInput
+	DocumentReview       *DocumentReview
+	DocumentRequestID    uuid.UUID
+	DocumentItemID       uuid.UUID
+	DocumentBindings     []DocumentBinding
 }
 
 type WorkflowWorkspace struct {
@@ -28,6 +33,7 @@ type WorkflowWorkspace struct {
 	// Include the service's catalog explanation alongside the recommendation.
 	Recommendation      *WorkflowRecommendation `json:"recommendation,omitempty"`
 	RecommendationCheck *RecommendationCheck    `json:"recommendation_check,omitempty"`
+	DocumentRequests    []DocumentRequest       `json:"document_requests"`
 }
 
 type WorkflowRecommendation struct {

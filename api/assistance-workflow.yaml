@@ -629,9 +629,15 @@
         "operationId": "ClientReadDocument",
         "responses": {
           "200": {
-            "description": "Документ",
+            "description": "Исходный файл; PDF — application/pdf и inline, download=true — attachment. Исторические форматы читаются без конвертации. Приватный ответ no-store, nosniff, безопасное имя. Range не требуется при лимите 5 MiB; возвращается весь файл.",
             "content": {
               "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/pdf": {
                 "schema": {
                   "type": "string",
                   "format": "binary"
@@ -639,7 +645,18 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "download",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "true — attachment; по умолчанию PDF возвращается inline. Авторизация обязательна."
+          }
+        ]
       }
     },
     "/internal/client/assistances/{assistance_id}/workspace": {
@@ -1087,9 +1104,15 @@
         "operationId": "InternalReadDocument",
         "responses": {
           "200": {
-            "description": "Документ",
+            "description": "Исходный файл; PDF — application/pdf и inline, download=true — attachment. Исторические форматы читаются без конвертации. Приватный ответ no-store, nosniff, безопасное имя. Range не требуется при лимите 5 MiB; возвращается весь файл.",
             "content": {
               "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/pdf": {
                 "schema": {
                   "type": "string",
                   "format": "binary"
@@ -1097,7 +1120,18 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "download",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "true — attachment; по умолчанию PDF возвращается inline. Авторизация обязательна."
+          }
+        ]
       }
     },
     "/agent/assignments/{assignment_id}/workspace": {
@@ -1545,9 +1579,15 @@
         "operationId": "AgentReadDocument",
         "responses": {
           "200": {
-            "description": "Документ",
+            "description": "Исходный файл; PDF — application/pdf и inline, download=true — attachment. Исторические форматы читаются без конвертации. Приватный ответ no-store, nosniff, безопасное имя. Range не требуется при лимите 5 MiB; возвращается весь файл.",
             "content": {
               "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/pdf": {
                 "schema": {
                   "type": "string",
                   "format": "binary"
@@ -1555,7 +1595,605 @@
               }
             }
           }
+        },
+        "parameters": [
+          {
+            "name": "download",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "true — attachment; по умолчанию PDF возвращается inline. Авторизация обязательна."
+          }
+        ]
+      }
+    },
+    "/internal/client/assistances/{assistance_id}/workspace/document-requests": {
+      "parameters": [
+        {
+          "name": "assistance_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
         }
+      ],
+      "post": {
+        "operationId": "InternalRequestDocuments",
+        "parameters": [
+          {
+            "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "./common.yaml#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Актуальный результат. ETag относится к изменяемому объекту.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workspace"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "./common.yaml#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "./common.yaml#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "./common.yaml#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "./common.yaml#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "./common.yaml#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "./common.yaml#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "./common.yaml#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentRequestInput"
+              }
+            }
+          }
+        },
+        "description": "Требуется действующее назначение и разрешение. If-Match: версия сопровождения для создания запроса; версия запроса документов для проверки. Idempotency-Key обязателен. Проверка файла агентом не подтверждает передачу в банк. Ответ: workspace; ETag — версия запроса документов."
+      }
+    },
+    "/internal/client/assistances/{assistance_id}/workspace/document-review": {
+      "parameters": [
+        {
+          "name": "assistance_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "InternalReviewDocument",
+        "parameters": [
+          {
+            "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "./common.yaml#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Актуальный результат. ETag относится к изменяемому объекту.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workspace"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "./common.yaml#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "./common.yaml#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "./common.yaml#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "./common.yaml#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "./common.yaml#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "./common.yaml#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "./common.yaml#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentReview"
+              }
+            }
+          }
+        },
+        "description": "Требуется действующее назначение и разрешение. If-Match: версия сопровождения для создания запроса; версия запроса документов для проверки. Idempotency-Key обязателен. Проверка файла агентом не подтверждает передачу в банк. Ответ: workspace; ETag — версия запроса документов."
+      }
+    },
+    "/agent/assignments/{assignment_id}/workspace/document-requests": {
+      "parameters": [
+        {
+          "name": "assignment_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "AgentRequestDocuments",
+        "parameters": [
+          {
+            "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "./common.yaml#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Актуальный результат. ETag относится к изменяемому объекту.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workspace"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "./common.yaml#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "./common.yaml#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "./common.yaml#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "./common.yaml#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "./common.yaml#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "./common.yaml#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "./common.yaml#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentRequestInput"
+              }
+            }
+          }
+        },
+        "description": "Требуется действующее назначение и разрешение. If-Match: версия сопровождения для создания запроса; версия запроса документов для проверки. Idempotency-Key обязателен. Проверка файла агентом не подтверждает передачу в банк. Ответ: workspace; ETag — версия запроса документов."
+      }
+    },
+    "/agent/assignments/{assignment_id}/workspace/document-review": {
+      "parameters": [
+        {
+          "name": "assignment_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "AgentReviewDocument",
+        "parameters": [
+          {
+            "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "./common.yaml#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Актуальный результат. ETag относится к изменяемому объекту.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workspace"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "./common.yaml#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "./common.yaml#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "./common.yaml#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "./common.yaml#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "./common.yaml#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "./common.yaml#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "./common.yaml#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentReview"
+              }
+            }
+          }
+        },
+        "description": "Требуется действующее назначение и разрешение. If-Match: версия сопровождения для создания запроса; версия запроса документов для проверки. Idempotency-Key обязателен. Проверка файла агентом не подтверждает передачу в банк. Ответ: workspace; ETag — версия запроса документов."
+      }
+    },
+    "/client/assistances/{assistance_id}/workspace/document-requests/{request_id}/items/{item_id}/documents": {
+      "parameters": [
+        {
+          "name": "assistance_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "request_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "item_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "ClientUploadRequestedDocument",
+        "responses": {
+          "200": {
+            "description": "Документ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./common.yaml#/components/schemas/DocumentMetadata"
+                }
+              }
+            },
+            "headers": {}
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "./common.yaml#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "document_type": {
+                    "$ref": "./common.yaml#/components/schemas/DocumentType"
+                  },
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "requirement_id": {
+                    "type": "string"
+                  },
+                  "coverage_from": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "coverage_to": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                },
+                "required": [
+                  "document_type",
+                  "file"
+                ]
+              }
+            }
+          }
+        },
+        "description": "Загрузка к конкретному требованию, включая сопровождение без application_id. Только исходный PDF, не более 5 MiB; проверяются сигнатура, версия и EOF. Multipart: file, document_type и при наличии requirement_id, coverage_from/coverage_to (YYYY-MM-DD); тип/требование/период должны соответствовать запросу. If-Match — версия запроса документов; После загрузки перечитайте workspace для актуальной версии запроса. Повтор с тем же ключом возвращает тот же ID. Замена разрешена после возврата агентом либо истечения срока. Каждая замена создаёт новый ID и объект. В банк файл не отправляется. Временное хранение 24 часа; после закрытия сопровождения неподтверждённые объекты очищаются."
       }
     }
   },
@@ -1767,6 +2405,13 @@
               "format": "uuid"
             },
             "maxItems": 100
+          },
+          "document_bindings": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/DocumentBinding"
+            }
           }
         },
         "required": [
@@ -1953,6 +2598,12 @@
           "recommendation_check": {
             "description": "Проверка текущей потребности по каталогу. Доступна назначенному агенту.",
             "$ref": "#/components/schemas/RecommendationCheck"
+          },
+          "document_requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentRequest"
+            }
           }
         },
         "required": [
@@ -1961,7 +2612,8 @@
           "profile",
           "profile_version",
           "products",
-          "prepared_documents"
+          "prepared_documents",
+          "document_requests"
         ]
       },
       "RecommendationLimitation": {
@@ -2076,6 +2728,212 @@
           "code",
           "trace_id"
         ]
+      },
+      "DocumentRequirementInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "document_type",
+          "description"
+        ],
+        "properties": {
+          "document_type": {
+            "$ref": "./common.yaml#/components/schemas/DocumentType"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "requirement_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "coverage_period": {
+            "$ref": "./common.yaml#/components/schemas/DatePeriod"
+          }
+        }
+      },
+      "DocumentRequestInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "bank_request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/DocumentRequirementInput"
+            }
+          }
+        }
+      },
+      "DocumentRequirement": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "document_type",
+          "description",
+          "status",
+          "documents"
+        ],
+        "properties": {
+          "document_type": {
+            "$ref": "./common.yaml#/components/schemas/DocumentType"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "requirement_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "coverage_period": {
+            "$ref": "./common.yaml#/components/schemas/DatePeriod"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "REQUESTED",
+              "UPLOADED",
+              "ACCEPTED",
+              "REJECTED",
+              "EXPIRED",
+              "CANCELLED",
+              "STALE"
+            ],
+            "description": "ACCEPTED означает принятие агентом для подготовки пакета, не подтверждает подлинность файла и не означает передачу в банк."
+          },
+          "reason": {
+            "type": "string"
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "./common.yaml#/components/schemas/DocumentMetadata"
+            }
+          }
+        }
+      },
+      "DocumentRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "assistance_id",
+          "grant_id",
+          "version",
+          "created_at",
+          "items"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assistance_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "grant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "bank_request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentRequirement"
+            }
+          }
+        }
+      },
+      "DocumentReview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "request_id",
+          "item_id",
+          "document_id",
+          "decision"
+        ],
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "item_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "document_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "ACCEPTED",
+              "REJECTED"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "Обязательна непустая причина при REJECTED."
+          }
+        }
+      },
+      "DocumentBinding": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "document_id",
+          "requirement_id"
+        ],
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "requirement_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "coverage_period": {
+            "$ref": "./common.yaml#/components/schemas/DatePeriod"
+          }
+        },
+        "description": "Привязка принятого, ещё не применённого документа запроса к актуальному требованию продукта. Исходные байты, ID, SHA и метаданные загрузки не меняются; привязка фиксируется в documents пакета. Период не может выходить за известный исходный период. Уже применённые документы не перепривязываются."
       }
     },
     "securitySchemes": {

@@ -175,6 +175,9 @@ func (r *Repository) Submit(ctx context.Context, params model.SubmitApplicationP
 		return model.Application{}, fmt.Errorf("save application submitted outbox event: %w", err)
 	}
 
+	if err := markDocumentTransfers(ctx, tx, snapshot.documents); err != nil {
+		return model.Application{}, err
+	}
 	responseBody, err := json.Marshal(application)
 	if err != nil {
 		return model.Application{}, fmt.Errorf("encode submission idempotency response: %w", err)
