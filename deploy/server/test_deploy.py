@@ -13,6 +13,20 @@ import deploy
 
 
 class ArchiveTests(unittest.TestCase):
+    def test_default_model_rpc_and_delivery_budgets_are_nested(self):
+        repo = Path(__file__).resolve().parents[2]
+        defaults = deploy.read_env(repo / ".env.example")
+        seconds = lambda key: float(defaults[key].removesuffix("s"))
+        self.assertEqual(seconds("ASSISTANT_HELP_TIMEOUT"), 70)
+        self.assertEqual(seconds("BANK_ASSISTANT_TIMEOUT"), 70)
+        for key in ("BANK_HTTP_WRITE_TIMEOUT", "CLIENT_HTTP_WRITE_TIMEOUT"):
+            self.assertGreater(seconds(key), seconds("ASSISTANT_HELP_TIMEOUT"))
+            self.assertEqual(seconds(key), 90)
+        for name in ("web", "client", "backoffice"):
+            config = (repo / "deploy/nginx" / (name + ".conf")).read_text()
+            self.assertIn("proxy_read_timeout 95s;", config)
+
+
     def test_prepare_renders_separate_gateways_and_keeps_https_forwarding(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -32,8 +46,8 @@ class ArchiveTests(unittest.TestCase):
             server = release / ".server"
             for name in ("client-gateway.conf", "backoffice-gateway.conf", "web.conf"):
                 content = (server / name).read_text()
-                self.assertIn("proxy_read_timeout 65s;", content)
-                self.assertIn("proxy_send_timeout 65s;", content)
+                self.assertIn("proxy_read_timeout 95s;", content)
+                self.assertIn("proxy_send_timeout 95s;", content)
                 self.assertEqual(stat.S_IMODE((server / name).stat().st_mode), 0o644)
             self.assertIn("proxy_set_header X-Forwarded-Proto https;", (server / "web.conf").read_text())
             self.assertFalse((server / "gateway.conf").exists())

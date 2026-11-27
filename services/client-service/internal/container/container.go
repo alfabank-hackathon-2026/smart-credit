@@ -134,7 +134,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 			DB:                      db,
 			Workflow:                workflowhandler.New(workflowcase.New(workflowrepo.New(db, documentStorage)), serviceIdentity, userIdentity),
 			Loans:                   loanhandler.New(loanusecase.New(loanRepository), loanusecase.NewWriter(loanRepository)),
-			Assessment:              assessmenthandler.New(db, cfg.AssistantTarget),
+			Assessment:              assessmenthandler.New(db, cfg.AssistantTarget, applicationRepository.Get),
 			Assistance:              assistancehandler.New(useassistance.New(assistanceRepository)),
 			AssistanceAccess:        assistancehandler.NewAccess(useassistance.NewAccessChecker(assistanceRepository), serviceIdentity, userIdentity),
 			ReadinessTimeout:        cfg.ReadinessTimeout,

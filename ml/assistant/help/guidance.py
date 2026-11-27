@@ -5,7 +5,7 @@ from proto.assistant import help_pb2
 from .purchase import MAX_MONEY, parse_purchase
 
 RULES_VERSION = "rules"
-MODEL_BUDGET_SECONDS = 19.0
+MODEL_BUDGET_SECONDS = 60.0
 CLASSIFY_PROMPT = (
     "Укажи, что обозначают помеченные суммы в описании закупки. "
     "ITEM — отдельный расход на закупку, OTHER — кредит, свои деньги или другой показатель. "

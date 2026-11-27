@@ -31,6 +31,18 @@ export function decodeDraft(value: unknown, now = Date.now()): DraftValues | und
         const entry = raw[key];
         if (entry === null || positiveInteger(entry)) prefs[key] = entry;
       }
+      const need = raw.purchase_need;
+      if (isRecord(need) && positiveInteger(need.total_kopecks) &&
+          (need.mode === undefined || need.mode === "" || need.mode === "STAGED" || need.mode === "ALL_NOW") &&
+          typeof need.confirmed === "boolean" &&
+          (need.required_now_kopecks === undefined || positiveInteger(need.required_now_kopecks) && need.required_now_kopecks <= need.total_kopecks) &&
+          (need.own_funds_kopecks === undefined || typeof need.own_funds_kopecks === "number" && Number.isSafeInteger(need.own_funds_kopecks) && need.own_funds_kopecks >= 0 && need.own_funds_kopecks <= need.total_kopecks) &&
+          !(need.mode === "ALL_NOW" && need.required_now_kopecks !== undefined && need.required_now_kopecks !== need.total_kopecks) &&
+          !(need.mode === "STAGED" && need.required_now_kopecks === need.total_kopecks) &&
+          (!need.confirmed || !!need.mode && need.required_now_kopecks !== undefined && need.own_funds_kopecks !== undefined)) {
+        prefs.purchase_need = { total_kopecks: need.total_kopecks, required_now_kopecks: need.required_now_kopecks as number | undefined,
+          own_funds_kopecks: need.own_funds_kopecks as number | undefined, mode: need.mode as "" | "STAGED" | "ALL_NOW" | undefined, confirmed: need.confirmed };
+      }
       out.pendingPrefs = prefs;
     }
   }

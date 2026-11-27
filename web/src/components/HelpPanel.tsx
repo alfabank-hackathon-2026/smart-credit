@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { assessmentApi } from "../api/http";
 import { ApiError, call, errorMessage } from "../api/problem";
 import { systemMessage } from "../lib/presentation";
@@ -64,13 +64,14 @@ type Prompt = { mode: Mode; label: string; detail: HelpSelectionRequest["detail"
 type Reply = { status: "pending" } | { status: "answered"; response: HelpResponse } | { status: "failed"; message: string };
 type Turn = { id: number; prompt: Prompt; reply: Reply };
 
-function Answer({ response, prompt, busy, onClarify, onOpenProfile }: {
+function Answer({ response, prompt, busy, onClarify, onOpenProfile, audience }: {
+  audience: Props["audience"];
   response: HelpResponse; prompt: Prompt; busy: boolean; onClarify: (id: string, label: string) => void;
   onOpenProfile?: () => void;
 }) {
   function open(kind: string | undefined, id?: string) {
-    if (kind === "ACTION_KIND_OPEN_PROFILE" && onOpenProfile) return onOpenProfile();
     const target = actionTarget(kind, id);
+    if (!target && kind === "ACTION_KIND_OPEN_PROFILE" && onOpenProfile) return onOpenProfile();
     if (target) {
       const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
       const enclosing = target.closest("details");
@@ -86,7 +87,7 @@ function Answer({ response, prompt, busy, onClarify, onOpenProfile }: {
   return <>
     {tidyBlocks(response.blocks ?? []).map(({ block, title }, i) => (
       <div key={i} className="helper-block">
-        {title && <h3>{title}</h3>}
+        {title && (audience === "analyst" || block.kind !== "BLOCK_KIND_LIMITATIONS") && <h3>{title}</h3>}
         {(block.items ?? []).map((item, j) => (
           <p key={item.statement_id ?? j}>{item.text ? systemMessage(item.text) : ""}</p>
         ))}
@@ -105,17 +106,19 @@ function Answer({ response, prompt, busy, onClarify, onOpenProfile }: {
     {prompt.mode === "QUESTION" && (response.clarify_targets ?? []).map(target =>
       <button className="btn btn-secondary btn-sm" type="button" key={target.id} disabled={busy || !target.id}
         onClick={() => onClarify(target.id!, target.label ?? "Уточнить вопрос")}>{target.label}</button>)}
-    {!!response.evidence?.length && <details><summary>На чём основан ответ</summary>
+    {audience === "analyst" && !!response.evidence?.length && <details><summary>На чём основан ответ</summary>
       <ul>{response.evidence.map(item => <li key={item.id}>{item.label ?? item.source_ref}{item.period_from && ` · ${item.period_from} — ${item.period_to ?? ""}`}</li>)}</ul>
     </details>}
-    <p className="helper-source">{response.source === "RESPONSE_SOURCE_MODEL" ? "Ответ помощника" : "Ответ по шаблону банка"}</p>
+    {audience === "analyst" && <p className="helper-source">{response.source === "RESPONSE_SOURCE_MODEL" ? "Ответ помощника" : "Ответ по шаблону банка"}</p>}
   </>;
 }
 
 export function HelpPanel({ applicationId, audience, modes, onOpenProfile }: Props) {
   const [turns, setTurns] = useState<Turn[]>([]);
+  const lastRevision = useRef<string | undefined>(undefined);
+  useEffect(() => {setTurns([]); setQuestion(""); lastRevision.current = undefined;}, [applicationId, audience]);
   const [question, setQuestion] = useState("");
-  const [detail, setDetail] = useState<Prompt["detail"]>("DETAILED");
+  const [detail, setDetail] = useState<Prompt["detail"]>(audience === "client" ? "CONCISE" : "DETAILED");
   const [picker, setPicker] = useState<{ mode: Mode; context: HelpContext; ids: string[] } | null>(null);
   const log = useRef<HTMLDivElement>(null);
   const following = useRef(true);
@@ -153,8 +156,23 @@ export function HelpPanel({ applicationId, audience, modes, onOpenProfile }: Pro
         if (rule) setPicker({ mode: prompt.mode, context: c, ids: [] });
         throw new ApiError(409, "Данные заявки изменились. Выберите актуальные сведения.");
       }
+      const history = lastRevision.current === c.source_revision ? turns.filter(t => t.reply.status === "answered").slice(-3).flatMap(t => [
+        {role:"user" as const,text:limitCodePoints(t.prompt.question ?? t.prompt.label,1000)},
+        {role:"assistant" as const,text:limitCodePoints(t.reply.status === "answered" ? (t.reply.response.blocks ?? []).flatMap(b => (b.items ?? []).map(i => i.text ?? "")).join("\n") : "",1000)},
+      ]).filter(m => m.text.trim()) : [];
+      const observations = (c.interface_context?.fields ?? []).flatMap(field => {
+        const domId = field.id === "purpose" ? "draft-purpose" : field.id;
+        const control = domId ? document.getElementById(domId) : null;
+        if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement || control instanceof HTMLTextAreaElement) || !field.id) return [];
+        const value = control instanceof HTMLSelectElement ? control.selectedOptions[0]?.text ?? control.value : control.value;
+        const error = control.getAttribute("aria-invalid") === "true" ? (control.getAttribute("aria-describedby") ?? "").split(" ").map(id => document.getElementById(id)?.textContent ?? "").join(" ") : "";
+        return [{field_id:field.id,value:limitCodePoints(value,300),error:limitCodePoints(error,300)}];
+      }).slice(0,20);
+      lastRevision.current = c.source_revision;
       return call(assessmentApi.POST(path, {
         params, body: { context_id: c.context_id, source_revision: c.source_revision, catalog_version: c.catalog_version,
+          untrusted_screen:{screen_id:audience === "analyst" ? "ANALYST_CASE" : "APPLICATION_DETAILS",source_revision:c.source_revision!,fields:observations},
+          untrusted_history:history,
           mode: prompt.mode, detail: prompt.detail, target_ids: prompt.targets ?? [], ...(prompt.question ? { question: prompt.question } : {}) },
       }));
     }
@@ -219,7 +237,7 @@ export function HelpPanel({ applicationId, audience, modes, onOpenProfile }: Pro
             {reply.status === "failed" && <><p>{reply.message}</p>
               <button type="button" className="btn btn-secondary btn-sm" disabled={act.busy}
                 onClick={() => ask(prompt, undefined, id)}>Повторить</button></>}
-            {reply.status === "answered" && <Answer response={reply.response} prompt={prompt} busy={act.busy} onOpenProfile={onOpenProfile}
+            {reply.status === "answered" && <Answer audience={audience} response={reply.response} prompt={prompt} busy={act.busy} onOpenProfile={onOpenProfile}
               onClarify={(target, label) => ask({ ...prompt, label, targets: [target] })} />}
           </div>
         </Fragment>)}

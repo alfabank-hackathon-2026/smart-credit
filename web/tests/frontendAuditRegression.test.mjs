@@ -107,3 +107,13 @@ test("a network refresh failure is distinguished from an explicit denial", async
   assert.equal(await denied.refresh(), false);
   assert.equal(denied.failure(), "denied");
 });
+
+test("draft recovery preserves explicit zero funds and confirmation only for consistent purchase needs", () => {
+ const need={total_kopecks:500000000,required_now_kopecks:280000000,own_funds_kopecks:0,mode:"STAGED",confirmed:true};
+ const recover=purchase_need=>decodeDraft({expiresAt:200,baseVersion:7,pendingPrefs:{priority:"",purchase_need}},now).pendingPrefs.purchase_need;
+ assert.deepEqual(recover(need),need);
+ assert.equal(recover({...need,mode:"ALL_NOW"}),undefined);
+ assert.equal(recover({...need,own_funds_kopecks:undefined,confirmed:true}),undefined);
+ assert.deepEqual(recover({...need,own_funds_kopecks:undefined,confirmed:false}),{...need,own_funds_kopecks:undefined,confirmed:false});
+ assert.equal(recover({...need,own_funds_kopecks:-1}),undefined);
+});

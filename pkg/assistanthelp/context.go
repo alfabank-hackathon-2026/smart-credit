@@ -25,16 +25,22 @@ const (
 )
 
 type View struct {
-	ApplicationID string
-	Revision      string
-	Status        string
-	NextStep      string
-	Reason        string
-	Pending       bool
-	Public        *assessment.PublicResult
-	Risk          *assessment.RiskResult
-	Checks        *assessment.CheckResult
-	Requirements  []Requirement
+	OriginalFailureCodes []string
+	Preferences          *assessment.Preferences
+	ApplicationID        string
+	Revision             string
+	Status               string
+	NextStep             string
+	Reason               string
+	Pending              bool
+	Public               *assessment.PublicResult
+	Risk                 *assessment.RiskResult
+	Checks               *assessment.CheckResult
+	Requirements         []Requirement
+	Interface            *pb.InterfaceContext
+	Documents            []*pb.DocumentContext
+	ActiveRequestIDs     []string
+	Offer                *pb.OfferContext
 }
 
 type Requirement struct{ ID, Label, Reason string }
@@ -56,7 +62,8 @@ func statusLabel(status string) string {
 }
 
 func Context(v View, audience pb.Audience, now time.Time) *pb.HelpContext {
-	c := &pb.HelpContext{SchemaVersion: 1, ApplicationId: v.ApplicationID, SourceRevision: v.Revision, Audience: audience, CatalogVersion: CatalogVersion, PolicyVersion: assessment.PolicyVersion, GeneratedAt: timestamppb.New(now), ValidUntil: timestamppb.New(now.Add(60 * time.Second)), Freshness: pb.Freshness_FRESHNESS_CURRENT}
+	c := &pb.HelpContext{SchemaVersion: 1, ApplicationId: v.ApplicationID, SourceRevision: v.Revision, Audience: audience, CatalogVersion: CatalogVersion, PolicyVersion: assessment.PolicyVersion, GeneratedAt: timestamppb.New(now), ValidUntil: timestamppb.New(now.Add(90 * time.Second)), Freshness: pb.Freshness_FRESHNESS_CURRENT}
+	addInterfaceContext(c, v, now)
 	if v.Pending {
 		c.Freshness = pb.Freshness_FRESHNESS_PENDING
 	}
@@ -76,6 +83,7 @@ func Context(v View, audience pb.Audience, now time.Time) *pb.HelpContext {
 	for _, q := range v.Requirements[:min(30, len(v.Requirements))] {
 		add("requirement:"+q.ID, q.Label, q.Label+". "+q.Reason, pb.TargetKind_TARGET_KIND_REQUIREMENT, pb.StatementTopic_STATEMENT_TOPIC_REQUIREMENT, pb.EvidenceKind_EVIDENCE_KIND_REQUIREMENT)
 	}
+	addInterfaceStatements(c, v, now)
 	if v.Public != nil {
 		r := v.Public
 		if !r.ValidUntil.IsZero() && r.ValidUntil.Before(c.ValidUntil.AsTime()) {
@@ -132,6 +140,8 @@ func Context(v View, audience pb.Audience, now time.Time) *pb.HelpContext {
 			}
 		}
 	}
+	addAnalystContext(c, v, now)
+	addPurchaseContext(c, v, now)
 	addNavigationActions(c, v.Status)
 	limitation := "Данные и расчёты демонстрационные; условия и решение банка подтверждаются отдельно."
 	if c.Freshness == pb.Freshness_FRESHNESS_STALE {
@@ -139,7 +149,16 @@ func Context(v View, audience pb.Audience, now time.Time) *pb.HelpContext {
 	} else if v.Pending {
 		limitation += " Данные обновляются; дождитесь актуального статуса."
 	}
-	c.Statements = append(c.Statements, &pb.Statement{Id: "limitations", Topic: pb.StatementTopic_STATEMENT_TOPIC_DATA_QUALITY, Required: true, Priority: 100, Variants: []*pb.StatementVariant{{Id: variantConcise, Text: limitation}, {Id: variantDetailed, Text: limitation}}})
+	conciseLimitation := limitation
+	if audience == pb.Audience_AUDIENCE_CLIENT {
+		conciseLimitation = "Демонстрационный расчёт. Условия подтверждает банк."
+		if c.Freshness == pb.Freshness_FRESHNESS_STALE {
+			conciseLimitation += " Оценка устарела; обновите расчёт."
+		} else if v.Pending {
+			conciseLimitation += " Статус заявки обновляется."
+		}
+	}
+	c.Statements = append(c.Statements, &pb.Statement{Id: "limitations", Topic: pb.StatementTopic_STATEMENT_TOPIC_DATA_QUALITY, Required: true, Priority: 100, Variants: []*pb.StatementVariant{{Id: variantConcise, Text: conciseLimitation}, {Id: variantDetailed, Text: limitation}}})
 	raw, _ := json.Marshal(struct {
 		View     View
 		Audience pb.Audience
@@ -163,6 +182,13 @@ func addNavigationActions(c *pb.HelpContext, status string) {
 		case pb.TargetKind_TARGET_KIND_CHANGE:
 			kind = pb.ActionKind_ACTION_KIND_OPEN_TIMELINE
 		case pb.TargetKind_TARGET_KIND_PROFILE:
+			if target.Id == "application" && c.Audience == pb.Audience_AUDIENCE_ANALYST && status == statusManualReview {
+				kind = pb.ActionKind_ACTION_KIND_OPEN_FACTOR
+				break
+			}
+			if c.Audience == pb.Audience_AUDIENCE_CLIENT && status != "DRAFT" && status != statusNeedsInfo {
+				continue
+			}
 			kind = pb.ActionKind_ACTION_KIND_OPEN_PROFILE
 		case pb.TargetKind_TARGET_KIND_DECISION:
 			if status == "OFFER_AVAILABLE" || status == "OFFERED" || status == "FORMALIZING" {
@@ -178,6 +204,14 @@ func addNavigationActions(c *pb.HelpContext, status string) {
 }
 
 func nextStep(v View, audience pb.Audience) string {
+	if audience == pb.Audience_AUDIENCE_ANALYST && v.Interface != nil && v.Status == statusManualReview {
+		for _, command := range v.Interface.Commands {
+			if command.Id == commandDecide && command.Enabled {
+				return "Проверьте оценку и доступные варианты, затем подготовьте черновик решения. Окончательное решение подтверждает аналитик."
+			}
+		}
+		return "Проверьте оценку и доступные действия. Подтверждение решения сейчас недоступно текущему пользователю."
+	}
 	next := v.NextStep
 	if next == "" {
 		switch {

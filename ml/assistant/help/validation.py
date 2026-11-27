@@ -133,6 +133,18 @@ def validate_request(request, catalog: dict, now) -> None:
         _fail("Unsupported schema version")
     if context.audience not in (help_pb2.AUDIENCE_CLIENT, help_pb2.AUDIENCE_ANALYST):
         _fail("Invalid audience")
+    if len(request.untrusted_history) > 8 or sum(len(m.text) for m in request.untrusted_history) > 6000:
+        _fail("History too large")
+    if any(m.role not in ("user", "assistant") or not m.text.strip() or len(m.text) > 1000 for m in request.untrusted_history):
+        _fail("Invalid history")
+    if request.HasField("untrusted_screen"):
+        screen = request.untrusted_screen
+        expected = "ANALYST_CASE" if context.audience == help_pb2.AUDIENCE_ANALYST else "APPLICATION_DETAILS"
+        if screen.screen_id != expected or screen.source_revision != context.source_revision or len(screen.fields) > 20:
+            _fail("Invalid screen observation")
+        known = {f.id for f in context.interface_context.fields}
+        if len({f.field_id for f in screen.fields}) != len(screen.fields) or any(f.field_id not in known or len(f.value) > 300 or len(f.error) > 300 for f in screen.fields):
+            _fail("Invalid field observation")
     if context.catalog_version != catalog["version"]:
         _fail("Unsupported catalog version")
     if not re.fullmatch(r"[0-9a-f]{64}", context.context_id):
@@ -149,7 +161,7 @@ def validate_request(request, catalog: dict, now) -> None:
         _fail("Missing validity timestamp")
     generated = _timestamp(context.generated_at, "generated_at")
     valid = _timestamp(context.valid_until, "valid_until")
-    if valid <= generated or valid <= now or (valid - generated).total_seconds() > 60 or generated > now:
+    if valid <= generated or valid <= now or (valid - generated).total_seconds() > 90 or generated > now:
         _fail("Expired or invalid context")
     if len(context.statements) > 80 or len(context.evidence) > 120 or len(context.targets) > 120:
         _fail("Context collection limit exceeded")
@@ -263,7 +275,7 @@ def validate_plan(plan: dict, request) -> None:
             raise PlanError("Missing clarification targets")
     elif plan["clarify_target_ids"]:
         raise PlanError("Unexpected clarification targets")
-    if plan["status"] in ("OUT_OF_SCOPE", "INSUFFICIENT_DATA") and plan["action_ids"]:
+    if (plan["status"] == "OUT_OF_SCOPE" or plan["status"] == "INSUFFICIENT_DATA" and request.mode != help_pb2.HELP_MODE_QUESTION) and plan["action_ids"]:
         raise PlanError("Actions without supported answer")
     if plan["status"] == "ANSWERED":
         primary = PRIMARY_TOPICS.get(request.mode)
