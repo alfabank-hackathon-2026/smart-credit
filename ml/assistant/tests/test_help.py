@@ -288,9 +288,24 @@ class HelpTests(unittest.TestCase):
         self.assertEqual(result.fallback_reason, help_pb2.FALLBACK_REASON_NO_SUPPORTED_CONTEXT)
         self.assertNotIn("Нужна выписка", " ".join(part.text for block in result.blocks for part in block.items))
 
-    def test_explicit_next_step_reaches_the_model(self):
+    def test_single_client_next_step_does_not_wait_for_model(self):
         item = request(help_pb2.HELP_MODE_NEXT_STEP)
         item.context.statements[0].topic = help_pb2.STATEMENT_TOPIC_NEXT_STEP
+        provider = Mock(side_effect=TimeoutError())
+        result = self.service(provider).Help(item, Context())
+        provider.assert_not_called()
+        self.assertEqual(result.status, help_pb2.ANSWER_STATUS_ANSWERED)
+        self.assertEqual(result.fallback_reason, help_pb2.FALLBACK_REASON_NONE)
+        text = " ".join(part.text for block in result.blocks for part in block.items)
+        self.assertIn("Нужна выписка", text)
+        self.assertIn("Документ загружен, но ещё не проверен", text)
+
+    def test_multiple_next_steps_still_reach_the_model(self):
+        item = request(help_pb2.HELP_MODE_NEXT_STEP)
+        item.context.statements[0].topic = help_pb2.STATEMENT_TOPIC_NEXT_STEP
+        other = item.context.statements.add(id="st-next-other", topic=help_pb2.STATEMENT_TOPIC_NEXT_STEP, target_id="next-1", priority=40, evidence_ids=["ev-1"])
+        other.variants.add(id="concise", text="Можно уточнить статус в банке.")
+        other.variants.add(id="detailed", text="Можно уточнить статус в банке.")
         provider = Mock(return_value=(answer(), "qwen"))
         result = self.service(provider).Help(item, Context())
         self.assertEqual(result.status, help_pb2.ANSWER_STATUS_ANSWERED)
@@ -314,10 +329,21 @@ class HelpTests(unittest.TestCase):
         self.assertTrue(any(b.statement_id == "st-need" for block in result.blocks for b in block.items))
         self.assertIn("аналитик", provider.call_args.args[0])
 
+    def test_minute_generation_has_bounded_fresh_context(self):
+        item=request()
+        item.context.generated_at.FromDatetime(NOW-timedelta(seconds=1))
+        item.context.valid_until.FromDatetime(NOW+timedelta(seconds=89))
+        validate_request(item,CATALOG,NOW)
+        item.context.valid_until.FromDatetime(NOW+timedelta(seconds=90))
+        with self.assertRaises(InputError):
+            validate_request(item,CATALOG,NOW)
+
     def test_model_planning_is_bounded_for_free_form_questions(self):
         provider = Mock(side_effect=TimeoutError())
+        self.service(provider).Help(request(help_pb2.HELP_MODE_QUESTION), Context(remaining=75))
+        self.assertEqual(provider.call_args.args[-1], 60.0)
         self.service(provider).Help(request(help_pb2.HELP_MODE_QUESTION), Context(remaining=25))
-        self.assertEqual(provider.call_args.args[-1], 19.0)
+        self.assertAlmostEqual(provider.call_args.args[-1], 24.7)
 
     def test_offline_modes_with_synthetic_context(self):
         specs = (

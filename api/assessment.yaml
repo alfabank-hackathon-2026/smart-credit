@@ -2176,6 +2176,9 @@
               "LOW_TOTAL_COST"
             ],
             "default": "KEEP_AMOUNT"
+          },
+          "purchase_need": {
+            "$ref": "#/components/schemas/PurchaseNeed"
           }
         },
         "required": [],
@@ -2984,10 +2987,28 @@
             "items": {
               "$ref": "#/components/schemas/Action"
             }
+          },
+          "interface_context": {
+            "$ref": "#/components/schemas/InterfaceContext"
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HelpDocumentContext"
+            }
+          },
+          "current_offer": {
+            "$ref": "#/components/schemas/HelpOfferContext"
+          },
+          "active_request_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [],
-        "description": "Backend-generated authorized context, valid for at most 60 seconds. ProtoJSON enums retain their full prefixed names. Source revision includes assessment generation via snapshot version/hash."
+        "description": "Backend-generated authorized context, valid for at most 90 seconds. ProtoJSON enums retain their full prefixed names. Source revision includes assessment generation via snapshot version/hash."
       },
       "HelpRequest": {
         "type": "object",
@@ -3032,6 +3053,15 @@
           },
           "locale": {
             "type": "string"
+          },
+          "untrusted_screen": {
+            "$ref": "#/components/schemas/ScreenObservation"
+          },
+          "untrusted_history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DialogueMessage"
+            }
           }
         },
         "required": []
@@ -3433,6 +3463,15 @@
           "question": {
             "type": "string",
             "maxLength": 1000
+          },
+          "untrusted_screen": {
+            "$ref": "#/components/schemas/ScreenObservation"
+          },
+          "untrusted_history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DialogueMessage"
+            }
           }
         },
         "required": [
@@ -3664,6 +3703,228 @@
         "required": [
           "assessment_generation"
         ]
+      },
+      "PurchaseNeed": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "total_kopecks": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "required_now_kopecks": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true,
+            "minimum": 1
+          },
+          "own_funds_kopecks": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true,
+            "minimum": 0
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "",
+              "STAGED",
+              "ALL_NOW"
+            ]
+          },
+          "confirmed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "total_kopecks",
+          "confirmed"
+        ]
+      },
+      "DialogueMessage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "role",
+          "text"
+        ]
+      },
+      "FieldObservation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "field_id": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": []
+      },
+      "ScreenObservation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "screen_id": {
+            "type": "string",
+            "enum": [
+              "APPLICATION_DETAILS",
+              "ANALYST_CASE"
+            ]
+          },
+          "source_revision": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldObservation"
+            }
+          }
+        },
+        "required": [
+          "screen_id",
+          "source_revision"
+        ]
+      },
+      "ScreenField": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": []
+      },
+      "CommandAvailability": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "disabled_reason": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": []
+      },
+      "InterfaceContext": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "screen_id": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScreenField"
+            }
+          },
+          "commands": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommandAvailability"
+            }
+          }
+        },
+        "required": []
+      },
+      "HelpDocumentContext": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "document_type": {
+            "type": "string"
+          },
+          "requirement_id": {
+            "type": "string"
+          },
+          "period_from": {
+            "type": "string"
+          },
+          "period_to": {
+            "type": "string"
+          },
+          "source_ref": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "uploaded_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "is_mock": {
+            "type": "boolean"
+          }
+        }
+      },
+      "HelpOfferContext": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "product_name": {
+            "type": "string"
+          },
+          "financing_mode": {
+            "type": "string"
+          },
+          "amount_kopecks": {
+            "type": "string",
+            "pattern": "^[0-9]+$",
+            "description": "ProtoJSON int64 decimal string."
+          },
+          "term_months": {
+            "type": "integer"
+          },
+          "rate_bps": {
+            "type": "integer"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
       }
     }
   }

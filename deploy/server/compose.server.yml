@@ -20,7 +20,7 @@ services:
     mem_limit: 2g
   bank-service:
     environment:
-      ASSISTANT_HELP_TIMEOUT: ${ASSISTANT_HELP_TIMEOUT:-25s}
+      ASSISTANT_HELP_TIMEOUT: ${ASSISTANT_HELP_TIMEOUT:-70s}
     logging:
       driver: json-file
       options:
@@ -38,7 +38,7 @@ services:
     ports: !reset []
   client-service:
     environment:
-      ASSISTANT_HELP_TIMEOUT: ${ASSISTANT_HELP_TIMEOUT:-25s}
+      ASSISTANT_HELP_TIMEOUT: ${ASSISTANT_HELP_TIMEOUT:-70s}
     logging:
       driver: json-file
       options:
@@ -88,6 +88,8 @@ services:
     image: smart-credit-bureau-mocks:${RELEASE_TAG}
     ports: !reset []
   assistant:
+    environment:
+      LLM_NUM_THREADS: ${LLM_NUM_THREADS:-8}
     logging:
       driver: json-file
       options:

@@ -31,11 +31,11 @@ func (uc *UseCase) Execute(ctx context.Context, input Input) (Output, error) {
 
 	return Output{
 		Case:           caseItem,
-		AllowedActions: allowedActions(caseItem, input.CurrentUserID),
+		AllowedActions: AllowedActions(caseItem, input.CurrentUserID),
 	}, nil
 }
 
-func allowedActions(caseItem model.Case, currentUserID uuid.UUID) []model.CaseAction {
+func AllowedActions(caseItem model.Case, currentUserID uuid.UUID) []model.CaseAction {
 	actions := []model.CaseAction{model.CaseActionView}
 	if caseItem.Status != model.CaseStatusManualReview || currentUserID == uuid.Nil {
 		return actions

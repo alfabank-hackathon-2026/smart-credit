@@ -12,15 +12,15 @@ WORKDIR /app/ml/assistant
 COPY ml/assistant/pyproject.toml ml/assistant/uv.lock ml/assistant/.python-version ./
 COPY ml/telemetry /app/ml/telemetry
 RUN uv sync --locked --no-dev --no-editable --no-cache
-COPY ml/assistant/server.py ./server.py
+COPY ml/assistant/server.py ml/assistant/readiness.py ./
 COPY ml/assistant/help ./help
-COPY pkg/assistanthelp/catalog.json /app/pkg/assistanthelp/catalog.json
+COPY pkg/assistanthelp/catalog.json pkg/assistanthelp/composition-policy.json /app/pkg/assistanthelp/
 COPY ml/assistant/scenarios.json ./scenarios.json
 COPY scripts/assistant_smoke.py /app/scripts/assistant_smoke.py
 COPY proto/gen/python /app/proto/gen/python
 USER 10001:10001
 EXPOSE 50052
 STOPSIGNAL SIGTERM
-HEALTHCHECK --interval=5s --timeout=3s --start-period=10s --retries=5 \
-    CMD [".venv/bin/python", "-c", "import socket; socket.create_connection(('127.0.0.1', 50052), 2).close()"]
+HEALTHCHECK --interval=5s --timeout=3s --start-period=120s --retries=6 \
+    CMD [".venv/bin/python", "readiness.py"]
 CMD [".venv/bin/python", "server.py"]

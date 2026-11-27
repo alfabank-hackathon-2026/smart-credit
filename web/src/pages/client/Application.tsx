@@ -16,6 +16,7 @@ import { usePolling, useIntent } from "../../lib/util";
 import { hasDraftConflict } from "./draftRecovery";
 import { forgetDraft, loadProducts, recallDraft, recallOffer, rememberDraft, rememberOffer } from "./products";
 import { HintsPanel, PreferencesSection, RequirementsSection } from "./DraftExtras";
+import { PreferencesEditor } from "./PreferencesEditor";
 import { PurchaseGuidance } from "./PurchaseGuidance";
 import { FinancialEditor } from "./FinancialEditor";
 import { financialReplyReady, historyPeriods, hasFinancialAnswer } from "./financialInput";
@@ -114,7 +115,7 @@ function ApplicationDetails({ id }: { id: string }) {
   const amount = app.form?.amount;
   const issued = app.status === "FORMALIZING" || app.status === "DISBURSED" ? (app.offer ?? recallOffer(app.id)) : null;
   return (
-    <div className="application-page">
+    <div className="application-page" id={isDraft ? undefined : "help-target-application"}>
       <Link to="/cabinet" className="back">
         Все заявки
       </Link>
@@ -574,7 +575,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
   );
 
   return (
-    <div className="draft panel">
+    <div className="draft panel" id="help-target-application">
       <DraftToolbar
         canDelete={app.allowed_actions.includes("DELETE_DRAFT")}
         saveState={saveState}
@@ -898,6 +899,7 @@ function InfoResponse({ app, product, onChange, reload }: Pick<StepProps, "app" 
   const [profileError, setProfileError] = useState<unknown>(null);
   const assessmentInput = useAssessmentInput(app.id, needsFinancials);
   const [financialsDirty, setFinancialsDirty] = useState(false);
+  const [preferencesDirty, setPreferencesDirty] = useState(false);
   const financials = assessmentInput.envelope?.assessment_input.financials;
   const financialsReady = !financialsDirty && financialReplyReady(financials, historyPeriods(new Date()));
   const fetchProfile = useCallback(async () => {
@@ -942,7 +944,9 @@ function InfoResponse({ app, product, onChange, reload }: Pick<StepProps, "app" 
     : request.required_document_types.filter((type) => !documents.some((document) => document.document_type === type)).map((t) => documentLabel[t]);
   const creditHint = securitySubmitHint(credit, creditFieldsValid);
   const canSend = !creditHint && !invalidFields.length && !descriptionError && !missingDocuments.length &&
-    (!needsProfile || (profileReply && !profileReply.missing.length)) && (!needsFinancials || (!!financials && !financialsDirty && questions.every(path => hasFinancialAnswer(financials, path)))) && !unsupported.length;
+    !preferencesDirty && (!needsProfile || (profileReply && !profileReply.missing.length)) &&
+    (!needsFinancials || (!!financials && !financialsDirty && questions.every(path => hasFinancialAnswer(financials, path)))) &&
+    !unsupported.length;
 
   async function submit() {
     if (!canSend || send.busy) return;
@@ -1023,6 +1027,7 @@ function InfoResponse({ app, product, onChange, reload }: Pick<StepProps, "app" 
           <ErrorNote error={profileError} onRetry={fetchProfile} />
         </div>
       )}
+      {!isMock && <PreferencesEditor id={app.id} amount={app.form?.amount?.amount_kopecks} onSaved={reload} onDirty={setPreferencesDirty} />}
       {needsFinancials && <>
         <ErrorNote error={assessmentInput.error} onRetry={assessmentInput.retry} />
         {assessmentInput.envelope ? <FinancialEditor id={app.id} questions={legacyFinancials ? undefined : questions} legalForm={app.company.legal_form} value={financials}

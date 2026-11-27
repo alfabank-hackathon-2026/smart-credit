@@ -78,7 +78,7 @@ func ServePurchase(w http.ResponseWriter, r *http.Request, target string, load f
 	suggestion := verifiedPurchase(response.GetPurchase())
 	source := sourceRules
 	if suggestion.Total != nil || suggestion.RequiredNow != nil {
-		source = "model"
+		source = guidanceSource(response)
 	}
 	latest, err := load(r.Context())
 	if err != nil || latest != offer || !latest.ExpiresAt.After(time.Now()) {
@@ -89,6 +89,14 @@ func ServePurchase(w http.ResponseWriter, r *http.Request, target string, load f
 		Suggestion PurchaseSuggestion `json:"suggestion"`
 		Source     string             `json:"source"`
 	}{suggestion, source})
+}
+
+func guidanceSource(response *pb.GuideResponse) string {
+	version := strings.TrimSpace(response.GetModelVersion())
+	if version == "" || version == sourceRules || strings.HasPrefix(version, "guidance-fallback:") {
+		return sourceRules
+	}
+	return "model"
 }
 
 func verifiedPurchase(p *pb.PurchaseDraft) PurchaseSuggestion {
@@ -147,7 +155,7 @@ func ServeRecommendation(w http.ResponseWriter, r *http.Request, target string, 
 		response := callGuide(r.Context(), target, &pb.GuideRequest{Task: &pb.GuideRequest_Options{Options: options}})
 		if i := slices.IndexFunc(choices, func(c assessment.Candidate) bool { return c.ID == response.GetCandidateId() }); i >= 0 {
 			rec = withCandidate(rec, s.Input, choices[i])
-			rec.Source = "model"
+			rec.Source = guidanceSource(response)
 		}
 	}
 	if rec.CandidateID != "" {

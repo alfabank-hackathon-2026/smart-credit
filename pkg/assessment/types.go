@@ -59,10 +59,11 @@ type FinancialInput struct {
 	Provenance              Provenance    `json:"provenance"`
 }
 type Preferences struct {
-	MinimumUsefulAmountKopecks *int64 `json:"minimum_useful_amount_kopecks,omitempty"`
-	MaxTermMonths              *int   `json:"max_term_months,omitempty"`
-	MaxPaymentKopecks          *int64 `json:"max_payment_kopecks,omitempty"`
-	Priority                   string `json:"priority"`
+	PurchaseNeed               *PurchaseNeed `json:"purchase_need,omitempty"`
+	MinimumUsefulAmountKopecks *int64        `json:"minimum_useful_amount_kopecks,omitempty"`
+	MaxTermMonths              *int          `json:"max_term_months,omitempty"`
+	MaxPaymentKopecks          *int64        `json:"max_payment_kopecks,omitempty"`
+	Priority                   string        `json:"priority"`
 }
 type Submission struct {
 	SchemaVersion int             `json:"schema_version"`

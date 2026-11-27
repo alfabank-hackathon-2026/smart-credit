@@ -1,0 +1,96 @@
+import { expect, test } from "@playwright/test";
+
+for (const audience of ["client", "analyst"] as const) {
+  test(`${audience}: help response keeps useful warnings and role-appropriate details`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.route("**/api/**/help", async route => {
+      const body = route.request().method() === "GET" ? {
+        context_id: "context-test", source_revision: "r1", catalog_version: "smart-credit-help-v1", targets: [], statements: [], actions: [],
+      } : {
+        source: "RESPONSE_SOURCE_TEMPLATE", blocks: [
+          { kind: "BLOCK_KIND_DETAILS", items: [{ statement_id: "next-step", text: "Ожидайте решения банка." }] },
+          { kind: "BLOCK_KIND_LIMITATIONS", items: [{ statement_id: "document-warning", text: "Документ загружен, но ещё не проверен." }] },
+        ], evidence: [{ id: "ev1", label: "Следующий шаг", source_ref: "snapshot:r1" }],
+      };
+      await route.fulfill({ json: body });
+    });
+    await page.goto(`/e2e/fixtures/help-panel.html?audience=${audience}`);
+    await page.getByRole("button", { name: "Что делать дальше", exact: true }).click();
+    await expect(page.getByText("Ожидайте решения банка.", { exact: true })).toBeVisible();
+    await expect(page.getByText("Документ загружен, но ещё не проверен.", { exact: true })).toBeVisible();
+    if (audience === "client") {
+      await expect(page.getByText("На чём основан ответ", { exact: true })).toHaveCount(0);
+      await expect(page.getByText("Ответ по шаблону банка", { exact: true })).toHaveCount(0);
+      await expect(page.getByRole("combobox")).toHaveValue("CONCISE");
+      await page.screenshot({ path: "/tmp/smart-credit-client-help.png", fullPage: true });
+    } else {
+      await expect(page.getByText("На чём основан ответ", { exact: true })).toBeVisible();
+      await expect(page.getByText("Ответ по шаблону банка", { exact: true })).toBeVisible();
+    }
+    expect(await page.locator("body").evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(390);
+  });
+}
+
+for (const mode of ["STAGED", "ALL_NOW"] as const) {
+  test(`purchase ${mode}: confirmed needs reach the explicit coverage calculation`, async ({ page }) => {
+    const total = 500000000, first = mode === "ALL_NOW" ? total : 280000000;
+    await page.route("**/api/**/assessment-input", route => route.fulfill({ json: { version:42, assessment_input:{schema_version:1,preferences:{purchase_need:{total_kopecks:total,required_now_kopecks:first,own_funds_kopecks:0,mode,confirmed:true}}}} }));
+    let calculations = 0;
+    await page.route("**/api/**/credit-guidance", route => {
+      const request = route.request().postDataJSON();
+      expect(request.version).toBe(42);
+      expect(request.budget).toEqual({total_kopecks:total,required_now_kopecks:first,own_funds_kopecks:0});
+      calculations++;
+      return route.fulfill({ json:{source:"rules",coverage:{offer_amount_kopecks:300000000,first_gap_kopecks:mode === "ALL_NOW" ? 200000000 : 0,total_gap_kopecks:200000000,action:mode === "ALL_NOW" ? "DISCUSS_GAP" : "FUND_FIRST_STAGE"}} });
+    });
+    await page.goto("/e2e/fixtures/help-panel.html?view=purchase");
+    await page.getByText("Хватит ли кредита на закупку?",{exact:true}).click();
+    await expect(page.locator("#purchase-own")).toHaveValue("0");
+    expect(calculations).toBe(0);
+    await page.getByRole("button",{name:"Проверить покрытие расходов",exact:true}).click();
+    await expect(page.getByText(mode === "ALL_NOW" ? "На обязательную часть сейчас не хватает. Обсудите сумму с банком или уточните, какие расходы можно перенести." : "На обязательную часть сейчас хватает. На остальную закупку потребуется дополнительное финансирование.",{exact:true})).toBeVisible();
+    expect(calculations).toBe(1);
+  });
+}
+
+test("invalid purchase edits block sending and only a valid explicit save releases it", async ({ page }) => {
+ const initial={schema_version:1,preferences:{priority:"KEEP_AMOUNT",purchase_need:{total_kopecks:500000000,required_now_kopecks:280000000,own_funds_kopecks:0,mode:"STAGED",confirmed:true}}};
+ let writes=0;
+ await page.route("**/api/**/assessment-input", async route=>{
+  if(route.request().method()==="GET") return route.fulfill({json:{version:42,assessment_input:initial}});
+  writes++;
+  expect(route.request().headers()["if-match"]).toBe('"42"');
+  const input=route.request().postDataJSON();
+  expect(input.preferences.purchase_need).toEqual({...initial.preferences.purchase_need,required_now_kopecks:290000000});
+  return route.fulfill({json:{version:43,assessment_input:input}});
+ });
+ await page.goto("/e2e/fixtures/help-panel.html?view=preferences");
+ await page.getByText("Расходы бизнеса и достаточность финансирования",{exact:true}).click();
+ const send=page.getByRole("button",{name:"Отправить ответ банку",exact:true});
+ await expect(send).toBeEnabled();
+ await page.locator("#need-total").fill("100");
+ await expect(page.getByRole("alert")).toContainText("Проверьте стоимость");
+ await expect(send).toBeDisabled();
+ expect(writes).toBe(0);
+ await page.locator("#need-total").fill("5000000");
+ await page.locator("#need-first").fill("2900000");
+ await page.getByRole("checkbox",{name:"Подтверждаю суммы и возможность указанного порядка закупки"}).check();
+ await page.getByRole("button",{name:"Сохранить потребность",exact:true}).click();
+ await expect(send).toBeEnabled();
+ expect(writes).toBe(1);
+});
+
+
+test("assistant opens the exact application form before the company profile fallback", async ({page})=>{
+ await page.route("**/api/**/help",route=>route.fulfill({json:route.request().method()==="GET" ? {
+  context_id:"context-test",source_revision:"r1",catalog_version:"smart-credit-help-v1",targets:[],statements:[],actions:[]
+ } : {
+  source:"RESPONSE_SOURCE_MODEL",blocks:[{kind:"BLOCK_KIND_DETAILS",items:[{text:"Продолжите заполнение анкеты."}]}],
+  actions:[{id:"open-application",kind:"ACTION_KIND_OPEN_PROFILE",target_id:"application",label:"Открыть анкету заявки"}]
+ }}));
+ await page.goto("/e2e/fixtures/help-panel.html?view=navigation");
+ await page.getByRole("button",{name:"Что делать дальше",exact:true}).click();
+ await page.getByRole("button",{name:"Открыть анкету заявки",exact:true}).click();
+ await expect(page.locator("#help-target-application")).toBeFocused();
+ await expect(page.getByText("Профиль компании не открывался",{exact:true})).toBeVisible();
+});

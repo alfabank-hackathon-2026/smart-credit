@@ -2,6 +2,8 @@ package assistanthelp
 
 import (
 	"context"
+	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -10,8 +12,11 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/grpc"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assessment"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/creditcalc"
+	pb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistant"
 )
 
 func TestCoverageUsesConfirmedFirstStageAndTotal(t *testing.T) {
@@ -171,6 +176,128 @@ func TestRecommendationRejectsTermOverflowBeforeBuildingGuideOptions(t *testing.
 			})
 			if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "CONTEXT_STALE") || loads != 1 {
 				t.Fatalf("got status %d, body %s, loads %d", rec.Code, rec.Body.String(), loads)
+			}
+		})
+	}
+}
+
+type guidanceReplyServer struct {
+	pb.UnimplementedAssistantHelpServiceServer
+	response *pb.GuideResponse
+}
+
+func (s *guidanceReplyServer) Guide(context.Context, *pb.GuideRequest) (*pb.GuideResponse, error) {
+	return s.response, nil
+}
+
+func startGuidanceReplyServer(t *testing.T, response *pb.GuideResponse) string {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := grpc.NewServer()
+	pb.RegisterAssistantHelpServiceServer(server, &guidanceReplyServer{response: response})
+	go func() { _ = server.Serve(listener) }()
+	t.Cleanup(server.Stop)
+	t.Cleanup(func() { _ = listener.Close() })
+	return listener.Addr().String()
+}
+
+func TestPurchaseGuidancePreservesRulesAndFallbackAttribution(t *testing.T) {
+	for _, tc := range []struct{ version, source string }{
+		{"rules", "rules"},
+		{"guidance-fallback:MODEL_TIMEOUT", "rules"},
+		{"guidance-fallback:QUEUE_FULL", "rules"},
+		{"", "rules"},
+		{"qwen", "model"},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			total, first := int64(500_000_000), int64(280_000_000)
+			target := startGuidanceReplyServer(t, &pb.GuideResponse{
+				ModelVersion: tc.version,
+				Result:       &pb.GuideResponse_Purchase{Purchase: &pb.PurchaseDraft{TotalKopecks: &total, RequiredNowKopecks: &first}},
+			})
+			request := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"version":2,"offer_id":"offer","description":"Станок сейчас, линия позже"}`))
+			recorder := httptest.NewRecorder()
+			ServePurchase(recorder, request, target, func(context.Context) (ClientOffer, error) {
+				return ClientOffer{ID: "offer", Version: 2, Amount: 300_000_000, ExpiresAt: time.Now().Truncate(time.Hour).Add(2 * time.Hour)}, nil
+			})
+			var result struct {
+				Suggestion PurchaseSuggestion `json:"suggestion"`
+				Source     string             `json:"source"`
+			}
+			if err := json.Unmarshal(recorder.Body.Bytes(), &result); err != nil {
+				t.Fatal(err)
+			}
+			if recorder.Code != 200 || result.Source != tc.source || result.Suggestion.Total == nil || *result.Suggestion.Total != total || result.Suggestion.RequiredNow == nil || *result.Suggestion.RequiredNow != first {
+				t.Fatalf("got %d %s, want preserved amounts and source %s", recorder.Code, recorder.Body.String(), tc.source)
+			}
+		})
+	}
+}
+
+func TestAnalystGuidanceDoesNotLabelDeterministicRankingAsModel(t *testing.T) {
+	for _, tc := range []struct{ version, source string }{
+		{"rules", "rules"},
+		{"guidance-fallback:MODEL_UNAVAILABLE", "rules"},
+		{"", "rules"},
+		{"qwen", "model"},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			target := startGuidanceReplyServer(t, &pb.GuideResponse{ModelVersion: tc.version, Result: &pb.GuideResponse_CandidateId{CandidateId: "second"}})
+			expires := time.Now().Add(time.Hour)
+			snapshot := AnalystSnapshot{Version: 1, Input: AnalystInput{
+				Status: "MANUAL_REVIEW", Amount: 500_000_000, Term: 12, ProductID: "product",
+				Result: &assessment.Result{
+					ID: "assessment", Status: "READY_FOR_CONFIRMATION", ValidUntil: expires,
+					Checks: assessment.CheckResult{Conclusion: "CLEAR"},
+					Candidates: []assessment.Candidate{
+						{ID: "first", ProductID: "product", ValidUntil: expires, Schedule: creditcalc.Schedule{Terms: creditcalc.Terms{AmountKopecks: 500_000_000, TermMonths: 12}}},
+						{ID: "second", ProductID: "product", ValidUntil: expires, Schedule: creditcalc.Schedule{Terms: creditcalc.Terms{AmountKopecks: 500_000_000, TermMonths: 12}}},
+					},
+				},
+			}}
+			request := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"version":1}`))
+			recorder := httptest.NewRecorder()
+			ServeRecommendation(recorder, request, target, func(context.Context) (AnalystSnapshot, error) { return snapshot, nil })
+			var result Recommendation
+			if err := json.Unmarshal(recorder.Body.Bytes(), &result); err != nil {
+				t.Fatal(err)
+			}
+			if recorder.Code != 200 || result.CandidateID != "second" || result.Source != tc.source {
+				t.Fatalf("got %d %s, want second candidate with source %s", recorder.Code, recorder.Body.String(), tc.source)
+			}
+		})
+	}
+}
+
+func TestConfirmedNeedChangesBothCoverageAndAnalystRecommendation(t *testing.T) {
+	now := time.Now()
+	minimum := int64(280_000_000)
+	input := AnalystInput{
+		Status: "MANUAL_REVIEW", Amount: 500_000_000, Term: 12, ProductID: "product",
+		Preferences: assessment.Preferences{MinimumUsefulAmountKopecks: &minimum},
+		Result: &assessment.Result{
+			ID: "assessment", Status: "READY_FOR_CONFIRMATION", ValidUntil: now.Add(time.Hour), Checks: assessment.CheckResult{Conclusion: "CLEAR"},
+			Candidates: []assessment.Candidate{{ID: "offer", ProductID: "product", ValidUntil: now.Add(time.Hour), Schedule: creditcalc.Schedule{Terms: creditcalc.Terms{AmountKopecks: 300_000_000, TermMonths: 12}}}},
+		},
+	}
+	for _, tc := range []struct {
+		name                             string
+		required                         int64
+		wantRecommendation, wantCoverage string
+		wantFirstGap                     int64
+	}{
+		{"independent first stage", 280_000_000, "COUNTER", "FUND_FIRST_STAGE", 0},
+		{"entire purchase needed now", 500_000_000, "REVIEW", "DISCUSS_GAP", 200_000_000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			minimum = tc.required
+			recommendation, _ := adviseAnalyst(input, now)
+			coverage, err := calculateCoverage(300_000_000, CoverageInput{Total: 500_000_000, RequiredNow: tc.required})
+			if err != nil || recommendation.Action != tc.wantRecommendation || coverage.Action != tc.wantCoverage || coverage.FirstGap != tc.wantFirstGap || coverage.TotalGap != 200_000_000 {
+				t.Fatalf("recommendation=%+v coverage=%+v err=%v", recommendation, coverage, err)
 			}
 		})
 	}

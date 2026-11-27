@@ -43,27 +43,42 @@ export function PreferencesSection({ prefs, onChange, amountKopecks, onValidityC
   const [payment, setPayment] = useState<number | null | undefined>(prefs.max_payment_kopecks ?? undefined);
   const [minimum, setMinimum] = useState<number | null | undefined>(prefs.minimum_useful_amount_kopecks ?? undefined);
   const [termText, setTermText] = useState(prefs.max_term_months?.toString() ?? "");
+  const [purchase, setPurchase] = useState(prefs.purchase_need);
   const term = maximumTerm(termText);
+  const purchaseInvalid = purchase !== undefined && (!(purchase.total_kopecks > 0) ||
+    (purchase.required_now_kopecks != null && (purchase.required_now_kopecks <= 0 || purchase.required_now_kopecks > purchase.total_kopecks)) ||
+    (purchase.own_funds_kopecks != null && (purchase.own_funds_kopecks < 0 || purchase.own_funds_kopecks > purchase.total_kopecks)) ||
+    (purchase.mode === "STAGED" && purchase.required_now_kopecks === purchase.total_kopecks));
+  const canConfirmPurchase = purchase !== undefined && !purchaseInvalid && !!purchase.mode && purchase.required_now_kopecks != null && purchase.own_funds_kopecks != null;
+  function changePurchase(patch: Partial<NonNullable<AssessmentPreferences["purchase_need"]>>) {
+    setPurchase(previous => {
+      const next = {...previous!, ...patch, confirmed:false};
+      if (next.mode === "ALL_NOW") next.required_now_kopecks = next.total_kopecks;
+      return next;
+    });
+  }
   const paymentError = preferenceAmountError(payment);
   const minimumError = preferenceAmountError(minimum, amountKopecks ?? 0);
-  const invalid = !!(term.error || paymentError || minimumError);
+  const invalid = !!(term.error || paymentError || minimumError || purchaseInvalid);
 
   useEffect(() => {
     onValidityChange(invalid);
     if (invalid) return;
     if (priority === (prefs.priority ?? "") && (payment ?? undefined) === (prefs.max_payment_kopecks ?? undefined) &&
         (minimum ?? undefined) === (prefs.minimum_useful_amount_kopecks ?? undefined) &&
-        term.value === (prefs.max_term_months ?? undefined)) return;
+        term.value === (prefs.max_term_months ?? undefined) && JSON.stringify(purchase) === JSON.stringify(prefs.purchase_need)) return;
     onChange({
+      ...prefs,
+      purchase_need: purchase,
       priority,
       max_payment_kopecks: payment ?? undefined,
       minimum_useful_amount_kopecks: minimum ?? undefined,
       max_term_months: term.value,
     });
-  }, [invalid, minimum, onChange, onValidityChange, payment, prefs, priority, term.value]);
+  }, [invalid, minimum, onChange, onValidityChange, payment, prefs, priority, term.value, purchase]);
 
   return (
-    <div className="prefs">
+    <div className="prefs" id="help-target-purchase-need">
       <p className="field-hint">
         Укажите, какие условия вам подойдут. Все поля необязательные.
       </p>
@@ -77,6 +92,19 @@ export function PreferencesSection({ prefs, onChange, amountKopecks, onValidityC
           optionClassName={(_, on) => `outcome-opt${on ? " on" : ""}`}
         />
       </Field>
+      <details>
+        <summary>Расходы бизнеса и достаточность финансирования</summary>
+        <label><input type="checkbox" checked={purchase !== undefined} onChange={e => setPurchase(e.target.checked ? {total_kopecks:0,confirmed:false} : undefined)} /> Указать потребность в закупке</label>
+        {purchase && <>
+          <Field label="Полная стоимость закупки" htmlFor="need-total"><MoneyInput id="need-total" value={purchase.total_kopecks || undefined} onChange={v => changePurchase({total_kopecks:v ?? 0})} /></Field>
+          <Field label="Когда нужны расходы" htmlFor="need-mode"><select id="need-mode" value={purchase.mode ?? ""} onChange={e => changePurchase({mode:e.target.value as "" | "STAGED" | "ALL_NOW"})}><option value="">Пока не определено</option><option value="STAGED">Можно закупать по этапам</option><option value="ALL_NOW">Всё требуется одновременно</option></select></Field>
+          <Field label="Обязательные расходы сейчас" htmlFor="need-first"><MoneyInput id="need-first" disabled={purchase.mode === "ALL_NOW"} value={purchase.required_now_kopecks ?? undefined} onChange={v => changePurchase({required_now_kopecks:v ?? undefined})} /></Field>
+          <Field label="Собственные средства для закупки" htmlFor="need-own" hint="Если средств нет, укажите 0. Пустое поле означает, что сумма неизвестна."><MoneyInput id="need-own" value={purchase.own_funds_kopecks ?? undefined} onChange={v => changePurchase({own_funds_kopecks:v ?? undefined})} /></Field>
+          {purchaseInvalid && <p role="alert">Проверьте стоимость и расходы этапа: они должны быть положительными, а собственные средства и расходы сейчас не должны превышать общую стоимость.</p>}
+          <label><input type="checkbox" disabled={!canConfirmPurchase} checked={purchase.confirmed} onChange={e => setPurchase({...purchase,confirmed:e.target.checked})} /> Подтверждаю суммы и возможность указанного порядка закупки</label>
+          <p className="field-hint">Изменение суммы или этапности снимает подтверждение. Потребность сохраняется вместе с заявкой; решение утверждает аналитик.</p>
+        </>}
+      </details>
       <div className="form-grid">
         <Field label="Максимальный платёж в месяц" htmlFor="pref-payment" hint="Банк не предложит вариант с платежом выше" error={paymentError}>
           <MoneyInput id="pref-payment" value={payment ?? undefined} invalid={!!paymentError} onChange={setPayment} />
