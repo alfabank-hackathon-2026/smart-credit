@@ -24,7 +24,9 @@ paths:
       summary: Скачать оригинал документа отправленной заявки
       servers:
       - url: "/"
-      description: Требует Bearer JWT с ролью ANALYST или ADMIN. Документ должен принадлежать
+      description: PDF выдаётся с application/pdf и безопасным Content-Disposition inline;
+        download=true переключает на attachment. Исторические форматы сохранены.
+        Требует Bearer JWT с ролью ANALYST или ADMIN. Документ должен принадлежать
         указанной заявке; заявка должна иметь submitted_at и не быть DRAFT. Возвращает
         исходные байты с Content-Type формата файла, без storage_key. Отсутствующий
         документ, несовпадающая заявка, черновик или отсутствующий файл в хранилище
@@ -36,6 +38,12 @@ paths:
         required: true
         schema:
           "$ref": "./common.yaml#/components/schemas/Id"
+      - name: download
+        in: query
+        description: true — скачать как attachment; по умолчанию PDF открывается inline.
+        schema:
+          type: boolean
+          default: false
       responses:
         '200':
           description: Исходное содержимое файла. Content-Type соответствует формату
@@ -52,6 +60,10 @@ paths:
               schema:
                 type: string
           content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
             "*/*":
               schema:
                 type: string
@@ -80,7 +92,9 @@ paths:
       summary: Скачать оригинал документа своей заявки
       servers:
       - url: "/"
-      description: Требует роль CLIENT. org_id берётся из JWT; документ доступен только
+      description: PDF выдаётся с application/pdf и безопасным Content-Disposition inline;
+        download=true переключает на attachment. Исторические форматы сохранены.
+        Требует роль CLIENT. org_id берётся из JWT; документ доступен только
         владельцу заявки, включая черновик. Сбой S3 возвращает 503; bucket/key не публикуются.
       parameters:
       - "$ref": "./common.yaml#/components/parameters/ApplicationId"
@@ -89,6 +103,12 @@ paths:
         required: true
         schema:
           "$ref": "./common.yaml#/components/schemas/Id"
+      - name: download
+        in: query
+        description: true — скачать как attachment; по умолчанию PDF открывается inline.
+        schema:
+          type: boolean
+          default: false
       responses:
         '200':
           description: Исходное содержимое файла. Content-Type соответствует формату
@@ -105,6 +125,10 @@ paths:
               schema:
                 type: string
           content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
             "*/*":
               schema:
                 type: string

@@ -8,12 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"mime"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/documentdelivery"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/domainerror"
@@ -91,7 +91,7 @@ func (h *Handler) Handle(ctx context.Context, request generated.GetCaseDocumentC
 	if hex.EncodeToString(checksum[:]) != document.SHA256 {
 		return nil, unavailable()
 	}
-	return documentResponse{content: content, fileName: document.FileName}, nil
+	return documentResponse{content: content, fileName: document.FileName, download: documentdelivery.Download(ctx)}, nil
 }
 
 func unavailable() *domainerror.Error {
@@ -104,14 +104,11 @@ func unavailable() *domainerror.Error {
 type documentResponse struct {
 	content  []byte
 	fileName string
+	download bool
 }
 
 func (r documentResponse) VisitGetCaseDocumentContentResponse(w http.ResponseWriter) error {
-	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Cache-Control", "private, no-store")
-	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": r.fileName}))
-	w.Header().Set("Content-Length", fmt.Sprint(len(r.content)))
+	documentdelivery.Headers(w, r.fileName, r.content, "application/octet-stream", r.download)
 	w.WriteHeader(http.StatusOK)
 	_, err := io.Copy(w, bytes.NewReader(r.content))
 	return err

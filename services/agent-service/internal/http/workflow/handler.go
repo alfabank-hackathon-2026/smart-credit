@@ -38,8 +38,7 @@ func (h *Handler) Wrap(next http.Handler) http.Handler {
 		if len(parts) > 4 {
 			suffix = "/" + strings.Join(parts[4:], "/")
 		}
-		allowed := r.Method == http.MethodGet && suffix == "" || r.Method == http.MethodPost && (suffix == "/recommendations" || suffix == "/packages" || suffix == "/documents") || r.Method == http.MethodGet && len(parts) == 6 && parts[4] == "documents"
-		if !allowed {
+		if !allowedWorkspaceRoute(r.Method, suffix, parts) {
 			httpjson.Problem(w, 404, "NOT_FOUND")
 			return
 		}
@@ -63,6 +62,9 @@ func (h *Handler) Wrap(next http.Handler) http.Handler {
 			return
 		}
 		body := http.MaxBytesReader(w, r.Body, 5*1024*1024+64*1024)
+		if r.Method == http.MethodGet && r.URL.Query().Get("download") == "true" {
+			suffix += "?download=true"
+		}
 		response, err := h.client.ForwardWorkspace(r.Context(), current, r.Method, suffix, r.Header, body)
 		if err != nil {
 			httpjson.Problem(w, 503, "SERVICE_UNAVAILABLE")
@@ -83,4 +85,17 @@ func (h *Handler) Wrap(next http.Handler) http.Handler {
 		w.WriteHeader(response.StatusCode)
 		_, _ = w.Write(raw)
 	})
+}
+
+func allowedWorkspaceRoute(method, suffix string, parts []string) bool {
+	switch method {
+	case http.MethodGet:
+		return suffix == "" || len(parts) == 6 && parts[4] == "documents"
+	case http.MethodPost:
+		switch suffix {
+		case "/recommendations", "/packages", "/documents", "/document-requests", "/document-review":
+			return true
+		}
+	}
+	return false
 }

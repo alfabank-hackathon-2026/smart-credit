@@ -101,7 +101,7 @@ export interface paths {
         };
         /**
          * Открыть оригинал вложения из карточки дела
-         * @description Банк проверяет право сотрудника и наличие документа в снимке дела, затем запрашивает неизменённый файл у client-service. Финансовые данные из содержимого не извлекаются.
+         * @description PDF выдаётся с application/pdf и безопасным Content-Disposition inline; download=true переключает на attachment. Исторические форматы сохранены. Банк проверяет право сотрудника и наличие документа в снимке дела, затем запрашивает неизменённый файл у client-service. Финансовые данные из содержимого не извлекаются.
          */
         get: operations["getCaseDocumentContent"];
         put?: never;
@@ -789,7 +789,10 @@ export interface operations {
     };
     getCaseDocumentContent: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description true — скачать как attachment; по умолчанию PDF открывается inline. */
+                download?: boolean;
+            };
             header?: never;
             path: {
                 application_id: components["parameters"]["ApplicationId"];
@@ -805,6 +808,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/pdf": string;
                     "application/octet-stream": string;
                 };
             };

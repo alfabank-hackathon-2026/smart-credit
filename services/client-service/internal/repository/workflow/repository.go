@@ -91,7 +91,10 @@ func (r *Repository) executeOnce(ctx context.Context, c model.WorkflowCommand) (
 			RecommendationReview *flow.RecommendationReview
 			Package              *flow.PackageInput
 			PackageReview        *flow.PackageReview
-		}{c.Action, c.Need, c.Recommendation, c.RecommendationReview, c.Package, c.PackageReview})
+			DocumentRequest      *model.DocumentRequestInput `json:"DocumentRequest,omitempty"`
+			DocumentReview       *model.DocumentReview       `json:"DocumentReview,omitempty"`
+			DocumentBindings     []model.DocumentBinding     `json:"DocumentBindings,omitempty"`
+		}{c.Action, c.Need, c.Recommendation, c.RecommendationReview, c.Package, c.PackageReview, c.DocumentRequest, c.DocumentReview, c.DocumentBindings})
 		if err != nil {
 			return err
 		}
@@ -109,9 +112,19 @@ func (r *Repository) executeOnce(ctx context.Context, c model.WorkflowCommand) (
 			if !bytes.Equal(hash, digest[:]) {
 				return domain.ErrIdempotencyConflict
 			}
-			return json.Unmarshal(body, &result)
+			if err := json.Unmarshal(body, &result); err != nil {
+				return err
+			}
+			if result.DocumentRequests == nil {
+				result.DocumentRequests = []model.DocumentRequest{}
+			}
+			return nil
 		}
 		switch c.Action {
+		case "document-requests":
+			err = r.createDocumentRequest(ctx, tx, c, &s)
+		case "document-review":
+			err = r.reviewRequestedDocument(ctx, tx, c, &s)
 		case "need":
 			err = r.updateNeed(ctx, tx, c, &s)
 		case "recommendations":
@@ -242,7 +255,7 @@ func (r *Repository) loadWorkspace(ctx context.Context, tx pgx.Tx, c model.Workf
 		return err
 	}
 	s.workspace.PreparedDocuments = []common.DocumentMetadata{}
-	rows, err := tx.Query(ctx, `SELECT metadata FROM assistance_prepared_documents WHERE assistance_id=$1 AND application_id=$2 AND applied_at IS NULL AND expires_at>now() ORDER BY created_at,id`, c.AssistanceID, s.workspace.Assistance.Scope.ApplicationId)
+	rows, err := tx.Query(ctx, `SELECT metadata FROM assistance_prepared_documents WHERE assistance_id=$1 AND application_id IS NOT DISTINCT FROM $2::uuid AND applied_at IS NULL AND expires_at>now() ORDER BY created_at,id`, c.AssistanceID, s.workspace.Assistance.Scope.ApplicationId)
 	if err != nil {
 		return err
 	}
@@ -255,6 +268,10 @@ func (r *Repository) loadWorkspace(ctx context.Context, tx pgx.Tx, c model.Workf
 		s.workspace.PreparedDocuments = append(s.workspace.PreparedDocuments, d)
 	}
 	if err := rows.Err(); err != nil {
+		return err
+	}
+	rows.Close()
+	if err := loadDocumentRequests(ctx, tx, c.AssistanceID, s); err != nil {
 		return err
 	}
 	if err := loadHistory(ctx, tx, c, s); err != nil {
@@ -344,14 +361,14 @@ func (r *Repository) freshness(s *state) {
 	a := s.workspace.Assistance
 	if rec := s.workspace.Recommendation; rec != nil && rec.Status == statusAwaitingClient {
 		if a.ClosedAt != nil || s.grant == nil || s.grant.GrantId != rec.GrantId {
-			rec.Status = "CANCELLED"
+			rec.Status = statusCancelled
 		} else if rec.Input.NeedVersion != s.workspace.Need.NeedVersion || rec.Input.ProfileVersion != s.workspace.ProfileVersion || !optionsCurrent(rec.Input.Options, s.workspace.Products) {
 			rec.Status = statusStale
 		}
 	}
 	if p := s.workspace.ChangeSet; p != nil && p.Status == statusAwaitingClient {
 		if a.ClosedAt != nil || s.grant == nil || s.grant.GrantId != p.GrantId {
-			p.Status = "CANCELLED"
+			p.Status = statusCancelled
 		} else if s.workspace.Application == nil || p.Input.BaseApplicationVersion != s.workspace.Application.Version || p.Input.Context == contextInfoResponse && (s.workspace.Application.InfoRequest == nil || p.Input.RequestId == nil || *p.Input.RequestId != s.workspace.Application.InfoRequest.Id) {
 			p.Status = statusStale
 		}
@@ -439,7 +456,7 @@ func (r *Repository) reviewRecommendation(ctx context.Context, tx pgx.Tx, c mode
 		return err
 	}
 	rec.Version++
-	rec.Status = "ACCEPTED"
+	rec.Status = statusAccepted
 	rec.ApplicationId = target
 	if err := saveRecommendation(ctx, tx, *rec); err != nil {
 		return err
@@ -481,7 +498,15 @@ func (r *Repository) confirmProduct(ctx context.Context, tx pgx.Tx, c model.Work
 				return nil, err
 			}
 		}
-		if _, err := tx.Exec(ctx, `WITH removed AS (DELETE FROM assistance_prepared_documents WHERE assistance_id=$1 AND applied_at IS NULL RETURNING storage_bucket,storage_key) UPDATE document_objects o SET delete_requested_at=now() FROM removed d WHERE o.bucket=d.storage_bucket AND o.object_key=d.storage_key`, c.AssistanceID); err != nil {
+		// Keep original objects when a need becomes an application. Requirements
+		// are checked against the chosen product when building the package.
+		if _, err := tx.Exec(ctx, `WITH removed AS (DELETE FROM assistance_prepared_documents WHERE assistance_id=$1 AND applied_at IS NULL AND request_id IS NULL RETURNING storage_bucket,storage_key) UPDATE document_objects o SET delete_requested_at=now() FROM removed d WHERE o.bucket=d.storage_bucket AND o.object_key=d.storage_key`, c.AssistanceID); err != nil {
+			return nil, err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE assistance_prepared_documents SET application_id=$2 WHERE assistance_id=$1 AND applied_at IS NULL`, c.AssistanceID, created.ID); err != nil {
+			return nil, err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE document_objects o SET application_id=$2 FROM assistance_prepared_documents d WHERE d.assistance_id=$1 AND d.applied_at IS NULL AND o.bucket=d.storage_bucket AND o.object_key=d.storage_key`, c.AssistanceID, created.ID); err != nil {
 			return nil, err
 		}
 		target = &created.ID
@@ -541,10 +566,13 @@ func (r *Repository) preparePackage(ctx context.Context, tx pgx.Tx, c model.Work
 	if !c.Agent || s.grant == nil || in == nil || a == nil {
 		return domain.ErrAssistanceNotFound
 	}
+	if len(c.DocumentBindings) > 100 {
+		return domain.ErrInvalidDocumentUpload
+	}
 	if c.Version != a.Version || in.BaseApplicationVersion != a.Version || a.PendingAction != nil {
 		return domain.WorkflowStale("STALE_CHANGE_SET", "Заявка изменилась. Просмотрите её заново.")
 	}
-	if in.Context == contextSubmission && a.Status != statusDraft || in.Context == contextInfoResponse && (a.Status != "NEEDS_INFO" || a.InfoRequest == nil || in.RequestId == nil || *in.RequestId != a.InfoRequest.Id) || in.Context != contextSubmission && in.Context != contextInfoResponse {
+	if in.Context == contextSubmission && a.Status != statusDraft || in.Context == contextInfoResponse && (a.Status != statusNeedsInfo || a.InfoRequest == nil || in.RequestId == nil || *in.RequestId != a.InfoRequest.Id) || in.Context != contextSubmission && in.Context != contextInfoResponse {
 		return domain.WorkflowStale("STALE_CHANGE_SET", "Пакет не соответствует текущему этапу заявки.")
 	}
 	patch := toPatch(in.Patch)
@@ -560,6 +588,9 @@ func (r *Repository) preparePackage(ctx context.Context, tx pgx.Tx, c model.Work
 	}
 	docs, err := r.packageDocuments(ctx, tx, s, in.DocumentIds)
 	if err != nil {
+		return err
+	}
+	if err := validatePackageDocuments(ctx, tx, c, s, docs); err != nil {
 		return err
 	}
 	p := flow.ChangeSet{Id: uuid.New(), Version: 1, AssistanceId: c.AssistanceID, ApplicationId: a.Id, AssignmentId: s.grant.AssignmentId, GrantId: s.grant.GrantId, AuthorId: c.Actor.UserID, CreatedAt: time.Now().UTC(), Status: statusAwaitingClient, Input: *in, Before: *a, Documents: docs}
@@ -602,10 +633,16 @@ func (r *Repository) packageDocuments(ctx context.Context, tx pgx.Tx, s *state, 
 
 func (r *Repository) attachDocuments(ctx context.Context, tx pgx.Tx, s *state, p flow.ChangeSet) error {
 	for _, d := range p.Documents {
+		if err := validateRequestedDocumentForPackage(ctx, tx, s, d, p.Input.RequestId); err != nil {
+			return err
+		}
 		var bucket, key string
 		err := tx.QueryRow(ctx, `SELECT storage_bucket,storage_key FROM assistance_prepared_documents WHERE id=$1 AND assistance_id=$2 AND grant_id=$3 AND application_id=$4 AND applied_at IS NULL AND expires_at>now() FOR UPDATE`, d.Id, p.AssistanceId, s.grant.GrantId, p.ApplicationId).Scan(&bucket, &key)
 		if errors.Is(err, pgx.ErrNoRows) {
-			continue
+			if slices.ContainsFunc(s.workspace.Application.Documents, func(existing common.DocumentMetadata) bool { return existing.Id == d.Id && existing.Sha256 == d.Sha256 }) {
+				continue
+			}
+			return domain.ErrDocumentNotFound
 		}
 		if err != nil {
 			return err
@@ -615,7 +652,7 @@ func (r *Repository) attachDocuments(ctx context.Context, tx pgx.Tx, s *state, p
 			from = &d.CoveragePeriod.From.Time
 			to = &d.CoveragePeriod.To.Time
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO application_documents(id,application_id,document_type,file_name,storage_key,size_bytes,sha256,is_mock,uploaded_by,requirement_id,coverage_from,coverage_to,storage_bucket,content_type) VALUES($1,$2,$3,$4,$5,$6,$7,true,$8,$9,$10,$11,$12,$13) ON CONFLICT(id) DO NOTHING`, d.Id, p.ApplicationId, d.DocumentType, d.FileName, key, d.SizeBytes, d.Sha256, p.AuthorId, d.RequirementId, from, to, bucket, d.ContentType)
+		_, err = tx.Exec(ctx, `INSERT INTO application_documents(id,application_id,document_type,file_name,storage_key,size_bytes,sha256,is_mock,uploaded_by,requirement_id,coverage_from,coverage_to,storage_bucket,content_type) VALUES($1,$2,$3,$4,$5,$6,$7,true,COALESCE((SELECT uploaded_by FROM assistance_prepared_documents WHERE id=$1),$8),$9,$10,$11,$12,$13) ON CONFLICT(id) DO NOTHING`, d.Id, p.ApplicationId, d.DocumentType, d.FileName, key, d.SizeBytes, d.Sha256, p.AuthorId, d.RequirementId, from, to, bucket, d.ContentType)
 		if err != nil {
 			return err
 		}
@@ -787,4 +824,25 @@ func optionalPatch(p model.ApplicationPatch) *model.ApplicationPatch {
 		return nil
 	}
 	return &p
+}
+
+func validatePackageDocuments(ctx context.Context, tx pgx.Tx, c model.WorkflowCommand, s *state, docs []common.DocumentMetadata) error {
+	for _, binding := range c.DocumentBindings {
+		var staged bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM assistance_prepared_documents WHERE id=$1 AND assistance_id=$2 AND grant_id=$3 AND application_id=$4 AND request_id IS NOT NULL AND applied_at IS NULL AND expires_at>now())`, binding.DocumentID, c.AssistanceID, s.grant.GrantId, s.workspace.Application.Id).Scan(&staged); err != nil {
+			return err
+		}
+		if !staged {
+			return domain.ErrDocumentNotFound
+		}
+	}
+	if err := bindPackageDocuments(docs, c.DocumentBindings); err != nil {
+		return err
+	}
+	for _, d := range docs {
+		if err := validateRequestedDocumentForPackage(ctx, tx, s, d, c.Package.RequestId); err != nil {
+			return err
+		}
+	}
+	return nil
 }

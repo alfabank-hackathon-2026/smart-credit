@@ -4,6 +4,8 @@
 package workflow
 
 import (
+	"time"
+
 	externalRef0 "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/assistance"
 	externalRef1 "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -51,6 +53,57 @@ func (e ChangeSetStatus) Valid() bool {
 	case ChangeSetStatusREJECTED:
 		return true
 	case ChangeSetStatusSTALE:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DocumentRequirementStatus.
+const (
+	DocumentRequirementStatusACCEPTED  DocumentRequirementStatus = "ACCEPTED"
+	DocumentRequirementStatusCANCELLED DocumentRequirementStatus = "CANCELLED"
+	DocumentRequirementStatusEXPIRED   DocumentRequirementStatus = "EXPIRED"
+	DocumentRequirementStatusREJECTED  DocumentRequirementStatus = "REJECTED"
+	DocumentRequirementStatusREQUESTED DocumentRequirementStatus = "REQUESTED"
+	DocumentRequirementStatusSTALE     DocumentRequirementStatus = "STALE"
+	DocumentRequirementStatusUPLOADED  DocumentRequirementStatus = "UPLOADED"
+)
+
+// Valid indicates whether the value is a known member of the DocumentRequirementStatus enum.
+func (e DocumentRequirementStatus) Valid() bool {
+	switch e {
+	case DocumentRequirementStatusACCEPTED:
+		return true
+	case DocumentRequirementStatusCANCELLED:
+		return true
+	case DocumentRequirementStatusEXPIRED:
+		return true
+	case DocumentRequirementStatusREJECTED:
+		return true
+	case DocumentRequirementStatusREQUESTED:
+		return true
+	case DocumentRequirementStatusSTALE:
+		return true
+	case DocumentRequirementStatusUPLOADED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DocumentReviewDecision.
+const (
+	DocumentReviewDecisionACCEPTED DocumentReviewDecision = "ACCEPTED"
+	DocumentReviewDecisionREJECTED DocumentReviewDecision = "REJECTED"
+)
+
+// Valid indicates whether the value is a known member of the DocumentReviewDecision enum.
+func (e DocumentReviewDecision) Valid() bool {
+	switch e {
+	case DocumentReviewDecisionACCEPTED:
+		return true
+	case DocumentReviewDecisionREJECTED:
 		return true
 	default:
 		return false
@@ -222,10 +275,74 @@ type ChangeSetAppliedAction string
 // ChangeSetStatus defines model for ChangeSet.Status.
 type ChangeSetStatus string
 
+// DocumentBinding Привязка принятого, ещё не применённого документа запроса к актуальному требованию продукта. Исходные байты, ID, SHA и метаданные загрузки не меняются; привязка фиксируется в documents пакета. Период не может выходить за известный исходный период. Уже применённые документы не перепривязываются.
+type DocumentBinding struct {
+	CoveragePeriod *externalRef1.DatePeriod `json:"coverage_period,omitempty"`
+	DocumentId     openapi_types.UUID       `json:"document_id"`
+	RequirementId  string                   `json:"requirement_id"`
+}
+
+// DocumentRequest defines model for DocumentRequest.
+type DocumentRequest struct {
+	AssistanceId  openapi_types.UUID    `json:"assistance_id"`
+	BankRequestId *openapi_types.UUID   `json:"bank_request_id,omitempty"`
+	CreatedAt     time.Time             `json:"created_at"`
+	GrantId       openapi_types.UUID    `json:"grant_id"`
+	Id            openapi_types.UUID    `json:"id"`
+	Items         []DocumentRequirement `json:"items"`
+	Version       int64                 `json:"version"`
+}
+
+// DocumentRequestInput defines model for DocumentRequestInput.
+type DocumentRequestInput struct {
+	BankRequestId *openapi_types.UUID        `json:"bank_request_id,omitempty"`
+	Items         []DocumentRequirementInput `json:"items"`
+}
+
+// DocumentRequirement defines model for DocumentRequirement.
+type DocumentRequirement struct {
+	CoveragePeriod *externalRef1.DatePeriod        `json:"coverage_period,omitempty"`
+	Description    string                          `json:"description"`
+	DocumentType   externalRef1.DocumentType       `json:"document_type"`
+	Documents      []externalRef1.DocumentMetadata `json:"documents"`
+	Id             openapi_types.UUID              `json:"id"`
+	Reason         *string                         `json:"reason,omitempty"`
+	RequirementId  *string                         `json:"requirement_id,omitempty"`
+
+	// Status ACCEPTED означает принятие агентом для подготовки пакета, не подтверждает подлинность файла и не означает передачу в банк.
+	Status DocumentRequirementStatus `json:"status"`
+}
+
+// DocumentRequirementStatus ACCEPTED означает принятие агентом для подготовки пакета, не подтверждает подлинность файла и не означает передачу в банк.
+type DocumentRequirementStatus string
+
+// DocumentRequirementInput defines model for DocumentRequirementInput.
+type DocumentRequirementInput struct {
+	CoveragePeriod *externalRef1.DatePeriod  `json:"coverage_period,omitempty"`
+	Description    string                    `json:"description"`
+	DocumentType   externalRef1.DocumentType `json:"document_type"`
+	RequirementId  *string                   `json:"requirement_id,omitempty"`
+}
+
+// DocumentReview defines model for DocumentReview.
+type DocumentReview struct {
+	Decision   DocumentReviewDecision `json:"decision"`
+	DocumentId openapi_types.UUID     `json:"document_id"`
+	ItemId     openapi_types.UUID     `json:"item_id"`
+
+	// Reason Обязательна непустая причина при REJECTED.
+	Reason    *string            `json:"reason,omitempty"`
+	RequestId openapi_types.UUID `json:"request_id"`
+}
+
+// DocumentReviewDecision defines model for DocumentReview.Decision.
+type DocumentReviewDecision string
+
 // PackageInput defines model for PackageInput.
 type PackageInput struct {
 	BaseApplicationVersion int64                `json:"base_application_version"`
 	Context                PackageInputContext  `json:"context"`
+	DocumentBindings       *[]DocumentBinding   `json:"document_bindings,omitempty"`
 	DocumentIds            []openapi_types.UUID `json:"document_ids"`
 
 	// Patch Partial loan fields plus optional full company snapshot, DRAFT only. Identity must match organization and existing snapshot. Omitted company preserves snapshot. Financial omission inside supplied company means unknown.
@@ -344,9 +461,10 @@ type Workspace struct {
 	Application *externalRef1.ClientApplication `json:"application,omitempty"`
 
 	// Assistance Авторитетный lifecycle client-service. OPEN не означает назначение или доступ агента. Очередь и assignment принадлежат A1. Optional assignment — собственная проекция agent.events, может отставать; её ACTIVE не заменяет grant. После CLOSED новые назначения не показываются.
-	Assistance externalRef0.Assistance               `json:"assistance"`
-	ChangeSet  *ChangeSet                            `json:"change_set,omitempty"`
-	History    *[]externalRef0.AssistanceHistoryItem `json:"history,omitempty"`
+	Assistance       externalRef0.Assistance               `json:"assistance"`
+	ChangeSet        *ChangeSet                            `json:"change_set,omitempty"`
+	DocumentRequests []DocumentRequest                     `json:"document_requests"`
+	History          *[]externalRef0.AssistanceHistoryItem `json:"history,omitempty"`
 
 	// Need Неполная потребность допустима. Отсутствующее поле опускается, нулём не заменяется. Денежные значения — RUB. Финансовые поля не входят в события первого участка.
 	Need              externalRef0.Need               `json:"need"`
@@ -362,6 +480,24 @@ type Workspace struct {
 	RecommendationCheck *RecommendationCheck `json:"recommendation_check,omitempty"`
 }
 
+// AgentRequestDocumentsParams defines parameters for AgentRequestDocuments.
+type AgentRequestDocumentsParams struct {
+	// IdempotencyKey UUID действия. Повтор с другим телом возвращает 409.
+	IdempotencyKey externalRef1.IdempotencyKey `json:"Idempotency-Key"`
+
+	// IfMatch ETag из GET, равный версии ресурса в двойных кавычках.
+	IfMatch externalRef1.IfMatch `json:"If-Match"`
+}
+
+// AgentReviewDocumentParams defines parameters for AgentReviewDocument.
+type AgentReviewDocumentParams struct {
+	// IdempotencyKey UUID действия. Повтор с другим телом возвращает 409.
+	IdempotencyKey externalRef1.IdempotencyKey `json:"Idempotency-Key"`
+
+	// IfMatch ETag из GET, равный версии ресурса в двойных кавычках.
+	IfMatch externalRef1.IfMatch `json:"If-Match"`
+}
+
 // AgentStageDocumentMultipartBody defines parameters for AgentStageDocument.
 type AgentStageDocumentMultipartBody struct {
 	CoverageFrom  *openapi_types.Date       `json:"coverage_from,omitempty"`
@@ -375,6 +511,12 @@ type AgentStageDocumentMultipartBody struct {
 type AgentStageDocumentParams struct {
 	// IdempotencyKey UUID действия. Повтор с другим телом возвращает 409.
 	IdempotencyKey externalRef1.IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// AgentReadDocumentParams defines parameters for AgentReadDocument.
+type AgentReadDocumentParams struct {
+	// Download true — attachment; по умолчанию PDF возвращается inline. Авторизация обязательна.
+	Download *bool `form:"download,omitempty" json:"download,omitempty"`
 }
 
 // AgentPackagesParams defines parameters for AgentPackages.
@@ -404,6 +546,30 @@ type ClientCompleteParams struct {
 	IfMatch externalRef1.IfMatch `json:"If-Match"`
 }
 
+// ClientUploadRequestedDocumentMultipartBody defines parameters for ClientUploadRequestedDocument.
+type ClientUploadRequestedDocumentMultipartBody struct {
+	CoverageFrom  *openapi_types.Date       `json:"coverage_from,omitempty"`
+	CoverageTo    *openapi_types.Date       `json:"coverage_to,omitempty"`
+	DocumentType  externalRef1.DocumentType `json:"document_type"`
+	File          openapi_types.File        `json:"file"`
+	RequirementId *string                   `json:"requirement_id,omitempty"`
+}
+
+// ClientUploadRequestedDocumentParams defines parameters for ClientUploadRequestedDocument.
+type ClientUploadRequestedDocumentParams struct {
+	// IdempotencyKey UUID действия. Повтор с другим телом возвращает 409.
+	IdempotencyKey externalRef1.IdempotencyKey `json:"Idempotency-Key"`
+
+	// IfMatch ETag из GET, равный версии ресурса в двойных кавычках.
+	IfMatch externalRef1.IfMatch `json:"If-Match"`
+}
+
+// ClientReadDocumentParams defines parameters for ClientReadDocument.
+type ClientReadDocumentParams struct {
+	// Download true — attachment; по умолчанию PDF возвращается inline. Авторизация обязательна.
+	Download *bool `form:"download,omitempty" json:"download,omitempty"`
+}
+
 // ClientNeedParams defines parameters for ClientNeed.
 type ClientNeedParams struct {
 	// IdempotencyKey UUID действия. Повтор с другим телом возвращает 409.
@@ -431,6 +597,24 @@ type ClientRecommendationReviewParams struct {
 	IfMatch externalRef1.IfMatch `json:"If-Match"`
 }
 
+// InternalRequestDocumentsParams defines parameters for InternalRequestDocuments.
+type InternalRequestDocumentsParams struct {
+	// IdempotencyKey UUID действия. Повтор с другим телом возвращает 409.
+	IdempotencyKey externalRef1.IdempotencyKey `json:"Idempotency-Key"`
+
+	// IfMatch ETag из GET, равный версии ресурса в двойных кавычках.
+	IfMatch externalRef1.IfMatch `json:"If-Match"`
+}
+
+// InternalReviewDocumentParams defines parameters for InternalReviewDocument.
+type InternalReviewDocumentParams struct {
+	// IdempotencyKey UUID действия. Повтор с другим телом возвращает 409.
+	IdempotencyKey externalRef1.IdempotencyKey `json:"Idempotency-Key"`
+
+	// IfMatch ETag из GET, равный версии ресурса в двойных кавычках.
+	IfMatch externalRef1.IfMatch `json:"If-Match"`
+}
+
 // InternalStageDocumentMultipartBody defines parameters for InternalStageDocument.
 type InternalStageDocumentMultipartBody struct {
 	CoverageFrom  *openapi_types.Date       `json:"coverage_from,omitempty"`
@@ -444,6 +628,12 @@ type InternalStageDocumentMultipartBody struct {
 type InternalStageDocumentParams struct {
 	// IdempotencyKey UUID действия. Повтор с другим телом возвращает 409.
 	IdempotencyKey externalRef1.IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// InternalReadDocumentParams defines parameters for InternalReadDocument.
+type InternalReadDocumentParams struct {
+	// Download true — attachment; по умолчанию PDF возвращается inline. Авторизация обязательна.
+	Download *bool `form:"download,omitempty" json:"download,omitempty"`
 }
 
 // InternalPackagesParams defines parameters for InternalPackages.
@@ -464,6 +654,12 @@ type InternalRecommendationsParams struct {
 	IfMatch externalRef1.IfMatch `json:"If-Match"`
 }
 
+// AgentRequestDocumentsJSONRequestBody defines body for AgentRequestDocuments for application/json ContentType.
+type AgentRequestDocumentsJSONRequestBody = DocumentRequestInput
+
+// AgentReviewDocumentJSONRequestBody defines body for AgentReviewDocument for application/json ContentType.
+type AgentReviewDocumentJSONRequestBody = DocumentReview
+
 // AgentStageDocumentMultipartRequestBody defines body for AgentStageDocument for multipart/form-data ContentType.
 type AgentStageDocumentMultipartRequestBody AgentStageDocumentMultipartBody
 
@@ -473,6 +669,9 @@ type AgentPackagesJSONRequestBody = PackageInput
 // AgentRecommendationsJSONRequestBody defines body for AgentRecommendations for application/json ContentType.
 type AgentRecommendationsJSONRequestBody = RecommendationInput
 
+// ClientUploadRequestedDocumentMultipartRequestBody defines body for ClientUploadRequestedDocument for multipart/form-data ContentType.
+type ClientUploadRequestedDocumentMultipartRequestBody ClientUploadRequestedDocumentMultipartBody
+
 // ClientNeedJSONRequestBody defines body for ClientNeed for application/json ContentType.
 type ClientNeedJSONRequestBody = externalRef0.CreateNeed
 
@@ -481,6 +680,12 @@ type ClientPackageReviewJSONRequestBody = PackageReview
 
 // ClientRecommendationReviewJSONRequestBody defines body for ClientRecommendationReview for application/json ContentType.
 type ClientRecommendationReviewJSONRequestBody = RecommendationReview
+
+// InternalRequestDocumentsJSONRequestBody defines body for InternalRequestDocuments for application/json ContentType.
+type InternalRequestDocumentsJSONRequestBody = DocumentRequestInput
+
+// InternalReviewDocumentJSONRequestBody defines body for InternalReviewDocument for application/json ContentType.
+type InternalReviewDocumentJSONRequestBody = DocumentReview
 
 // InternalStageDocumentMultipartRequestBody defines body for InternalStageDocument for multipart/form-data ContentType.
 type InternalStageDocumentMultipartRequestBody InternalStageDocumentMultipartBody

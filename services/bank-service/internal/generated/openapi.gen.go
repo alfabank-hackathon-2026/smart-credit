@@ -641,6 +641,12 @@ type DecideCaseParams struct {
 	IfMatch externalRef0.IfMatch `json:"If-Match"`
 }
 
+// GetCaseDocumentContentParams defines parameters for GetCaseDocumentContent.
+type GetCaseDocumentContentParams struct {
+	// Download true — скачать как attachment; по умолчанию PDF открывается inline.
+	Download *bool `form:"download,omitempty" json:"download,omitempty"`
+}
+
 // SummarizeCase200JSONResponseBodySource defines parameters for SummarizeCase.
 type SummarizeCase200JSONResponseBodySource string
 
@@ -672,7 +678,7 @@ type ServerInterface interface {
 	DecideCase(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, params DecideCaseParams)
 	// GetCaseDocumentContent Открыть оригинал вложения из карточки дела
 	// (GET /backoffice/applications/{application_id}/documents/{document_id}/content)
-	GetCaseDocumentContent(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id)
+	GetCaseDocumentContent(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id, params GetCaseDocumentContentParams)
 	// SummarizeCase Резюме дела для сотрудника с помощью assistant
 	// (POST /backoffice/applications/{application_id}/summary)
 	SummarizeCase(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId)
@@ -720,7 +726,7 @@ func (_ Unimplemented) DecideCase(w http.ResponseWriter, r *http.Request, applic
 
 // GetCaseDocumentContent Открыть оригинал вложения из карточки дела
 // (GET /backoffice/applications/{application_id}/documents/{document_id}/content)
-func (_ Unimplemented) GetCaseDocumentContent(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id) {
+func (_ Unimplemented) GetCaseDocumentContent(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id, params GetCaseDocumentContentParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1030,8 +1036,24 @@ func (siw *ServerInterfaceWrapper) GetCaseDocumentContent(w http.ResponseWriter,
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetCaseDocumentContentParams
+
+	// ------------- Optional query parameter "download" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "download", r.URL.Query(), &params.Download, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "download"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "download", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetCaseDocumentContent(w, r, applicationId, documentId)
+		siw.Handler.GetCaseDocumentContent(w, r, applicationId, documentId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1675,6 +1697,7 @@ func (response DecideCase422ApplicationProblemPlusJSONResponse) VisitDecideCaseR
 type GetCaseDocumentContentRequestObject struct {
 	ApplicationId externalRef0.ApplicationId `json:"application_id"`
 	DocumentId    externalRef0.Id            `json:"document_id"`
+	Params        GetCaseDocumentContentParams
 }
 
 type GetCaseDocumentContentResponseObject interface {
@@ -1689,6 +1712,26 @@ type GetCaseDocumentContent200ApplicationoctetStreamResponse struct {
 func (response GetCaseDocumentContent200ApplicationoctetStreamResponse) VisitGetCaseDocumentContentResponse(w http.ResponseWriter) error {
 
 	w.Header().Set("Content-Type", "application/octet-stream")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetCaseDocumentContent200ApplicationpdfResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response GetCaseDocumentContent200ApplicationpdfResponse) VisitGetCaseDocumentContentResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/pdf")
 	if response.ContentLength != 0 {
 		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
 	}
@@ -2261,11 +2304,12 @@ func (sh *strictHandler) DecideCase(w http.ResponseWriter, r *http.Request, appl
 }
 
 // GetCaseDocumentContent operation middleware
-func (sh *strictHandler) GetCaseDocumentContent(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id) {
+func (sh *strictHandler) GetCaseDocumentContent(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id, params GetCaseDocumentContentParams) {
 	var request GetCaseDocumentContentRequestObject
 
 	request.ApplicationId = applicationId
 	request.DocumentId = documentId
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.GetCaseDocumentContent(ctx, request.(GetCaseDocumentContentRequestObject))

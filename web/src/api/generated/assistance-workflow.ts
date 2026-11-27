@@ -295,6 +295,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/client/assistances/{assistance_id}/workspace/document-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assistance_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Требуется действующее назначение и разрешение. If-Match: версия сопровождения для создания запроса; версия запроса документов для проверки. Idempotency-Key обязателен. Проверка файла агентом не подтверждает передачу в банк. Ответ: workspace; ETag — версия запроса документов. */
+        post: operations["InternalRequestDocuments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/client/assistances/{assistance_id}/workspace/document-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assistance_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Требуется действующее назначение и разрешение. If-Match: версия сопровождения для создания запроса; версия запроса документов для проверки. Idempotency-Key обязателен. Проверка файла агентом не подтверждает передачу в банк. Ответ: workspace; ETag — версия запроса документов. */
+        post: operations["InternalReviewDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/assignments/{assignment_id}/workspace/document-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Требуется действующее назначение и разрешение. If-Match: версия сопровождения для создания запроса; версия запроса документов для проверки. Idempotency-Key обязателен. Проверка файла агентом не подтверждает передачу в банк. Ответ: workspace; ETag — версия запроса документов. */
+        post: operations["AgentRequestDocuments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/assignments/{assignment_id}/workspace/document-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Требуется действующее назначение и разрешение. If-Match: версия сопровождения для создания запроса; версия запроса документов для проверки. Idempotency-Key обязателен. Проверка файла агентом не подтверждает передачу в банк. Ответ: workspace; ETag — версия запроса документов. */
+        post: operations["AgentReviewDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/client/assistances/{assistance_id}/workspace/document-requests/{request_id}/items/{item_id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assistance_id: string;
+                request_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Загрузка к конкретному требованию, включая сопровождение без application_id. Только исходный PDF, не более 5 MiB; проверяются сигнатура, версия и EOF. Multipart: file, document_type и при наличии requirement_id, coverage_from/coverage_to (YYYY-MM-DD); тип/требование/период должны соответствовать запросу. If-Match — версия запроса документов; После загрузки перечитайте workspace для актуальной версии запроса. Повтор с тем же ключом возвращает тот же ID. Замена разрешена после возврата агентом либо истечения срока. Каждая замена создаёт новый ID и объект. В банк файл не отправляется. Временное хранение 24 часа; после закрытия сопровождения неподтверждённые объекты очищаются. */
+        post: operations["ClientUploadRequestedDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -362,6 +459,7 @@ export interface components {
             request_id?: string;
             patch?: components["schemas"]["ApplicationFormPatch"];
             document_ids: string[];
+            document_bindings?: components["schemas"]["DocumentBinding"][];
         };
         ChangeSet: {
             /** Format: uuid */
@@ -415,6 +513,7 @@ export interface components {
             history?: components["schemas"]["AssistanceHistoryItem"][];
             /** @description Проверка текущей потребности по каталогу. Доступна назначенному агенту. */
             recommendation_check?: components["schemas"]["RecommendationCheck"];
+            document_requests: components["schemas"]["DocumentRequest"][];
         };
         RecommendationLimitation: {
             /** @enum {string} */
@@ -444,6 +543,66 @@ export interface components {
             trace_id: string;
             detail?: string;
             recommendation_check?: components["schemas"]["RecommendationCheck"];
+        };
+        DocumentRequirementInput: {
+            document_type: components["schemas"]["DocumentType"];
+            description: string;
+            requirement_id?: string;
+            coverage_period?: components["schemas"]["DatePeriod"];
+        };
+        DocumentRequestInput: {
+            /** Format: uuid */
+            bank_request_id?: string;
+            items: components["schemas"]["DocumentRequirementInput"][];
+        };
+        DocumentRequirement: {
+            document_type: components["schemas"]["DocumentType"];
+            description: string;
+            requirement_id?: string;
+            coverage_period?: components["schemas"]["DatePeriod"];
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description ACCEPTED означает принятие агентом для подготовки пакета, не подтверждает подлинность файла и не означает передачу в банк.
+             * @enum {string}
+             */
+            status: "REQUESTED" | "UPLOADED" | "ACCEPTED" | "REJECTED" | "EXPIRED" | "CANCELLED" | "STALE";
+            reason?: string;
+            documents: components["schemas"]["DocumentMetadata"][];
+        };
+        DocumentRequest: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            assistance_id: string;
+            /** Format: uuid */
+            grant_id: string;
+            /** Format: int64 */
+            version: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            bank_request_id?: string;
+            items: components["schemas"]["DocumentRequirement"][];
+        };
+        DocumentReview: {
+            /** Format: uuid */
+            request_id: string;
+            /** Format: uuid */
+            item_id: string;
+            /** Format: uuid */
+            document_id: string;
+            /** @enum {string} */
+            decision: "ACCEPTED" | "REJECTED";
+            /** @description Обязательна непустая причина при REJECTED. */
+            reason?: string;
+        };
+        /** @description Привязка принятого, ещё не применённого документа запроса к актуальному требованию продукта. Исходные байты, ID, SHA и метаданные загрузки не меняются; привязка фиксируется в documents пакета. Период не может выходить за известный исходный период. Уже применённые документы не перепривязываются. */
+        DocumentBinding: {
+            /** Format: uuid */
+            document_id: string;
+            requirement_id: string;
+            coverage_period?: components["schemas"]["DatePeriod"];
         };
         /** @description need_id обязателен в обоих входах. application_id отсутствует до заявки. Scope выбирает client-service. Запрещены null/пустые UUID. При входе из черновика B1 создаёт/возвращает связанную потребность. */
         Scope: {
@@ -1292,7 +1451,10 @@ export interface operations {
     };
     ClientReadDocument: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description true — attachment; по умолчанию PDF возвращается inline. Авторизация обязательна. */
+                download?: boolean;
+            };
             header?: never;
             path: {
                 assistance_id: string;
@@ -1302,13 +1464,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Документ */
+            /** @description Исходный файл; PDF — application/pdf и inline, download=true — attachment. Исторические форматы читаются без конвертации. Приватный ответ no-store, nosniff, безопасное имя. Range не требуется при лимите 5 MiB; возвращается весь файл. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/octet-stream": string;
+                    "application/pdf": string;
                 };
             };
         };
@@ -1629,7 +1792,10 @@ export interface operations {
     };
     InternalReadDocument: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description true — attachment; по умолчанию PDF возвращается inline. Авторизация обязательна. */
+                download?: boolean;
+            };
             header?: never;
             path: {
                 assistance_id: string;
@@ -1639,13 +1805,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Документ */
+            /** @description Исходный файл; PDF — application/pdf и inline, download=true — attachment. Исторические форматы читаются без конвертации. Приватный ответ no-store, nosniff, безопасное имя. Range не требуется при лимите 5 MiB; возвращается весь файл. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/octet-stream": string;
+                    "application/pdf": string;
                 };
             };
         };
@@ -1966,7 +2133,10 @@ export interface operations {
     };
     AgentReadDocument: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description true — attachment; по умолчанию PDF возвращается inline. Авторизация обязательна. */
+                download?: boolean;
+            };
             header?: never;
             path: {
                 assignment_id: string;
@@ -1976,13 +2146,436 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Документ */
+            /** @description Исходный файл; PDF — application/pdf и inline, download=true — attachment. Исторические форматы читаются без конвертации. Приватный ответ no-store, nosniff, безопасное имя. Range не требуется при лимите 5 MiB; возвращается весь файл. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/octet-stream": string;
+                    "application/pdf": string;
+                };
+            };
+        };
+    };
+    InternalRequestDocuments: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUID действия. Повтор с другим телом возвращает 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description ETag из GET, равный версии ресурса в двойных кавычках. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                assistance_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentRequestInput"];
+            };
+        };
+        responses: {
+            /** @description Актуальный результат. ETag относится к изменяемому объекту. */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            /** @description Problem */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    InternalReviewDocument: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUID действия. Повтор с другим телом возвращает 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description ETag из GET, равный версии ресурса в двойных кавычках. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                assistance_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentReview"];
+            };
+        };
+        responses: {
+            /** @description Актуальный результат. ETag относится к изменяемому объекту. */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            /** @description Problem */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    AgentRequestDocuments: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUID действия. Повтор с другим телом возвращает 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description ETag из GET, равный версии ресурса в двойных кавычках. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                assignment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentRequestInput"];
+            };
+        };
+        responses: {
+            /** @description Актуальный результат. ETag относится к изменяемому объекту. */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            /** @description Problem */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    AgentReviewDocument: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUID действия. Повтор с другим телом возвращает 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description ETag из GET, равный версии ресурса в двойных кавычках. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                assignment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentReview"];
+            };
+        };
+        responses: {
+            /** @description Актуальный результат. ETag относится к изменяемому объекту. */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            /** @description Problem */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ClientUploadRequestedDocument: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUID действия. Повтор с другим телом возвращает 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description ETag из GET, равный версии ресурса в двойных кавычках. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                assistance_id: string;
+                request_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    document_type: components["schemas"]["DocumentType"];
+                    /** Format: binary */
+                    file: string;
+                    requirement_id?: string;
+                    /** Format: date */
+                    coverage_from?: string;
+                    /** Format: date */
+                    coverage_to?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Документ */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentMetadata"];
                 };
             };
         };

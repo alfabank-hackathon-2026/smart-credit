@@ -2,15 +2,14 @@ package content
 
 import (
 	"context"
-	"mime"
 	"net/http"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/documentdelivery"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/domainerror"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/middleware"
@@ -30,17 +29,16 @@ func (h *Handler) Handle(ctx context.Context, request generated.GetInternalAppli
 	if err != nil {
 		return problemResponse{domainerror.Map(ctx, err)}, nil
 	}
-	return documentResponse{document}, nil
+	return documentResponse{DocumentContent: document, download: documentdelivery.Download(ctx)}, nil
 }
 
-type documentResponse struct{ model.DocumentContent }
+type documentResponse struct {
+	model.DocumentContent
+	download bool
+}
 
 func (r documentResponse) VisitGetInternalApplicationDocumentContentResponse(w http.ResponseWriter) error {
-	w.Header().Set("Content-Type", contentType(r.FileName, r.Content))
-	w.Header().Set("Content-Length", strconv.Itoa(len(r.Content)))
-	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": r.FileName}))
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
+	documentdelivery.Headers(w, r.FileName, r.Content, contentType(r.FileName, r.Content), r.download)
 	w.WriteHeader(http.StatusOK)
 	_, err := w.Write(r.Content)
 	return err
@@ -90,7 +88,7 @@ func (h *Handler) HandleClient(ctx context.Context, request generated.GetApplica
 	if err != nil {
 		return problemResponse{domainerror.Map(ctx, err)}
 	}
-	return documentResponse{document}
+	return documentResponse{DocumentContent: document, download: documentdelivery.Download(ctx)}
 }
 
 func (r documentResponse) VisitGetApplicationDocumentContentResponse(w http.ResponseWriter) error {

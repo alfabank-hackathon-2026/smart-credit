@@ -1,3 +1,4 @@
+import { DocumentViewer } from "./DocumentViewer";
 import { useEffect, useRef, useState, type InputHTMLAttributes } from "react";
 import { bankApi, clientApi, isMock } from "../api/http";
 import { ApiError, call } from "../api/problem";
@@ -266,22 +267,11 @@ export function DownloadDocument({ applicationId, document: file, audience = "cl
   document: DocumentMetadata;
   audience?: "bank" | "client";
 }) {
-  const action = useAction();
   if (isMock) return <span>{file.file_name}</span>;
-  async function download() {
-    const params = { path: { application_id: applicationId, document_id: file.id } };
-    const blob = await call(audience === "bank"
+  return <DocumentViewer name={file.file_name} load={async download => {
+    const params = { path: { application_id: applicationId, document_id: file.id }, query: { download } };
+    return call(audience === "bank"
       ? bankApi.GET("/backoffice/applications/{application_id}/documents/{document_id}/content", { params, parseAs: "blob" })
       : clientApi.GET("/client/applications/{application_id}/documents/{document_id}/content", { params, parseAs: "blob" }));
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = file.file_name;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-  return <>
-    <button type="button" className="btn btn-quiet btn-sm" disabled={action.busy} onClick={() => void action.run(download)}>{file.file_name}</button>
-    <ErrorNote error={action.error} />
-  </>;
+  }} />;
 }

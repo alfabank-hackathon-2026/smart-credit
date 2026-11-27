@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"mime"
 	"net/http"
 	"strconv"
 	"strings"
@@ -17,6 +16,7 @@ import (
 	api "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/assistance"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	flow "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/workflow"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/documentdelivery"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/httpjson"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	documenthandler "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/application/document"
@@ -27,11 +27,13 @@ import (
 )
 
 const (
-	operationPackages        = "packages"
-	codeUnauthorized         = "UNAUTHORIZED"
-	operationRecommendations = "recommendations"
-	kindUnauthorized         = "unauthorized"
-	kindSyntax               = "syntax"
+	operationDocumentRequests = "document-requests"
+	operationDocumentReview   = "document-review"
+	operationPackages         = "packages"
+	codeUnauthorized          = "UNAUTHORIZED"
+	operationRecommendations  = "recommendations"
+	kindUnauthorized          = "unauthorized"
+	kindSyntax                = "syntax"
 )
 
 type Usecase interface {
@@ -61,6 +63,7 @@ func (h *Handler) RegisterClient(router chi.Router) {
 	base := "/client/assistances/{assistance_id}/workspace"
 	router.Get(base, h.handle(false, "read"))
 	router.Get(base+"/documents/{document_id}", h.download(false))
+	router.Post(base+"/document-requests/{request_id}/items/{item_id}/documents", h.uploadRequested)
 	router.Put(base+"/need", h.handle(false, "need"))
 	for _, action := range []string{"recommendation-review", "package-review", "complete"} {
 		router.Post(base+"/"+action, h.handle(false, action))
@@ -72,7 +75,7 @@ func (h *Handler) RegisterInternal(router chi.Router) {
 	router.Get(base, h.handle(true, "read"))
 	router.Get(base+"/documents/{document_id}", h.download(true))
 	router.Post(base+"/documents", h.upload)
-	for _, action := range []string{operationRecommendations, operationPackages} {
+	for _, action := range []string{operationRecommendations, operationPackages, operationDocumentRequests, operationDocumentReview} {
 		router.Post(base+"/"+action, h.handle(true, action))
 	}
 }
@@ -125,7 +128,17 @@ func (h *Handler) handle(agent bool, action string) http.HandlerFunc {
 		}
 		c.Action = action
 		var target any
+		var packageBody struct {
+			flow.PackageInput
+			DocumentBindings []model.DocumentBinding `json:"document_bindings,omitempty"`
+		}
 		switch action {
+		case operationDocumentRequests:
+			c.DocumentRequest = &model.DocumentRequestInput{}
+			target = c.DocumentRequest
+		case operationDocumentReview:
+			c.DocumentReview = &model.DocumentReview{}
+			target = c.DocumentReview
 		case "need":
 			c.Need = &api.CreateNeed{}
 			target = c.Need
@@ -136,8 +149,8 @@ func (h *Handler) handle(agent bool, action string) http.HandlerFunc {
 			c.RecommendationReview = &flow.RecommendationReview{}
 			target = c.RecommendationReview
 		case operationPackages:
-			c.Package = &flow.PackageInput{}
-			target = c.Package
+			c.Package = &packageBody.PackageInput
+			target = &packageBody
 		case "package-review":
 			c.PackageReview = &flow.PackageReview{}
 			target = c.PackageReview
@@ -145,6 +158,7 @@ func (h *Handler) handle(agent bool, action string) http.HandlerFunc {
 		if target != nil && !decode(w, r, target) {
 			return
 		}
+		c.DocumentBindings = packageBody.DocumentBindings
 		result, err := h.usecase.Execute(r.Context(), c)
 		if err != nil {
 			writeError(w, r, err)
@@ -152,6 +166,14 @@ func (h *Handler) handle(agent bool, action string) http.HandlerFunc {
 		}
 		var version int64
 		switch action {
+		case operationDocumentRequests:
+			version = result.DocumentRequests[len(result.DocumentRequests)-1].Version
+		case operationDocumentReview:
+			for _, request := range result.DocumentRequests {
+				if request.ID == c.DocumentReview.RequestID {
+					version = request.Version
+				}
+			}
 		case operationRecommendations:
 			version = result.Recommendation.Version
 		case operationPackages:
@@ -329,10 +351,43 @@ func (h *Handler) download(agent bool) http.HandlerFunc {
 			writeError(w, r, err)
 			return
 		}
-		w.Header().Set("Content-Type", "application/octet-stream")
-		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": value.FileName}))
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
+		documentdelivery.Headers(w, value.FileName, value.Content, "application/octet-stream", r.URL.Query().Get("download") == "true")
 		_, _ = w.Write(value.Content)
 	}
+}
+
+func (h *Handler) uploadRequested(w http.ResponseWriter, r *http.Request) {
+	c, ok := h.command(w, r, false)
+	if !ok {
+		return
+	}
+	var err error
+	c.DocumentRequestID, err = uuid.Parse(chi.URLParam(r, "request_id"))
+	if err != nil || c.DocumentRequestID == uuid.Nil {
+		writeError(w, r, domain.ErrDocumentNotFound)
+		return
+	}
+	c.DocumentItemID, err = uuid.Parse(chi.URLParam(r, "item_id"))
+	if err != nil || c.DocumentItemID == uuid.Nil {
+		writeError(w, r, domain.ErrDocumentNotFound)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, documentdelivery.MaxSize+64*1024)
+	reader, err := r.MultipartReader()
+	if err != nil {
+		writeError(w, r, domain.ErrInvalidDocumentUpload)
+		return
+	}
+	params, err := documenthandler.ParseUpload(reader)
+	if err != nil {
+		writeError(w, r, domain.ErrInvalidDocumentUpload)
+		return
+	}
+	value, err := h.usecase.StageDocument(r.Context(), c, params)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	httpjson.Write(w, 200, value)
 }
