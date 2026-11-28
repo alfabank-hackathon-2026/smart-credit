@@ -147,7 +147,7 @@ export function RequirementsSection({
 }) {
   const documentsNeeded = plan.items.filter((r) => r.kind === "DOCUMENT");
   const fields = plan.items.filter((r) => r.kind === "FIELD");
-  const missingFields = fields.filter((r) => r.status === "MISSING");
+  const missingFields = fields.filter(r => r.status === "MISSING" && r.required_at === "SUBMIT");
   return (
     <div className="requirements" id="requirements">
       {plan.route === "MANUAL_REVIEW" && (
@@ -161,18 +161,24 @@ export function RequirementsSection({
         </p>
       )}
       {documentsNeeded.length === 0 && <p className="field-hint">Пока документы не нужны.</p>}
+      {documentsNeeded.some(r => r.required_at !== "SUBMIT") &&
+        <p className="field-hint">Банк проверит доступные сведения и сообщит, если понадобится документ.</p>}
       {stageOrder.map((stage) => {
         const items = documentsNeeded.filter((r) => r.required_at === stage);
         if (!items.length) return null;
+        const slots = items.map((r: Requirement) => (
+          <DocumentSlot key={r.id} applicationId={applicationId} requirement={r} legalForm={legalForm} documents={documents} enabled={canUpload} onUploaded={onUploaded} />
+        ));
+        if (stage !== "SUBMIT") return (
+          <details key={stage} className="draft-disclosure">
+            <summary>{requiredAtLabel[stage]} · приложить заранее</summary>
+            {slots}
+          </details>
+        );
         return (
           <div key={stage} className="req-group">
-            <h4>
-              {requiredAtLabel[stage]}
-              {stage !== "SUBMIT" && <small> · можно приложить заранее</small>}
-            </h4>
-            {items.map((r: Requirement) => (
-              <DocumentSlot key={r.id} applicationId={applicationId} requirement={r} legalForm={legalForm} documents={documents} enabled={canUpload} onUploaded={onUploaded} />
-            ))}
+            <h4>{requiredAtLabel[stage]}</h4>
+            {slots}
           </div>
         );
       })}

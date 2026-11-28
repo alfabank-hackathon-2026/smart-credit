@@ -557,6 +557,21 @@ input[type="checkbox"],
   gap: 18px 20px;
 }
 
+.company-tax-period-fields > .field {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 2;
+  row-gap: 6px;
+}
+
+.company-tax-period-fields:has(> .field-invalid) > .field {
+  grid-row: span 3;
+}
+
+.company-tax-period-fields .select-control select {
+  height: 100%;
+}
+
 fieldset {
   margin: 0 0 20px;
   min-width: 0;

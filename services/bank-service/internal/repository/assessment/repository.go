@@ -102,14 +102,7 @@ func (r *Repository) RunOnce(ctx context.Context) (bool, error) {
 		if err != nil {
 			return err
 		}
-		if result.Status != outcomeReject && len(missing) > 0 {
-			result.Status = statusNeedsInfo
-			result.Candidates = []assessment.Candidate{}
-		}
-		if result.Status == statusNeedsInfo && len(result.Issues) > 0 {
-			missing = append(missing, &commonpb.Requirement{Id: "assessment_input", Code: "ASSESSMENT_INPUT", Label: "Структурированные финансовые данные", Reason: "Нужны помесячные потоки, резерв, концентрация и график действующих долгов", Kind: commonpb.RequirementKind_REQUIREMENT_KIND_FIELD, RequiredAt: commonpb.RequirementStage_REQUIREMENT_STAGE_ASSESSMENT, Status: commonpb.RequirementStatus_REQUIREMENT_STATUS_MISSING, FieldPath: "assessment_input"})
-			plan.Items = append(plan.Items, missing[len(missing)-1])
-		}
+		missing = applyMissingRequirements(&result, in, plan, missing)
 		var previous []byte
 		err = q.QueryRow(ctx, `SELECT result FROM assessments WHERE case_id=$1 ORDER BY assessment_generation DESC LIMIT 1`, id).Scan(&previous)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -197,6 +190,33 @@ func (r *Repository) RunOnce(ctx context.Context) (bool, error) {
 		return err
 	})
 	return found, err
+}
+
+func applyMissingRequirements(result *assessment.Result, in assessment.Input, plan *commonpb.RequirementsPlan, missing []*commonpb.Requirement) []*commonpb.Requirement {
+	if result.Status == statusNeedsInfo {
+		for _, question := range assessment.FinancialQuestions(in) {
+			item := &commonpb.Requirement{
+				Id:         assessment.FinancialReplyPrefix + question.Path,
+				Code:       "ASSESSMENT_INPUT",
+				Label:      question.Label,
+				Reason:     "Банку не хватает этих сведений для расчёта",
+				Kind:       commonpb.RequirementKind_REQUIREMENT_KIND_FIELD,
+				RequiredAt: commonpb.RequirementStage_REQUIREMENT_STAGE_ASSESSMENT,
+				Status:     commonpb.RequirementStatus_REQUIREMENT_STATUS_MISSING,
+				FieldPath:  "financials." + question.Path,
+			}
+			missing = append(missing, item)
+			plan.Items = append(plan.Items, item)
+		}
+		if len(missing) == 0 {
+			result.Status = statusManualReview
+		}
+	}
+	if result.Status != outcomeReject && len(missing) > 0 {
+		result.Status = statusNeedsInfo
+		result.Candidates = []assessment.Candidate{}
+	}
+	return missing
 }
 
 func unmetRequirements(ctx context.Context, q transaction.Queryer, id uuid.UUID, in assessment.Input) ([]*commonpb.Requirement, *commonpb.RequirementsPlan, error) {

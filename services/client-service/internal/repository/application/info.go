@@ -15,6 +15,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assessment"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
@@ -253,16 +254,22 @@ func prepareInfoResponse(ctx context.Context, tx Tx, snapshot infoSnapshot, para
 			return model.Company{}, model.ApplicationForm{}, nil, err
 		}
 		filtered := make([]*commonpb.Requirement, 0, len(snapshot.requirements))
+		var submitted assessment.Submission
+		loaded := false
 		for _, item := range snapshot.requirements {
-			if item.Id == "assessment_input" {
-				var raw []byte
-				if err := tx.QueryRow(ctx, `SELECT assessment_input FROM applications WHERE id=$1`, params.ApplicationID).Scan(&raw); err != nil {
-					return model.Company{}, model.ApplicationForm{}, nil, err
+			path, scoped := strings.CutPrefix(item.Id, assessment.FinancialReplyPrefix)
+			if scoped || item.Id == "assessment_input" {
+				if !loaded {
+					var raw []byte
+					if err := tx.QueryRow(ctx, `SELECT assessment_input FROM applications WHERE id=$1`, params.ApplicationID).Scan(&raw); err != nil {
+						return model.Company{}, model.ApplicationForm{}, nil, err
+					}
+					if err := json.Unmarshal(raw, &submitted); err != nil {
+						return model.Company{}, model.ApplicationForm{}, nil, err
+					}
+					loaded = true
 				}
-				var value struct {
-					Financials json.RawMessage `json:"financials"`
-				}
-				if err := json.Unmarshal(raw, &value); err != nil || len(value.Financials) == 0 || string(value.Financials) == "null" {
+				if submitted.Financials == nil || scoped && !assessment.FinancialAnswerPresent(submitted.Financials, path) {
 					return model.Company{}, model.ApplicationForm{}, nil, domain.ErrInvalidApplicationPatch
 				}
 				continue

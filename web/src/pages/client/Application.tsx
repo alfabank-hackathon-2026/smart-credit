@@ -19,7 +19,7 @@ import { HintsPanel, PreferencesSection, RequirementsSection } from "./DraftExtr
 import { PreferencesEditor } from "./PreferencesEditor";
 import { PurchaseGuidance } from "./PurchaseGuidance";
 import { FinancialEditor } from "./FinancialEditor";
-import { financialReplyReady, historyPeriods } from "./financialInput";
+import { financialReplyReady, historyPeriods, hasFinancialAnswer } from "./financialInput";
 import { readAssessmentInput, saveFinancialInput, useAssessmentInput, writeAssessmentInput } from "./assessmentInput";
 import { AssessmentView } from "./AssessmentView";
 import { loanHints, monthsBetween } from "../../lib/hints";
@@ -250,7 +250,6 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
   const queue = useRef<ApplicationFormPatch | null>(recovered.pendingPrefill ?? null);
   const [prefs, setPrefs] = useState<AssessmentPreferences | null>(recovered.pendingPrefs ?? null);
   const assessmentInput = useAssessmentInput(app.id, !isMock);
-  const [financialsDirty, setFinancialsDirty] = useState(false);
   const [prefsInvalid, setPrefsInvalid] = useState(false);
   const prefsQueue = useRef<AssessmentPreferences | null>(recovered.pendingPrefs ?? null);
   const prefsEdited = useRef(!!recovered.pendingPrefs);
@@ -547,7 +546,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
   const missingCompanyFields = plan?.items.some((r) => r.field_path?.startsWith("company.") && r.required_at === "SUBMIT" && r.status === "MISSING");
   const [companyInitiallyOpen] = useState(missingCompanyFields);
   const docsReady = plan ? missingSubmitDocs.length === 0 : missingDocs.length === 0;
-  const ready = canSubmit && planReady && docsReady && !financialsDirty && !prefsInvalid && !creditHint;
+  const ready = canSubmit && planReady && docsReady && !prefsInvalid && !creditHint;
   const onUploaded = (doc: DocumentMetadata) => {
     onChange({ ...latest.current, documents: [...latest.current.documents.filter((d) => d.id !== doc.id && (plan || d.document_type !== doc.document_type)), doc] });
     void refresh().catch(() => undefined);
@@ -662,19 +661,6 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
       </fieldset>
 
       <ErrorNote error={assessmentInput.error} onRetry={assessmentInput.retry} />
-      {assessmentInput.envelope && <FinancialEditor id={app.id} legalForm={company.legal_form}
-        value={assessmentInput.envelope.assessment_input.financials} onDirty={setFinancialsDirty} onReload={assessmentInput.retry}
-        onSave={async (financials, previous) => {
-          if (!(await flush())) throw new ApiError(409, "Сначала сохраните изменения черновика.");
-          const saved = await saveFinancialInput(app.id, previous, financials);
-          if (!activeEditor.current || epoch.current !== getSessionEpoch()) return;
-          assessmentInput.setEnvelope(saved);
-          baseVersion.current = Math.max(baseVersion.current, saved.version);
-          if (saved.version >= latest.current.version) {
-            latest.current = { ...latest.current, version: saved.version };
-            onChange(latest.current);
-          }
-        }} />}
       {prefs && (
         <details className="draft-disclosure">
           <summary>Если всю сумму дать не получится</summary>
@@ -739,7 +725,6 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
           </p>
         )}
         {creditHint && <p className="field-hint" role="status">{creditHint}</p>}
-        {financialsDirty && <p className="field-hint" role="status">Сохраните финансовые сведения или отмените изменения перед отправкой.</p>}
         {prefsInvalid && <p className="field-hint" role="status">Проверьте пожелания в разделе «Если всю сумму дать не получится».</p>}
         {user?.can_submit === false && <p className="field-hint">Заявку может отправить только уполномоченный сотрудник.</p>}
         <ErrorNote error={submit.error} />
@@ -903,10 +888,12 @@ function InfoResponse({ app, product, onChange, reload }: Pick<StepProps, "app" 
   const otherFields = v2 ? requirements.filter((r) => r.kind === "FIELD" && (!r.field_path || !fieldByPath[r.field_path])) : [];
   const profileFields = otherFields.map((r) => r.field_path).filter(isCompanyReplyField);
   const needsProfile = profileFields.length > 0;
-  const needsFinancials = otherFields.some((r) => r.id === "assessment_input");
+  const legacyFinancials = otherFields.some(r => r.id === "assessment_input");
+  const questions = otherFields.filter(r => r.id.startsWith("assessment_input:")).map(r => r.id.slice("assessment_input:".length));
+  const needsFinancials = legacyFinancials || questions.length > 0;
   const requestedDescription = otherFields.some((r) => r.field_path === "form.purpose_description");
   const unsupported = otherFields.filter((r) =>
-    !isCompanyReplyField(r.field_path) && r.field_path !== "form.purpose_description" && r.id !== "assessment_input",
+    !isCompanyReplyField(r.field_path) && r.field_path !== "form.purpose_description" && r.id !== "assessment_input" && !r.id.startsWith("assessment_input:"),
   );
   const [currentProfile, setCurrentProfile] = useState<CompanyProfile | null>(null);
   const [profileError, setProfileError] = useState<unknown>(null);
@@ -957,7 +944,9 @@ function InfoResponse({ app, product, onChange, reload }: Pick<StepProps, "app" 
     : request.required_document_types.filter((type) => !documents.some((document) => document.document_type === type)).map((t) => documentLabel[t]);
   const creditHint = securitySubmitHint(credit, creditFieldsValid);
   const canSend = !creditHint && !invalidFields.length && !descriptionError && !missingDocuments.length &&
-    !preferencesDirty && (!needsProfile || (profileReply && !profileReply.missing.length)) && (!needsFinancials || (!!financials && !financialsDirty)) && !unsupported.length;
+    !preferencesDirty && (!needsProfile || (profileReply && !profileReply.missing.length)) &&
+    (!needsFinancials || (!!financials && !financialsDirty && questions.every(path => hasFinancialAnswer(financials, path)))) &&
+    !unsupported.length;
 
   async function submit() {
     if (!canSend || send.busy) return;
@@ -1041,13 +1030,13 @@ function InfoResponse({ app, product, onChange, reload }: Pick<StepProps, "app" 
       {!isMock && <PreferencesEditor id={app.id} amount={app.form?.amount?.amount_kopecks} onSaved={reload} onDirty={setPreferencesDirty} />}
       {needsFinancials && <>
         <ErrorNote error={assessmentInput.error} onRetry={assessmentInput.retry} />
-        {assessmentInput.envelope ? <FinancialEditor id={app.id} legalForm={app.company.legal_form} value={financials}
+        {assessmentInput.envelope ? <FinancialEditor id={app.id} questions={legacyFinancials ? undefined : questions} legalForm={app.company.legal_form} value={financials}
           onDirty={setFinancialsDirty} onReload={assessmentInput.retry} onSave={async (value, previous) => {
             const saved = await saveFinancialInput(app.id, previous, value);
             assessmentInput.setEnvelope(saved);
             await reload();
           }} /> : !assessmentInput.error && <Loading label="Загружаем финансовые сведения…" />}
-        {assessmentInput.envelope && !financialsReady && <p className="field-hint" role="status">Для полного расчёта банку нужны резерв, доля крупнейшего клиента, показатели за каждый из 12 месяцев и график действующих долгов. Можно сохранить известные значения.</p>}
+        {legacyFinancials && assessmentInput.envelope && !financialsReady && <p className="field-hint" role="status">Для полного расчёта банку нужны резерв, доля крупнейшего клиента, показатели за каждый из 12 месяцев и график действующих долгов. Можно сохранить известные значения.</p>}
       </>}
       {unsupported.length > 0 && (
         <p className="note note-attention">Уточните у банка, как передать сведения: {unsupported.map((r) => r.label.toLowerCase()).join(", ")}.</p>

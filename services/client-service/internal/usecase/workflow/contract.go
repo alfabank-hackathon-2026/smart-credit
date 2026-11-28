@@ -46,7 +46,14 @@ func (u *Usecase) Execute(ctx context.Context, c model.WorkflowCommand) (model.W
 }
 
 func (u *Usecase) StageDocument(ctx context.Context, c model.WorkflowCommand, params model.AddApplicationDocumentParams) (common.DocumentMetadata, error) {
-	if !c.Agent || c.Key == uuid.Nil || c.AssistanceID == uuid.Nil || c.Actor.UserID == uuid.Nil || c.AssignmentID == uuid.Nil || c.GrantID == uuid.Nil {
+	if c.Key == uuid.Nil || c.AssistanceID == uuid.Nil || c.Actor.UserID == uuid.Nil {
+		return common.DocumentMetadata{}, domain.ErrAssistanceNotFound
+	}
+	if c.Agent {
+		if c.AssignmentID == uuid.Nil || c.GrantID == uuid.Nil || c.DocumentRequestID != uuid.Nil || c.DocumentItemID != uuid.Nil {
+			return common.DocumentMetadata{}, domain.ErrAssistanceNotFound
+		}
+	} else if c.Actor.Role != "CLIENT" || c.Actor.OrgID == uuid.Nil || c.DocumentRequestID == uuid.Nil || c.DocumentItemID == uuid.Nil || c.Version <= 0 {
 		return common.DocumentMetadata{}, domain.ErrAssistanceNotFound
 	}
 	if err := document.ValidateContent(params); err != nil {

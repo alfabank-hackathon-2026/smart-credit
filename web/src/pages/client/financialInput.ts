@@ -27,7 +27,7 @@ export function historyPeriods(asOf: Date) {
     new Date(Date.UTC(asOf.getUTCFullYear(), asOf.getUTCMonth() - 12 + i, 1)).toISOString().slice(0, 7));
 }
 
-export function readFinancialForm(data: FormData, previous: Financials | undefined, id: string, asOf: Date, periods: string[]): Financials {
+export function readFinancialForm(data: FormData, previous: Financials | undefined, id: string, asOf: Date, periods: string[], scoped = false): Financials {
   const text = (key: string) => String(data.get(key) ?? "").trim();
   function amount(key: string, label: string, signed = false) {
     const value = text(key);
@@ -41,10 +41,11 @@ export function readFinancialForm(data: FormData, previous: Financials | undefin
     const row = { period, provenance: source } as Month;
     const old = previous?.months?.find(item => item.period === period);
     const keys = Object.keys(monthlyFields) as (keyof typeof monthlyFields)[];
-    for (const key of keys) row[key] = amount(period + key, `${monthlyFields[key]}, ${period}`);
+    for (const key of keys) row[key] = data.has(period + key) ? amount(period + key, `${monthlyFields[key]}, ${period}`) : old?.[key] ?? null;
     if (old && keys.every(key => row[key] === old[key])) row.provenance = old.provenance;
     return row;
   });
+  if (scoped) months.push(...(previous?.months ?? []).filter(row => !periods.includes(row.period)));
   const share = text("share");
   if (share && (!/^\d{1,3}([.,]\d{1,2})?$/.test(share) || Number(share.replace(",", ".")) > 100)) throw new Error("Укажите долю крупнейшего клиента от 0 до 100% с точностью до сотых.");
   const known = text("known");
@@ -76,10 +77,12 @@ export function readFinancialForm(data: FormData, previous: Financials | undefin
   }
   return {
     currency: "RUB", provenance: source, months,
-    initial_cash_kopecks: amount("cash", "Денежный резерв"),
-    largest_customer_share_bps: share ? Math.round(Number(share.replace(",", ".")) * 100) : null,
-    debt_schedule_known: known === "" ? null : known === "yes", debt_schedule_through: through,
-    debt_payments: debtPayments, ...(balance && { balance_sheet: balance }),
+    initial_cash_kopecks: data.has("cash") ? amount("cash", "Денежный резерв") : previous?.initial_cash_kopecks ?? null,
+    largest_customer_share_bps: share ? Math.round(Number(share.replace(",", ".")) * 100) : data.has("share") ? null : previous?.largest_customer_share_bps ?? null,
+    debt_schedule_known: data.has("known") ? (known === "" ? null : known === "yes") : previous?.debt_schedule_known ?? null,
+    debt_schedule_through: data.has("through") ? through : previous?.debt_schedule_through ?? "",
+    debt_payments: data.has("through") ? debtPayments : previous?.debt_payments ?? [],
+    balance_sheet: scoped ? previous?.balance_sheet : balance,
   };
 }
 
@@ -89,4 +92,13 @@ export function financialReplyReady(value: Financials | null | undefined, period
       const row = value.months?.find(row => row.period === period);
       return !!row && (Object.keys(monthlyFields) as (keyof typeof monthlyFields)[]).every(key => row[key] != null);
     });
+}
+
+export function hasFinancialAnswer(value: Financials, path: string) {
+  if (path === "initial_cash_kopecks" || path === "largest_customer_share_bps") return value[path] != null;
+  if (path === "debt_schedule_known") return value.debt_schedule_known === true;
+  const [section, period, key] = path.split(".");
+  if (section === "debt_schedule") return (value.debt_schedule_through ?? "") >= period;
+  return section === "months" && Object.hasOwn(monthlyFields, key) &&
+    value.months?.find(row => row.period === period)?.[key as keyof typeof monthlyFields] != null;
 }
