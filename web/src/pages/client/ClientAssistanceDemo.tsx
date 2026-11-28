@@ -6,11 +6,12 @@ import { demoAssistance, useAssistanceCases } from "../../assistance/useDemo";
 import { useSession } from "../../auth/session";
 import { Archive, ErrorNote, Loading, useAction } from "../../components/ui";
 import { ReturnForm } from "./ReturnForm";
-import { dateTime, money, months, rate, rub } from "../../lib/format";
+import { dateTime, money, months, rub } from "../../lib/format";
 import { documentLabel, purposeLabel } from "../../lib/labels";
 import { productName } from "../../lib/presentation";
 import { AssistanceNeedForm, ConsentScope, NeedSummary } from "./AssistanceNeedForm";
 import { AssistanceRequestStart } from "./AssistanceRequestStart";
+import { RecommendationCard, RecommendationReason } from "./AssistanceRecommendation";
 import type { AssistancePageLocation } from "./ClientAssistance";
 import { assistanceHref, recommendationChoice } from "./clientAssistanceState";
 
@@ -229,9 +230,11 @@ function RecommendationReview({ item, result, refresh }: { item: AssistanceCase;
   }
 
   return (
-    <section className="panel assistance-panel">
+    <section className={result.kind === "PRODUCTS" ? "panel assistance-panel recommendation-review" : "panel assistance-panel"}>
       <h2>{result.kind === "NO_MATCH" ? "Агент не нашёл подходящего кредита" : "Варианты от агента"}</h2>
-      <p className="assistance-text">{result.reason}</p>
+      {result.kind === "PRODUCTS"
+        ? <RecommendationReason reason={result.reason} />
+        : <p className="assistance-text">{result.reason}</p>}
       {result.kind === "NO_MATCH" ? (
         <p>Можно уточнить параметры в этом запросе или продолжить поиск самостоятельно. Банк ещё не рассматривал заявку.</p>
       ) : (
@@ -239,22 +242,16 @@ function RecommendationReview({ item, result, refresh }: { item: AssistanceCase;
           {application && <p>Текущий продукт — <strong>{productName(application.productName)}</strong>.</p>}
           <fieldset className="assistance-fields" disabled={!canReview || action.busy}>
             <legend className="visually-hidden">Выберите продукт</legend>
-            <div className="assistance-products">
+            <div className="recommendation-cards">
               {result.options.map(({ product, limitation }) => (
-                <article className="assistance-option" key={product.id}>
+                <RecommendationCard product={product} recommended={product.id === result.selectedProductId}
+                  selected={canReview && selection?.product.id === product.id} key={product.id}>
                   <label className="check">
                     <input type="radio" name="recommended-product" checked={chosenId === product.id} disabled={!!limitation} onChange={() => { setChosenId(product.id); setTransfer(false); }} />
-                    <strong>{productName(product.name)}</strong>
+                    <span>Выбрать {productName(product.name)}</span>
                   </label>
-                  {product.id === result.selectedProductId && <p>Агент рекомендует</p>}
-                  <dl>
-                    <dt>Сумма</dt><dd>{money(product.min_amount)} – {money(product.max_amount)}</dd>
-                    <dt>Срок</dt><dd>{product.min_term_months}–{months(product.max_term_months)}</dd>
-                    {product.indicative_rate_bps !== undefined && <><dt>Ставка</dt><dd>от {rate(product.indicative_rate_bps)} годовых</dd></>}
-                    <dt>Документы</dt><dd>{product.required_document_types.map((type) => documentLabel[type]).join(", ") || "Банк уточнит список"}</dd>
-                  </dl>
                   {limitation && <p className="field-hint">{limitation}</p>}
-                </article>
+                </RecommendationCard>
               ))}
             </div>
             <p className="field-hint">Условия предварительные. Точную ставку и решение сообщит банк.</p>
