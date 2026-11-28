@@ -60,7 +60,12 @@ async function dossier(page: Page, options: { needsInfo?: boolean; assigned?: bo
     assignee_id: options.assigned === false ? product : employee, created_at: date, updated_at: date,
   };
   const assessment = {
-        assessment_id: "assessment-1", status: "READY_FOR_CONFIRMATION", as_of: date, valid_until: validUntil, checks: { codes: [], sources: [], conclusion: "CLEAR" },
+        assessment_id: "assessment-1", status: "READY_FOR_CONFIRMATION", as_of: date, valid_until: validUntil,
+        checks: { codes: [], sources: [{
+          id: "registry-check", kind: "REGISTRY", role: "BORROWER", status: "SUCCESS", conclusion: "CLEAR",
+          match: "EXACT", subject_id: "7707083893", valid_until: validUntil,
+          provenance: { source_ref: "demo:REGISTRY:7707083893", observed_at: date },
+        }], conclusion: "CLEAR" },
         risk: { factors: [], score: 730, grade: "B", status: "ASSESSED" },
         candidates: [{ candidate_id: "candidate", product_id: product, product_name: "Кредитная линия", valid_until: validUntil, uncovered_need_kopecks: 0,
           schedule: { amount_kopecks: 10000000, term_months: 12, rate_bps: 1400, payment_kopecks: 897871, total_payment_kopecks: 10774452, total_interest_kopecks: 774452 },
@@ -96,7 +101,10 @@ async function dossier(page: Page, options: { needsInfo?: boolean; assigned?: bo
         state.revision++;
         return route.fulfill({ status: 409, json: { type: "about:blank", title: "CONTEXT_STALE", code: "CONTEXT_STALE", status: 409 } });
       }
-      return route.fulfill({ json: { source: "RESPONSE_SOURCE_TEMPLATE", blocks: [{ items: [{ text: "Ответ по выбранному полю." }] }] } });
+      return route.fulfill({ json: {
+        source: "RESPONSE_SOURCE_TEMPLATE", blocks: [{ items: [{ text: "Ответ по выбранному полю." }] }],
+        actions: [{ id: "timeline", kind: "ACTION_KIND_OPEN_TIMELINE", label: "Открыть историю дела" }],
+      } });
     }
     if ([base + "/decision", base + "/recheck"].includes(path)) {
       state.commands.push({ path, version: req.headers()["if-match"], key: req.headers()["idempotency-key"], body: req.postData() });
@@ -209,15 +217,117 @@ test("an assigned employee can restart a waiting case and an unassigned viewer c
   await expect(page.getByRole("button", { name: "Пересчитать оценку" })).toHaveCount(0);
 });
 
+test("the case keeps even panel spacing and shows the client status above the actions", async ({ page }) => {
+  await dossier(page);
+  const status = page.getByRole("region", { name: "Статус у клиента" });
+  await expect(status.getByText("На рассмотрении")).toBeVisible();
+  const source = page.getByRole("row").filter({ hasText: "ЕГРЮЛ/ЕГРИП" });
+  await expect(source.getByRole("cell")).toHaveText(["ЕГРЮЛ/ЕГРИП", "Заёмщик", "Ответ получен", "Чисто"]);
+
+  const help = page.getByRole("button", { name: "Помощник", exact: true });
+  const chat = page.getByRole("dialog", { name: "Помощник" });
+  for (const width of [1440, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const gaps = await page.locator(".case-workspace").evaluate(workspace => {
+      const bounds = (selector: string) => workspace.querySelector(selector)!.getBoundingClientRect();
+      const request = bounds(".case-request");
+      const side = bounds(".case-side");
+      const main = bounds(".case-main");
+      const assessment = bounds("#assessment");
+      return [
+        request.top - bounds(".application-progress").bottom,
+        bounds(".case-side > :nth-child(2)").top - bounds(".case-side > :first-child").bottom,
+        bounds(".case-main > :nth-child(2)").top - assessment.bottom,
+        side.left > request.left ? side.left - request.right : side.top - request.bottom,
+        main.top - (side.left > request.left ? request.bottom : side.bottom),
+      ].map(gap => Math.round(gap));
+    });
+    expect(gaps).toEqual([16, 16, 16, 16, 16]);
+    const initial = (await help.boundingBox())!;
+    expect(width - initial.x - initial.width).toBeLessThanOrEqual(24);
+    expect(900 - initial.y - initial.height).toBeLessThanOrEqual(24);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    expect(await help.boundingBox()).toEqual(initial);
+    await help.click();
+    await expect(chat).toBeInViewport({ ratio: 1 });
+    const dock = (await chat.boundingBox())!;
+    expect(dock.x + dock.width).toBeCloseTo(initial.x + initial.width);
+    expect(initial.y - (dock.y + dock.height)).toBeCloseTo(12);
+    if (width === 1440) expect(dock.x).toBeGreaterThan(width / 2);
+    await expect(chat.getByRole("textbox", { name: "Свой вопрос" })).toBeInViewport();
+    await page.keyboard.press("Escape");
+    await expect(chat).toBeHidden();
+  }
+});
+
 test("case help keeps the selected requirement and detail level when its context expires", async ({ page }) => {
   const state = await dossier(page);
-  await page.getByLabel("Подробность ответа").selectOption("CONCISE");
-  await page.getByRole("button", { name: "Разобрать требование" }).click();
-  await page.getByRole("checkbox", { name: "Прибыль" }).check();
-  await page.getByRole("button", { name: "Получить объяснение" }).click();
-  await expect(page.getByText("Ответ по выбранному полю.")).toBeVisible();
+  const trigger = page.getByRole("button", { name: "Помощник", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Помощник" });
+  await expect(dialog).toBeHidden();
+  await trigger.click();
+  await dialog.getByLabel("Подробность ответа").selectOption("CONCISE");
+  await dialog.getByRole("button", { name: "Разобрать требование" }).click();
+  await dialog.getByRole("checkbox", { name: "Прибыль" }).check();
+  await dialog.getByRole("button", { name: "Получить объяснение" }).click();
+  await expect(dialog.getByText("Ответ по выбранному полю.")).toBeVisible();
   expect(state.help).toHaveLength(2);
   expect(state.help[1]).toMatchObject({ source_revision: "rev2", target_ids: ["field-2"], mode: "REQUIREMENT", detail: "CONCISE" });
+  await dialog.getByText("Ответ по выбранному полю.").click();
+  await expect(dialog).toBeVisible();
+  const box = (await dialog.boundingBox())!;
+  await page.mouse.click(box.x - 16, box.y + box.height / 2);
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await expect(dialog.getByText("Ответ по выбранному полю.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Открыть историю дела" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("region", { name: "История дела" })).toBeFocused();
+});
+
+test("case help can be resized in both directions while staying docked", async ({ page }) => {
+  await dossier(page);
+  const trigger = page.getByRole("button", { name: "Помощник", exact: true });
+  await trigger.click();
+  const chat = page.getByRole("dialog", { name: "Помощник" });
+  const grip = chat.getByRole("button", { name: "Изменить размер окна" });
+  const log = chat.getByRole("log");
+  const initial = (await chat.boundingBox())!;
+  const logHeight = (await log.boundingBox())!.height;
+  const handle = (await grip.boundingBox())!;
+  const x = handle.x + handle.width / 2;
+  const y = handle.y + handle.height / 2;
+
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 180, y - 150, { steps: 5 });
+  await page.mouse.up();
+
+  const expanded = (await chat.boundingBox())!;
+  expect(expanded.width).toBeCloseTo(initial.width + 180);
+  expect(expanded.height).toBeCloseTo(initial.height + 150);
+  expect(expanded.x + expanded.width).toBeCloseTo(initial.x + initial.width);
+  expect(expanded.y + expanded.height).toBeCloseTo(initial.y + initial.height);
+  expect((await log.boundingBox())!.height).toBeGreaterThan(logHeight);
+
+  await grip.press("ArrowRight");
+  await grip.press("ArrowDown");
+  const smaller = (await chat.boundingBox())!;
+  expect(smaller.width).toBeLessThan(expanded.width);
+  expect(smaller.height).toBeLessThan(expanded.height);
+  const close = chat.getByRole("button", { name: "Закрыть" });
+  await expect(close).toHaveText("×");
+  await close.click();
+  await expect(chat).toBeHidden();
+  await trigger.click();
+  expect(await chat.boundingBox()).toEqual(smaller);
+
+  await page.setViewportSize({ width: 375, height: 640 });
+  await expect(chat).toBeInViewport({ ratio: 1 });
+  await expect(chat.getByRole("textbox", { name: "Свой вопрос" })).toBeInViewport();
 });
 
 test("help keeps the conversation, the reader's scroll position and the question behind a clarification", async ({ page }) => {
@@ -235,6 +345,7 @@ test("help keeps the conversation, the reader's scroll position and the question
       clarify_targets: number === 1 ? [{ id: "field-2", label: "Уточнить прибыль" }] : [],
     } });
   });
+  await page.getByRole("button", { name: "Помощник", exact: true }).click();
   const log = page.getByRole("log", { name: "Переписка с помощником" });
   const input = page.getByRole("textbox", { name: "Свой вопрос" });
   await input.fill("Что влияет на сумму?");

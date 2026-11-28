@@ -105,14 +105,7 @@ function Checks({ result, current }: { result: AssessmentResult; current: boolea
           <tbody>
             {(c.sources ?? []).map((s, i) => (
               <tr key={s.id} id={current ? `help-target-source:${i}` : undefined}>
-                <td>
-                  {sourceKindLabel[s.kind] ?? s.kind}
-                  <details><summary>Основание проверки</summary>
-                    <p>{s.provenance.source_ref} · {dateTime(s.provenance.observed_at)}</p>
-                    <p>Действует до {dateTime(s.valid_until)}</p>
-                    <p>{s.match === "EXACT" ? "Точное совпадение" : s.match} · {s.subject_id}</p>
-                  </details>
-                </td>
+                <td>{sourceKindLabel[s.kind] ?? "Внешний источник"}</td>
                 <td>{subjectRoleLabel[s.role] ?? "Связанное лицо"}</td>
                 <td>{sourceStatusLabel[s.status] ?? "Требует проверки"}</td>
                 <td className={`conclusion conclusion-${s.conclusion}`}>{conclusionLabel[s.conclusion] ?? "Требует проверки"}</td>
@@ -158,7 +151,7 @@ function OptionRow({ c, selected, onSelect, onUse, canUse, requested }: { c: Can
 }
 
 const changeLabels: Record<string, string> = {
-  policy_version: "Кредитная политика", "risk.model_version": "Модель скоринга", "risk.score": "Балл риска", status: "Итог оценки",
+  "risk.score": "Балл риска", status: "Итог оценки",
   "financial.operating_margin_bps": "Операционная маржа", "financial.initial_cash_kopecks": "Денежный резерв", "financial.period_to": "Конец периода",
   "candidates.count": "Количество вариантов", "candidates.preferred.amount_kopecks": "Сумма варианта", "candidates.preferred.term_months": "Срок",
   "candidates.preferred.payment_kopecks": "Платёж",
@@ -171,26 +164,31 @@ function changeValue(value: unknown, unit: string): string {
     if (unit === "BASIS_POINTS") return rate(value);
     if (unit === "MONTHS") return months(value);
   }
-  if (typeof value === "string" && unit === "STATUS") return assessmentStatusLabel[value] ?? value;
+  if (typeof value === "string" && unit === "STATUS") return assessmentStatusLabel[value] ?? "Статус не указан";
+  if (typeof value === "string" && unit === "DATE") return date(value);
   return String(value);
 }
 
-function AssessmentDetails({ result }: { result: AssessmentResult }) {
-  return <details className="assessment-details"><summary>Версия расчёта и изменения</summary>
-    <p>Расчёт {result.assessment_id} · редакция данных {result.input_revision}, запуск {result.assessment_generation}</p>
-    <p>Политика {result.policy_version} · модель {result.risk.model_version} · действует до {dateTime(result.valid_until)}</p>
-    <details><summary>Контрольные суммы расчёта</summary>
-      <p>Входные данные · <code>{result.input_hash}</code></p>
-      <p>Политика · <code>{result.policy_checksum}</code></p>
-      <p>Скоринг · <code>{result.risk.config_checksum}</code></p>
-    </details>
-    {!!result.changes?.length && <ul>{result.changes.map(c => <li key={c.path}>
-      {changeLabels[c.path] ?? c.path}: {changeValue(c.previous, c.unit)} → {changeValue(c.current, c.unit)}
-      {c.previous_period_from && <small> · {c.previous_period_from} — {c.previous_period_to}</small>}
-      {c.current_period_from && <small> → {c.current_period_from} — {c.current_period_to}</small>}
-    </li>)}</ul>}
+function AssessmentChanges({ changes }: { changes: AssessmentResult["changes"] }) {
+  const visible = changes?.filter(change => Object.hasOwn(changeLabels, change.path)) ?? [];
+  if (!visible.length) return null;
+
+  return <details className="assessment-details"><summary>Что изменилось после пересчёта</summary>
+    <ul>{visible.map(c => <li key={c.path}>
+      {changeLabels[c.path]}: {changeValue(c.previous, c.unit)} → {changeValue(c.current, c.unit)}
+      {c.previous_period_from && <small> · {date(c.previous_period_from)} — {date(c.previous_period_to ?? undefined)}</small>}
+      {c.current_period_from && <small> → {date(c.current_period_from)} — {date(c.current_period_to ?? undefined)}</small>}
+    </li>)}</ul>
   </details>;
 }
+
+const historicalScoringStatus: Record<string, string> = {
+  PENDING: "Оценка выполняется",
+  ASSESSED: "Оценка выполнена",
+  INSUFFICIENT_DATA: "Недостаточно данных",
+  UNSUPPORTED_INPUT: "Исходные данные не подходят для расчёта",
+  TECHNICAL_ERROR: "Не удалось выполнить расчёт",
+};
 
 function AssessmentResultView({ result, requested, onUse, canUse }: {
   result: AssessmentResult; requested?: number; onUse?: (candidate: Candidate) => void; canUse?: boolean;
@@ -215,7 +213,7 @@ function AssessmentResultView({ result, requested, onUse, canUse }: {
         ))}
       </ul>
     )}
-    <AssessmentDetails result={result} />
+    <AssessmentChanges changes={result.changes} />
     <div className="v2-grid">
       <Factors result={result} current={!!onUse} />
       <Checks result={result} current={!!onUse} />
@@ -351,10 +349,8 @@ export function BankAssessmentPanel({ kase, onUse, onChanged, onBasis }: { kase:
       {result && <AssessmentResultView key={result.assessment_id} result={result} requested={kase.application.amount.amount_kopecks} canUse={canUse} onUse={onUse} />}
 
       {data?.baseline_v1 && <details className="assessment-details"><summary>Исторический скоринг v1</summary>
-        <p>{date(data.baseline_v1.as_of_date)} · {data.baseline_v1.status} · попытка {data.baseline_v1.attempt_id}</p>
-        <p>Редакция данных {data.baseline_v1.input_revision}, запуск {data.baseline_v1.assessment_generation}</p>
-        {data.baseline_v1.error_code && <p>{data.baseline_v1.error_code}</p>}
-        {data.baseline_v1.response && <details><summary>Ответ скоринга v1</summary><pre className="baseline-response">{JSON.stringify(data.baseline_v1.response, null, 2)}</pre></details>}
+        <p>Данные на {date(data.baseline_v1.as_of_date)}</p>
+        <p>{historicalScoringStatus[data.baseline_v1.status] ?? "Статус не указан"}</p>
       </details>}
       {canRecheck && kase.status === "NEEDS_INFO" && <p className="field-hint">Пересчёт закроет текущий запрос данных клиенту и вернёт заявку на проверку.</p>}
       <ErrorNote error={recheck.error} />
