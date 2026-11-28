@@ -15,11 +15,12 @@ type BoundedInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "maxLength"
   limit: number;
   digitsOnly?: boolean;
   limitMessage?: string;
+  maxValue?: number;
 };
 
 // A native maxlength can silently truncate a pasted number into a different valid number.
 // Keep the previous value instead, including for drag/drop and autofill.
-export function BoundedInput({ limit, digitsOnly, limitMessage, onChange, onPaste, id, "aria-describedby": describedBy, ...props }: BoundedInputProps) {
+export function BoundedInput({ limit, digitsOnly, limitMessage, maxValue, onChange, onPaste, id, "aria-describedby": describedBy, ...props }: BoundedInputProps) {
   const [rejected, setRejected] = useState<string>();
   const note = rejected && props["aria-invalid"] !== true ? `${id}-limit-note` : undefined;
   return <>
@@ -38,6 +39,10 @@ export function BoundedInput({ limit, digitsOnly, limitMessage, onChange, onPast
           else setRejected(limitMessage ?? (digitsOnly ? `Введите не более ${limit} цифр.` : `Допустимо не более ${limit} символов.`));
           return;
         }
+        if (maxValue !== undefined && Number(value) > maxValue) {
+          setRejected(limitMessage ?? `Максимальное значение — ${maxValue}.`);
+          return;
+        }
         setRejected(undefined);
         onChange?.(event);
       }} />
@@ -49,9 +54,15 @@ export function BoundedInput({ limit, digitsOnly, limitMessage, onChange, onPast
 
 export const TERM_INPUT_LIMIT = 10;
 
-export function TermInput({ maxMonths, ...props }: Omit<BoundedInputProps, "limit" | "digitsOnly" | "limitMessage"> & { maxMonths?: number }) {
+type TermInputProps = Omit<BoundedInputProps, "limit" | "digitsOnly" | "limitMessage" | "maxValue"> & {
+  maxMonths?: number;
+  enforceMax?: boolean;
+};
+
+export function TermInput({ maxMonths, enforceMax, ...props }: TermInputProps) {
   return <BoundedInput {...props} inputMode="numeric" digitsOnly
     limit={maxMonths ? String(maxMonths).length : TERM_INPUT_LIMIT}
+    maxValue={enforceMax ? maxMonths : undefined}
     limitMessage={maxMonths ? `Максимальный срок — ${maxMonths} мес.` : undefined} />;
 }
 

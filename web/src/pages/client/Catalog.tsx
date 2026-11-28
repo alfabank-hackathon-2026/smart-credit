@@ -11,7 +11,7 @@ import { money, moneyInputIssueMessage, monthlyPayment, rub, type MoneyInputIssu
 import { purposeHint, purposeLabel, purposeOrder } from "../../lib/labels";
 import { useIntents } from "../../lib/util";
 import { CatalogProduct } from "./CatalogProduct";
-import { createDraft, misfit, parseCatalogTerm, prefillFromParams, prefillToParams, type Prefill } from "./products";
+import { CATALOG_MAX_TERM_MONTHS, createDraft, misfit, parseCatalogTerm, prefillFromParams, prefillToParams, type Prefill } from "./products";
 
 export function CatalogPage() {
   const [params, setParams] = useSearchParams();
@@ -50,9 +50,7 @@ export function CatalogPage() {
       ? `В каталоге — от ${money(rub(limits.minAmount), true)} до ${money(rub(limits.maxAmount), true)}.`
       : null;
   const termError = termText.trim() && term === undefined
-    ? /^\d+$/.test(termText.trim()) && Number(termText) > 0
-      ? limits ? `Максимальный срок в каталоге — ${limits.maxTerm} мес.` : "Срок слишком большой. Укажите меньшее число месяцев."
-      : "Укажите целый положительный срок в месяцах."
+    ? "Укажите целый положительный срок в месяцах."
     : limits && term !== undefined && (term < limits.minTerm || term > limits.maxTerm)
       ? `В каталоге — от ${limits.minTerm} до ${limits.maxTerm} мес.`
       : null;
@@ -122,10 +120,11 @@ export function CatalogPage() {
           <h1>Подобрать кредит</h1>
           {scenario && (
             <button type="button" className="btn btn-secondary" onClick={() => {
+              const suggestedTerm = parseCatalogTerm(String(scenario.suggested_term_months));
               setAmount(scenario.suggested_amount_kopecks);
               setAmountIssue(undefined);
-              setTermText(String(scenario.suggested_term_months));
-              syncPrefill({ amount: scenario.suggested_amount_kopecks, term: scenario.suggested_term_months, purpose: "WORKING_CAPITAL" }, false);
+              setTermText(suggestedTerm?.toString() ?? "");
+              syncPrefill({ amount: scenario.suggested_amount_kopecks, term: suggestedTerm, purpose: "WORKING_CAPITAL" }, false);
             }}>Подставить параметры</button>
           )}
         </div>
@@ -146,7 +145,7 @@ export function CatalogPage() {
             }} />
           </Field>
           <Field label="Срок, месяцев" htmlFor="calc-term" error={termError}>
-            <TermInput id="calc-term" maxMonths={limits?.maxTerm} value={termText} aria-invalid={!!termError} onChange={(event) => {
+            <TermInput id="calc-term" maxMonths={CATALOG_MAX_TERM_MONTHS} enforceMax value={termText} aria-invalid={!!termError} onChange={(event) => {
               const text = event.target.value;
               setTermText(text);
               syncPrefill({ ...prefill, term: parseCatalogTerm(text.trim()) });

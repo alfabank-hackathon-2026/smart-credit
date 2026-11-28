@@ -69,6 +69,15 @@ test.describe("лимиты полей", () => {
 
     await term.fill("abc");
     await expect(page.getByText("Введите только цифры. Значение не изменено.")).toBeVisible();
+    await term.fill("3");
+    await term.press("7");
+    await expect(term).toHaveValue("3");
+    await expect(page.getByText("Максимальный срок — 36 мес. Значение не изменено.")).toBeVisible();
+    await term.press("6");
+    await expect(term).toHaveValue("36");
+    await term.fill("73");
+    await expect(term).toHaveValue("36");
+    await expect(page).toHaveURL(/term=36/);
     await term.fill("24");
     await term.press("1");
     await expect(term).toHaveValue("24");
@@ -78,6 +87,9 @@ test.describe("лимиты полей", () => {
     await term.fill("12345678901");
     await expect(term).toHaveValue("12");
     await expect(page.getByText("Максимальный срок — 36 мес. Значение не изменено.")).toBeVisible();
+
+    await page.goto("/cabinet/products?term=73");
+    await expect(term).toHaveValue("");
   });
 
   test("вставка из нескольких строк не склеивает сумму и срок", async ({ page }) => {

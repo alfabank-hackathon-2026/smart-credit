@@ -39,9 +39,11 @@ export function useProductNames(): Record<string, Product> {
 
 export type Prefill = { amount?: number; term?: number; purpose?: PurposeTag };
 
+export const CATALOG_MAX_TERM_MONTHS = 36;
+
 export function parseCatalogTerm(text: string): number | undefined {
   const term = /^\d+$/.test(text) ? Number(text) : 0;
-  return term > 0 && term <= 2147483647 ? term : undefined;
+  return term > 0 && term <= CATALOG_MAX_TERM_MONTHS ? term : undefined;
 }
 
 export function prefillFromParams(params: URLSearchParams): Prefill {
