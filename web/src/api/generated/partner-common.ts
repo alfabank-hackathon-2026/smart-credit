@@ -452,6 +452,163 @@ export interface components {
             delta: components["schemas"]["SignedMoney"];
             reason: string;
         };
+        /** @enum {string} */
+        CounterofferStatus: "PENDING_AGENT" | "CHANGES_REQUESTED" | "APPROVED" | "SUPERSEDED" | "EXPIRED";
+        /** @enum {string} */
+        CounterofferAction: "APPROVE" | "REQUEST_CHANGES";
+        /** @enum {string} */
+        CounterofferDecisionResult: "PENDING" | "APPLIED" | "STALE_VERSION" | "EXPIRED" | "STATE_CONFLICT" | "TERMS_STALE";
+        /** @enum {string} */
+        CounterofferBlockReason: "NO_ASSIGNEE" | "MEMBERSHIP_INACTIVE" | "GRANT_REVOKED" | "ACCESS_CHECK_UNAVAILABLE";
+        /** @description Immutable original borrower request. No assessment, private documents or servicing data. No invented original interest rate. */
+        CounterofferOriginalTerms: {
+            product_id: components["schemas"]["Id"];
+            /** Format: int64 */
+            product_version: number;
+            product_name: string;
+            amount: components["schemas"]["Money"];
+            term_months: number;
+            financing_mode?: components["schemas"]["FinancingMode"];
+            security_kinds?: components["schemas"]["SecurityKind"][];
+        };
+        /** @description Bank-approved immutable snapshot, including the full payment schedule and security requirements. Agency commission and bonus never change these terms. */
+        CounterofferTerms: {
+            product_id: components["schemas"]["Id"];
+            /** Format: int64 */
+            product_version: number;
+            product_name: string;
+            amount: components["schemas"]["Money"];
+            term_months: number;
+            rate_bps: number;
+            credit_terms: components["schemas"]["CreditTerms"];
+        };
+        /** @description REQUEST_CHANGES requires a non-blank comment; APPROVE cannot supply replacement terms. If-Match is the bank review version, not a case, assignment or stream version. */
+        CounterofferDecisionInput: {
+            negotiation_id: components["schemas"]["Id"];
+            /** Format: int64 */
+            proposal_version: number;
+            action: components["schemas"]["CounterofferAction"];
+            comment?: string;
+        };
+        /** @description Durable receipt. PENDING means authorised and queued, not bank agreement. Final offer ID exists only after applied approval. Terminal conflicts are retained and acknowledged, not retried forever. */
+        CounterofferDecision: {
+            decision_id: components["schemas"]["Id"];
+            negotiation_id: components["schemas"]["Id"];
+            /** Format: int64 */
+            proposal_version: number;
+            agent_id: components["schemas"]["Id"];
+            action: components["schemas"]["CounterofferAction"];
+            comment?: string;
+            decided_at: components["schemas"]["Timestamp"];
+            result: components["schemas"]["CounterofferDecisionResult"];
+            final_offer_id?: components["schemas"]["Id"];
+        };
+        /** @description case_id is the agency case, application_id is also the bank case ID. source_offer_id links a migrated legacy counteroffer. Final offer is a distinct ordinary OFFER on unchanged terms and with no extension of expires_at. No internal bank comment or document identifiers. */
+        CounterofferRevision: {
+            negotiation_id: components["schemas"]["Id"];
+            application_id: components["schemas"]["Id"];
+            case_id: components["schemas"]["Id"];
+            partner_id: components["schemas"]["Id"];
+            /** Format: int64 */
+            proposal_version: number;
+            status: components["schemas"]["CounterofferStatus"];
+            original_terms: components["schemas"]["CounterofferOriginalTerms"];
+            proposed_terms: components["schemas"]["CounterofferTerms"];
+            bank_explanation: string;
+            created_at: components["schemas"]["Timestamp"];
+            expires_at: components["schemas"]["Timestamp"];
+            source_offer_id?: components["schemas"]["Id"];
+            final_offer_id?: components["schemas"]["Id"];
+        };
+        /** @description Client-owned monotonic routing version. ASSIGNED_AGENT requires assigned_agent_id and no block_reason. BLOCKED requires block_reason. PENDING is unresolved and never authorises a decision. No borrower-direct fallback. Routing snapshots do not replace live command access checks. */
+        CounterofferRoute: {
+            /** Format: int64 */
+            version: number;
+            /** @enum {string} */
+            recipient: "PENDING" | "ASSIGNED_AGENT" | "BLOCKED";
+            assigned_agent_id?: components["schemas"]["Id"];
+            block_reason?: components["schemas"]["CounterofferBlockReason"];
+            checked_at: components["schemas"]["Timestamp"];
+        };
+        /** @description Safe complete review snapshot. version is the monotonic bank review version used in ETag/If-Match. proposal_version changes only for replacement terms. History is immutable; snapshots may skip older transport versions. */
+        CounterofferReview: {
+            /** Format: int64 */
+            version: number;
+            current: components["schemas"]["CounterofferRevision"];
+            revisions: components["schemas"]["CounterofferRevision"][];
+            decisions: components["schemas"]["CounterofferDecision"][];
+            route: components["schemas"]["CounterofferRoute"];
+        };
+        /** @description Bank view. Route/availability is a last-checked projection; a decision still requires live authorisation. Original bank case assignment controls all bank mutations. */
+        BankCounterofferReview: {
+            review: components["schemas"]["CounterofferReview"];
+            /** Format: int64 */
+            case_version: number;
+            /** @enum {string} */
+            next_action: "WAIT_FOR_AGENT" | "REVISE_TERMS" | "RESTORE_AGENT_ACCESS" | "WAIT_FOR_ROUTING" | "OFFER_ISSUED";
+        };
+        /** @description Only the assigned analyst can replace a PENDING_AGENT or CHANGES_REQUESTED revision. proposal_version identifies the current revision being replaced; server allocates the next. Validate with the existing bank assessment rules and calculate the immutable schedule. internal_comment never leaves bank storage/audit. */
+        CounterofferReplacement: {
+            negotiation_id: components["schemas"]["Id"];
+            /** Format: int64 */
+            proposal_version: number;
+            offer: components["schemas"]["CounterofferBankOfferInput"];
+            bank_explanation: string;
+            internal_comment?: string;
+        };
+        /** @description Same input semantics as bank OfferTerms. Product version, expiry and calculated schedule are resolved and validated by bank-service, never by the agent. */
+        CounterofferBankOfferInput: {
+            product_id: components["schemas"]["Id"];
+            amount: components["schemas"]["Money"];
+            term_months: number;
+            rate_bps: number;
+            credit_terms?: components["schemas"]["CreditTerms"];
+        };
+        /** @description Attested by authenticated agent-service while holding live membership/case locks. Client-service compares with its own active grant and linked-case revision. Not a bearer permission and never accepted from a public caller. */
+        CounterofferAgentIdentity: {
+            agent_id: components["schemas"]["Id"];
+            partner_id: components["schemas"]["Id"];
+            assignment_id: components["schemas"]["Id"];
+            grant_id: components["schemas"]["Id"];
+            /** Format: int64 */
+            grant_version: number;
+            /** Format: int64 */
+            access_revision: number;
+        };
+        InternalCounterofferDecision: {
+            identity: components["schemas"]["CounterofferAgentIdentity"];
+            decision: components["schemas"]["CounterofferDecisionInput"];
+        };
+        /** @description Read only under agent-service case lock. An active grant is required for review, without new borrower consent. Public read and decision endpoints never expose this record. Active requires assignment, agent and grant fields; inactive requires block_reason. */
+        CounterofferAccess: {
+            application_id: components["schemas"]["Id"];
+            case_id: components["schemas"]["Id"];
+            partner_id: components["schemas"]["Id"];
+            /** Format: int64 */
+            access_revision: number;
+            active: boolean;
+            assignment_id?: components["schemas"]["Id"];
+            assigned_agent_id?: components["schemas"]["Id"];
+            grant_id?: components["schemas"]["Id"];
+            /** Format: int64 */
+            grant_version?: number;
+            block_reason?: components["schemas"]["CounterofferBlockReason"];
+            checked_at: components["schemas"]["Timestamp"];
+        };
+        /** @description Agent-owned monotonic availability version. Unavailable requires block_reason. Late events cannot restore an obsolete assignment; client-service still owns grants. */
+        CounterofferAvailability: {
+            case_id: components["schemas"]["Id"];
+            application_id: components["schemas"]["Id"];
+            partner_id: components["schemas"]["Id"];
+            /** Format: int64 */
+            access_revision: number;
+            /** Format: int64 */
+            version: number;
+            assigned_agent_id?: components["schemas"]["Id"];
+            available: boolean;
+            block_reason?: components["schemas"]["CounterofferBlockReason"];
+            checked_at: components["schemas"]["Timestamp"];
+        };
         /** Format: uuid */
         Id: string;
         /**
@@ -581,6 +738,48 @@ export interface components {
             requirements_policy_version?: "sme-profile-v1";
             financing_modes?: components["schemas"]["FinancingMode"][];
             security_kinds?: components["schemas"]["SecurityKind"][];
+        };
+        CreditPayment: {
+            number: number;
+            period: string;
+            /** Format: date */
+            due_date: string;
+            /** Format: int64 */
+            payment_kopecks: number;
+            /** Format: int64 */
+            principal_kopecks: number;
+            /** Format: int64 */
+            interest_kopecks: number;
+            /** Format: int64 */
+            balance_kopecks: number;
+        };
+        SecurityRequirement: {
+            kind: components["schemas"]["SecurityKind"];
+            description: string;
+            coverage_amount?: components["schemas"]["Money"];
+        };
+        /** @description Для NON_REVOLVING_LINE обязателен drawdown_deadline не позже срока договора. Amount оферты — совокупный лимит выдач. Погашение лимит не восстанавливает. SINGLE выдаётся целиком один раз. Проценты ежемесячно на фактический остаток; без комиссий и капитализации. */
+        CreditTerms: {
+            /**
+             * Format: date
+             * @description Fixed UTC schedule anchor. Disbursement must precede the first due date; later disbursement reduces actual interest without moving payment dates.
+             */
+            schedule_date?: string;
+            /**
+             * Format: int64
+             * @description Customer ceiling checked against every scheduled payment.
+             */
+            payment_limit_kopecks?: number;
+            /** @description Agreed SINGLE schedule with maximum interest assuming disbursement on schedule_date and punctual repayments. Absent for historical terms and lines with unknown drawdowns. */
+            payment_schedule?: components["schemas"]["CreditPayment"][];
+            financing_mode: components["schemas"]["FinancingMode"];
+            /** Format: date */
+            drawdown_deadline?: string;
+            /** @enum {string} */
+            repayment_method: "DIFFERENTIATED";
+            /** @enum {string} */
+            interest_day_count: "ACT_365_FIXED";
+            security_requirements: components["schemas"]["SecurityRequirement"][];
         };
     };
     responses: never;

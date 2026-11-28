@@ -95,6 +95,33 @@ func (e BankCollectionTaskStatus) Valid() bool {
 	}
 }
 
+// Defines values for BankCounterofferReviewNextAction.
+const (
+	OFFERISSUED        BankCounterofferReviewNextAction = "OFFER_ISSUED"
+	RESTOREAGENTACCESS BankCounterofferReviewNextAction = "RESTORE_AGENT_ACCESS"
+	REVISETERMS        BankCounterofferReviewNextAction = "REVISE_TERMS"
+	WAITFORAGENT       BankCounterofferReviewNextAction = "WAIT_FOR_AGENT"
+	WAITFORROUTING     BankCounterofferReviewNextAction = "WAIT_FOR_ROUTING"
+)
+
+// Valid indicates whether the value is a known member of the BankCounterofferReviewNextAction enum.
+func (e BankCounterofferReviewNextAction) Valid() bool {
+	switch e {
+	case OFFERISSUED:
+		return true
+	case RESTOREAGENTACCESS:
+		return true
+	case REVISETERMS:
+		return true
+	case WAITFORAGENT:
+		return true
+	case WAITFORROUTING:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CaseAccessUpdateAction.
 const (
 	CLOSE    CaseAccessUpdateAction = "CLOSE"
@@ -236,6 +263,126 @@ func (e CollectionTaskStatus) Valid() bool {
 	case CollectionTaskStatusANSWERED:
 		return true
 	case CollectionTaskStatusOPEN:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CounterofferAction.
+const (
+	CounterofferActionAPPROVE        CounterofferAction = "APPROVE"
+	CounterofferActionREQUESTCHANGES CounterofferAction = "REQUEST_CHANGES"
+)
+
+// Valid indicates whether the value is a known member of the CounterofferAction enum.
+func (e CounterofferAction) Valid() bool {
+	switch e {
+	case CounterofferActionAPPROVE:
+		return true
+	case CounterofferActionREQUESTCHANGES:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CounterofferBlockReason.
+const (
+	ACCESSCHECKUNAVAILABLE CounterofferBlockReason = "ACCESS_CHECK_UNAVAILABLE"
+	GRANTREVOKED           CounterofferBlockReason = "GRANT_REVOKED"
+	MEMBERSHIPINACTIVE     CounterofferBlockReason = "MEMBERSHIP_INACTIVE"
+	NOASSIGNEE             CounterofferBlockReason = "NO_ASSIGNEE"
+)
+
+// Valid indicates whether the value is a known member of the CounterofferBlockReason enum.
+func (e CounterofferBlockReason) Valid() bool {
+	switch e {
+	case ACCESSCHECKUNAVAILABLE:
+		return true
+	case GRANTREVOKED:
+		return true
+	case MEMBERSHIPINACTIVE:
+		return true
+	case NOASSIGNEE:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CounterofferDecisionResult.
+const (
+	CounterofferDecisionResultAPPLIED       CounterofferDecisionResult = "APPLIED"
+	CounterofferDecisionResultEXPIRED       CounterofferDecisionResult = "EXPIRED"
+	CounterofferDecisionResultPENDING       CounterofferDecisionResult = "PENDING"
+	CounterofferDecisionResultSTALEVERSION  CounterofferDecisionResult = "STALE_VERSION"
+	CounterofferDecisionResultSTATECONFLICT CounterofferDecisionResult = "STATE_CONFLICT"
+	CounterofferDecisionResultTERMSSTALE    CounterofferDecisionResult = "TERMS_STALE"
+)
+
+// Valid indicates whether the value is a known member of the CounterofferDecisionResult enum.
+func (e CounterofferDecisionResult) Valid() bool {
+	switch e {
+	case CounterofferDecisionResultAPPLIED:
+		return true
+	case CounterofferDecisionResultEXPIRED:
+		return true
+	case CounterofferDecisionResultPENDING:
+		return true
+	case CounterofferDecisionResultSTALEVERSION:
+		return true
+	case CounterofferDecisionResultSTATECONFLICT:
+		return true
+	case CounterofferDecisionResultTERMSSTALE:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CounterofferRouteRecipient.
+const (
+	CounterofferRouteRecipientASSIGNEDAGENT CounterofferRouteRecipient = "ASSIGNED_AGENT"
+	CounterofferRouteRecipientBLOCKED       CounterofferRouteRecipient = "BLOCKED"
+	CounterofferRouteRecipientPENDING       CounterofferRouteRecipient = "PENDING"
+)
+
+// Valid indicates whether the value is a known member of the CounterofferRouteRecipient enum.
+func (e CounterofferRouteRecipient) Valid() bool {
+	switch e {
+	case CounterofferRouteRecipientASSIGNEDAGENT:
+		return true
+	case CounterofferRouteRecipientBLOCKED:
+		return true
+	case CounterofferRouteRecipientPENDING:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CounterofferStatus.
+const (
+	CounterofferStatusAPPROVED         CounterofferStatus = "APPROVED"
+	CounterofferStatusCHANGESREQUESTED CounterofferStatus = "CHANGES_REQUESTED"
+	CounterofferStatusEXPIRED          CounterofferStatus = "EXPIRED"
+	CounterofferStatusPENDINGAGENT     CounterofferStatus = "PENDING_AGENT"
+	CounterofferStatusSUPERSEDED       CounterofferStatus = "SUPERSEDED"
+)
+
+// Valid indicates whether the value is a known member of the CounterofferStatus enum.
+func (e CounterofferStatus) Valid() bool {
+	switch e {
+	case CounterofferStatusAPPROVED:
+		return true
+	case CounterofferStatusCHANGESREQUESTED:
+		return true
+	case CounterofferStatusEXPIRED:
+		return true
+	case CounterofferStatusPENDINGAGENT:
+		return true
+	case CounterofferStatusSUPERSEDED:
 		return true
 	default:
 		return false
@@ -385,19 +532,19 @@ func (e PayoutStatus) Valid() bool {
 
 // Defines values for ReviewDecisionAction.
 const (
-	CONFIRM        ReviewDecisionAction = "CONFIRM"
-	DECLINE        ReviewDecisionAction = "DECLINE"
-	REQUESTCHANGES ReviewDecisionAction = "REQUEST_CHANGES"
+	ReviewDecisionActionCONFIRM        ReviewDecisionAction = "CONFIRM"
+	ReviewDecisionActionDECLINE        ReviewDecisionAction = "DECLINE"
+	ReviewDecisionActionREQUESTCHANGES ReviewDecisionAction = "REQUEST_CHANGES"
 )
 
 // Valid indicates whether the value is a known member of the ReviewDecisionAction enum.
 func (e ReviewDecisionAction) Valid() bool {
 	switch e {
-	case CONFIRM:
+	case ReviewDecisionActionCONFIRM:
 		return true
-	case DECLINE:
+	case ReviewDecisionActionDECLINE:
 		return true
-	case REQUESTCHANGES:
+	case ReviewDecisionActionREQUESTCHANGES:
 		return true
 	default:
 		return false
@@ -547,6 +694,18 @@ type BankCollectionTaskRecipient string
 // BankCollectionTaskStatus defines model for BankCollectionTask.Status.
 type BankCollectionTaskStatus string
 
+// BankCounterofferReview Bank view. Route/availability is a last-checked projection; a decision still requires live authorisation. Original bank case assignment controls all bank mutations.
+type BankCounterofferReview struct {
+	CaseVersion int64                            `json:"case_version"`
+	NextAction  BankCounterofferReviewNextAction `json:"next_action"`
+
+	// Review Safe complete review snapshot. version is the monotonic bank review version used in ETag/If-Match. proposal_version changes only for replacement terms. History is immutable; snapshots may skip older transport versions.
+	Review CounterofferReview `json:"review"`
+}
+
+// BankCounterofferReviewNextAction defines model for BankCounterofferReview.NextAction.
+type BankCounterofferReviewNextAction string
+
 // BorrowerReview defines model for BorrowerReview.
 type BorrowerReview struct {
 	CompanyName    string     `json:"company_name"`
@@ -686,6 +845,180 @@ type CollectionText struct {
 	Value string `json:"value"`
 }
 
+// CounterofferAccess Read only under agent-service case lock. An active grant is required for review, without new borrower consent. Public read and decision endpoints never expose this record. Active requires assignment, agent and grant fields; inactive requires block_reason.
+type CounterofferAccess struct {
+	AccessRevision  int64                    `json:"access_revision"`
+	Active          bool                     `json:"active"`
+	ApplicationId   externalRef0.Id          `json:"application_id"`
+	AssignedAgentId *externalRef0.Id         `json:"assigned_agent_id,omitempty"`
+	AssignmentId    *externalRef0.Id         `json:"assignment_id,omitempty"`
+	BlockReason     *CounterofferBlockReason `json:"block_reason,omitempty"`
+	CaseId          externalRef0.Id          `json:"case_id"`
+
+	// CheckedAt RFC 3339, UTC.
+	CheckedAt    externalRef0.Timestamp `json:"checked_at"`
+	GrantId      *externalRef0.Id       `json:"grant_id,omitempty"`
+	GrantVersion *int64                 `json:"grant_version,omitempty"`
+	PartnerId    externalRef0.Id        `json:"partner_id"`
+}
+
+// CounterofferAction defines model for CounterofferAction.
+type CounterofferAction string
+
+// CounterofferAgentIdentity Attested by authenticated agent-service while holding live membership/case locks. Client-service compares with its own active grant and linked-case revision. Not a bearer permission and never accepted from a public caller.
+type CounterofferAgentIdentity struct {
+	AccessRevision int64           `json:"access_revision"`
+	AgentId        externalRef0.Id `json:"agent_id"`
+	AssignmentId   externalRef0.Id `json:"assignment_id"`
+	GrantId        externalRef0.Id `json:"grant_id"`
+	GrantVersion   int64           `json:"grant_version"`
+	PartnerId      externalRef0.Id `json:"partner_id"`
+}
+
+// CounterofferAvailability Agent-owned monotonic availability version. Unavailable requires block_reason. Late events cannot restore an obsolete assignment; client-service still owns grants.
+type CounterofferAvailability struct {
+	AccessRevision  int64                    `json:"access_revision"`
+	ApplicationId   externalRef0.Id          `json:"application_id"`
+	AssignedAgentId *externalRef0.Id         `json:"assigned_agent_id,omitempty"`
+	Available       bool                     `json:"available"`
+	BlockReason     *CounterofferBlockReason `json:"block_reason,omitempty"`
+	CaseId          externalRef0.Id          `json:"case_id"`
+
+	// CheckedAt RFC 3339, UTC.
+	CheckedAt externalRef0.Timestamp `json:"checked_at"`
+	PartnerId externalRef0.Id        `json:"partner_id"`
+	Version   int64                  `json:"version"`
+}
+
+// CounterofferBankOfferInput Same input semantics as bank OfferTerms. Product version, expiry and calculated schedule are resolved and validated by bank-service, never by the agent.
+type CounterofferBankOfferInput struct {
+	Amount externalRef0.Money `json:"amount"`
+
+	// CreditTerms Для NON_REVOLVING_LINE обязателен drawdown_deadline не позже срока договора. Amount оферты — совокупный лимит выдач. Погашение лимит не восстанавливает. SINGLE выдаётся целиком один раз. Проценты ежемесячно на фактический остаток; без комиссий и капитализации.
+	CreditTerms *externalRef0.CreditTerms `json:"credit_terms,omitempty"`
+	ProductId   externalRef0.Id           `json:"product_id"`
+	RateBps     int                       `json:"rate_bps"`
+	TermMonths  int                       `json:"term_months"`
+}
+
+// CounterofferBlockReason defines model for CounterofferBlockReason.
+type CounterofferBlockReason string
+
+// CounterofferDecision Durable receipt. PENDING means authorised and queued, not bank agreement. Final offer ID exists only after applied approval. Terminal conflicts are retained and acknowledged, not retried forever.
+type CounterofferDecision struct {
+	Action  CounterofferAction `json:"action"`
+	AgentId externalRef0.Id    `json:"agent_id"`
+	Comment *string            `json:"comment,omitempty"`
+
+	// DecidedAt RFC 3339, UTC.
+	DecidedAt       externalRef0.Timestamp     `json:"decided_at"`
+	DecisionId      externalRef0.Id            `json:"decision_id"`
+	FinalOfferId    *externalRef0.Id           `json:"final_offer_id,omitempty"`
+	NegotiationId   externalRef0.Id            `json:"negotiation_id"`
+	ProposalVersion int64                      `json:"proposal_version"`
+	Result          CounterofferDecisionResult `json:"result"`
+}
+
+// CounterofferDecisionInput REQUEST_CHANGES requires a non-blank comment; APPROVE cannot supply replacement terms. If-Match is the bank review version, not a case, assignment or stream version.
+type CounterofferDecisionInput struct {
+	Action          CounterofferAction `json:"action"`
+	Comment         *string            `json:"comment,omitempty"`
+	NegotiationId   externalRef0.Id    `json:"negotiation_id"`
+	ProposalVersion int64              `json:"proposal_version"`
+}
+
+// CounterofferDecisionResult defines model for CounterofferDecisionResult.
+type CounterofferDecisionResult string
+
+// CounterofferOriginalTerms Immutable original borrower request. No assessment, private documents or servicing data. No invented original interest rate.
+type CounterofferOriginalTerms struct {
+	Amount         externalRef0.Money           `json:"amount"`
+	FinancingMode  *externalRef0.FinancingMode  `json:"financing_mode,omitempty"`
+	ProductId      externalRef0.Id              `json:"product_id"`
+	ProductName    string                       `json:"product_name"`
+	ProductVersion int64                        `json:"product_version"`
+	SecurityKinds  *[]externalRef0.SecurityKind `json:"security_kinds,omitempty"`
+	TermMonths     int                          `json:"term_months"`
+}
+
+// CounterofferReplacement Only the assigned analyst can replace a PENDING_AGENT or CHANGES_REQUESTED revision. proposal_version identifies the current revision being replaced; server allocates the next. Validate with the existing bank assessment rules and calculate the immutable schedule. internal_comment never leaves bank storage/audit.
+type CounterofferReplacement struct {
+	BankExplanation string          `json:"bank_explanation"`
+	InternalComment *string         `json:"internal_comment,omitempty"`
+	NegotiationId   externalRef0.Id `json:"negotiation_id"`
+
+	// Offer Same input semantics as bank OfferTerms. Product version, expiry and calculated schedule are resolved and validated by bank-service, never by the agent.
+	Offer           CounterofferBankOfferInput `json:"offer"`
+	ProposalVersion int64                      `json:"proposal_version"`
+}
+
+// CounterofferReview Safe complete review snapshot. version is the monotonic bank review version used in ETag/If-Match. proposal_version changes only for replacement terms. History is immutable; snapshots may skip older transport versions.
+type CounterofferReview struct {
+	// Current case_id is the agency case, application_id is also the bank case ID. source_offer_id links a migrated legacy counteroffer. Final offer is a distinct ordinary OFFER on unchanged terms and with no extension of expires_at. No internal bank comment or document identifiers.
+	Current   CounterofferRevision   `json:"current"`
+	Decisions []CounterofferDecision `json:"decisions"`
+	Revisions []CounterofferRevision `json:"revisions"`
+
+	// Route Client-owned monotonic routing version. ASSIGNED_AGENT requires assigned_agent_id and no block_reason. BLOCKED requires block_reason. PENDING is unresolved and never authorises a decision. No borrower-direct fallback. Routing snapshots do not replace live command access checks.
+	Route   CounterofferRoute `json:"route"`
+	Version int64             `json:"version"`
+}
+
+// CounterofferRevision case_id is the agency case, application_id is also the bank case ID. source_offer_id links a migrated legacy counteroffer. Final offer is a distinct ordinary OFFER on unchanged terms and with no extension of expires_at. No internal bank comment or document identifiers.
+type CounterofferRevision struct {
+	ApplicationId   externalRef0.Id `json:"application_id"`
+	BankExplanation string          `json:"bank_explanation"`
+	CaseId          externalRef0.Id `json:"case_id"`
+
+	// CreatedAt RFC 3339, UTC.
+	CreatedAt externalRef0.Timestamp `json:"created_at"`
+
+	// ExpiresAt RFC 3339, UTC.
+	ExpiresAt     externalRef0.Timestamp `json:"expires_at"`
+	FinalOfferId  *externalRef0.Id       `json:"final_offer_id,omitempty"`
+	NegotiationId externalRef0.Id        `json:"negotiation_id"`
+
+	// OriginalTerms Immutable original borrower request. No assessment, private documents or servicing data. No invented original interest rate.
+	OriginalTerms   CounterofferOriginalTerms `json:"original_terms"`
+	PartnerId       externalRef0.Id           `json:"partner_id"`
+	ProposalVersion int64                     `json:"proposal_version"`
+
+	// ProposedTerms Bank-approved immutable snapshot, including the full payment schedule and security requirements. Agency commission and bonus never change these terms.
+	ProposedTerms CounterofferTerms  `json:"proposed_terms"`
+	SourceOfferId *externalRef0.Id   `json:"source_offer_id,omitempty"`
+	Status        CounterofferStatus `json:"status"`
+}
+
+// CounterofferRoute Client-owned monotonic routing version. ASSIGNED_AGENT requires assigned_agent_id and no block_reason. BLOCKED requires block_reason. PENDING is unresolved and never authorises a decision. No borrower-direct fallback. Routing snapshots do not replace live command access checks.
+type CounterofferRoute struct {
+	AssignedAgentId *externalRef0.Id         `json:"assigned_agent_id,omitempty"`
+	BlockReason     *CounterofferBlockReason `json:"block_reason,omitempty"`
+
+	// CheckedAt RFC 3339, UTC.
+	CheckedAt externalRef0.Timestamp     `json:"checked_at"`
+	Recipient CounterofferRouteRecipient `json:"recipient"`
+	Version   int64                      `json:"version"`
+}
+
+// CounterofferRouteRecipient defines model for CounterofferRoute.Recipient.
+type CounterofferRouteRecipient string
+
+// CounterofferStatus defines model for CounterofferStatus.
+type CounterofferStatus string
+
+// CounterofferTerms Bank-approved immutable snapshot, including the full payment schedule and security requirements. Agency commission and bonus never change these terms.
+type CounterofferTerms struct {
+	Amount externalRef0.Money `json:"amount"`
+
+	// CreditTerms Для NON_REVOLVING_LINE обязателен drawdown_deadline не позже срока договора. Amount оферты — совокупный лимит выдач. Погашение лимит не восстанавливает. SINGLE выдаётся целиком один раз. Проценты ежемесячно на фактический остаток; без комиссий и капитализации.
+	CreditTerms    externalRef0.CreditTerms `json:"credit_terms"`
+	ProductId      externalRef0.Id          `json:"product_id"`
+	ProductName    string                   `json:"product_name"`
+	ProductVersion int64                    `json:"product_version"`
+	RateBps        int                      `json:"rate_bps"`
+	TermMonths     int                      `json:"term_months"`
+}
+
 // Dispute defines model for Dispute.
 type Dispute struct {
 	EntryId externalRef0.Id `json:"entry_id"`
@@ -757,6 +1090,15 @@ type FieldSource struct {
 
 // FieldSourceKind defines model for FieldSource.Kind.
 type FieldSourceKind string
+
+// InternalCounterofferDecision defines model for InternalCounterofferDecision.
+type InternalCounterofferDecision struct {
+	// Decision REQUEST_CHANGES requires a non-blank comment; APPROVE cannot supply replacement terms. If-Match is the bank review version, not a case, assignment or stream version.
+	Decision CounterofferDecisionInput `json:"decision"`
+
+	// Identity Attested by authenticated agent-service while holding live membership/case locks. Client-service compares with its own active grant and linked-case revision. Not a bearer permission and never accepted from a public caller.
+	Identity CounterofferAgentIdentity `json:"identity"`
+}
 
 // InternalDecision defines model for InternalDecision.
 type InternalDecision struct {

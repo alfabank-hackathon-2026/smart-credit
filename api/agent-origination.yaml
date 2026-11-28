@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Smart Credit partner origination
-  version: 1.1.0
+  version: 1.2.0
   description: >-
     Prospects, agency-owned cases and invitation handoff to an authenticated borrower. Agency identity and
     membership are resolved server-side. Lists use stable opaque cursors. Single-resource mutations scope
@@ -981,6 +981,287 @@ paths:
           content:
             application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/BankCollectionTask}}
         default: {$ref: '#/components/responses/Error'}
+  /agent/partner-cases/{case_id}/counteroffer-review:
+    parameters:
+    - name: case_id
+      in: path
+      required: true
+      schema:
+        $ref: ./common.yaml#/components/schemas/Id
+    get:
+      tags:
+      - CounterofferAgency
+      operationId: getAgentCounterofferReview
+      summary: Read safe current bank terms and review history
+      description: Only the current assigned active employee of the attributed agency with a live linked-case grant.
+        A manager must assign themselves first. No new borrower consent or per-decision confirmation. Recheck access
+        for reads, mutations and retries; an old JWT or cached projection is insufficient. Wrong agency or assignment
+        returns 404; unavailable authority returns 503.
+      x-required-role: AGENT
+      responses:
+        '200':
+          description: Current scoped result.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                const: no-store
+            ETag:
+              required: true
+              description: Quoted bank review.version, independent of case and transport versions.
+              schema:
+                type: string
+                pattern: ^"[0-9]+"$
+          content:
+            application/json:
+              schema:
+                $ref: ./partner-common.yaml#/components/schemas/CounterofferReview
+        default:
+          $ref: '#/components/responses/Error'
+  /agent/partner-cases/{case_id}/counteroffer-review/decisions:
+    parameters:
+    - name: case_id
+      in: path
+      required: true
+      schema:
+        $ref: ./common.yaml#/components/schemas/Id
+    post:
+      tags:
+      - CounterofferAgency
+      operationId: submitAgentCounterofferDecision
+      summary: Approve a bank revision or request changes
+      description: Only the current assigned active employee of the attributed agency with a live linked-case grant.
+        A manager must assign themselves first. No new borrower consent or per-decision confirmation. Recheck access
+        for reads, mutations and retries; an old JWT or cached projection is insufficient. Wrong agency or assignment
+        returns 404; unavailable authority returns 503. If-Match must match the bank review version. REQUEST_CHANGES
+        requires a comment and never rejects or cancels credit. Identical authorised retries return the same decision_id;
+        changed payload or precondition with the same key returns 409. Expired revision returns 410; stale version
+        or state returns 409. A 202 receipt is not a final bank outcome.
+      x-required-role: AGENT
+      parameters:
+      - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+      - $ref: ./common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ./partner-common.yaml#/components/schemas/CounterofferDecisionInput
+      responses:
+        '202':
+          description: Authorised command receipt; poll review for bank result.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: ./partner-common.yaml#/components/schemas/CounterofferDecision
+        default:
+          $ref: '#/components/responses/Error'
+  /backoffice/applications/{application_id}/counteroffer-review:
+    parameters:
+    - name: application_id
+      in: path
+      required: true
+      schema:
+        $ref: ./common.yaml#/components/schemas/Id
+    get:
+      tags:
+      - CounterofferBank
+      operationId: getBankCounterofferReview
+      summary: Read review recipient, versions, agent comments and next action
+      description: Authorised bank staff only. First revision is created through the existing COUNTER decision for
+        a persisted AGENT attribution. Missing grant never converts the case to direct. Blocked routing never falls
+        back to borrower.
+      x-required-role: ANALYST
+      responses:
+        '200':
+          description: Current scoped result.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                const: no-store
+            ETag:
+              required: true
+              description: Quoted bank review.version, independent of case and transport versions.
+              schema:
+                type: string
+                pattern: ^"[0-9]+"$
+          content:
+            application/json:
+              schema:
+                $ref: ./partner-common.yaml#/components/schemas/BankCounterofferReview
+        default:
+          $ref: '#/components/responses/Error'
+  /backoffice/applications/{application_id}/counteroffer-review/revisions:
+    parameters:
+    - name: application_id
+      in: path
+      required: true
+      schema:
+        $ref: ./common.yaml#/components/schemas/Id
+    post:
+      tags:
+      - CounterofferBank
+      operationId: replaceBankCounterofferRevision
+      summary: Replace bank-approved counteroffer terms with a new immutable revision
+      description: Assigned analyst only. If-Match is review.version. Check current case assignment, revision, bank
+        assessment and product rules. Supersede the old revision atomically; old decisions cannot approve this revision.
+        Agent comment is an instruction for bank review, never financial input automatically approved by bank.
+      x-required-role: ANALYST
+      parameters:
+      - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+      - $ref: ./common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ./partner-common.yaml#/components/schemas/CounterofferReplacement
+      responses:
+        '200':
+          description: Current scoped result.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                const: no-store
+            ETag:
+              required: true
+              description: Quoted bank review.version, independent of case and transport versions.
+              schema:
+                type: string
+                pattern: ^"[0-9]+"$
+          content:
+            application/json:
+              schema:
+                $ref: ./partner-common.yaml#/components/schemas/BankCounterofferReview
+        default:
+          $ref: '#/components/responses/Error'
+  /internal/client/partner-cases/{case_id}/counteroffer-review/access:
+    parameters:
+    - name: case_id
+      in: path
+      required: true
+      schema:
+        $ref: ./common.yaml#/components/schemas/Id
+    get:
+      tags:
+      - CounterofferClientInternal
+      operationId: getCounterofferGrantAccess
+      summary: Resolve current linked-case grant without expanding borrower consent
+      description: Authenticated agent-service only. Caller holds agency membership/case locks; this endpoint does
+        not call back into agent-service. Client-service owns and verifies grant, scope and access_revision. No independent
+        copy of grant rules in agent-service.
+      x-required-role: agent-service
+      security:
+      - CounterofferAgencyServiceAuth: []
+      servers:
+      - url: /
+      responses:
+        '200':
+          description: Current scoped result.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: ./partner-common.yaml#/components/schemas/CounterofferAccess
+        default:
+          $ref: '#/components/responses/Error'
+  /internal/client/partner-cases/{case_id}/counteroffer-review/decisions:
+    parameters:
+    - name: case_id
+      in: path
+      required: true
+      schema:
+        $ref: ./common.yaml#/components/schemas/Id
+    post:
+      tags:
+      - CounterofferClientInternal
+      operationId: authorizeCounterofferDecision
+      summary: Record authorised agent decision and enqueue bank command atomically
+      description: Client-service locks application and grant, checks linked agency/assignment/access revision, review
+        precondition and expiry, and writes decision plus outbox. Caller attests live employee checks under its own
+        locks; no callback into agent-service. The commit is the authorisation point relative to grant revocation.
+        Later delivery still requires bank version/state/expiry checks. Replays require current access and retain
+        decision identity.
+      x-required-role: agent-service
+      security:
+      - CounterofferAgencyServiceAuth: []
+      servers:
+      - url: /
+      parameters:
+      - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+      - $ref: ./common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ./partner-common.yaml#/components/schemas/InternalCounterofferDecision
+      responses:
+        '202':
+          description: Authorised command receipt; poll review for bank result.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: ./partner-common.yaml#/components/schemas/CounterofferDecision
+        default:
+          $ref: '#/components/responses/Error'
+  /internal/agent/partner-cases/{case_id}/counteroffer-review/availability:
+    parameters:
+    - name: case_id
+      in: path
+      required: true
+      schema:
+        $ref: ./common.yaml#/components/schemas/Id
+    get:
+      tags:
+      - CounterofferAgencyInternal
+      operationId: getCounterofferAgentAvailability
+      summary: Read live agency assignment and employee availability
+      description: Authenticated client-service only. Resolve attributed case, membership and assignment in agent-service;
+        no grant decisions here. Used for routing reconciliation, never to grant the agency access to a client offer.
+        No callback to client-service while holding locks.
+      x-required-role: client-service
+      security:
+      - CounterofferClientServiceAuth: []
+      servers:
+      - url: /
+      responses:
+        '200':
+          description: Current scoped result.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: ./partner-common.yaml#/components/schemas/CounterofferAvailability
+        default:
+          $ref: '#/components/responses/Error'
 components:
   schemas:
     BankPartnerIntakeItem:
@@ -1010,11 +1291,21 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: Short-lived agent-service credential with client-service audience and linked-case access scope.
+    CounterofferAgencyServiceAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Agent-service identity, audience client-service, counteroffer-review scope. Internal transport only.
+    CounterofferClientServiceAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Client-service identity, audience agent-service, counteroffer-availability scope. Internal transport only.
   responses:
     Error:
       description: >-
         Invalid input (400), missing identity (401), insufficient role (403), unknown or out-of-scope object
-        (404), stale version, state or idempotency mismatch (409), expired invitation (410), unsupported
+        (404), stale version, state or idempotency mismatch (409), expired invitation or counteroffer (410), unsupported
         document (413/415), business rule (422) or temporarily unavailable (503). Structured code identifies
         the cause.
       content:

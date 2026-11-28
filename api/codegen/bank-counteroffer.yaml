@@ -1,0 +1,12 @@
+package: counteroffer
+generate:
+  models: true
+  chi-server: true
+  strict-server: true
+output-options:
+  include-tags:
+  - CounterofferBank
+import-mapping:
+  ./common.yaml: github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common
+  ./partner-common.yaml: github.com/alfabank-hackathon-2026/smart-credit/pkg/api/partner
+output: services/bank-service/internal/generated/counteroffer/openapi.gen.go
