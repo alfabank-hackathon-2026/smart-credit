@@ -1,3 +1,23 @@
+.case-workspace {
+  --case-gap: 16px;
+  --case-help-inset: 24px;
+  --case-help-right: calc(var(--case-help-inset) + env(safe-area-inset-right));
+  --case-help-bottom: calc(var(--case-help-inset) + env(safe-area-inset-bottom));
+  --case-help-trigger-height: 44px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--case-gap);
+}
+
+.case-workspace > .back {
+  justify-self: start;
+}
+
+.case-workspace > :is(.back, .case-head, .application-progress, .note),
+.case-main > :is(.helper, .note) {
+  margin: 0;
+}
+
 .case-head > div {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -8,7 +28,172 @@
   white-space: pre-wrap;
 }
 
-.case-main .assistant-text {
+.case-help-trigger {
+  position: fixed;
+  z-index: 9;
+  right: var(--case-help-right);
+  bottom: var(--case-help-bottom);
+  min-height: var(--case-help-trigger-height);
+  border-radius: 999px;
+  box-shadow: 0 4px 14px rgb(30 32 38 / 14%);
+}
+
+@media (max-width: 720px) {
+  .case-workspace {
+    --case-help-inset: 16px;
+  }
+}
+
+.case-help-dialog {
+  --case-help-dialog-bottom: calc(var(--case-help-bottom) + var(--case-help-trigger-height) + 12px);
+  --case-help-max-width: calc(100% - var(--case-help-right) - var(--case-help-inset) - env(safe-area-inset-left));
+  --case-help-max-height: calc(100dvh - var(--case-help-dialog-bottom) - var(--case-help-inset) - env(safe-area-inset-top));
+  position: fixed;
+  inset: auto var(--case-help-right) var(--case-help-dialog-bottom) auto;
+  width: var(--case-help-width, 30rem);
+  min-width: min(20rem, var(--case-help-max-width));
+  max-width: var(--case-help-max-width);
+  max-height: min(32rem, var(--case-help-max-height));
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 18px 54px rgb(30 32 38 / 18%);
+  overflow: hidden;
+}
+
+.case-help-dialog[open] {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.case-help-dialog[data-resized] {
+  height: var(--case-help-height);
+  min-height: min(22rem, var(--case-help-max-height));
+  max-height: var(--case-help-max-height);
+}
+
+.case-help-content {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.case-help-dialog::backdrop {
+  background: transparent;
+}
+
+.case-help-close {
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  font-size: 1.5rem;
+  font-weight: 400;
+}
+
+.case-help-dialog .helper {
+  gap: 12px;
+  margin: 0;
+  padding: 16px;
+  border: 0;
+}
+
+.case-help-dialog .helper-log {
+  height: clamp(8rem, 24dvh, 15rem);
+}
+
+.case-help-dialog[data-resized] .helper {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.case-help-dialog[data-resized] .helper > :not(.helper-log) {
+  flex: none;
+}
+
+.case-help-dialog[data-resized] .helper-log {
+  flex: 1 1 auto;
+  min-height: 6rem;
+}
+
+.case-help-resize {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--paper);
+  color: var(--muted);
+  cursor: nwse-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.case-help-resize::before {
+  content: "";
+  width: 12px;
+  height: 7px;
+  border-block: 2px solid currentColor;
+  transform: rotate(-45deg);
+}
+
+.case-help-resize:hover {
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.case-help-dialog .helper-head,
+.case-help-header h2 {
+  padding-inline-start: 24px;
+}
+
+.case-help-dialog .helper-modes {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding: 4px;
+  margin: -4px 0;
+  scrollbar-width: thin;
+}
+
+.case-help-dialog .helper-modes .chip {
+  flex: none;
+}
+
+.case-help-dialog .helper-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 16px;
+}
+
+.case-help-dialog .helper-detail {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.case-help-demo {
+  display: grid;
+  gap: 16px;
+  padding: clamp(16px, 4vw, 24px);
+}
+
+.case-help-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.case-help-dialog .assistant-text {
   overflow-wrap: anywhere;
 }
 
@@ -88,12 +273,136 @@
   }
 }
 
-.case-grid details, .case-grid .baseline-response {
+.case-grid details {
   overflow-wrap: anywhere;
 }
 
-.baseline-response {
-  max-height: 24rem;
-  white-space: pre-wrap;
-  overflow: auto;
+.case-files {
+  margin-block: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+
+.case-files > summary {
+  padding: 8px 14px;
+  border-radius: calc(var(--r-md) - 1px);
+  background: var(--bg);
+  font-weight: 600;
+}
+
+.case-files > summary:hover {
+  background: var(--line);
+}
+
+.case-files[open] > summary {
+  border-radius: calc(var(--r-md) - 1px) calc(var(--r-md) - 1px) 0 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.case-files-count {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.case-files-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.case-file {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  padding: 12px 14px;
+}
+
+.case-file + .case-file {
+  border-top: 1px solid var(--line);
+}
+
+.case-file-icon {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: 36px;
+  height: 40px;
+  border-radius: var(--r-sm);
+  background: var(--info-tint);
+  color: var(--info);
+}
+
+.case-file-icon::before {
+  content: "";
+  width: 16px;
+  height: 20px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  background: var(--paper);
+}
+
+.case-file-icon::after {
+  content: "";
+  position: absolute;
+  top: 17px;
+  width: 6px;
+  height: 5px;
+  border-block: 1px solid currentColor;
+}
+
+.case-file-content .document-viewer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px 10px;
+}
+
+.case-file-content .document-viewer-name {
+  justify-content: start;
+  padding-inline: 0;
+  color: var(--ink);
+  text-align: start;
+  font-size: 0.95rem;
+}
+
+.case-file-content .document-viewer-name:not(:disabled):hover {
+  background: transparent;
+  text-decoration: underline;
+}
+
+.case-file-content .document-viewer-download {
+  border-color: var(--line-strong);
+}
+
+.case-file-content .document-viewer > .note {
+  grid-column: 1 / -1;
+}
+
+.case-file-content > p {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.case-file-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+
+@media (max-width: 400px) {
+  .case-file {
+    gap: 8px;
+    padding-inline: 10px;
+  }
+
+  .case-file-icon {
+    width: 30px;
+  }
+
+  .case-file-content .document-viewer-download {
+    padding-inline: 8px;
+  }
 }

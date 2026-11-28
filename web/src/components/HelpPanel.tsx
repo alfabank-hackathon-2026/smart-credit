@@ -58,21 +58,27 @@ type Props = {
   audience: "client" | "analyst";
   modes: { mode: Mode; label: string }[];
   onOpenProfile?: () => void;
+  dialog?: { open: boolean; onClose: () => void };
 };
 
 type Prompt = { mode: Mode; label: string; detail: HelpSelectionRequest["detail"]; question?: string; targets?: string[] };
 type Reply = { status: "pending" } | { status: "answered"; response: HelpResponse } | { status: "failed"; message: string };
 type Turn = { id: number; prompt: Prompt; reply: Reply };
 
-function Answer({ response, prompt, busy, onClarify, onOpenProfile, audience }: {
+function Answer({ response, prompt, busy, onClarify, onOpenProfile, onNavigate, audience }: {
   audience: Props["audience"];
   response: HelpResponse; prompt: Prompt; busy: boolean; onClarify: (id: string, label: string) => void;
   onOpenProfile?: () => void;
+  onNavigate?: () => void;
 }) {
   function open(kind: string | undefined, id?: string) {
     const target = actionTarget(kind, id);
-    if (!target && kind === "ACTION_KIND_OPEN_PROFILE" && onOpenProfile) return onOpenProfile();
+    if (!target && kind === "ACTION_KIND_OPEN_PROFILE" && onOpenProfile) {
+      onNavigate?.();
+      return onOpenProfile();
+    }
     if (target) {
+      onNavigate?.();
       const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
       const enclosing = target.closest("details");
       if (enclosing) enclosing.open = true;
@@ -113,7 +119,7 @@ function Answer({ response, prompt, busy, onClarify, onOpenProfile, audience }: 
   </>;
 }
 
-export function HelpPanel({ applicationId, audience, modes, onOpenProfile }: Props) {
+export function HelpPanel({ applicationId, audience, modes, onOpenProfile, dialog }: Props) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const lastRevision = useRef<string | undefined>(undefined);
   useEffect(() => {setTurns([]); setQuestion(""); lastRevision.current = undefined;}, [applicationId, audience]);
@@ -125,10 +131,22 @@ export function HelpPanel({ applicationId, audience, modes, onOpenProfile }: Pro
   const nextId = useRef(0);
   const act = useAction();
   const path = audience === "client" ? "/client/applications/{application_id}/help" : "/backoffice/applications/{application_id}/help";
+  const visible = dialog?.open ?? true;
+  const resizable = dialog !== undefined;
 
   useLayoutEffect(() => {
-    if (following.current && log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [turns]);
+    if (visible && following.current && log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [turns, visible]);
+
+  useEffect(() => {
+    const element = log.current;
+    if (!resizable || !visible || !element) return;
+    const observer = new ResizeObserver(() => {
+      if (following.current) element.scrollTop = element.scrollHeight;
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [resizable, visible]);
 
   const params = { path: { application_id: applicationId } };
   const context = () => call(assessmentApi.GET(path, { params }));
@@ -216,8 +234,9 @@ export function HelpPanel({ applicationId, audience, modes, onOpenProfile }: Pro
       <div className="helper-toolbar">
         <div className="helper-head">
           <h2 id={`helper-${audience}`}>Помощник</h2>
-          <p className="muted">Объясняет расчёты и решения банка по этой заявке.</p>
+          {!dialog && <p className="muted">Объясняет расчёты и решения банка по этой заявке.</p>}
         </div>
+        {dialog && <button type="button" className="btn btn-quiet case-help-close" aria-label="Закрыть" onClick={dialog.onClose}>×</button>}
         <label className="helper-detail">Подробность ответа
           <Select value={detail} disabled={act.busy} onChange={e => setDetail(e.target.value as Prompt["detail"])}>
             <option value="DETAILED">Подробно</option><option value="CONCISE">Кратко</option>
@@ -239,6 +258,7 @@ export function HelpPanel({ applicationId, audience, modes, onOpenProfile }: Pro
               <button type="button" className="btn btn-secondary btn-sm" disabled={act.busy}
                 onClick={() => ask(prompt, undefined, id)}>Повторить</button></>}
             {reply.status === "answered" && <Answer audience={audience} response={reply.response} prompt={prompt} busy={act.busy} onOpenProfile={onOpenProfile}
+              onNavigate={dialog?.onClose}
               onClarify={(target, label) => ask({ ...prompt, label, targets: [target] })} />}
           </div>
         </Fragment>)}

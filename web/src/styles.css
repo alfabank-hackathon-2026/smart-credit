@@ -1870,7 +1870,7 @@ legend {
   grid-template-columns: minmax(0, 1fr) 360px;
   grid-template-areas: "request actions" "details actions";
   grid-template-rows: auto 1fr;
-  gap: 16px 20px;
+  gap: var(--case-gap);
   align-items: start;
 }
 
@@ -1882,7 +1882,7 @@ legend {
   grid-area: details;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+  gap: var(--case-gap);
 }
 
 .case-main h2,
@@ -1892,6 +1892,9 @@ legend {
 
 .case-side {
   grid-area: actions;
+  display: grid;
+  align-content: start;
+  gap: var(--case-gap);
   min-width: 0;
   position: sticky;
   top: 80px;

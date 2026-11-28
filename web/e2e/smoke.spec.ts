@@ -61,7 +61,8 @@ test.describe("кабинеты: страницы и изоляция ролей
 
     await page.getByRole("link", { name: /Балтийский склад/ }).first().click();
     await expect(page).toHaveURL(/\/bank\/cases\//);
-    await expect(page.getByRole("heading", { name: "Резюме дела" })).toBeVisible();
+    await page.getByRole("button", { name: "Помощник", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "Помощник" }).getByRole("heading", { name: "Резюме дела" })).toBeVisible();
 
     expect(problems, problems.join("\n")).toEqual([]);
   });

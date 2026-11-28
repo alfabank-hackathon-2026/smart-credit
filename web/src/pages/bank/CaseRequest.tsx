@@ -63,34 +63,38 @@ export function CaseRequest({ kase }: { kase: BankCase }) {
       <Dl items={items} />
       <details className="assessment-details">
         <summary>Реквизиты дела</summary>
-        <Dl items={[
-          ["Номер дела", kase.id], ["Версия дела", kase.version], ["Обновлено", dateTime(kase.updated_at)],
-          ["ID исполнителя", kase.assignee_id ?? "Не назначен"], ["ID продукта", kase.product_id], ["Версия продукта", kase.product_version],
-        ]} />
+        <Dl items={[["Номер дела", kase.id], ["Обновлено", dateTime(kase.updated_at)]]} />
       </details>
-      {kase.documents.length > 0 && <details className="assessment-details">
-        <summary>Файлы заявки ({kase.documents.length})</summary>
-        <ul>{kase.documents.map(doc => {
-          const requirements = kase.requirements_plan?.items.filter(item => item.id === doc.requirement_id || item.document_ids.includes(doc.id));
-          const securities = (kase.securities ?? application.credit_request?.securities ?? []).filter(item => item.document_ids.includes(doc.id));
-          return <li key={doc.id}>
-            {isMock ? doc.file_name : <DownloadDocument audience="bank" applicationId={kase.id} document={doc} />}
-            <p>{documentLabel[doc.document_type]} · {dateTime(doc.uploaded_at)}</p>
-            {doc.coverage_period && <p>Период {date(doc.coverage_period.from)} — {date(doc.coverage_period.to)}</p>}
-            {(doc.sha256 || doc.content_type || doc.size_bytes != null) && <details><summary>Сведения о файле</summary>
-              {doc.sha256 && <p>SHA-256 · <code>{doc.sha256}</code></p>}
-              {doc.content_type && <p>Формат · {doc.content_type}</p>}
-              {doc.size_bytes != null && <p>Размер · {doc.size_bytes.toLocaleString("ru-RU")} байт</p>}
-            </details>}
-            {requirements?.map(r => <p key={r.id}>Требование банка · {r.label}</p>)}
-            {securities.map((item, i) => <p key={i}>{securityKindLabel[item.kind]} · {item.provider_name} · {item.description}</p>)}
-          </li>;
-        })}</ul>
-      </details>}
+      {kase.documents.length > 0 && (
+        <details className="case-files">
+          <summary>Файлы заявки <span className="case-files-count">({kase.documents.length})</span></summary>
+          <ul className="case-files-list" role="list">
+            {kase.documents.map(doc => {
+              const requirements = kase.requirements_plan?.items.filter(item => item.id === doc.requirement_id || item.document_ids.includes(doc.id));
+              const securities = (kase.securities ?? application.credit_request?.securities ?? []).filter(item => item.document_ids.includes(doc.id));
+              return (
+                <li key={doc.id} className="case-file">
+                  <span className="case-file-icon" aria-hidden="true" />
+                  <div className="case-file-content">
+                    {isMock ? <strong>{doc.file_name}</strong> : <DownloadDocument audience="bank" applicationId={kase.id} document={doc} />}
+                    <p className="case-file-meta">
+                      <span>{documentLabel[doc.document_type]}</span>
+                      <time dateTime={doc.uploaded_at}>{dateTime(doc.uploaded_at)}</time>
+                    </p>
+                    {doc.coverage_period && <p>Период {date(doc.coverage_period.from)} — {date(doc.coverage_period.to)}</p>}
+                    {requirements?.map(r => <p key={r.id}>Требование банка · {r.label}</p>)}
+                    {securities.map((item, i) => <p key={i}>{securityKindLabel[item.kind]} · {item.provider_name} · {item.description}</p>)}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </details>
+      )}
       {kase.requirements_plan && <details className="assessment-details">
         <summary>Требования к заявке</summary>
         <p>На {date(kase.requirements_plan.reference_date)} · {kase.requirements_plan.route === "MANUAL_REVIEW" ? "Ручной разбор" : "Стандартная проверка"}</p>
-        {kase.requirements_plan.reason_codes.map(code => <p key={code}>{planReasonLabel[code] ?? code}</p>)}
+        {[...new Set(kase.requirements_plan.reason_codes.map(code => planReasonLabel[code] ?? "Требуется дополнительная проверка"))].map(reason => <p key={reason}>{reason}</p>)}
         <ul>{kase.requirements_plan.items.map(item => <li key={item.id}>
           <strong>{item.label}</strong> · {item.status === "PROVIDED" ? "Предоставлено" : "Отсутствует"}
           <p>{requiredAtLabel[item.required_at]} · {item.reason}</p>
