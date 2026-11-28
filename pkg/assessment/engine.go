@@ -95,6 +95,10 @@ func Evaluate(in Input) Result {
 	if r.Risk.Grade != "A" && r.Risk.Grade != "B" {
 		return r
 	}
+	if in.FinancingMode != "" && in.FinancingMode != "SINGLE" && in.FinancingMode != "FINANCING_MODE_SINGLE" {
+		r.Issues = append(r.Issues, issue("LINE_SCHEDULE_UNDEFINED", "credit_request.financing_mode", "График линии зависит от ещё не определённых траншей. Подтверждение посильности без графика выдач недоступно."))
+		return r
+	}
 	var requested Product
 	for _, p := range in.Products {
 		if p.ID == in.RequestedProductID {

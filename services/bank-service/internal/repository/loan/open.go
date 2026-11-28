@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
+	"time"
 
 	sq "github.com/Masterminds/squirrel"
 	"github.com/google/uuid"
@@ -94,4 +96,49 @@ func (r *Repository) PublishOpened(ctx context.Context, app uuid.UUID) error {
 	}
 	_, err = publicstate.Publish(ctx, r.q(ctx), event, app.String(), version, payload)
 	return err
+}
+
+// ReopenUnfunded applies a newly signed replacement offer only before any money
+// has been disbursed. The old offer, requests, postings and audit remain history.
+func (r *Repository) ReopenUnfunded(ctx context.Context, app uuid.UUID, offer servicing.SignedOffer, now time.Time, correlation string) (uuid.UUID, error) {
+	old, err := r.Load(ctx, *offer.LoanID, true)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if old.Loan.TotalDisbursed.Amount != 0 || offer.Terms.ScheduleDate == "" || reflect.DeepEqual(old.Loan.Terms, offer.Terms) {
+		return old.Loan.ID, nil
+	}
+	if old.Loan.Principal.Amount != 0 || old.Loan.Interest.Amount != 0 || old.Unbilled != 0 {
+		return uuid.Nil, domain.Conflict("Нельзя заменить условия кредита с задолженностью")
+	}
+	next, err := domain.New(app, offer.OrgID, offer.Borrower, offer.Amount, offer.Months, offer.Rate, offer.Terms, now)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	next.Loan.ID = old.Loan.ID
+	next.Loan.Version = old.Loan.Version + 1
+	next.Loan.Securities = old.Loan.Securities
+	for i := range next.Tranches {
+		next.Tranches[i].LoanID = old.Loan.ID
+	}
+	for i := range old.Tranches {
+		if old.Tranches[i].Status == domain.StatusPending {
+			old.Tranches[i].Reject("Заменено новым предложением, подписанным клиентом", now)
+		}
+	}
+	next.Tranches = append(old.Tranches, next.Tranches...)
+	next.Transactions = old.Transactions
+	next.Repayments = old.Repayments
+	// These rows never contained disbursed principal or a payment. Their original
+	// agreed amounts remain in offers.credit_terms.payment_schedule.
+	if _, err = r.q(ctx).Exec(ctx, `DELETE FROM loan_schedule WHERE loan_id=$1 AND principal_due=0 AND interest_due=0 AND principal_paid=0 AND interest_paid=0`, old.Loan.ID); err != nil {
+		return uuid.Nil, err
+	}
+	if _, err = r.q(ctx).Exec(ctx, `UPDATE loans SET limit_amount=$2,reserved_amount=$3 WHERE id=$1`, old.Loan.ID, offer.Amount, next.Reserved()); err != nil {
+		return uuid.Nil, err
+	}
+	if err = r.Save(ctx, next, "REOPEN_UNFUNDED_AFTER_CLIENT_SIGNATURE", uuid.Nil, correlation); err != nil {
+		return uuid.Nil, err
+	}
+	return next.Loan.ID, nil
 }

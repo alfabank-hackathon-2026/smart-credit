@@ -266,6 +266,12 @@ func (r *Repository) insertDecisionOffer(ctx context.Context, q transaction.Quer
 		terms = *in.Offer.CreditTerms
 	}
 	var requestedMode string
+	var assessmentDate time.Time
+	terms, assessmentDate, err = calculatedTerms(ctx, q, in, terms)
+	if err != nil {
+		return nil, "", err
+	}
+
 	if err = q.QueryRow(ctx, "SELECT COALESCE(application_snapshot->'credit_request'->>'financing_mode','FINANCING_MODE_SINGLE') FROM cases WHERE id=$1", in.CaseID).Scan(&requestedMode); err != nil {
 		return nil, "", err
 	}
@@ -302,8 +308,11 @@ func (r *Repository) insertDecisionOffer(ctx context.Context, q transaction.Quer
 	if encodeErr != nil {
 		return nil, "", encodeErr
 	}
-	if _, err = q.Exec(ctx, "UPDATE offers SET credit_terms=$2 WHERE id=$1", offerID, raw); err != nil {
+	if _, err = q.Exec(ctx, "UPDATE offers SET credit_terms=$2,expires_at=LEAST(expires_at,$3) WHERE id=$1", offerID, raw, creditcalc.MonthDate(assessmentDate, 1)); err != nil {
 		return nil, "", err
+	}
+	if firstDue := creditcalc.MonthDate(assessmentDate, 1); firstDue.Before(expires) {
+		offer.ExpiresAt = timestamppb.New(firstDue)
 	}
 	offer.CreditTerms, err = loanstate.Terms(terms)
 	if err != nil {
@@ -392,4 +401,33 @@ func encodeDecisionRequirements(items []*commonpb.Requirement) ([]byte, error) {
 		raw = append(raw, data)
 	}
 	return json.Marshal(raw)
+}
+
+func calculatedTerms(ctx context.Context, q transaction.Queryer, in decide.Input, terms domain.Terms) (domain.Terms, time.Time, error) {
+	var assessmentDate time.Time
+	var assessmentInput []byte
+	var err error
+	if err = q.QueryRow(ctx, "SELECT assessment_as_of,assessment_input FROM cases WHERE id=$1", in.CaseID).Scan(&assessmentDate, &assessmentInput); err != nil {
+		return terms, time.Time{}, err
+	}
+	var submission struct {
+		Preferences struct {
+			MaxPayment *int64 `json:"max_payment_kopecks"`
+		} `json:"preferences"`
+	}
+	if err = json.Unmarshal(assessmentInput, &submission); err != nil {
+		return terms, time.Time{}, err
+	}
+	if terms.Mode != domain.ModeSingle {
+		return terms, time.Time{}, fmt.Errorf("%w: LINE_SCHEDULE_UNDEFINED", decide.ErrValidation)
+	}
+	calculated, calcErr := creditcalc.BuildSchedule(creditcalc.Terms{AmountKopecks: in.Offer.AmountKopecks, TermMonths: in.Offer.TermMonths, RateBPS: in.Offer.RateBPS}, assessmentDate)
+	if calcErr != nil {
+		return terms, time.Time{}, calcErr
+	}
+	terms.ScheduleDate = calculated.ScheduleDate
+	terms.PaymentSchedule = calculated.Payments
+	terms.PaymentLimit = submission.Preferences.MaxPayment
+
+	return terms, assessmentDate, nil
 }

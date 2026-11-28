@@ -14,7 +14,7 @@ const changeLabels: Record<string, string> = {
   "financial.operating_margin_bps": "Доля потока в поступлениях", "financial.initial_cash_kopecks": "Денежный резерв",
   "financial.period_to": "Конец отчётного периода", "candidates.count": "Количество вариантов",
   "candidates.preferred.amount_kopecks": "Сумма рассчитанного варианта", "candidates.preferred.term_months": "Срок варианта",
-  "candidates.preferred.payment_kopecks": "Ежемесячный платёж",
+  "candidates.preferred.payment_kopecks": "Максимальный платёж",
 };
 
 function changeValue(value: unknown, unit: string) {
@@ -54,8 +54,8 @@ function OptionCard({ c, selected, onSelect, requested }: { c: Candidate; select
       </button>
       <dl className="option-terms">
         <div>
-          <dt>Платёж в месяц</dt>
-          <dd>{money(rub(s.payment_kopecks))}</dd>
+          <dt>Максимальный платёж</dt>
+          <dd>{money(rub(s.payment_kopecks), true)}</dd>
         </div>
         <div>
           <dt>Переплата</dt>
@@ -68,10 +68,10 @@ function OptionCard({ c, selected, onSelect, requested }: { c: Candidate; select
         <CoverageBar label="При обычных условиях" bps={c.base_coverage_bps} threshold={1.3} />
         <CoverageBar label="Если условия ухудшатся" bps={c.stress_coverage_bps} threshold={1.1} />
       </details>
-      {!!s.payments?.length && <details className="option-details"><summary>Предварительный график платежей</summary>
+      {!!s.payments?.length && <details className="option-details"><summary>Предварительный график платежей</summary><p>{s.method === "differentiated-act365-daily-half-up-v1" ? "Дифференцированные платежи; проценты ежедневно ACT/365, округление до копейки за каждый день." : `Исторический метод: ${s.method}`}</p>
         <div className="table-wrap"><table className="cases"><thead><tr>
-          {["Месяц", "Платёж", "Основной долг", "Проценты", "Остаток"].map(label => <th key={label} scope="col">{label}</th>)}
-        </tr></thead><tbody>{s.payments.map(row => <tr key={row.number}><th scope="row">{row.period}</th>
+          {["Дата", "Платёж", "Основной долг", "Проценты", "Остаток"].map(label => <th key={label} scope="col">{label}</th>)}
+        </tr></thead><tbody>{s.payments.map(row => <tr key={row.number}><th scope="row">{row.due_date ? date(row.due_date) : row.period}</th>
           {[row.payment_kopecks, row.principal_kopecks, row.interest_kopecks, row.balance_kopecks].map((value, index) => <td key={index}>{money(rub(value), true)}</td>)}
         </tr>)}</tbody></table></div>
         <p>Сумма всех платежей {money(rub(s.total_payment_kopecks), true)}</p>

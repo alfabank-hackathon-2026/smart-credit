@@ -6,6 +6,9 @@ import (
 
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/encoding/protowire"
+	"google.golang.org/protobuf/proto"
+
+	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
 )
 
 func TestUnderReviewEvent(t *testing.T) {
@@ -67,4 +70,19 @@ func parseFields(t *testing.T, wire []byte) map[protowire.Number][]byte {
 		result[field] = value
 	}
 	return result
+}
+
+func TestScheduleReviewHasActionInsteadOfPendingSigning(t *testing.T) {
+	payload, err := ScheduleReview(uuid.New(), uuid.New(), 4, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	event := new(eventspb.Event)
+	if err = proto.Unmarshal(payload, event); err != nil {
+		t.Fatal(err)
+	}
+	state := event.GetApplicationPublicStatePublished()
+	if state.GetStatus() != eventspb.ClientStatus_CLIENT_STATUS_UNDER_REVIEW || state.GetStageLabel() != "Нужен новый график платежей" || state.GetNextAction() == "" || state.GetActiveOffer() != nil {
+		t.Fatal(state)
+	}
 }

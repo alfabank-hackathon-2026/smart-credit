@@ -547,7 +547,7 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
                 options={candidates.map((c) => ({
                   value: c.candidate_id,
                   label: money(rub(c.schedule.amount_kopecks)),
-                  hint: `${months(c.schedule.term_months)}, ${rate(c.schedule.rate_bps)}, платёж ${money(rub(c.schedule.payment_kopecks))}. ${productName(c.product_name)}`,
+                  hint: `${months(c.schedule.term_months)}, ${rate(c.schedule.rate_bps)}, максимальный платёж ${money(rub(c.schedule.payment_kopecks), true)}. ${productName(c.product_name)}`,
                 }))}
                 value={picked?.candidate_id ?? null}
                 optionClassName={(_, on) => `candidate-pick${on ? " on" : ""}`}

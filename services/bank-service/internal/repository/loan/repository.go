@@ -16,6 +16,7 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/events/loanstate"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/events/publicstate"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
+	assessmentrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/assessment"
 )
 
 var sql = sq.StatementBuilder.PlaceholderFormat(sq.Dollar)
@@ -164,6 +165,18 @@ func (r *Repository) Save(ctx context.Context, s *domain.State, action string, a
 	}
 	if _, e = r.q(ctx).Exec(ctx, q, args...); e != nil {
 		return e
+	}
+	if l.TotalDisbursed.Amount == 0 && l.Terms.ScheduleDate != "" && len(s.Schedule) > 0 && s.Schedule[0].Due <= domain.Day(now) {
+		var version int64
+		var offer uuid.UUID
+		err := r.q(ctx).QueryRow(ctx, `SELECT c.version,o.id FROM cases c JOIN offers o ON o.case_id=c.id AND o.status='SIGNED' WHERE c.id=$1 AND c.status='SIGNING' FOR UPDATE OF c SKIP LOCKED`, l.ApplicationID).Scan(&version, &offer)
+		if err == nil {
+			if err = assessmentrepository.RequireScheduleReview(ctx, r.q(ctx), l.ApplicationID, offer, version, now); err != nil {
+				return err
+			}
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
 	}
 	if l.TotalDisbursed.Amount > 0 {
 		var version int64

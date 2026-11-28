@@ -116,6 +116,20 @@ export interface components {
     schemas: {
         /** Format: uuid */
         Id: string;
+        CreditPayment: {
+            number: number;
+            period: string;
+            /** Format: date */
+            due_date: string;
+            /** Format: int64 */
+            payment_kopecks: number;
+            /** Format: int64 */
+            principal_kopecks: number;
+            /** Format: int64 */
+            interest_kopecks: number;
+            /** Format: int64 */
+            balance_kopecks: number;
+        };
         /** @enum {string} */
         FinancingMode: "SINGLE" | "NON_REVOLVING_LINE";
         /** @enum {string} */
@@ -133,6 +147,18 @@ export interface components {
         };
         /** @description Для NON_REVOLVING_LINE обязателен drawdown_deadline не позже срока договора. Amount оферты — совокупный лимит выдач. Погашение лимит не восстанавливает. SINGLE выдаётся целиком один раз. Проценты ежемесячно на фактический остаток; без комиссий и капитализации. */
         CreditTerms: {
+            /**
+             * Format: date
+             * @description Fixed UTC schedule anchor. Disbursement must precede the first due date; later disbursement reduces actual interest without moving payment dates.
+             */
+            schedule_date?: string;
+            /**
+             * Format: int64
+             * @description Customer ceiling checked against every scheduled payment.
+             */
+            payment_limit_kopecks?: number;
+            /** @description Agreed SINGLE schedule with maximum interest assuming disbursement on schedule_date and punctual repayments. Absent for historical terms and lines with unknown drawdowns. */
+            payment_schedule?: components["schemas"]["CreditPayment"][];
             financing_mode: components["schemas"]["FinancingMode"];
             /** Format: date */
             drawdown_deadline?: string;

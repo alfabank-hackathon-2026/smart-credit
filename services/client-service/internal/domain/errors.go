@@ -3,6 +3,7 @@ package domain
 import "errors"
 
 var (
+	ErrScheduleReofferRequired    = errors.New("schedule requires a replacement offer")
 	ErrCompanyNotFound            = errors.New("company not found")
 	ErrCompanyAlreadyExists       = errors.New("company already exists")
 	ErrCompanyVersionConflict     = errors.New("company version conflict")

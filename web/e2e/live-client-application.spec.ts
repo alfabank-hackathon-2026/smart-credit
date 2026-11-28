@@ -266,3 +266,36 @@ test("a bank request for one monthly amount only asks for that amount", async ({
   await send.click();
   await expect.poll(answer).toMatchObject({ request_id: app.info_request!.id });
 });
+
+test("BANK-01: a client sees the agreed differentiated schedule before acceptance", async ({ page }) => {
+  const app = fixture("application-needs-info") as ClientApplication;
+  app.status = "OFFER_AVAILABLE";
+  app.info_request = undefined;
+  app.allowed_actions = ["ACCEPT_OFFER", "DECLINE_OFFER"];
+  const anchor = new Date("2026-01-01T00:00:00Z");
+  await page.clock.install({ time: anchor });
+  const due = "2026-02-01";
+  app.offer = {
+    id: "00000000-0000-4000-8000-000000000099", kind: "OFFER", product_id: app.product_id,
+    product_version: 1, product_name: "Кредит", amount: { amount_kopecks: 100_000_000, currency: "RUB" },
+    term_months: 12, rate_bps: 1800, explanation: "Проверьте график до принятия предложения.",
+    expires_at: "2026-01-02T00:00:00Z",
+    credit_terms: { financing_mode: "SINGLE", repayment_method: "DIFFERENTIATED", interest_day_count: "ACT_365_FIXED", security_requirements: [],
+      schedule_date: anchor.toISOString().slice(0, 10), payment_limit_kopecks: 9_900_000,
+      payment_schedule: [{ number: 1, period: due.slice(0, 7), due_date: due, payment_kopecks: 9_862_098, principal_kopecks: 8_333_333, interest_kopecks: 1_528_765, balance_kopecks: 91_666_667 }],
+    },
+  };
+  await serveApplication(page, app, { schema_version: 1, preferences: {} });
+  const offer = page.locator("#offer");
+  await expect(offer.getByText("Дифференцированные платежи", { exact: true })).toBeVisible();
+  await expect(offer.getByText(/Максимальный платёж:.*98.*620,98/)).toBeVisible();
+  await expect(offer.getByRole("table")).toContainText(/83.*333,33/);
+  await expect(offer.getByRole("table")).toContainText(/15.*287,65/);
+  await expect(offer.getByRole("button", { name: "Принять предложение", exact: true })).toBeVisible();
+
+  // Once those dates have passed the UI asks for new terms instead of signing blindly.
+  app.offer.credit_terms!.payment_schedule![0].due_date = "2020-02-01";
+  await page.reload();
+  await expect(page.getByText(/Даты графика устарели/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Принять предложение", exact: true })).toHaveCount(0);
+});

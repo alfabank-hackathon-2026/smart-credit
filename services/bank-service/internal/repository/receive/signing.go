@@ -9,8 +9,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	domain "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/domain/loan"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/events/publicstate"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
+	assessmentrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/assessment"
 	loanrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/loan"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/receive"
 	servicing "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/loan"
@@ -94,6 +96,13 @@ func (r *Repository) applyContractSigned(ctx context.Context, q transaction.Quer
 		correlation = input.EventID.String()
 	}
 	if _, err := servicing.OpenSigned(ctx, loanrepository.New(q), input.ApplicationID, now, correlation); err != nil {
+		var rule *domain.Error
+		if errors.As(err, &rule) && rule.Status == 422 {
+			if err = assessmentrepository.RequireScheduleReview(ctx, q, input.ApplicationID, input.OfferID, newVersion, now); err != nil {
+				return false, err
+			}
+			return true, nil
+		}
 		return false, fmt.Errorf("open signed loan: %w", err)
 	}
 	eventID := uuid.New()

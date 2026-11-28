@@ -31,7 +31,7 @@ func (r *Repository) Get(ctx context.Context, orgID, applicationID uuid.UUID) (m
 		       requested_amount_kopecks, requested_term_months, purpose_tag,
 		       status, stage_label, next_action, pending_action, public_reason,
 		       version, created_at, updated_at,
-		       EXISTS (SELECT 1 FROM timeline_entries WHERE application_id = applications.id AND action = 'SIGN'), product_snapshot, requirements_reference_date, bank_requirements_plan, purpose_description, credit_request, securities, COALESCE(loan_id,(SELECT l.id FROM client_loans l WHERE l.application_id=applications.id AND l.org_id=applications.org_id))
+		       EXISTS (SELECT 1 FROM timeline_entries t WHERE t.application_id = applications.id AND t.action = 'SIGN' AND (t.offer_id IS NULL OR t.offer_id=(SELECT o.id FROM offers o WHERE o.application_id=applications.id ORDER BY o.received_at DESC,o.id DESC LIMIT 1))), product_snapshot, requirements_reference_date, bank_requirements_plan, purpose_description, credit_request, securities, COALESCE(loan_id,(SELECT l.id FROM client_loans l WHERE l.application_id=applications.id AND l.org_id=applications.org_id))
 		FROM applications
 		WHERE id = $1 AND org_id = $2`, applicationID, orgID).Scan(
 		&application.ID, &application.ProductID, &application.ProductVersion, &companySnapshot,

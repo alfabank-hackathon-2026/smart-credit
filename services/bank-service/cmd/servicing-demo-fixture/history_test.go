@@ -137,20 +137,7 @@ func TestFinalPaymentClosesLineAccordingToSchedule(t *testing.T) {
 				s.Loan.ApplicationID != signed.Loan.ApplicationID || signed.Loan.OpenedAt != now {
 				t.Fatal("expected the original contract identity and a twelve-month term")
 			}
-			for _, row := range s.Schedule[:11] {
-				if row.PrincipalDue.Amount != 0 || row.InterestDue.Amount != 0 {
-					t.Fatalf("obligation before the only disbursement: %+v", row)
-				}
-			}
-			if len(s.Tranches) != 1 || len(s.Transactions) != 3 || s.Transactions[0].Kind != "DISBURSEMENT" ||
-				s.Transactions[0].Date != deadline || s.Transactions[0].Amount.Amount != trancheAmount {
-				t.Fatal("expected only a disbursement on the drawdown deadline and two days of interest")
-			}
-			final := s.Schedule[11]
-			if final.Due != tc.maturity || final.PrincipalDue.Amount != trancheAmount || final.InterestDue.Amount != 2*13_151 ||
-				s.Loan.Available.Amount != 0 || s.Loan.NextPayment == nil || s.Loan.NextPayment.ID != final.ID {
-				t.Fatalf("unexpected final obligation: %+v", final)
-			}
+			final := assertFinalScheduledObligation(t, s, deadline, tc.maturity)
 			wantStatus := domain.StatusActive
 			if tc.maturity < tc.day {
 				wantStatus = domain.StatusOverdue
@@ -171,4 +158,23 @@ func TestFinalPaymentClosesLineAccordingToSchedule(t *testing.T) {
 			}
 		})
 	}
+}
+
+func assertFinalScheduledObligation(t *testing.T, s *domain.State, deadline, maturity string) domain.Schedule {
+	t.Helper()
+	for _, row := range s.Schedule[:11] {
+		if row.PrincipalDue.Amount != 0 || row.InterestDue.Amount != 0 {
+			t.Fatalf("obligation before the only disbursement: %+v", row)
+		}
+	}
+	if len(s.Tranches) != 1 || len(s.Transactions) != 3 || s.Transactions[0].Kind != "DISBURSEMENT" ||
+		s.Transactions[0].Date != deadline || s.Transactions[0].Amount.Amount != trancheAmount {
+		t.Fatal("expected only a disbursement on the drawdown deadline and two days of interest")
+	}
+	final := s.Schedule[11]
+	if final.Due != maturity || final.PrincipalDue.Amount != trancheAmount || final.InterestDue.Amount != 2*13_151 ||
+		s.Loan.Available.Amount != 0 || s.Loan.NextPayment == nil || s.Loan.NextPayment.ID != final.ID {
+		t.Fatalf("unexpected final obligation: %+v", final)
+	}
+	return final
 }
