@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { IntakeQueue } from "../partner/BankCollection";
-import { bankApi, isMock } from "../../api/http";
+import { bankApi } from "../../api/http";
 import { assertPage, call } from "../../api/problem";
 import type { BankStatus, Product } from "../../api/types";
 import { useSession } from "../../auth/session";
@@ -58,7 +58,7 @@ export function QueuePage() {
       <div className="page-head">
         <h1>Очередь дел</h1>
       </div>
-      {!isMock && user?.role === "ANALYST" && <IntakeQueue />}
+      {user?.role === "ANALYST" && <IntakeQueue />}
       <div className="filters bank-queue-filters">
         <label>
           Статус

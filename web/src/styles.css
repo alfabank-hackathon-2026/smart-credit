@@ -4338,3 +4338,9 @@ fieldset.panel > legend + *,
     justify-self: end;
   }
 }
+
+.scenario-list { list-style: none; padding: 0; }
+.scenario-list a { display: grid; gap: .25rem; padding: .65rem .25rem; text-decoration: none; }
+.scenario-list a:hover strong, .scenario-list a:focus-visible strong { text-decoration: underline; }
+.scenario-list span { color: var(--muted); font-size: .875rem; }
+.scenario-guide nav { display: flex; flex-wrap: wrap; gap: .5rem; }

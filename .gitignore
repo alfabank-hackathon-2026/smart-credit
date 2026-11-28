@@ -61,6 +61,7 @@ dist/
 !postman/fixtures/**
 !demo/jury-documents/**/*.txt
 !demo/jury-documents/**/*.pdf
+!web/public/demo-statement.pdf
 
 node_modules/
 *.tsbuildinfo

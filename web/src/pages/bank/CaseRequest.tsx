@@ -68,7 +68,7 @@ export function CaseRequest({ kase }: { kase: BankCase }) {
         <Dl items={[["Номер дела", kase.id], ["Обновлено", dateTime(kase.updated_at)]]} />
       </details>
       {!isMock && kase.documents.length > 0 && <DocumentAnalysisCard record={kase} audience="analyst" />}
-      {!isMock && kase.submission_channel === "AGENT" && <BankCollection id={kase.id} />}
+      {kase.submission_channel === "AGENT" && <BankCollection id={kase.id} />}
       {kase.documents.length > 0 && (
         <details className="case-files">
           <summary>Файлы заявки <span className="case-files-count">({kase.documents.length})</span></summary>
