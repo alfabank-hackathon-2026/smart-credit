@@ -1,7 +1,7 @@
 {
   "uid": "smart-credit-credit-flow",
-  "title": "Smart Credit · Заявки и Kafka",
-  "description": "Движение заявки через клиентский outbox, Kafka и банковские этапы.",
+  "title": "Smart Credit · Доставка заявок",
+  "description": "Где задерживается передача заявки или результата: outbox → Kafka → обработчик. Статусы дел дают контекст, а не доказательство неисправности.",
   "schemaVersion": 39,
   "tags": [
     "smart-credit"
@@ -14,269 +14,46 @@
   "refresh": "15s",
   "links": [
     {
-      "asDropdown": false,
-      "icon": "external link",
-      "includeVars": true,
-      "keepTime": true,
-      "tags": [],
-      "targetBlank": false,
+      "type": "link",
       "title": "Обзор",
-      "tooltip": "",
-      "type": "link",
-      "url": "/d/smart-credit-operations"
+      "url": "/d/smart-credit-operations",
+      "keepTime": true,
+      "includeVars": true,
+      "targetBlank": false
     },
     {
-      "asDropdown": false,
-      "icon": "external link",
-      "includeVars": true,
-      "keepTime": true,
-      "tags": [],
-      "targetBlank": false,
-      "title": "Зависимости",
-      "tooltip": "",
       "type": "link",
-      "url": "/d/smart-credit-dependencies"
+      "title": "Зависимости и ресурсы",
+      "url": "/d/smart-credit-dependencies",
+      "keepTime": true,
+      "includeVars": true,
+      "targetBlank": false
     },
     {
-      "asDropdown": false,
-      "icon": "external link",
-      "includeVars": true,
-      "keepTime": true,
-      "tags": [],
-      "targetBlank": false,
-      "title": "Ресурсы",
-      "tooltip": "",
       "type": "link",
-      "url": "/d/smart-credit-runtime"
-    },
-    {
-      "asDropdown": false,
-      "icon": "external link",
-      "includeVars": true,
-      "keepTime": true,
-      "tags": [],
-      "targetBlank": false,
       "title": "Логи и трейсы",
-      "tooltip": "",
-      "type": "link",
-      "url": "/d/smart-credit-diagnostics"
-    },
-    {
-      "asDropdown": false,
-      "icon": "external link",
-      "includeVars": false,
+      "url": "/d/smart-credit-diagnostics",
       "keepTime": true,
-      "tags": [],
-      "targetBlank": false,
-      "title": "Нагрузочное тестирование",
-      "tooltip": "",
-      "type": "link",
-      "url": "/d/smart-credit-load"
+      "includeVars": true,
+      "targetBlank": false
     }
   ],
   "panels": [
     {
       "id": 1,
-      "title": "Заявки в работе",
-      "type": "stat",
+      "title": "Неопубликованные события и повторные попытки",
+      "type": "timeseries",
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 8,
-        "h": 5
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "smart-credit-prometheus"
-      },
-      "description": "Сколько банковских дел сейчас находится на активных этапах.",
-      "options": {
-        "reduceOptions": {
-          "values": false,
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": ""
-        },
-        "orientation": "auto",
-        "textMode": "value",
-        "wideLayout": true,
-        "colorMode": "value",
-        "graphMode": "none",
-        "justifyMode": "auto"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "min": 0,
-          "decimals": 0,
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "#5da9f4"
-          }
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum(max by (state)(smartcredit_credit_cases{state!~\"DISBURSED|REJECTED|CLOSED|DECLINED|EXPIRED|CANCELLED\"}))",
-          "legendFormat": "",
-          "exemplar": false,
-          "range": false,
-          "instant": true
-        }
-      ]
-    },
-    {
-      "id": 2,
-      "title": "Ждут публикации",
-      "type": "stat",
-      "gridPos": {
-        "x": 8,
-        "y": 0,
-        "w": 8,
-        "h": 5
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "smart-credit-prometheus"
-      },
-      "description": "События в исходящих очередях клиента и банка.",
-      "options": {
-        "reduceOptions": {
-          "values": false,
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": ""
-        },
-        "orientation": "auto",
-        "textMode": "value",
-        "wideLayout": true,
-        "colorMode": "value",
-        "graphMode": "none",
-        "justifyMode": "auto"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "min": 0,
-          "decimals": 0,
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "#58ccbe"
-          }
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum(max by (service_name)(smartcredit_outbox_pending))",
-          "legendFormat": "",
-          "exemplar": false,
-          "range": false,
-          "instant": true
-        }
-      ]
-    },
-    {
-      "id": 3,
-      "title": "Старейшее событие",
-      "type": "stat",
-      "gridPos": {
-        "x": 16,
-        "y": 0,
-        "w": 8,
-        "h": 5
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "smart-credit-prometheus"
-      },
-      "description": "Время ожидания публикации старейшего события. Предварительный порог алерта — 60 секунд.",
-      "options": {
-        "reduceOptions": {
-          "values": false,
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": ""
-        },
-        "orientation": "auto",
-        "textMode": "value",
-        "wideLayout": true,
-        "colorMode": "value",
-        "graphMode": "none",
-        "justifyMode": "auto"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "min": 0,
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 30
-              },
-              {
-                "color": "red",
-                "value": 60
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "max(smartcredit_outbox_oldest_age_seconds)",
-          "legendFormat": "",
-          "exemplar": false,
-          "range": false,
-          "instant": true
-        }
-      ]
-    },
-    {
-      "id": 4,
-      "type": "row",
-      "title": "Движение заявок",
-      "collapsed": false,
-      "gridPos": {
-        "x": 0,
-        "y": 5,
-        "w": 24,
-        "h": 1
-      },
-      "panels": []
-    },
-    {
-      "id": 5,
-      "title": "Заявки в разрезе этапов",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 6,
-        "w": 24,
+        "w": 12,
         "h": 8
       },
       "datasource": {
         "type": "prometheus",
         "uid": "smart-credit-prometheus"
       },
-      "description": "Текущее число банковских дел по статусам, включая завершённые.",
+      "description": "Для чего: увидеть накопление изменений, ещё не доставленных в Kafka. Польза бизнесу: не допустить незаметной остановки движения заявок. Действие: найти сервис с растущей очередью; проверить ошибки публикации и Kafka. Ограничения: Повторы входят в очередь, их нельзя складывать с общим числом событий.",
       "options": {
         "legend": {
           "displayMode": "list",
@@ -312,275 +89,8 @@
             "thresholdsStyle": {
               "mode": "off"
             }
-          }
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "max by (state)(smartcredit_credit_cases)",
-          "legendFormat": "{{state}}",
-          "exemplar": false,
-          "range": true
-        }
-      ]
-    },
-    {
-      "id": 6,
-      "title": "Возраст активных этапов",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 14,
-        "w": 24,
-        "h": 8
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "smart-credit-prometheus"
-      },
-      "description": "Время с последнего обновления старейшей заявки на каждом этапе. Демо-данные могут быть старше самого стенда.",
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true,
-          "calcs": []
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "min": 0,
-          "color": {
-            "mode": "palette-classic"
           },
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "lineInterpolation": "linear",
-            "fillOpacity": 10,
-            "gradientMode": "none",
-            "showPoints": "never",
-            "spanNulls": false,
-            "axisPlacement": "auto",
-            "scaleDistribution": {
-              "type": "linear"
-            },
-            "thresholdsStyle": {
-              "mode": "off"
-            }
-          }
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "max by (state)(smartcredit_credit_stage_oldest_age_seconds{state!~\"DISBURSED|REJECTED|CLOSED|DECLINED|EXPIRED|CANCELLED\"})",
-          "legendFormat": "{{state}}",
-          "exemplar": false,
-          "range": true
-        }
-      ]
-    },
-    {
-      "id": 7,
-      "title": "Публичные статусы заявки",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 22,
-        "w": 24,
-        "h": 8
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "smart-credit-prometheus"
-      },
-      "description": "Сколько обновлений каждого публичного статуса получил клиент за окно графика.",
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true,
-          "calcs": []
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "min": 0,
-          "decimals": 0,
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "drawStyle": "bars",
-            "lineWidth": 1,
-            "lineInterpolation": "linear",
-            "fillOpacity": 58,
-            "gradientMode": "none",
-            "showPoints": "never",
-            "spanNulls": false,
-            "axisPlacement": "auto",
-            "scaleDistribution": {
-              "type": "linear"
-            },
-            "thresholdsStyle": {
-              "mode": "off"
-            },
-            "axisSoftMax": 5
-          }
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "label_replace(sum by (state)(increase(smartcredit_credit_transitions_total[$__rate_interval])), \"public_status\", \"$1\", \"state\", \"CLIENT_STATUS_(.*)\")",
-          "legendFormat": "{{public_status}}",
-          "exemplar": false,
-          "range": true
-        }
-      ]
-    },
-    {
-      "id": 8,
-      "title": "Длительность банковских операций · p95",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 30,
-        "w": 24,
-        "h": 8
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "smart-credit-prometheus"
-      },
-      "description": "Где банк тратит время при валидации, скоринге и обработке решения.",
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true,
-          "calcs": []
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "min": 0,
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "lineInterpolation": "linear",
-            "fillOpacity": 10,
-            "gradientMode": "none",
-            "showPoints": "auto",
-            "spanNulls": false,
-            "axisPlacement": "auto",
-            "scaleDistribution": {
-              "type": "linear"
-            },
-            "thresholdsStyle": {
-              "mode": "off"
-            }
-          }
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "histogram_quantile(.95, sum by (operation_name,le)(rate(smartcredit_operation_duration_seconds_bucket{operation_kind=\"worker\",service_name=\"bank-service\"}[$__rate_interval])))",
-          "legendFormat": "{{operation_name}}",
-          "exemplar": true,
-          "range": true
-        }
-      ]
-    },
-    {
-      "id": 9,
-      "type": "row",
-      "title": "Доставка событий",
-      "collapsed": false,
-      "gridPos": {
-        "x": 0,
-        "y": 38,
-        "w": 24,
-        "h": 1
-      },
-      "panels": []
-    },
-    {
-      "id": 10,
-      "title": "Очередь публикации и повторы",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 39,
-        "w": 24,
-        "h": 8
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "smart-credit-prometheus"
-      },
-      "description": "Повторы входят в размер очереди и показываются отдельно для диагностики.",
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true,
-          "calcs": []
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "min": 0,
-          "decimals": 0,
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "lineInterpolation": "linear",
-            "fillOpacity": 10,
-            "gradientMode": "none",
-            "showPoints": "never",
-            "spanNulls": false,
-            "axisPlacement": "auto",
-            "scaleDistribution": {
-              "type": "linear"
-            },
-            "thresholdsStyle": {
-              "mode": "off"
-            }
-          }
+          "noValue": "Нет данных"
         },
         "overrides": [
           {
@@ -726,20 +236,20 @@
       ]
     },
     {
-      "id": 11,
-      "title": "Возраст старейшего события по сервисам",
+      "id": 2,
+      "title": "Сколько ждёт старейшее событие",
       "type": "timeseries",
       "gridPos": {
-        "x": 0,
-        "y": 47,
-        "w": 24,
+        "x": 12,
+        "y": 0,
+        "w": 12,
         "h": 8
       },
       "datasource": {
         "type": "prometheus",
         "uid": "smart-credit-prometheus"
       },
-      "description": "Рост возраста помогает отличить задержку публикации от задержки обработки сообщения Kafka.",
+      "description": "Для чего: отличить краткую очередь от застрявшей публикации. Польза бизнесу: сократить задержку передачи заявки и результата между кабинетами. Действие: проверить outbox и ошибки сервиса с растущим возрастом. Ограничения: Нулевой lag Kafka не исключает событие, которое ещё не опубликовано.",
       "options": {
         "legend": {
           "displayMode": "list",
@@ -787,7 +297,8 @@
             "thresholdsStyle": {
               "mode": "line"
             }
-          }
+          },
+          "noValue": "Нет данных"
         },
         "overrides": [
           {
@@ -908,20 +419,20 @@
       ]
     },
     {
-      "id": 12,
-      "title": "Отставание потребителей Kafka",
+      "id": 3,
+      "title": "Необработанные сообщения Kafka",
       "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 55,
-        "w": 24,
+        "y": 8,
+        "w": 12,
         "h": 8
       },
       "datasource": {
         "type": "prometheus",
         "uid": "smart-credit-prometheus"
       },
-      "description": "Количество записей до конца партиций по подтверждённым смещениям. Дополнительная линия обновляется при обработке.",
+      "description": "Для чего: увидеть отставание подтверждённой обработки опубликованных сообщений. Польза бизнесу: обнаружить задержку актуализации кабинетов после публикации. Действие: проверить consumer, ошибки обработки и доступность его БД. Ограничения: Показатель брокера; отсутствующая группа не равна нулевому отставанию.",
       "options": {
         "legend": {
           "displayMode": "list",
@@ -957,42 +468,36 @@
             "thresholdsStyle": {
               "mode": "off"
             }
-          }
+          },
+          "noValue": "Нет данных"
         },
         "overrides": []
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "kafka_consumer_group_lag_sum_ratio{group=~\"(client|bank)-service\"}",
+          "expr": "kafka_consumer_group_lag_sum_ratio{group=~\"(client|bank|agent)-service.*\",topic!~\"smart-credit-q1-.*\"}",
           "legendFormat": "{{group}} · {{topic}}",
-          "exemplar": false,
-          "range": true
-        },
-        {
-          "refId": "B",
-          "expr": "sum by (service_name,topic)(max by(service_name,topic,partition)(smartcredit_kafka_observed_lag))",
-          "legendFormat": "{{service_name}} · {{topic}} · после commit",
-          "exemplar": false,
-          "range": true
+          "range": true,
+          "instant": false
         }
       ]
     },
     {
-      "id": 13,
-      "title": "Ошибки Kafka",
+      "id": 4,
+      "title": "Сбои публикации и обработки Kafka",
       "type": "timeseries",
       "gridPos": {
-        "x": 0,
-        "y": 63,
-        "w": 24,
+        "x": 12,
+        "y": 8,
+        "w": 12,
         "h": 8
       },
       "datasource": {
         "type": "prometheus",
         "uid": "smart-credit-prometheus"
       },
-      "description": "Число ошибок публикации и обработки за окно графика.",
+      "description": "Для чего: найти ошибки при передаче или применении событий. Польза бизнесу: сократить задержки и риск несогласованных статусов заявки. Действие: открыть логи указанного сервиса и топика; проверить последующие повторы. Ограничения: Количество записанных ошибок, а не число потерянных заявок.",
       "links": [
         {
           "asDropdown": false,
@@ -1043,7 +548,8 @@
             "thresholdsStyle": {
               "mode": "off"
             }
-          }
+          },
+          "noValue": "Нет данных"
         },
         "overrides": []
       },
@@ -1053,6 +559,150 @@
           "expr": "sum by (service_name,operation_name,operation_kind)(increase(smartcredit_operations_total{operation_kind=~\"kafka.*\",outcome=\"error\"}[$__rate_interval]))",
           "legendFormat": "{{service_name}} · {{operation_name}} · {{operation_kind}}",
           "exemplar": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Незавершённые банковские дела · контекст",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "smart-credit-prometheus"
+      },
+      "description": "Для чего: увидеть, на каких стадиях находятся текущие дела. Польза бизнесу: помочь поддержке отличить ожидание клиента или аналитика от технической доставки. Действие: сопоставить статус с outbox, lag и логами; передать вопрос владельцу процесса. Ограничения: Ожидание документов или ручного решения само по себе не технический сбой; SLA стадий не задан.",
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "lineInterpolation": "linear",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisPlacement": "auto",
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "noValue": "Нет данных"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by(state)(smartcredit_credit_cases{state!~\"DISBURSED|REJECTED|CLOSED|DECLINED|EXPIRED|CANCELLED\"})",
+          "legendFormat": "{{state}}",
+          "range": true,
+          "instant": false
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Сбои фоновой обработки банка",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "smart-credit-prometheus"
+      },
+      "description": "Для чего: заметить ошибки банковских фоновых шагов, которые не появляются в HTTP 5xx. Польза бизнесу: обнаружить остановку оценки и движения заявки после успешной отправки. Действие: открыть логи bank-service по операции и периоду. Ограничения: число ошибок не равно числу отказанных кредитов; отсутствие ряда требует проверки работы сбора.",
+      "links": [
+        {
+          "asDropdown": false,
+          "icon": "external link",
+          "includeVars": true,
+          "keepTime": true,
+          "tags": [],
+          "targetBlank": false,
+          "title": "Открыть «Логи и трейсы»",
+          "tooltip": "",
+          "type": "link",
+          "url": "/d/smart-credit-diagnostics"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#eb7086"
+          },
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 1,
+            "lineInterpolation": "linear",
+            "fillOpacity": 58,
+            "gradientMode": "none",
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisPlacement": "auto",
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "noValue": "Нет данных"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(operation_name)(increase(smartcredit_operations_total{service_name=\"bank-service\",operation_kind=\"worker\",outcome=\"error\"}[5m]))",
+          "legendFormat": "{{operation_name}}",
           "range": true
         }
       ]

@@ -1,7 +1,7 @@
 {
   "uid": "smart-credit-dependencies",
-  "title": "Smart Credit · Зависимости",
-  "description": "SQL и пул подключений, вызовы scoring, bureau и assistant, работа LLM.",
+  "title": "Smart Credit · Зависимости и ресурсы",
+  "description": "Диагностика причины: БД, RPC, помощник. CPU, память и запуски раскрываются при необходимости.",
   "schemaVersion": 39,
   "tags": [
     "smart-credit"
@@ -14,95 +14,46 @@
   "refresh": "15s",
   "links": [
     {
-      "asDropdown": false,
-      "icon": "external link",
-      "includeVars": true,
-      "keepTime": true,
-      "tags": [],
-      "targetBlank": false,
+      "type": "link",
       "title": "Обзор",
-      "tooltip": "",
-      "type": "link",
-      "url": "/d/smart-credit-operations"
+      "url": "/d/smart-credit-operations",
+      "keepTime": true,
+      "includeVars": true,
+      "targetBlank": false
     },
     {
-      "asDropdown": false,
-      "icon": "external link",
-      "includeVars": true,
-      "keepTime": true,
-      "tags": [],
-      "targetBlank": false,
-      "title": "Заявки и Kafka",
-      "tooltip": "",
       "type": "link",
-      "url": "/d/smart-credit-credit-flow"
+      "title": "Доставка заявок",
+      "url": "/d/smart-credit-credit-flow",
+      "keepTime": true,
+      "includeVars": true,
+      "targetBlank": false
     },
     {
-      "asDropdown": false,
-      "icon": "external link",
-      "includeVars": true,
-      "keepTime": true,
-      "tags": [],
-      "targetBlank": false,
-      "title": "Ресурсы",
-      "tooltip": "",
       "type": "link",
-      "url": "/d/smart-credit-runtime"
-    },
-    {
-      "asDropdown": false,
-      "icon": "external link",
-      "includeVars": true,
-      "keepTime": true,
-      "tags": [],
-      "targetBlank": false,
       "title": "Логи и трейсы",
-      "tooltip": "",
-      "type": "link",
-      "url": "/d/smart-credit-diagnostics"
-    },
-    {
-      "asDropdown": false,
-      "icon": "external link",
-      "includeVars": false,
+      "url": "/d/smart-credit-diagnostics",
       "keepTime": true,
-      "tags": [],
-      "targetBlank": false,
-      "title": "Нагрузочное тестирование",
-      "tooltip": "",
-      "type": "link",
-      "url": "/d/smart-credit-load"
+      "includeVars": true,
+      "targetBlank": false
     }
   ],
   "panels": [
     {
       "id": 1,
-      "type": "row",
-      "title": "PostgreSQL",
-      "collapsed": false,
-      "gridPos": {
-        "x": 0,
-        "y": 0,
-        "w": 24,
-        "h": 1
-      },
-      "panels": []
-    },
-    {
-      "id": 2,
-      "title": "Задержка PostgreSQL · p95",
+      "title": "PostgreSQL · p95 запроса и ожидания соединения",
       "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 1,
-        "w": 24,
+        "y": 0,
+        "w": 12,
         "h": 8
       },
       "datasource": {
         "type": "prometheus",
         "uid": "smart-credit-prometheus"
       },
-      "description": "Длительность запросов и ожидание получения соединения показываются отдельными линиями.",
+      "description": "Для чего: различить медленный SQL и ожидание свободного подключения. Польза бизнесу: восстановить скорость сохранения данных и обработки заявок. Действие: при росте query проверить SQL/блокировки; при росте pool — занятость пула.",
       "options": {
         "legend": {
           "displayMode": "list",
@@ -137,7 +88,8 @@
             "thresholdsStyle": {
               "mode": "off"
             }
-          }
+          },
+          "noValue": "Нет данных"
         },
         "overrides": [
           {
@@ -250,7 +202,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(.95, sum by (service_name,operation_kind,le)(rate(smartcredit_operation_duration_seconds_bucket{operation_kind=~\"db.query|db.pool\"}[$__rate_interval])))",
+          "expr": "(histogram_quantile(.95, sum by (service_name,operation_kind,le)(rate(smartcredit_operation_duration_seconds_bucket{operation_kind=~\"db.query|db.pool\"}[$__rate_interval])))) >= 0",
           "legendFormat": "{{service_name}} · {{operation_kind}}",
           "exemplar": true,
           "range": true
@@ -258,20 +210,20 @@
       ]
     },
     {
-      "id": 3,
-      "title": "Пул PostgreSQL",
+      "id": 2,
+      "title": "PostgreSQL · занятые соединения и лимит",
       "type": "timeseries",
       "gridPos": {
-        "x": 0,
-        "y": 9,
-        "w": 24,
+        "x": 12,
+        "y": 0,
+        "w": 12,
         "h": 8
       },
       "datasource": {
         "type": "prometheus",
         "uid": "smart-credit-prometheus"
       },
-      "description": "Активные подключения и настроенный максимум для каждого пула.",
+      "description": "Для чего: увидеть исчерпание пула подключений. Польза бизнесу: предотвратить таймауты сохранения и чтения заявок. Действие: сравнить in_use с limit; проверить длительные транзакции и рост запросов. Ограничения: Это лимит пула приложения, не общий лимит PostgreSQL.",
       "options": {
         "legend": {
           "displayMode": "list",
@@ -307,7 +259,8 @@
             "thresholdsStyle": {
               "mode": "off"
             }
-          }
+          },
+          "noValue": "Нет данных"
         },
         "overrides": [
           {
@@ -428,20 +381,20 @@
       ]
     },
     {
-      "id": 4,
-      "title": "Ошибки PostgreSQL",
+      "id": 3,
+      "title": "PostgreSQL · ошибки операций",
       "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 17,
-        "w": 24,
+        "y": 8,
+        "w": 12,
         "h": 8
       },
       "datasource": {
         "type": "prometheus",
         "uid": "smart-credit-prometheus"
       },
-      "description": "Сбои запросов и получения соединений за окно графика.",
+      "description": "Для чего: локализовать отказы запросов или получения соединения. Польза бизнесу: заметить невозможность сохранить или прочитать клиентские данные. Действие: найти сообщения об ошибке в логах сервиса за то же время.",
       "links": [
         {
           "asDropdown": false,
@@ -491,7 +444,8 @@
             "thresholdsStyle": {
               "mode": "off"
             }
-          }
+          },
+          "noValue": "Нет данных"
         },
         "overrides": []
       },
@@ -506,20 +460,20 @@
       ]
     },
     {
-      "id": 5,
-      "title": "Ожидание блокировок",
+      "id": 4,
+      "title": "PostgreSQL · ожидание блокировок",
       "type": "timeseries",
       "gridPos": {
-        "x": 0,
-        "y": 25,
-        "w": 24,
+        "x": 12,
+        "y": 8,
+        "w": 12,
         "h": 8
       },
       "datasource": {
         "type": "prometheus",
         "uid": "smart-credit-prometheus"
       },
-      "description": "Количество соединений, ожидающих блокировку в базе.",
+      "description": "Для чего: обнаружить конкурирующие транзакции. Польза бизнесу: предотвратить зависание подтверждений и обработки заявок. Действие: проверить блокирующие транзакции в соответствующей БД.",
       "options": {
         "legend": {
           "displayMode": "list",
@@ -555,7 +509,8 @@
             "thresholdsStyle": {
               "mode": "off"
             }
-          }
+          },
+          "noValue": "Нет данных"
         },
         "overrides": [
           {
@@ -676,33 +631,20 @@
       ]
     },
     {
-      "id": 6,
-      "type": "row",
-      "title": "gRPC и помощник",
-      "collapsed": false,
-      "gridPos": {
-        "x": 0,
-        "y": 33,
-        "w": 24,
-        "h": 1
-      },
-      "panels": []
-    },
-    {
-      "id": 7,
-      "title": "Длительность вызовов gRPC · p95",
+      "id": 5,
+      "title": "Внешние для сервиса RPC · p95",
       "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 34,
-        "w": 24,
+        "y": 16,
+        "w": 12,
         "h": 8
       },
       "datasource": {
         "type": "prometheus",
         "uid": "smart-credit-prometheus"
       },
-      "description": "Длительность исходящих вызовов, включая методы Score и Help.",
+      "description": "Для чего: определить медленный вызов скоринга, бюро или помощника. Польза бизнесу: сократить ожидание результата клиентом или аналитиком. Действие: найти метод, затем открыть его трейс и логи принимающего сервиса. Ограничения: Синтетическое bureau не является реальным внешним бюро; p95 без вызовов не определён.",
       "options": {
         "legend": {
           "displayMode": "list",
@@ -737,7 +679,8 @@
             "thresholdsStyle": {
               "mode": "off"
             }
-          }
+          },
+          "noValue": "Нет данных"
         },
         "overrides": [
           {
@@ -850,7 +793,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "label_replace(histogram_quantile(.95, sum by (service_name,operation_name,le)(rate(smartcredit_operation_duration_seconds_bucket{operation_kind=~\"grpc.client\"}[$__rate_interval]))), \"rpc_method\", \"$1\", \"operation_name\", \".*/([^/]+)$\")",
+          "expr": "(label_replace(histogram_quantile(.95, sum by (service_name,operation_name,le)(rate(smartcredit_operation_duration_seconds_bucket{operation_kind=~\"grpc.client\"}[$__rate_interval]))), \"rpc_method\", \"$1\", \"operation_name\", \".*/([^/]+)$\")) >= 0",
           "legendFormat": "{{service_name}} · {{rpc_method}}",
           "exemplar": true,
           "range": true
@@ -858,20 +801,20 @@
       ]
     },
     {
-      "id": 8,
-      "title": "Ошибки вызовов gRPC",
+      "id": 6,
+      "title": "Внешние для сервиса RPC · ошибки",
       "type": "timeseries",
       "gridPos": {
-        "x": 0,
-        "y": 42,
-        "w": 24,
+        "x": 12,
+        "y": 16,
+        "w": 12,
         "h": 8
       },
       "datasource": {
         "type": "prometheus",
         "uid": "smart-credit-prometheus"
       },
-      "description": "Ошибки вызовов по методам. Подходит для поиска сбоев и таймаутов скоринга.",
+      "description": "Для чего: определить неработающий RPC или таймаут. Польза бизнесу: заметить остановку оценки или недоступность помощи пользователю. Действие: проверить метод, принимающий сервис и его зависимости.",
       "links": [
         {
           "asDropdown": false,
@@ -922,7 +865,8 @@
             "thresholdsStyle": {
               "mode": "off"
             }
-          }
+          },
+          "noValue": "Нет данных"
         },
         "overrides": []
       },
@@ -937,20 +881,20 @@
       ]
     },
     {
-      "id": 9,
-      "title": "LLM p95 и ожидание RPC",
+      "id": 7,
+      "title": "Помощник · время ответа backend p95",
       "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 50,
-        "w": 24,
+        "y": 24,
+        "w": 12,
         "h": 8
       },
       "datasource": {
         "type": "prometheus",
         "uid": "smart-credit-prometheus"
       },
-      "description": "Порог p95 для времени генерации и ожидания свободного обработчика.",
+      "description": "Для чего: оценить время полного backend-ответа по роли. Польза бизнесу: заметить длительное ожидание помощи в кабинете. Действие: сопоставить с RPC, ответами по источникам и логами. Ограничения: Без времени браузера и сети. Это не время первого содержательного фрагмента.",
       "options": {
         "legend": {
           "displayMode": "list",
@@ -967,77 +911,7 @@
         "defaults": {
           "unit": "s",
           "min": 0,
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "lineInterpolation": "linear",
-            "fillOpacity": 10,
-            "gradientMode": "none",
-            "showPoints": "auto",
-            "spanNulls": false,
-            "axisPlacement": "auto",
-            "scaleDistribution": {
-              "type": "linear"
-            },
-            "thresholdsStyle": {
-              "mode": "off"
-            }
-          }
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "histogram_quantile(.95,sum by(le)(rate(smartcredit_operation_duration_seconds_bucket{operation_kind=\"llm.client\"}[$__rate_interval])))",
-          "legendFormat": "Генерация",
-          "exemplar": true,
-          "range": true
-        },
-        {
-          "refId": "B",
-          "expr": "histogram_quantile(.95,sum by(le)(rate(smartcredit_rpc_queue_duration_seconds_bucket{service_name=\"assistant\"}[$__rate_interval])))",
-          "legendFormat": "Ожидание в очереди RPC",
-          "exemplar": false,
-          "range": true
-        }
-      ]
-    },
-    {
-      "id": 10,
-      "title": "Исходы LLM и ответов помощника",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 58,
-        "w": 24,
-        "h": 8
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "smart-credit-prometheus"
-      },
-      "description": "Успехи, ошибки, таймауты и шаблонные ответы за окно. Активные генерации показываются текущим счётчиком.",
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true,
-          "calcs": []
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "min": 0,
-          "decimals": 0,
+          "decimals": 2,
           "color": {
             "mode": "palette-classic"
           },
@@ -1056,34 +930,93 @@
             "thresholdsStyle": {
               "mode": "off"
             }
-          }
+          },
+          "noValue": "Нет данных"
         },
         "overrides": []
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (operation_kind,outcome)(increase(smartcredit_operations_total{service_name=\"assistant\",operation_kind=~\"llm.client|grpc.server\"}[$__rate_interval]))",
-          "legendFormat": "{{operation_kind}} · {{outcome}}",
-          "exemplar": false,
-          "range": true
+          "expr": "histogram_quantile(0.95, sum by(le,role)(rate(smartcredit_assistant_http_stage_duration_seconds_bucket{stage=\"backend_total\"}[5m]))) > 0",
+          "legendFormat": "{{role}}",
+          "range": true,
+          "instant": false
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Помощник · источник и исход ответа",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "smart-credit-prometheus"
+      },
+      "description": "Для чего: различить текст модели, резервный ответ и ошибку. Польза бизнесу: увидеть деградацию помощи при формально успешном HTTP. Действие: при росте fallback/error открыть причины и логи. Ограничения: Резервный ответ — предусмотренная деградация; наличие текста модели не доказывает качество совета.",
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
         },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "lineInterpolation": "linear",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisPlacement": "auto",
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "noValue": "Нет данных"
+        },
+        "overrides": []
+      },
+      "targets": [
         {
-          "refId": "B",
-          "expr": "sum(smartcredit_llm_inflight)",
-          "legendFormat": "Активные генерации",
+          "refId": "A",
+          "expr": "sum by (role, mode, response_kind) (increase(smartcredit_assistant_responses_total[$__rate_interval]))",
+          "legendFormat": "{{role}} · {{mode}} · {{response_kind}}",
           "exemplar": false,
           "range": true
         }
       ]
     },
     {
-      "id": 11,
-      "title": "Причины перехода на шаблон",
+      "id": 9,
+      "title": "Помощник · причины резервного ответа",
       "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 66,
+        "y": 32,
         "w": 24,
         "h": 8
       },
@@ -1091,7 +1024,7 @@
         "type": "prometheus",
         "uid": "smart-credit-prometheus"
       },
-      "description": "Сколько раз помощник перешёл на шаблон по каждой причине.",
+      "description": "Для чего: объяснить переход от модели к шаблону. Польза бизнесу: восстановить качество помощи, сохраняя доступность основного процесса. Действие: проверить причину, доступность провайдера и таймауты.",
       "options": {
         "legend": {
           "displayMode": "list",
@@ -1128,7 +1061,8 @@
             "thresholdsStyle": {
               "mode": "off"
             }
-          }
+          },
+          "noValue": "Нет данных"
         },
         "overrides": []
       },
@@ -1143,731 +1077,436 @@
       ]
     },
     {
-      "id": 12,
-      "title": "Входящие бизнес-вызовы gRPC",
-      "type": "timeseries",
+      "id": 10,
+      "type": "row",
+      "title": "Ресурсы процессов · открыть при замедлении или перезапуске",
+      "collapsed": true,
       "gridPos": {
         "x": 0,
-        "y": 74,
+        "y": 40,
         "w": 24,
-        "h": 8
+        "h": 1
       },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "smart-credit-prometheus"
-      },
-      "description": "Служебные проверки gRPC Health исключены из общего числа вызовов и ошибок.",
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true,
-          "calcs": []
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "reqps",
-          "min": 0,
-          "color": {
-            "mode": "palette-classic"
+      "panels": [
+        {
+          "id": 20,
+          "title": "CPU процессов · ядра",
+          "type": "timeseries",
+          "gridPos": {
+            "x": 0,
+            "y": 41,
+            "w": 24,
+            "h": 8
           },
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "lineInterpolation": "linear",
-            "fillOpacity": 10,
-            "gradientMode": "none",
-            "showPoints": "auto",
-            "spanNulls": false,
-            "axisPlacement": "auto",
-            "scaleDistribution": {
-              "type": "linear"
+          "datasource": {
+            "type": "prometheus",
+            "uid": "smart-credit-prometheus"
+          },
+          "description": "Для чего: увидеть рост потребления CPU сервиса. Польза бизнесу: объяснить замедление и оценить потребность в ресурсах. Действие: сопоставить с трафиком и задержками; проверить лимиты контейнера. Ограничения: Не CPU всего сервера и не процент от его общей мощности.",
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true,
+              "calcs": []
             },
-            "thresholdsStyle": {
-              "mode": "off"
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
             }
-          }
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byRegexp",
-              "options": "/^auth( |$)/"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#f2ad5c"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "cores",
+              "min": 0,
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "lineInterpolation": "linear",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "showPoints": "never",
+                "spanNulls": false,
+                "axisPlacement": "auto",
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
                 }
+              },
+              "noValue": "Нет данных"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^auth( |$)/"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#f2ad5c"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^client-service( |$)/"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#4da8fa"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^bank-service( |$)/"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#a58bf5"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^bureau-mocks( |$)/"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#41c9bf"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^scoring( |$)/"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#e785aa"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^assistant( |$)/"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#79c76e"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^web( |$)/"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#9aadc3"
+                    }
+                  }
+                ]
               }
             ]
           },
-          {
-            "matcher": {
-              "id": "byRegexp",
-              "options": "/^client-service( |$)/"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#4da8fa"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byRegexp",
-              "options": "/^bank-service( |$)/"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#a58bf5"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byRegexp",
-              "options": "/^bureau-mocks( |$)/"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#41c9bf"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byRegexp",
-              "options": "/^scoring( |$)/"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#e785aa"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byRegexp",
-              "options": "/^assistant( |$)/"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#79c76e"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byRegexp",
-              "options": "/^web( |$)/"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#9aadc3"
-                }
-              }
-            ]
-          }
-        ]
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum by (service_name) (rate(smartcredit_operations_total{operation_kind=\"grpc.server\",operation_name!~\"/grpc[.]health[.]v1[.]Health/.*\"}[$__rate_interval]))",
-          "legendFormat": "{{service_name}}",
-          "exemplar": false,
-          "range": true
-        },
-        {
-          "refId": "B",
-          "expr": "sum by (service_name) (rate(smartcredit_operations_total{operation_kind=\"grpc.server\",operation_name!~\"/grpc[.]health[.]v1[.]Health/.*\",outcome=\"error\"}[$__rate_interval]))",
-          "legendFormat": "{{service_name}} · ошибки",
-          "exemplar": false,
-          "range": true
-        }
-      ]
-    },
-    {
-      "id": 13,
-      "title": "Задержка бизнес-вызовов gRPC · p95",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 82,
-        "w": 24,
-        "h": 8
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "smart-credit-prometheus"
-      },
-      "description": "Время обработки входящих вызовов на стороне сервиса, без gRPC Health.",
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true,
-          "calcs": []
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "min": 0,
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "lineInterpolation": "linear",
-            "fillOpacity": 10,
-            "gradientMode": "none",
-            "showPoints": "auto",
-            "spanNulls": false,
-            "axisPlacement": "auto",
-            "scaleDistribution": {
-              "type": "linear"
-            },
-            "thresholdsStyle": {
-              "mode": "off"
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (service_name)(rate(smartcredit_process_cpu_time_seconds_total{service_name=~\".+\"}[$__rate_interval]))",
+              "legendFormat": "{{service_name}}",
+              "exemplar": false,
+              "range": true
             }
-          }
+          ]
         },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byRegexp",
-              "options": "/^auth( |$)/"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#f2ad5c"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byRegexp",
-              "options": "/^client-service( |$)/"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#4da8fa"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byRegexp",
-              "options": "/^bank-service( |$)/"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#a58bf5"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byRegexp",
-              "options": "/^bureau-mocks( |$)/"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#41c9bf"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byRegexp",
-              "options": "/^scoring( |$)/"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#e785aa"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byRegexp",
-              "options": "/^assistant( |$)/"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#79c76e"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byRegexp",
-              "options": "/^web( |$)/"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#9aadc3"
-                }
-              }
-            ]
-          }
-        ]
-      },
-      "targets": [
         {
-          "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (service_name,le) (rate(smartcredit_operation_duration_seconds_bucket{operation_kind=\"grpc.server\",operation_name!~\"/grpc[.]health[.]v1[.]Health/.*\"}[$__rate_interval])))",
-          "legendFormat": "{{service_name}}",
-          "exemplar": false,
-          "range": true
-        }
-      ]
-    },
-    {
-      "id": 14,
-      "title": "Ответы помощника по источнику",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 90,
-        "w": 24,
-        "h": 8
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "smart-credit-prometheus"
-      },
-      "description": "Количество ответов за окно по роли, режиму и источнику. error включает отклонённые ответы и переполнение очереди.",
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true,
-          "calcs": []
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "min": 0,
-          "decimals": 2,
-          "color": {
-            "mode": "palette-classic"
+          "id": 21,
+          "title": "Память процессов · RSS",
+          "type": "timeseries",
+          "gridPos": {
+            "x": 0,
+            "y": 49,
+            "w": 24,
+            "h": 8
           },
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "lineInterpolation": "linear",
-            "fillOpacity": 10,
-            "gradientMode": "none",
-            "showPoints": "never",
-            "spanNulls": false,
-            "axisPlacement": "auto",
-            "scaleDistribution": {
-              "type": "linear"
+          "datasource": {
+            "type": "prometheus",
+            "uid": "smart-credit-prometheus"
+          },
+          "description": "Для чего: увидеть рост используемой процессами памяти. Польза бизнесу: заранее заметить риск нехватки RAM и сбоев процесса. Действие: сравнить с лимитами контейнеров и историей; проверить утечку. Ограничения: Не общая память VM и не сумма памяти всех контейнеров инфраструктуры.",
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true,
+              "calcs": []
             },
-            "thresholdsStyle": {
-              "mode": "off"
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
             }
-          }
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum by (role, mode, response_kind) (increase(smartcredit_assistant_responses_total[$__rate_interval]))",
-          "legendFormat": "{{role}} · {{mode}} · {{response_kind}}",
-          "exemplar": false,
-          "range": true
-        }
-      ]
-    },
-    {
-      "id": 15,
-      "title": "Доля ответов с текстом модели",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 98,
-        "w": 24,
-        "h": 8
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "smart-credit-prometheus"
-      },
-      "description": "Доля model_prose среди всех вызовов Help, включая ошибки и отклонения. При отсутствии запросов значение отсутствует.",
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true,
-          "calcs": []
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percentunit",
-          "min": 0,
-          "decimals": 2,
-          "color": {
-            "mode": "palette-classic"
           },
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "lineInterpolation": "linear",
-            "fillOpacity": 10,
-            "gradientMode": "none",
-            "showPoints": "never",
-            "spanNulls": false,
-            "axisPlacement": "auto",
-            "scaleDistribution": {
-              "type": "linear"
+          "fieldConfig": {
+            "defaults": {
+              "unit": "bytes",
+              "min": 0,
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "lineInterpolation": "linear",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "showPoints": "never",
+                "spanNulls": false,
+                "axisPlacement": "auto",
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "noValue": "Нет данных"
             },
-            "thresholdsStyle": {
-              "mode": "off"
-            }
-          }
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "(sum by (role) (rate(smartcredit_assistant_responses_total{response_kind=\"model_prose\"}[$__rate_interval])) or on (role) (0 * sum by (role) (rate(smartcredit_assistant_responses_total[$__rate_interval])))) / sum by (role) (rate(smartcredit_assistant_responses_total[$__rate_interval]))",
-          "legendFormat": "{{role}}",
-          "exemplar": false,
-          "range": true
-        }
-      ]
-    },
-    {
-      "id": 16,
-      "title": "Этапы ответа помощника · p95",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 106,
-        "w": 24,
-        "h": 8
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "smart-credit-prometheus"
-      },
-      "description": "Очередь сервиса, генерация, проверка, загрузка модели, обработка промпта и декодирование. model_first_token измеряется внутри Ollama до проверки полного текста.",
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true,
-          "calcs": []
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "min": 0,
-          "decimals": 2,
-          "color": {
-            "mode": "palette-classic"
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^auth( |$)/"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#f2ad5c"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^client-service( |$)/"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#4da8fa"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^bank-service( |$)/"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#a58bf5"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^bureau-mocks( |$)/"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#41c9bf"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^scoring( |$)/"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#e785aa"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^assistant( |$)/"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#79c76e"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^web( |$)/"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#9aadc3"
+                    }
+                  }
+                ]
+              }
+            ]
           },
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "lineInterpolation": "linear",
-            "fillOpacity": 10,
-            "gradientMode": "none",
-            "showPoints": "never",
-            "spanNulls": false,
-            "axisPlacement": "auto",
-            "scaleDistribution": {
-              "type": "linear"
-            },
-            "thresholdsStyle": {
-              "mode": "off"
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (service_name)(smartcredit_process_memory_rss_bytes{service_name=~\".+\"})",
+              "legendFormat": "{{service_name}}",
+              "exemplar": false,
+              "range": true
             }
-          }
+          ]
         },
-        "overrides": []
-      },
-      "targets": [
         {
-          "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le, role, stage) (rate(smartcredit_assistant_stage_duration_seconds_bucket[$__rate_interval])))",
-          "legendFormat": "{{role}} · {{stage}}",
-          "exemplar": false,
-          "range": true
-        }
-      ]
-    },
-    {
-      "id": 17,
-      "title": "Причины отклонения текста помощника",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 114,
-        "w": 24,
-        "h": 8
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "smart-credit-prometheus"
-      },
-      "description": "Ограниченные коды проверки текста. Рост требует проверки ответов на ошибки модели и ложные отклонения валидатора.",
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true,
-          "calcs": []
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "min": 0,
-          "decimals": 2,
-          "color": {
-            "mode": "palette-classic"
+          "id": 22,
+          "title": "Последний запуск сервисов",
+          "type": "table",
+          "gridPos": {
+            "x": 0,
+            "y": 57,
+            "w": 24,
+            "h": 8
           },
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "lineInterpolation": "linear",
-            "fillOpacity": 10,
-            "gradientMode": "none",
-            "showPoints": "never",
-            "spanNulls": false,
-            "axisPlacement": "auto",
-            "scaleDistribution": {
-              "type": "linear"
-            },
-            "thresholdsStyle": {
-              "mode": "off"
-            }
-          }
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum by (role, reason) (increase(smartcredit_assistant_validation_errors_total[$__rate_interval]))",
-          "legendFormat": "{{role}} · {{reason}}",
-          "exemplar": false,
-          "range": true
-        }
-      ]
-    },
-    {
-      "id": 18,
-      "title": "Этапы HTTP помощника · p95",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 122,
-        "w": 24,
-        "h": 8
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "smart-credit-prometheus"
-      },
-      "description": "Получение контекста, RPC, повторная проверка и доставка ответа backend по ролям. backend_total включает все измеренные этапы.",
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true,
-          "calcs": []
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "min": 0,
-          "decimals": 2,
-          "color": {
-            "mode": "palette-classic"
+          "datasource": {
+            "type": "prometheus",
+            "uid": "smart-credit-prometheus"
           },
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "lineInterpolation": "linear",
-            "fillOpacity": 10,
-            "gradientMode": "none",
-            "showPoints": "never",
-            "spanNulls": false,
-            "axisPlacement": "auto",
-            "scaleDistribution": {
-              "type": "linear"
-            },
-            "thresholdsStyle": {
-              "mode": "off"
-            }
-          }
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le, role, stage) (rate(smartcredit_assistant_http_stage_duration_seconds_bucket[$__rate_interval])))",
-          "legendFormat": "{{role}} · {{stage}}",
-          "exemplar": false,
-          "range": true
-        }
-      ]
-    },
-    {
-      "id": 19,
-      "title": "Исправление ответов моделью",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 130,
-        "w": 24,
-        "h": 8
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "smart-credit-prometheus"
-      },
-      "description": "Одна повторная генерация при исправимой ошибке проверки в пределах исходного бюджета. attempted, succeeded и failed показываются отдельно.",
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true,
-          "calcs": []
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "min": 0,
-          "decimals": 2,
-          "color": {
-            "mode": "palette-classic"
+          "description": "Для чего: сопоставить начало ошибок с перезапуском приложения. Польза бизнесу: быстрее отличить последствия релиза или рестарта от сбоя пользовательских данных. Действие: сверить время с релизами и журналом контейнера. Ограничения: Показатель сообщает время запуска, не причину и не число перезапусков.",
+          "options": {
+            "showHeader": true,
+            "cellHeight": "sm",
+            "sortBy": [
+              {
+                "desc": false,
+                "displayName": "Сервис"
+              }
+            ]
           },
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "lineInterpolation": "linear",
-            "fillOpacity": 10,
-            "gradientMode": "none",
-            "showPoints": "never",
-            "spanNulls": false,
-            "axisPlacement": "auto",
-            "scaleDistribution": {
-              "type": "linear"
+          "fieldConfig": {
+            "defaults": {
+              "noValue": "Нет данных"
             },
-            "thresholdsStyle": {
-              "mode": "off"
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Запущен"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "dateTimeAsIso"
+                  }
+                ]
+              }
+            ]
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "max by(service_name)(smartcredit_process_start_time_seconds) * 1000",
+              "legendFormat": "",
+              "exemplar": false,
+              "range": false,
+              "format": "table",
+              "instant": true
             }
-          }
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum by (role, outcome) (increase(smartcredit_assistant_repairs_total[$__rate_interval]))",
-          "legendFormat": "{{role}} · {{outcome}}",
-          "exemplar": false,
-          "range": true
+          ],
+          "transformations": [
+            {
+              "id": "labelsToFields",
+              "options": {
+                "mode": "columns"
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true
+                },
+                "indexByName": {
+                  "service_name": 0,
+                  "Value": 1
+                },
+                "renameByName": {
+                  "service_name": "Сервис",
+                  "Value": "Время запуска"
+                }
+              }
+            }
+          ]
         }
       ]
     }

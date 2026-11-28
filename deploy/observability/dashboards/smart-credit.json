@@ -1,7 +1,7 @@
 {
   "uid": "smart-credit-operations",
   "title": "Smart Credit · Обзор",
-  "description": "Готовность стенда, входящий трафик, ошибки HTTP и задержка API.",
+  "description": "Дежурному: доступность, пользовательские ошибки, скорость и задержка доставки изменений заявки. Нет данных не означает отсутствие проблемы.",
   "schemaVersion": 39,
   "tags": [
     "smart-credit"
@@ -14,70 +14,34 @@
   "refresh": "15s",
   "links": [
     {
-      "asDropdown": false,
-      "icon": "external link",
-      "includeVars": true,
-      "keepTime": true,
-      "tags": [],
-      "targetBlank": false,
-      "title": "Заявки и Kafka",
-      "tooltip": "",
       "type": "link",
-      "url": "/d/smart-credit-credit-flow"
+      "title": "Доставка заявок",
+      "url": "/d/smart-credit-credit-flow",
+      "keepTime": true,
+      "includeVars": true,
+      "targetBlank": false
     },
     {
-      "asDropdown": false,
-      "icon": "external link",
-      "includeVars": true,
-      "keepTime": true,
-      "tags": [],
-      "targetBlank": false,
-      "title": "Зависимости",
-      "tooltip": "",
       "type": "link",
-      "url": "/d/smart-credit-dependencies"
+      "title": "Зависимости и ресурсы",
+      "url": "/d/smart-credit-dependencies",
+      "keepTime": true,
+      "includeVars": true,
+      "targetBlank": false
     },
     {
-      "asDropdown": false,
-      "icon": "external link",
-      "includeVars": true,
-      "keepTime": true,
-      "tags": [],
-      "targetBlank": false,
-      "title": "Ресурсы",
-      "tooltip": "",
       "type": "link",
-      "url": "/d/smart-credit-runtime"
-    },
-    {
-      "asDropdown": false,
-      "icon": "external link",
-      "includeVars": true,
-      "keepTime": true,
-      "tags": [],
-      "targetBlank": false,
       "title": "Логи и трейсы",
-      "tooltip": "",
-      "type": "link",
-      "url": "/d/smart-credit-diagnostics"
-    },
-    {
-      "asDropdown": false,
-      "icon": "external link",
-      "includeVars": false,
+      "url": "/d/smart-credit-diagnostics",
       "keepTime": true,
-      "tags": [],
-      "targetBlank": false,
-      "title": "Нагрузочное тестирование",
-      "tooltip": "",
-      "type": "link",
-      "url": "/d/smart-credit-load"
+      "includeVars": true,
+      "targetBlank": false
     }
   ],
   "panels": [
     {
       "id": 1,
-      "title": "Готовность стенда",
+      "title": "Сбор метрик",
       "type": "stat",
       "gridPos": {
         "x": 0,
@@ -89,7 +53,7 @@
         "type": "prometheus",
         "uid": "smart-credit-prometheus"
       },
-      "description": "Доля зелёных проверок готовности. Проверяются auth, client-service, bank-service и web.",
+      "description": "Для чего: проверить, видит ли Prometheus Collector. Польза бизнесу: не принять потерю наблюдаемости за исправную работу приложения. Действие: при 0 проверить Collector и его логи; при отсутствии данных — сам Prometheus. Ограничения: Успешный scrape не доказывает получение данных от каждого приложения.",
       "links": [
         {
           "asDropdown": false,
@@ -108,7 +72,7 @@
         "reduceOptions": {
           "values": false,
           "calcs": [
-            "lastNotNull"
+            "last"
           ],
           "fields": ""
         },
@@ -121,7 +85,7 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "percentunit",
+          "unit": "short",
           "min": 0,
           "max": 1,
           "decimals": 0,
@@ -144,16 +108,31 @@
                 "value": 1
               }
             ]
-          }
+          },
+          "noValue": "Нет данных",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Недоступен",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "Доступен",
+                  "color": "green"
+                }
+              }
+            }
+          ]
         },
         "overrides": []
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "avg(max by (service_name)(label_replace(httpcheck_status{http_status_class=\"2xx\"}, \"service_name\", \"$1\", \"http_url\", \"https?://([^:/]+).*\")))",
-          "legendFormat": "",
-          "exemplar": false,
+          "expr": "up{job=\"smart-credit\"}",
+          "legendFormat": "{{service_name}}",
           "range": false,
           "instant": true
         }
@@ -161,7 +140,7 @@
     },
     {
       "id": 2,
-      "title": "Входящий трафик",
+      "title": "Запросы API · в секунду",
       "type": "stat",
       "gridPos": {
         "x": 6,
@@ -173,12 +152,12 @@
         "type": "prometheus",
         "uid": "smart-credit-prometheus"
       },
-      "description": "HTTP-запросов в секунду по всем API за окно расчёта.",
+      "description": "Для чего: оценить текущий поток запросов. Польза бизнесу: различать рост спроса и замедление при прежнем потоке. Действие: сопоставить с ошибками и задержками. Ограничения: Это запросы к сервисам, не число клиентов или уникальных действий.",
       "options": {
         "reduceOptions": {
           "values": false,
           "calcs": [
-            "lastNotNull"
+            "last"
           ],
           "fields": ""
         },
@@ -197,7 +176,8 @@
           "color": {
             "mode": "fixed",
             "fixedColor": "#5da9f4"
-          }
+          },
+          "noValue": "Нет данных"
         },
         "overrides": []
       },
@@ -213,7 +193,7 @@
     },
     {
       "id": 3,
-      "title": "Доля HTTP 5xx",
+      "title": "Ошибки API · 5xx / 5 мин",
       "type": "stat",
       "gridPos": {
         "x": 12,
@@ -225,7 +205,7 @@
         "type": "prometheus",
         "uid": "smart-credit-prometheus"
       },
-      "description": "Показатель рассчитан за последние 5 минут выбранного периода. Доля серверных ошибок. Порог для навигации по инцидентам — 1%.",
+      "description": "Для чего: оценить долю серверных отказов среди HTTP-запросов. Польза бизнесу: заметить операции, которые пользователь не смог выполнить. Действие: найти сервис и маршрут ниже, затем открыть логи. Ограничения: 1% — ориентир диагностики, не согласованный SLA. Без запросов доля не определена.",
       "links": [
         {
           "asDropdown": false,
@@ -244,7 +224,7 @@
         "reduceOptions": {
           "values": false,
           "calcs": [
-            "lastNotNull"
+            "last"
           ],
           "fields": ""
         },
@@ -288,16 +268,16 @@
                 }
               }
             }
-          ]
+          ],
+          "noValue": "Нет данных"
         },
         "overrides": []
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "(((sum(rate(http_server_requests_total{http_response_status_code=~\"5..\"}[5m])) or 0 * sum(rate(http_server_requests_total[5m]))) / sum(rate(http_server_requests_total[5m]))) and (sum(rate(http_server_requests_total[5m])) > 0)) or vector(-1)",
-          "legendFormat": "",
-          "exemplar": false,
+          "expr": "((sum(rate(http_server_requests_total{http_response_status_code=~\"5..\"}[5m])) or 0 * sum(rate(http_server_requests_total[5m]))) / sum(rate(http_server_requests_total[5m]))) and (sum(rate(http_server_requests_total[5m])) > 0)",
+          "legendFormat": "{{service_name}}",
           "range": false,
           "instant": true
         }
@@ -305,7 +285,7 @@
     },
     {
       "id": 4,
-      "title": "Задержка HTTP · p95",
+      "title": "Задержка публикации",
       "type": "stat",
       "gridPos": {
         "x": 18,
@@ -317,12 +297,12 @@
         "type": "prometheus",
         "uid": "smart-credit-prometheus"
       },
-      "description": "Показатель рассчитан за последние 5 минут выбранного периода. Примерно 95% запросов укладываются в это время. Красный порог соответствует предварительной цели ТЗ в 1 секунду.",
+      "description": "Для чего: заметить сохранённое, но ещё не отправленное изменение заявки. Польза бизнесу: снизить риск задержки рассмотрения и показа результата клиенту. Действие: открыть «Доставка заявок» и проверить сервис с растущей очередью. Ограничения: Возраст не является временем обработки заявки; 60 с — предварительный ориентир.",
       "options": {
         "reduceOptions": {
           "values": false,
           "calcs": [
-            "lastNotNull"
+            "last"
           ],
           "fields": ""
         },
@@ -349,33 +329,22 @@
               },
               {
                 "color": "orange",
-                "value": 0.5
+                "value": 30
               },
               {
                 "color": "red",
-                "value": 1
+                "value": 60
               }
             ]
           },
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "-1": {
-                  "text": "Нет запросов",
-                  "color": "gray",
-                  "index": 0
-                }
-              }
-            }
-          ]
+          "noValue": "Нет данных"
         },
         "overrides": []
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "((histogram_quantile(0.95, sum by (le)(rate(http_server_request_duration_seconds_bucket[5m])))) and (sum(rate(http_server_requests_total[5m])) > 0)) or vector(-1)",
+          "expr": "max(smartcredit_outbox_oldest_age_seconds)",
           "legendFormat": "",
           "exemplar": false,
           "range": false,
@@ -385,19 +354,104 @@
     },
     {
       "id": 5,
-      "title": "HTTP-запросы по сервисам",
-      "type": "timeseries",
+      "title": "Доступность проверяемых сервисов",
+      "type": "state-timeline",
       "gridPos": {
         "x": 0,
         "y": 5,
         "w": 24,
+        "h": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "smart-credit-prometheus"
+      },
+      "description": "Для чего: увидеть, какой сервис перестал проходить readyz. Польза бизнесу: быстрее восстановить доступ к кабинетам и обработке заявок. Действие: проверить логи и зависимости недоступного сервиса. Ограничения: Проверяются только endpoints в Collector; отсутствие линии не означает успех. readyz не доказывает завершение бизнес-пути.",
+      "options": {
+        "mergeValues": true,
+        "showValue": "never",
+        "alignValue": "left",
+        "rowHeight": 0.85,
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "max": 1,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "color": "red",
+                  "index": 0,
+                  "text": "Недоступен"
+                },
+                "1": {
+                  "color": "green",
+                  "index": 1,
+                  "text": "Готов"
+                }
+              }
+            }
+          ],
+          "custom": {
+            "fillOpacity": 75,
+            "lineWidth": 0,
+            "spanNulls": false
+          },
+          "noValue": "Нет данных"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (service_name)(label_replace(httpcheck_status{http_status_class=\"2xx\"}, \"service_name\", \"$1\", \"http_url\", \"https?://([^:/]+).*\"))",
+          "legendFormat": "{{service_name}}",
+          "exemplar": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Запросы API по сервисам",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 12,
         "h": 8
       },
       "datasource": {
         "type": "prometheus",
         "uid": "smart-credit-prometheus"
       },
-      "description": "Запросов в секунду на auth, client-service и bank-service.",
+      "description": "Для чего: локализовать изменение потока запросов. Польза бизнесу: определить, какой участок приложения испытывает нагрузку. Действие: сравнить поток с задержками того же сервиса. Ограничения: Не использовать для подсчёта пользователей.",
       "options": {
         "legend": {
           "displayMode": "list",
@@ -433,7 +487,8 @@
               "mode": "off"
             },
             "axisSoftMax": 1
-          }
+          },
+          "noValue": "Нет данных"
         },
         "overrides": [
           {
@@ -554,20 +609,20 @@
       ]
     },
     {
-      "id": 6,
-      "title": "Задержка по сервисам · p95",
+      "id": 7,
+      "title": "Время ответа API · p95 по сервисам",
       "type": "timeseries",
       "gridPos": {
-        "x": 0,
-        "y": 13,
-        "w": 24,
+        "x": 12,
+        "y": 11,
+        "w": 12,
         "h": 8
       },
       "datasource": {
         "type": "prometheus",
         "uid": "smart-credit-prometheus"
       },
-      "description": "Точки с экземпларами открывают отдельные трейсы при наличии образцов.",
+      "description": "Для чего: найти сервис, в котором 5% ответов выполняются дольше показанного времени. Польза бизнесу: заметить ухудшение скорости работы кабинетов. Действие: открыть медленные операции ниже и зависимости. Ограничения: Серверное время, без браузера и сети пользователя. Без вызовов p95 не определён.",
       "options": {
         "legend": {
           "displayMode": "list",
@@ -602,7 +657,8 @@
             "thresholdsStyle": {
               "mode": "off"
             }
-          }
+          },
+          "noValue": "Нет данных"
         },
         "overrides": [
           {
@@ -715,7 +771,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (service_name,le)(rate(http_server_request_duration_seconds_bucket[$__rate_interval])))",
+          "expr": "(histogram_quantile(0.95, sum by (service_name,le)(rate(http_server_request_duration_seconds_bucket[$__rate_interval])))) >= 0",
           "legendFormat": "{{service_name}}",
           "exemplar": true,
           "range": true
@@ -723,104 +779,20 @@
       ]
     },
     {
-      "id": 7,
-      "title": "Готовность по сервисам",
-      "type": "state-timeline",
-      "gridPos": {
-        "x": 0,
-        "y": 21,
-        "w": 24,
-        "h": 8
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "smart-credit-prometheus"
-      },
-      "description": "Зелёный означает успешную независимую проверку готовности.",
-      "options": {
-        "mergeValues": true,
-        "showValue": "never",
-        "alignValue": "left",
-        "rowHeight": 0.85,
-        "legend": {
-          "showLegend": false
-        },
-        "tooltip": {
-          "mode": "single",
-          "sort": "none"
-        }
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "min": 0,
-          "max": 1,
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "green",
-                "value": 1
-              }
-            ]
-          },
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "0": {
-                  "color": "red",
-                  "index": 0,
-                  "text": "Недоступен"
-                },
-                "1": {
-                  "color": "green",
-                  "index": 1,
-                  "text": "Готов"
-                }
-              }
-            }
-          ],
-          "custom": {
-            "fillOpacity": 75,
-            "lineWidth": 0,
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "max by (service_name)(label_replace(httpcheck_status{http_status_class=\"2xx\"}, \"service_name\", \"$1\", \"http_url\", \"https?://([^:/]+).*\"))",
-          "legendFormat": "{{service_name}}",
-          "exemplar": false,
-          "range": true
-        }
-      ]
-    },
-    {
       "id": 8,
-      "title": "Серверные ошибки по сервисам",
+      "title": "Доля 5xx по сервисам",
       "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 29,
+        "y": 19,
         "w": 24,
-        "h": 8
+        "h": 7
       },
       "datasource": {
         "type": "prometheus",
         "uid": "smart-credit-prometheus"
       },
-      "description": "Доля HTTP 500–599 среди запросов сервиса за окно расчёта.",
+      "description": "Для чего: локализовать серверные отказы. Польза бизнесу: сократить время поиска причины неуспешных действий пользователя. Действие: перейти к логам сервиса за выбранный период. Ограничения: 4xx, обрыв сети до сервиса и бизнес-отказы банка сюда не входят.",
       "links": [
         {
           "asDropdown": false,
@@ -884,7 +856,8 @@
               "mode": "line"
             },
             "axisSoftMax": 0.05
-          }
+          },
+          "noValue": "Нет данных"
         },
         "overrides": [
           {
@@ -1001,6 +974,81 @@
           "legendFormat": "{{service_name}}",
           "exemplar": false,
           "range": true
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Пять самых медленных операций · p95 / 5 мин",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 24,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "smart-credit-prometheus"
+      },
+      "description": "Для чего: выделить маршруты, чьи задержки скрываются в общем p95. Польза бизнесу: найти медленную отправку заявки или ответ помощника даже при быстром остальном API. Действие: открыть трейс или логи сервиса и маршрута. Ограничения: Мало вызовов — неточная оценка p95. Это не длительность полного кредитного процесса.",
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "p95",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Нет данных"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p95"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "topk(5, histogram_quantile(0.95, sum by(service_name,http_route,le)(rate(http_server_request_duration_seconds_bucket[5m])))) > 0",
+          "legendFormat": "{{service_name}} · {{http_route}}",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "service_name": 0,
+              "http_route": 1,
+              "Value": 2
+            },
+            "renameByName": {
+              "service_name": "Сервис",
+              "http_route": "Операция",
+              "Value": "p95"
+            }
+          }
         }
       ]
     }
