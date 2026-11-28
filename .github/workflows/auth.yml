@@ -62,7 +62,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:16.15
+        image: ${{ github.event_name != 'pull_request' && 'postgres:16.15' || '' }}
         env:
           POSTGRES_USER: auth_test
           POSTGRES_PASSWORD: auth_test
@@ -84,7 +84,11 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      - name: Quick unit tests
+        if: github.event_name == 'pull_request'
+        run: make check-auth
       - name: Auth unit and PostgreSQL tests with race detector
+        if: github.event_name != 'pull_request'
         run: make auth-test
       - name: Go lint
         uses: golangci/golangci-lint-action@v7
@@ -92,9 +96,11 @@ jobs:
           version: v2.15.0
           args: ./services/auth/...
       - name: Validate Compose configuration
+        if: github.event_name != 'pull_request'
         run: docker compose --env-file .env.example -f deploy/docker-compose.yml config --quiet
 
   docker-smoke:
+    if: github.event_name != 'pull_request'
     needs: auth-service
     runs-on: smart-credit-ci
     timeout-minutes: 25

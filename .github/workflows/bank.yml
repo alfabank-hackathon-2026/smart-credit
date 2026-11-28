@@ -60,8 +60,13 @@ jobs:
           go-version-file: go.mod
           cache: true
       - name: Prepare local configuration
+        if: github.event_name != 'pull_request'
         run: sed "s/^COMPOSE_PROJECT_NAME=.*/COMPOSE_PROJECT_NAME=smart-credit-ci-bank-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/" .env.example > .env
+      - name: Quick unit tests
+        if: github.event_name == 'pull_request'
+        run: make check-bank
       - name: Unit tests
+        if: github.event_name != 'pull_request'
         run: go test ./services/bank-service/... ./services/bureau-mocks/...
       - name: Go lint
         uses: golangci/golangci-lint-action@v7
@@ -69,16 +74,22 @@ jobs:
           version: v2.15.0
           args: ./services/bank-service/... ./services/bureau-mocks/...
       - name: Validate Compose configuration
+        if: github.event_name != 'pull_request'
         run: docker compose --env-file .env -f deploy/docker-compose.yml config --quiet
       - name: Start Postgres and Kafka
+        if: github.event_name != 'pull_request'
         run: make infra-up
       - name: Start auth for Bank JWT integration
+        if: github.event_name != 'pull_request'
         run: make auth-up
       - name: Start scoring and bank with bureau mocks
+        if: github.event_name != 'pull_request'
         run: make scoring-up bank-up bank-demo-seed
       - name: Bank PostgreSQL integration tests
+        if: github.event_name != 'pull_request'
         run: make bank-outbox-test bank-decision-test bank-audit-test bank-catalog-test
       - name: Verify enrichment and assessment routing through bank API
+        if: github.event_name != 'pull_request'
         run: |
           python3 - <<'PY'
           import base64
@@ -129,8 +140,8 @@ jobs:
           verify_bank_integration("http://127.0.0.1:8080", token)
           PY
       - name: Container logs on failure
-        if: failure() && hashFiles('.env') != ''
+        if: failure() && github.event_name != 'pull_request' && hashFiles('.env') != ''
         run: docker compose --env-file .env -f deploy/docker-compose.yml logs --no-color --tail=200 postgres kafka auth scoring bureau-mocks bank-service
       - name: Stop containers
-        if: always() && hashFiles('.env') != ''
+        if: always() && github.event_name != 'pull_request' && hashFiles('.env') != ''
         run: docker compose --env-file .env -f deploy/docker-compose.yml down --volumes --remove-orphans

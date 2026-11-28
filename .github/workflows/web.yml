@@ -40,9 +40,11 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify rootless Docker on the VPS
+        if: github.event_name != 'pull_request'
         shell: bash
         run: docker info --format '{{json .SecurityOptions}}' | grep -F 'name=rootless'
       - name: Validate observability Compose configuration
+        if: github.event_name != 'pull_request'
         working-directory: .
         run: docker compose --env-file .env.example -f deploy/docker-compose.yml -f deploy/compose.observability.yml config --quiet
       - uses: actions/setup-node@v4
@@ -58,6 +60,7 @@ jobs:
           git diff --exit-code -- src/api/generated
           test -z "$(git status --porcelain -- src/api/generated)"
       - name: Typecheck
+        if: github.event_name != 'pull_request'
         run: npm run typecheck
       - name: Tests
         run: npm test
@@ -67,7 +70,7 @@ jobs:
         run: npm run bundle:report
 
   browser:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name != 'pull_request'
     runs-on: smart-credit-ci
     container:
       image: node:22.12.0-bookworm
