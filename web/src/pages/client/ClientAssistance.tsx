@@ -11,6 +11,7 @@ import { dateTime } from "../../lib/format";
 import { etag, isUuid, useIntents, usePolling } from "../../lib/util";
 import { AssistanceWorkspace } from "./AssistanceWorkspace";
 import { AssistanceRequestStart } from "./AssistanceRequestStart";
+import { type Schema, usePartnerRead } from "../partner/api";
 import { ConsentScope } from "./AssistanceNeedForm";
 import { assistanceHref } from "./clientAssistanceState";
 import { useClientAssistances } from "./useClientAssistances";
@@ -115,6 +116,7 @@ function AssistanceList() {
 }
 
 function LiveAssistanceStart({ draftId, initial }: { draftId?: string; initial: NeedFields }) {
+  const linked = usePartnerRead<Schema["CollectionTaskList"]>(draftId ? "/client/applications/" + draftId + "/partner-collection" : undefined, true);
   const navigate = useNavigate();
   const intentFor = useIntents();
   const needRef = useRef<{ fields: string; need: Need }>(undefined);
@@ -140,6 +142,12 @@ function LiveAssistanceStart({ draftId, initial }: { draftId?: string; initial: 
     navigate(assistanceHref({ id: result.assistance_id }), { replace: true });
   }
 
+  if (draftId) {
+    if (linked.error) return <ErrorNote error={linked.error} onRetry={linked.reload} />;
+    if (linked.missing) return <p>Эта заявка обслуживается напрямую банком.</p>;
+    if (!linked.data) return <Loading />;
+    return <Link to={`/cabinet/applications/${draftId}`}>Вернуться к папке и разрешениям заявки</Link>;
+  }
   return <AssistanceRequestStart draftId={draftId} initial={initial} request={request} />;
 }
 
@@ -223,8 +231,6 @@ function LiveAssistanceDetails({ id }: { id: string }) {
           : <Link to="/cabinet/products" className="btn btn-primary">Продолжить самостоятельно</Link>}
         {item.lifecycle === "OPEN" && <button type="button" className="btn btn-secondary" disabled={cancel.busy} onClick={() => void load()}>Обновить статус</button>}
         {item.lifecycle === "OPEN" && !confirming && <button type="button" className="btn btn-quiet" onClick={() => setConfirming(true)}>Прекратить помощь</button>}
-        {item.lifecycle === "CLOSED" && applicationId && item.close_reason === "CLIENT_CANCELLED" &&
-          <Link className="btn btn-secondary" to={assistanceHref({ draft: applicationId, new: "1" })}>Запросить помощь снова</Link>}
       </div>
       {confirming && item.lifecycle === "OPEN" && (
         <div className="assistance-confirm">

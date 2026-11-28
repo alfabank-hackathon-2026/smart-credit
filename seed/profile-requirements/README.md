@@ -64,7 +64,7 @@ JSON-примеры не импортируются автоматически �
 `pkg/requirements` из Backend-1. Миграция клиента — `00002_profile_requirements.sql`.
 Банк уже принимает события профиля v2 и публикует требования после валидации.
 Полный конвейер на `SME_PROFILE_V2` проверяет `scripts/profile_v2_docker_smoke.py`
-([тестовые сценарии](../../docs/TEST_SCENARIOS.md)).
+([сквозные проверки профилей](../../scripts/profile_v2_docker_smoke.py)).
 
 Моки первого этапа закрывают формы ИП/ООО, synthetic-профили, связь с реестровым
 ответом и прежние сценарии unavailable/deadline/unknown INN. Демо-проверки

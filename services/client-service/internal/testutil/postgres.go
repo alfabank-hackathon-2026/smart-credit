@@ -16,6 +16,13 @@ import (
 
 func Postgres(t *testing.T) *pgxpool.Pool {
 	t.Helper()
+	return PostgresThrough(t, "")
+}
+
+// PostgresThrough applies the schema as of the named migration for isolated upgrade tests.
+// An empty filename applies the current schema.
+func PostgresThrough(t *testing.T, last string) *pgxpool.Pool {
+	t.Helper()
 	dsn := os.Getenv("CLIENT_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("set CLIENT_TEST_DATABASE_URL to run PostgreSQL integration tests")
@@ -43,12 +50,12 @@ func Postgres(t *testing.T) *pgxpool.Pool {
 	if _, err := pool.Exec(ctx, "CREATE SCHEMA "+pgx.Identifier{schema}.Sanitize()); err != nil {
 		t.Fatal(err)
 	}
-	applyMigrations(t, pool)
+	applyMigrations(t, pool, last)
 
 	return pool
 }
 
-func applyMigrations(t *testing.T, pool *pgxpool.Pool) {
+func applyMigrations(t *testing.T, pool *pgxpool.Pool, last string) {
 	t.Helper()
 	_, source, _, ok := runtime.Caller(0)
 	if !ok {
@@ -74,5 +81,11 @@ func applyMigrations(t *testing.T, pool *pgxpool.Pool) {
 		if _, err := pool.Exec(t.Context(), up); err != nil {
 			t.Fatalf("apply migration %s: %v", file.Name(), err)
 		}
+		if file.Name() == last {
+			return
+		}
+	}
+	if last != "" {
+		t.Fatalf("missing target migration %s", last)
 	}
 }

@@ -346,10 +346,11 @@ make auth-smoke-test
 `-race`. В конце, включая ошибку, удаляет только свой проект и его volumes;
 при ошибке сначала выводит логи. Обычный `.env` и рабочий стенд не меняются.
 
-Проверки auth входят в локальный `make all-test`
-([runner](../../scripts/all_test.py)): PostgreSQL/Kafka, Go-тесты с `-race`,
-линтеры и отдельный `make auth-smoke-test`. Прежний GitHub workflow auth
-удалён; проверки выполняются локально перед push.
+CI `.github/workflows/auth.yml` запускается при push/PR с изменениями auth или
+его зависимостей и вручную. Первое задание поднимает PostgreSQL 16.15, выполняет
+`make auth-test`, lint и проверку Compose. После его успеха второе задание
+выполняет `make auth-smoke-test`. Таким образом проверяются все существующие
+тесты auth, включая Docker-интеграцию и сохранение ключа/сессий после рестарта.
 
 Docker smoke-тест `TestDockerAuthClientIntegration` запускается отдельно при
 заданных переменных для уже запущенного отдельного окружения:

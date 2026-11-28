@@ -85,6 +85,9 @@ func TestInternalDocumentContentHTTP(t *testing.T) {
 			called := false
 			repo := contentRepositoryFunc(func(_ context.Context, params model.GetDocumentContentParams) (model.DocumentContent, error) {
 				called = true
+				if params.AllowPartnerIntake != (tc.role == "ANALYST") {
+					t.Fatal("incorrect partner intake permissions")
+				}
 				if params.ApplicationID != applicationID || params.DocumentID != documentID {
 					t.Fatalf("wrong document identifiers: %+v", params)
 				}

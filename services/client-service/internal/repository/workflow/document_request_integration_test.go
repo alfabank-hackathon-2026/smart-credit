@@ -14,6 +14,7 @@ import (
 	apprepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/application"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/assistance"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/storage"
+	worker "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/worker/documentanalysis"
 )
 
 var requestedPDF = []byte("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n")
@@ -64,6 +65,8 @@ func (f fixture) reviewDocument(t *testing.T, request model.DocumentRequest, doc
 
 func TestRequestedDocumentsBeforeApplicationApplyWithoutReuploadIntegration(t *testing.T) {
 	f := newFixture(t)
+	f.repo.SetDocumentAnalysisMode("on")
+	wkr := worker.New(f.db, f.repo.store)
 	request := f.documentRequest(t, 2)
 	upload := f.requestedUpload(request)
 	params := model.AddApplicationDocumentParams{DocumentType: "BANK_STATEMENT", FileName: "Выписка.pdf", Content: requestedPDF}
@@ -92,6 +95,7 @@ func TestRequestedDocumentsBeforeApplicationApplyWithoutReuploadIntegration(t *t
 		t.Fatalf("replacement: %v", err)
 	}
 	request.Version++
+	stagedRev := f.requireReplacementAnalysis(t, wkr, doc.Id, newDoc.Id)
 	request = f.reviewDocument(t, request, newDoc.Id, "ACCEPTED")
 	w := f.confirm(t, f.recommend(t).Recommendation)
 	if len(w.PreparedDocuments) != 2 {
@@ -127,23 +131,50 @@ func TestRequestedDocumentsBeforeApplicationApplyWithoutReuploadIntegration(t *t
 	if _, err := f.db.Exec(t.Context(), `UPDATE applications SET submitted_at=now(),status='NEEDS_INFO',client_event_version=1 WHERE id=$1`, w.Application.Id); err != nil {
 		t.Fatal(err)
 	}
-	repo := apprepo.New(apprepo.Adapt(f.db), f.repo.store)
+	repo := apprepo.New(apprepo.Adapt(f.db), f.repo.store).WithDocumentAnalysis("on")
+	bankRead := model.GetDocumentContentParams{ApplicationID: w.Application.Id, DocumentID: newDoc.Id}
+	if _, err := repo.GetDocumentAnalysis(t.Context(), bankRead); !errors.Is(err, domain.ErrDocumentNotFound) {
+		t.Fatalf("untransmitted analysis visible to bank: %v", err)
+	}
+	clientRead := bankRead
+	clientRead.OrgID = f.client.Actor.OrgID
+	owned, err := repo.GetDocumentAnalysis(t.Context(), clientRead)
+	if err != nil || owned.Revision != stagedRev || owned.State != "needs_review" {
+		t.Fatalf("prepared result was not transferred: %+v %v", owned, err)
+	}
+	if more, err := wkr.ProcessOne(t.Context()); err != nil || more {
+		t.Fatalf("duplicate job after transfer: %t %v", more, err)
+	}
+
 	if _, err := repo.GetDocumentContent(t.Context(), model.GetDocumentContentParams{ApplicationID: w.Application.Id, DocumentID: newDoc.Id}); !errors.Is(err, domain.ErrDocumentNotFound) {
 		t.Fatalf("bank read before transmission: %v", err)
 	}
 	if _, err := repo.GetDocumentContent(t.Context(), model.GetDocumentContentParams{OrgID: f.client.Actor.OrgID, ApplicationID: w.Application.Id, DocumentID: newDoc.Id}); err != nil {
 		t.Fatalf("owner read: %v", err)
 	}
-	if _, err := f.db.Exec(t.Context(), `UPDATE assistance_prepared_documents SET bank_transferred_at=now() WHERE id=$1`, newDoc.Id); err != nil {
-		t.Fatal(err)
+}
+
+func (f fixture) requireReplacementAnalysis(t *testing.T, wkr *worker.Worker, oldID, newID uuid.UUID) int64 {
+	t.Helper()
+	for range 2 {
+		if processed, err := wkr.ProcessOne(t.Context()); err != nil || !processed {
+			t.Fatalf("prepared analysis: %t %v", processed, err)
+		}
 	}
-	if content, err := repo.GetDocumentContent(t.Context(), model.GetDocumentContentParams{ApplicationID: w.Application.Id, DocumentID: newDoc.Id}); err != nil || !bytes.Equal(content.Content, params.Content) {
-		t.Fatalf("transmitted original: %v", err)
+	var revision int64
+	if err := f.db.QueryRow(t.Context(), `SELECT revision FROM current_document_analysis_jobs WHERE prepared_document_id=$1 AND state='needs_review'`, newID).Scan(&revision); err != nil {
+		t.Fatalf("need-scoped analysis: %v", err)
 	}
+	var state string
+	if err := f.db.QueryRow(t.Context(), `SELECT state FROM document_analysis_jobs WHERE document_id=$1`, oldID).Scan(&state); err != nil || state != "cancelled" {
+		t.Fatalf("superseded analysis: %s %v", state, err)
+	}
+	return revision
 }
 
 func TestRequestedDocumentSubmissionRecordsTransferIntegration(t *testing.T) {
 	f := newFixture(t)
+	f.repo.SetDocumentAnalysisMode("on")
 	request := f.documentRequest(t, 1)
 	doc, err := f.repo.StageDocument(t.Context(), f.requestedUpload(request), model.AddApplicationDocumentParams{DocumentType: "BANK_STATEMENT", FileName: "original.pdf", Content: requestedPDF})
 	if err != nil {
@@ -174,6 +205,9 @@ func TestRequestedDocumentSubmissionRecordsTransferIntegration(t *testing.T) {
 		t.Fatalf("transfer not atomic with submission: %v", err)
 	}
 	repo := apprepo.New(apprepo.Adapt(f.db), f.repo.store)
+	if visible, err := repo.WithDocumentAnalysis("on").GetDocumentAnalysis(t.Context(), model.GetDocumentContentParams{ApplicationID: w.Application.Id, DocumentID: doc.Id}); err != nil || visible.State != "queued" {
+		t.Fatalf("submitted analysis: %+v %v", visible, err)
+	}
 	content, err := repo.GetDocumentContent(t.Context(), model.GetDocumentContentParams{ApplicationID: w.Application.Id, DocumentID: doc.Id})
 	if err != nil || !bytes.Equal(content.Content, requestedPDF) {
 		t.Fatalf("submitted original: %v", err)
@@ -288,5 +322,26 @@ func TestRequestedDocumentBankRequestBindingAndMissingFileIntegration(t *testing
 	w, err = f.repo.Execute(t.Context(), read)
 	if err != nil || w.DocumentRequests[0].Items[0].Status != "STALE" {
 		t.Fatalf("obsolete bank request state: %v", err)
+	}
+}
+
+func TestPreparedDocumentAnalysisRevokedBeforeReadIntegration(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	f.repo.SetDocumentAnalysisMode("on")
+	request := f.documentRequest(t, 1)
+	doc, err := f.repo.StageDocument(ctx, f.requestedUpload(request), model.AddApplicationDocumentParams{DocumentType: "BANK_STATEMENT", FileName: "original.pdf", Content: requestedPDF})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(ctx, `UPDATE client_assistance_grants SET revoked_at=GREATEST(clock_timestamp(),activated_at) WHERE id=$1`, f.agent.GrantID); err != nil {
+		t.Fatal(err)
+	}
+	if processed, err := worker.New(f.db, nil).ProcessOne(ctx); err != nil || !processed {
+		t.Fatalf("cancel revoked job: %t %v", processed, err)
+	}
+	var state, code string
+	if err := f.db.QueryRow(ctx, `SELECT state,error_code FROM document_analysis_jobs WHERE document_id=$1`, doc.Id).Scan(&state, &code); err != nil || state != "cancelled" || code != "SOURCE_CHANGED" {
+		t.Fatalf("revoked before storage read: %s %s %v", state, code, err)
 	}
 }

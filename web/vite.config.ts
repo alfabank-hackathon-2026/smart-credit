@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
+import { documentOcrAssets } from "./scripts/ocr-assets.ts";
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
@@ -12,7 +13,8 @@ export default defineConfig(({ mode }) => {
   const agentTarget = env.WEB_AGENT_API_PROXY ?? env.WEB_API_PROXY
     ?? `http://127.0.0.1:${root.AGENT_GATEWAY_PORT || "8002"}`;
   return {
-    plugins: [react()],
+    plugins: [react(), documentOcrAssets()],
+    optimizeDeps: { include: ["fflate", "pdfjs-dist", "tesseract.js"] },
     cacheDir: mode === "mock" ? "node_modules/.vite-mock" : "node_modules/.vite",
     server: {
       port: 5173,

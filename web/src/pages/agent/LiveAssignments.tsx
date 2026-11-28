@@ -183,7 +183,7 @@ export function LiveAssignments() {
   const [params, setParams] = useSearchParams();
   const status = assignmentStatuses.find(value => value === params.get("status"));
   return <div className="agent-page">
-    <header className="page-head agent-head"><h1>Кабинет агента</h1></header>
+    <header className="page-head agent-head"><h1>Кабинет агента</h1><Link className="btn btn-primary" to="/agent/portfolio">Дела агентства</Link></header>
     <section className="agent-section" aria-labelledby="assignments-title">
       <h2 id="assignments-title">Мои сопровождения</h2>
       <label className="field assignment-filter">

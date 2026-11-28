@@ -17,13 +17,14 @@ const (
 	statementCurrentOffer = "s:current-offer"
 	evidencePurchaseNeed  = "e:purchase-need"
 	commandDecide         = "DECIDE"
+	commandTake           = "TAKE"
 )
 
 // CommandContext only describes existing application commands. It does not
 // execute them or provide a new authorization policy.
 func CommandContext(screen string, fields []*pb.ScreenField, allowed []string, pending bool) *pb.InterfaceContext {
-	labels := map[string]string{"EDIT_DRAFT": "Сохранить черновик", "DELETE_DRAFT": "Удалить черновик", "UPLOAD_DOCUMENT": "Загрузить документ", "SUBMIT": "Отправить заявку", "PROVIDE_INFO": "Отправить данные", "ACCEPT_OFFER": "Принять предложение", "DECLINE_OFFER": "Отклонить предложение", "SIGN": "Подписать", "CANCEL": "Отозвать заявку", "VIEW": "Посмотреть заявку", "TAKE": "Взять в работу", commandDecide: "Подтвердить решение"}
-	ids := []string{"VIEW", "TAKE", commandDecide}
+	labels := map[string]string{"EDIT_DRAFT": "Сохранить черновик", "DELETE_DRAFT": "Удалить черновик", "UPLOAD_DOCUMENT": "Загрузить документ", "SUBMIT": "Отправить заявку", "PROVIDE_INFO": "Отправить данные", "ACCEPT_OFFER": "Принять предложение", "DECLINE_OFFER": "Отклонить предложение", "SIGN": "Подписать", "CANCEL": "Отозвать заявку", "VIEW": "Посмотреть заявку", commandTake: "Взять в работу", commandDecide: "Подтвердить решение"}
+	ids := []string{"VIEW", commandTake, commandDecide}
 	if screen == "APPLICATION_DETAILS" {
 		ids = []string{"EDIT_DRAFT", "DELETE_DRAFT", "UPLOAD_DOCUMENT", "SUBMIT", "PROVIDE_INFO", "ACCEPT_OFFER", "DECLINE_OFFER", "SIGN", "CANCEL"}
 	}
@@ -63,30 +64,11 @@ func addInterfaceContext(c *pb.HelpContext, v View, now time.Time) {
 	}
 }
 
-func addInterfaceStatements(c *pb.HelpContext, v View, now time.Time) {
+func addInterfaceStatements(c *pb.HelpContext, now time.Time) {
 	add := func(id, label, text string, kind pb.TargetKind, topic pb.StatementTopic, evidence *pb.Evidence) {
 		c.Targets = append(c.Targets, &pb.Target{Id: id, Kind: kind, Label: label})
 		c.Evidence = append(c.Evidence, evidence)
 		c.Statements = append(c.Statements, &pb.Statement{Id: "s:" + id, TargetId: id, Topic: topic, Priority: 55, EvidenceIds: []string{evidence.Id}, Variants: []*pb.StatementVariant{{Id: variantConcise, Text: text}, {Id: variantDetailed, Text: text}}})
-	}
-	if c.InterfaceContext != nil {
-		available, unavailable := []string{}, []string{}
-		for _, command := range c.InterfaceContext.Commands {
-			if command.Enabled {
-				available = append(available, command.Label)
-			} else {
-				unavailable = append(unavailable, command.Label+": "+command.DisabledReason)
-			}
-		}
-		text := "Доступные действия на текущем экране: " + strings.Join(available, ", ") + "."
-		if len(available) == 0 {
-			text = "На текущем экране нет доступных действий по изменению заявки."
-		}
-		if len(unavailable) > 0 {
-			text += " Недоступные действия: " + strings.Join(unavailable, "; ") + "."
-		}
-		text += " Помощник может только объяснить и открыть раздел; значимое действие подтверждает пользователь."
-		add("screen-actions", "Действия на экране", text, pb.TargetKind_TARGET_KIND_PROFILE, pb.StatementTopic_STATEMENT_TOPIC_PROFILE, &pb.Evidence{Id: "e:screen-actions", Kind: pb.EvidenceKind_EVIDENCE_KIND_PROFILE, SourceRef: "snapshot:" + v.Revision, Label: "Права и состояние заявки", ObservedAt: timestamppb.New(now), State: pb.EvidenceState_EVIDENCE_STATE_PROVIDED})
 	}
 	for _, document := range c.Documents {
 		text := fmt.Sprintf("Документ %s загружен %s. Статус: предоставлен; загрузка сама по себе не подтверждает банковскую проверку.", document.DocumentType, document.UploadedAt.AsTime().Format(time.DateOnly))

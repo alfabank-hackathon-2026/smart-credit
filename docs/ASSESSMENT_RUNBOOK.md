@@ -1,5 +1,7 @@
 # Запуск оценки v2 и Help
 
+Обновлённый документ ветки документации сохранён при слиянии `824e1eb`. Подробности новых потоков из main: [партнёрское привлечение](agent-origination/README.md), [кошелёк и выплаты](agent-origination/SETTLEMENT_HANDOFF.md), [банковские AI-помощники](BANK_AI_ASSISTANTS.md).
+
 ## Окружение
 
 Используются существующие Compose, Makefile, PostgreSQL, Kafka, auth/client/bank, Python scoring, bureau-mocks и assistant. Экраны оценки есть в `web` (кабинет клиента и `/bank`); браузерный сценарий — в [TEST_SCENARIOS.md](TEST_SCENARIOS.md#7-браузерный-сценарий). Не заменяйте существующий `.env`: для нового окружения скопируйте `.env.example` и задайте локальные значения.

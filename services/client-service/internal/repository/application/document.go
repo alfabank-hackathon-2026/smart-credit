@@ -19,6 +19,7 @@ import (
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/documentjobs"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/storage"
 )
 
@@ -151,6 +152,10 @@ func (r *Repository) AddDocument(ctx context.Context, params model.AddApplicatio
 		SET version = version + 1, updated_at = greatest(now(), updated_at)
 		WHERE id = $1 AND org_id = $2`, params.ApplicationID, params.OrgID); err != nil {
 		return model.ApplicationDocument{}, fmt.Errorf("update application after document upload: %w", err)
+	}
+
+	if err := documentjobs.Enqueue(ctx, tx, document.ID, r.analysisMode); err != nil {
+		return model.ApplicationDocument{}, err
 	}
 	responseBody, err := json.Marshal(document)
 	if err != nil {

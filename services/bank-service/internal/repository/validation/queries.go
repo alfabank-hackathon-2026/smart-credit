@@ -32,7 +32,7 @@ RETURNING version`
 
 const insertInfoRequestQuery = `
 INSERT INTO info_requests (id, case_id, message, required_fields, required_document_types)
-VALUES ($1, $2, $3, $4, $5)`
+VALUES ($1, $2, $3, COALESCE($4::text[], '{}'), COALESCE($5::text[], '{}'))`
 
 const insertV2InfoRequestQuery = `
 INSERT INTO info_requests (id, case_id, message, requirements)

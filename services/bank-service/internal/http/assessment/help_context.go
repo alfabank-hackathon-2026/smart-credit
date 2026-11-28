@@ -39,6 +39,13 @@ func (h *Handler) authority(ctx context.Context, id uuid.UUID, version int64, v 
 			return err
 		}
 	}
+	v.RequirementsPlan = c.RequirementsPlan
+	if r := c.InfoRequest; r != nil && len(r.Requirements) == 0 {
+		v.LegacyRequiredTypes = make([]string, 0, len(r.RequiredDocumentTypes))
+		for _, kind := range r.RequiredDocumentTypes {
+			v.LegacyRequiredTypes = append(v.LegacyRequiredTypes, string(kind))
+		}
+	}
 	v.Preferences = &submission.Preferences
 	if c.InfoRequest != nil {
 		v.ActiveRequestIDs = []string{c.InfoRequest.ID.String()}

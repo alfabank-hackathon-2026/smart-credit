@@ -515,7 +515,10 @@ type AttributionChannel string
 
 // BankCollection Available before formal credit submission. Original files and private answers can be retrieved by an authorised analyst via the scoped client document-content endpoint.
 type BankCollection struct {
-	ApplicationId     externalRef0.Id                 `json:"application_id"`
+	ApplicationId externalRef0.Id `json:"application_id"`
+
+	// CollectionOptions Allowed follow-up selectors frozen with the confirmed dossier. Older handoffs can omit this field.
+	CollectionOptions *[]CollectionItemSpec           `json:"collection_options,omitempty"`
 	DossierVersion    int64                           `json:"dossier_version"`
 	RequestFromClient []CollectionItemSpec            `json:"request_from_client"`
 	SuppliedDocuments []externalRef0.DocumentMetadata `json:"supplied_documents"`
@@ -657,6 +660,9 @@ type CollectionOption struct {
 
 // CollectionTask OPEN again on a subsequent bank request for correction. Versions increase for requests, permission changes and answers.
 type CollectionTask struct {
+	// CanDelegate The current representative may delegate this open item to the currently assigned agent. Sealed direct items remain private.
+	CanDelegate *bool `json:"can_delegate,omitempty"`
+
 	// Item Selector only. Resolve against the same product version and validate type, field and period. Contains no answer or filename.
 	Item      CollectionItemSpec      `json:"item"`
 	Recipient CollectionTaskRecipient `json:"recipient"`

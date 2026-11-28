@@ -13,7 +13,7 @@ left to right direction
 title Smart Credit — телеметрия и нагрузочные проверки
 rectangle "Приложение" {
  component "Go: auth / client / bank / agent\nPython: scoring / assistant\nbureau-mocks: Go\nHTTP · gRPC · SQL · Kafka · workers" as app
- queue "Kafka\n4 бизнес-топика + изолированные Q1 topics" as kafka #FFF2D9
+ queue "Kafka\n4 наблюдаемых бизнес-топика + Q1 topics" as kafka #FFF2D9
  component "Readiness\nHTTP checks" as ready
 }
 component "OpenTelemetry Collector\nOTLP/gRPC :4317\nKafka metrics + HTTP checks\nmemory limit + batch" as collector

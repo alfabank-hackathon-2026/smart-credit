@@ -282,6 +282,9 @@ type ServerInterface interface {
 	// AddApplicationDocument Приложить демо-документ
 	// (POST /client/applications/{application_id}/documents)
 	AddApplicationDocument(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, params AddApplicationDocumentParams)
+	// GetApplicationDocumentAnalysis Получить результат формальной проверки текущего документа
+	// (GET /client/applications/{application_id}/documents/{document_id}/analysis)
+	GetApplicationDocumentAnalysis(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id)
 	// GetApplicationDocumentContent Скачать оригинал документа своей заявки
 	// (GET /client/applications/{application_id}/documents/{document_id}/content)
 	GetApplicationDocumentContent(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id, params GetApplicationDocumentContentParams)
@@ -318,6 +321,9 @@ type ServerInterface interface {
 	// ClientHealth Liveness процесса
 	// (GET /healthz)
 	ClientHealth(w http.ResponseWriter, r *http.Request)
+	// GetInternalApplicationDocumentAnalysis Получить результат формальной проверки текущего документа
+	// (GET /internal/client/applications/{application_id}/documents/{document_id}/analysis)
+	GetInternalApplicationDocumentAnalysis(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id)
 	// GetInternalApplicationDocumentContent Скачать оригинал документа, переданного в банк
 	// (GET /internal/client/applications/{application_id}/documents/{document_id}/content)
 	GetInternalApplicationDocumentContent(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id, params GetInternalApplicationDocumentContentParams)
@@ -369,6 +375,12 @@ func (_ Unimplemented) CancelApplication(w http.ResponseWriter, r *http.Request,
 // AddApplicationDocument Приложить демо-документ
 // (POST /client/applications/{application_id}/documents)
 func (_ Unimplemented) AddApplicationDocument(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, params AddApplicationDocumentParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetApplicationDocumentAnalysis Получить результат формальной проверки текущего документа
+// (GET /client/applications/{application_id}/documents/{document_id}/analysis)
+func (_ Unimplemented) GetApplicationDocumentAnalysis(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -441,6 +453,12 @@ func (_ Unimplemented) GetClientProduct(w http.ResponseWriter, r *http.Request, 
 // ClientHealth Liveness процесса
 // (GET /healthz)
 func (_ Unimplemented) ClientHealth(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetInternalApplicationDocumentAnalysis Получить результат формальной проверки текущего документа
+// (GET /internal/client/applications/{application_id}/documents/{document_id}/analysis)
+func (_ Unimplemented) GetInternalApplicationDocumentAnalysis(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -802,6 +820,41 @@ func (siw *ServerInterfaceWrapper) AddApplicationDocument(w http.ResponseWriter,
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AddApplicationDocument(w, r, applicationId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetApplicationDocumentAnalysis operation middleware
+func (siw *ServerInterfaceWrapper) GetApplicationDocumentAnalysis(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "application_id" -------------
+	var applicationId externalRef0.ApplicationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "application_id", chi.URLParam(r, "application_id"), &applicationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "application_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "document_id" -------------
+	var documentId externalRef0.Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "document_id", chi.URLParam(r, "document_id"), &documentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "document_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetApplicationDocumentAnalysis(w, r, applicationId, documentId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1286,6 +1339,41 @@ func (siw *ServerInterfaceWrapper) ClientHealth(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// GetInternalApplicationDocumentAnalysis operation middleware
+func (siw *ServerInterfaceWrapper) GetInternalApplicationDocumentAnalysis(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "application_id" -------------
+	var applicationId externalRef0.ApplicationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "application_id", chi.URLParam(r, "application_id"), &applicationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "application_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "document_id" -------------
+	var documentId externalRef0.Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "document_id", chi.URLParam(r, "document_id"), &documentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "document_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetInternalApplicationDocumentAnalysis(w, r, applicationId, documentId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetInternalApplicationDocumentContent operation middleware
 func (siw *ServerInterfaceWrapper) GetInternalApplicationDocumentContent(w http.ResponseWriter, r *http.Request) {
 
@@ -1465,7 +1553,13 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	}
 
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/internal/client/applications/{application_id}/documents/{document_id}/analysis", wrapper.GetInternalApplicationDocumentAnalysis)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/internal/client/applications/{application_id}/documents/{document_id}/content", wrapper.GetInternalApplicationDocumentContent)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/client/applications/{application_id}/documents/{document_id}/analysis", wrapper.GetApplicationDocumentAnalysis)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/client/applications/{application_id}/documents/{document_id}/content", wrapper.GetApplicationDocumentContent)
@@ -2164,6 +2258,109 @@ type AddApplicationDocument503ApplicationProblemPlusJSONResponse struct {
 }
 
 func (response AddApplicationDocument503ApplicationProblemPlusJSONResponse) VisitAddApplicationDocumentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetApplicationDocumentAnalysisRequestObject struct {
+	ApplicationId externalRef0.ApplicationId `json:"application_id"`
+	DocumentId    externalRef0.Id            `json:"document_id"`
+}
+
+type GetApplicationDocumentAnalysisResponseObject interface {
+	VisitGetApplicationDocumentAnalysisResponse(w http.ResponseWriter) error
+}
+
+type GetApplicationDocumentAnalysis200JSONResponse externalRef0.DocumentAnalysis
+
+func (response GetApplicationDocumentAnalysis200JSONResponse) VisitGetApplicationDocumentAnalysisResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetApplicationDocumentAnalysis400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetApplicationDocumentAnalysis400ApplicationProblemPlusJSONResponse) VisitGetApplicationDocumentAnalysisResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetApplicationDocumentAnalysis401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetApplicationDocumentAnalysis401ApplicationProblemPlusJSONResponse) VisitGetApplicationDocumentAnalysisResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetApplicationDocumentAnalysis403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response GetApplicationDocumentAnalysis403ApplicationProblemPlusJSONResponse) VisitGetApplicationDocumentAnalysisResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetApplicationDocumentAnalysis404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetApplicationDocumentAnalysis404ApplicationProblemPlusJSONResponse) VisitGetApplicationDocumentAnalysisResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetApplicationDocumentAnalysis503ApplicationProblemPlusJSONResponse struct {
+	ServiceUnavailableApplicationProblemPlusJSONResponse
+}
+
+func (response GetApplicationDocumentAnalysis503ApplicationProblemPlusJSONResponse) VisitGetApplicationDocumentAnalysisResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -2999,6 +3196,109 @@ func (response ClientHealth204Response) VisitClientHealthResponse(w http.Respons
 	return nil
 }
 
+type GetInternalApplicationDocumentAnalysisRequestObject struct {
+	ApplicationId externalRef0.ApplicationId `json:"application_id"`
+	DocumentId    externalRef0.Id            `json:"document_id"`
+}
+
+type GetInternalApplicationDocumentAnalysisResponseObject interface {
+	VisitGetInternalApplicationDocumentAnalysisResponse(w http.ResponseWriter) error
+}
+
+type GetInternalApplicationDocumentAnalysis200JSONResponse externalRef0.DocumentAnalysis
+
+func (response GetInternalApplicationDocumentAnalysis200JSONResponse) VisitGetInternalApplicationDocumentAnalysisResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInternalApplicationDocumentAnalysis400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetInternalApplicationDocumentAnalysis400ApplicationProblemPlusJSONResponse) VisitGetInternalApplicationDocumentAnalysisResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInternalApplicationDocumentAnalysis401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetInternalApplicationDocumentAnalysis401ApplicationProblemPlusJSONResponse) VisitGetInternalApplicationDocumentAnalysisResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInternalApplicationDocumentAnalysis403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response GetInternalApplicationDocumentAnalysis403ApplicationProblemPlusJSONResponse) VisitGetInternalApplicationDocumentAnalysisResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInternalApplicationDocumentAnalysis404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetInternalApplicationDocumentAnalysis404ApplicationProblemPlusJSONResponse) VisitGetInternalApplicationDocumentAnalysisResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInternalApplicationDocumentAnalysis503ApplicationProblemPlusJSONResponse struct {
+	ServiceUnavailableApplicationProblemPlusJSONResponse
+}
+
+func (response GetInternalApplicationDocumentAnalysis503ApplicationProblemPlusJSONResponse) VisitGetInternalApplicationDocumentAnalysisResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetInternalApplicationDocumentContentRequestObject struct {
 	ApplicationId externalRef0.ApplicationId `json:"application_id"`
 	DocumentId    externalRef0.Id            `json:"document_id"`
@@ -3216,6 +3516,9 @@ type StrictServerInterface interface {
 	// AddApplicationDocument Приложить демо-документ
 	// (POST /client/applications/{application_id}/documents)
 	AddApplicationDocument(ctx context.Context, request AddApplicationDocumentRequestObject) (AddApplicationDocumentResponseObject, error)
+	// GetApplicationDocumentAnalysis Получить результат формальной проверки текущего документа
+	// (GET /client/applications/{application_id}/documents/{document_id}/analysis)
+	GetApplicationDocumentAnalysis(ctx context.Context, request GetApplicationDocumentAnalysisRequestObject) (GetApplicationDocumentAnalysisResponseObject, error)
 	// GetApplicationDocumentContent Скачать оригинал документа своей заявки
 	// (GET /client/applications/{application_id}/documents/{document_id}/content)
 	GetApplicationDocumentContent(ctx context.Context, request GetApplicationDocumentContentRequestObject) (GetApplicationDocumentContentResponseObject, error)
@@ -3252,6 +3555,9 @@ type StrictServerInterface interface {
 	// ClientHealth Liveness процесса
 	// (GET /healthz)
 	ClientHealth(ctx context.Context, request ClientHealthRequestObject) (ClientHealthResponseObject, error)
+	// GetInternalApplicationDocumentAnalysis Получить результат формальной проверки текущего документа
+	// (GET /internal/client/applications/{application_id}/documents/{document_id}/analysis)
+	GetInternalApplicationDocumentAnalysis(ctx context.Context, request GetInternalApplicationDocumentAnalysisRequestObject) (GetInternalApplicationDocumentAnalysisResponseObject, error)
 	// GetInternalApplicationDocumentContent Скачать оригинал документа, переданного в банк
 	// (GET /internal/client/applications/{application_id}/documents/{document_id}/content)
 	GetInternalApplicationDocumentContent(ctx context.Context, request GetInternalApplicationDocumentContentRequestObject) (GetInternalApplicationDocumentContentResponseObject, error)
@@ -3509,6 +3815,33 @@ func (sh *strictHandler) AddApplicationDocument(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AddApplicationDocumentResponseObject); ok {
 		if err := validResponse.VisitAddApplicationDocumentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetApplicationDocumentAnalysis operation middleware
+func (sh *strictHandler) GetApplicationDocumentAnalysis(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id) {
+	var request GetApplicationDocumentAnalysisRequestObject
+
+	request.ApplicationId = applicationId
+	request.DocumentId = documentId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetApplicationDocumentAnalysis(ctx, request.(GetApplicationDocumentAnalysisRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetApplicationDocumentAnalysis")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetApplicationDocumentAnalysisResponseObject); ok {
+		if err := validResponse.VisitGetApplicationDocumentAnalysisResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -3859,6 +4192,33 @@ func (sh *strictHandler) ClientHealth(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ClientHealthResponseObject); ok {
 		if err := validResponse.VisitClientHealthResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetInternalApplicationDocumentAnalysis operation middleware
+func (sh *strictHandler) GetInternalApplicationDocumentAnalysis(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id) {
+	var request GetInternalApplicationDocumentAnalysisRequestObject
+
+	request.ApplicationId = applicationId
+	request.DocumentId = documentId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetInternalApplicationDocumentAnalysis(ctx, request.(GetInternalApplicationDocumentAnalysisRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetInternalApplicationDocumentAnalysis")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetInternalApplicationDocumentAnalysisResponseObject); ok {
+		if err := validResponse.VisitGetInternalApplicationDocumentAnalysisResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

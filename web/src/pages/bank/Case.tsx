@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { Link, useParams } from "react-router-dom";
-import { bankApi, isMock } from "../../api/http";
+import { bankApi, getSessionEpoch, isMock } from "../../api/http";
 import { ApiError, assertPage, call } from "../../api/problem";
 import type { AnalystDecisionRequest, BankCase, Candidate, CaseSummary, DocumentType, InfoField, Product } from "../../api/types";
+import type { DocumentRequestDraft } from "../../assistant/documentReviewRequest";
 import { CreditRecommendation } from "./CreditRecommendation";
 import { ClientCommunication } from "./ClientCommunication";
 import { MoneyInput, BoundedInput, TERM_INPUT_LIMIT } from "../../components/inputs";
 import { HelpPanel, analystModes } from "../../components/HelpPanel";
+import { FormGuidance, FormGuidanceScope, openFormStep } from "../../assistant/formGuidance";
 import { BankAssessmentPanel, type OfferBasis } from "./AssessmentPanel";
 import { BankPipeline } from "../../components/Pipeline";
 import { Select, Badge, Choices, Dl, ErrorNote, Field, Loading, useAction, useTitle } from "../../components/ui";
@@ -32,6 +34,7 @@ import { ScorePanel } from "./Score";
 import { productName, systemMessage } from "../../lib/presentation";
 import { BankCaseServicing } from "./LoanDecision";
 import { useBankPages } from "./useBankPages";
+import { BankCollection } from "../partner/BankCollection";
 import { CaseRequest } from "./CaseRequest";
 import { clientCommunication } from "../../lib/clientCommunication";
 import "./bank.css";
@@ -39,9 +42,17 @@ import "./bank.css";
 const automatic = new Set(["SUBMITTED", "VALIDATION", "ENRICHMENT", "SCORING", "DECISION", "OFFER_ACCEPTED", "SIGNING"]);
 const settled = new Set(["DISBURSED", "REJECTED", "CANCELLED", "EXPIRED"]);
 
+export function IntakePage() {
+  const { id } = useParams();
+  useTitle("Папка до подачи заявки");
+  return <div className="case-workspace"><Link to="/bank" className="back">Очередь</Link><h1>Папка до подачи заявки</h1>
+    {id && <BankCollection id={id} early />}</div>;
+}
+
 export function CasePage() {
   const { id = "" } = useParams();
-  return <CaseWorkspace key={id} id={id} />;
+  const { user } = useSession();
+  return <FormGuidanceScope key={JSON.stringify([id,getSessionEpoch(),user?.id,user?.role])}><CaseWorkspace id={id} /></FormGuidanceScope>;
 }
 
 function CaseWorkspace({ id }: { id: string }) {
@@ -50,8 +61,10 @@ function CaseWorkspace({ id }: { id: string }) {
   const [error, setError] = useState<unknown>(null);
   const [prefill, setPrefill] = useState<Prefill | null>(null);
   const [basis, setBasis] = useState<OfferBasis>(null);
+  const [documentDraft, setDocumentDraft] = useState<DocumentRequestDraft | null>(null);
 
   const apply = useCallback((next: BankCase) => {
+    setDocumentDraft(draft => draft && draft.version < next.version ? null : draft);
     // A slow poll answer must not roll back a newer case, e.g. the one a decision just returned.
     setCase((prev) => prev && (prev.version > next.version || (prev.version === next.version && prev.audit_version > next.audit_version)) ? prev : next);
   }, []);
@@ -105,7 +118,7 @@ function CaseWorkspace({ id }: { id: string }) {
               <Badge tone={clientStatusTone[communication.status]}>{clientStatusLabel[communication.status]}</Badge>
             </p>
           </section>
-          <Actions kase={kase} onUpdated={apply} reload={load} prefill={prefill} basis={basis} />
+          <Actions key={kase.version} documentDraft={documentDraft?.version === kase.version ? documentDraft : null} kase={kase} onUpdated={apply} reload={load} prefill={prefill} basis={basis} />
         </aside>
 
         <div className="case-main">
@@ -120,7 +133,7 @@ function CaseWorkspace({ id }: { id: string }) {
               onCandidate={(candidate) => setPrefill({ candidate, nonce: Date.now() })}
             />
           )}
-          <section className="panel">
+          <section className="panel" id="bank-risk">
             <h2>Оценка риска</h2>
             <ScorePanel score={kase.score} />
             {(kase.recommendation || (kase.triggered_rules && kase.triggered_rules.length > 0)) && (
@@ -188,12 +201,12 @@ function CaseWorkspace({ id }: { id: string }) {
             </div>
           </section>
 
-          <ClientCommunication application={kase.application} content={communication} />
+          <ClientCommunication kase={kase} content={communication} />
 
           <Audit id={kase.id} refreshKey={kase.audit_version} />
         </div>
       </div>
-      <CaseAssistant id={kase.id} version={kase.version} />
+      <CaseAssistant kase={kase} onAccessLost={() => { setDocumentDraft(null); setCase(null); void load(); }} onDraft={setDocumentDraft} />
     </div>
   );
 }
@@ -209,7 +222,8 @@ function isHelpBackdrop(event: MouseEvent<HTMLDialogElement>) {
   return event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom;
 }
 
-function CaseAssistant({ id, version }: { id: string; version: number }) {
+function CaseAssistant({ kase, onDraft, onAccessLost }: { onAccessLost: () => void; kase: BankCase; onDraft: (draft: DocumentRequestDraft) => void }) {
+  const { id, version } = kase;
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const [size, setSize] = useState<{ width: number; height: number }>();
@@ -275,7 +289,7 @@ function CaseAssistant({ id, version }: { id: string; version: number }) {
               <AssistantSummary key={version} id={id} />
             </div>
           ) : (
-            <HelpPanel applicationId={id} audience="analyst" modes={analystModes} dialog={{ open, onClose: close }} />
+            <HelpPanel applicationId={id} onAccessLost={onAccessLost} record={kase} onDocumentDraft={draft => { close(); onDraft(draft); }} audience="analyst" modes={analystModes} dialog={{ open, onClose: close }} />
           )}
         </div>
         <button type="button" className="case-help-resize" aria-label="Изменить размер окна" aria-describedby="case-help-resize-hint"
@@ -368,9 +382,9 @@ function Audit({ id, refreshKey }: { id: string; refreshKey: number }) {
 
 type Prefill = { candidate: Candidate; nonce: number };
 
-type FormProps = { kase: BankCase; onUpdated: (c: BankCase) => void; reload: () => Promise<void>; prefill: Prefill | null; basis: OfferBasis };
+type FormProps = { documentDraft: DocumentRequestDraft | null; kase: BankCase; onUpdated: (c: BankCase) => void; reload: () => Promise<void>; prefill: Prefill | null; basis: OfferBasis };
 
-function Actions({ kase, onUpdated, reload, prefill, basis }: FormProps) {
+function Actions({ documentDraft, kase, onUpdated, reload, prefill, basis }: FormProps) {
   const take = useAction();
   const takeIntent = useIntent();
   const canTake = kase.allowed_actions.includes("TAKE");
@@ -390,15 +404,16 @@ function Actions({ kase, onUpdated, reload, prefill, basis }: FormProps) {
     else void reload();
   }
 
-  if (canDecide) return <DecisionForm kase={kase} onUpdated={onUpdated} reload={reload} prefill={prefill} basis={basis} />;
+  if (canDecide) return <DecisionForm documentDraft={documentDraft} kase={kase} onUpdated={onUpdated} reload={reload} prefill={prefill} basis={basis} />;
   return (
     <div className="panel side-panel">
       <h2>Действия</h2>
       {canTake ? (
         <>
+          {take.busy && <FormGuidance steps={[{ text: "Дождитесь подтверждения назначения дела." }]} />}
           <p>Дело ждёт ручного решения. Возьмите его, чтобы другой аналитик не начал работу параллельно.</p>
           <ErrorNote error={take.error} />
-          <button type="button" className="btn btn-primary btn-block" disabled={take.busy} onClick={() => void takeCase()}>
+          <button type="button" id="help-target-take" className="btn btn-primary btn-block" disabled={take.busy} onClick={() => void takeCase()}>
             {take.busy ? "Назначаем…" : "Взять в работу"}
           </button>
         </>
@@ -437,12 +452,13 @@ function parsePercent(text: string): number | null {
   return m ? Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0")) : null;
 }
 
-function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
+function DecisionForm({ documentDraft, kase, onUpdated, reload, prefill, basis }: FormProps) {
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [appliedDocumentDraft, setAppliedDocumentDraft] = useState<DocumentRequestDraft | null>(null);
   const [products, setProducts] = useState<Product[] | null>(null);
   const [requirementIds, setRequirementIds] = useState<string[]>([]);
   const plan = kase.requirements_plan;
-  const requestable = (item: (NonNullable<BankCase["requirements_plan"]>)["items"][number]) => item.kind !== "DOCUMENT" || item.status === "MISSING";
+  const requestable = (item: (NonNullable<BankCase["requirements_plan"]>)["items"][number]) => item.kind !== "DOCUMENT" || item.status === "MISSING" || item.document_ids.length > 0;
   const selectedRequirements = plan?.items.filter((item) => requestable(item) && requirementIds.includes(item.id)).map((item) => item.id);
   const [terms, setTerms] = useState(() => initialTerms(kase));
   const [productsError, setProductsError] = useState<unknown>(null);
@@ -492,6 +508,18 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
     }
   }, [prefill?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => {
+    if (!documentDraft || documentDraft.applicationId !== kase.id || documentDraft.version !== kase.version) return;
+    setOutcome("REQUEST_INFO");
+    setMessage(previous => previous.includes(documentDraft.message) ? previous : [previous, documentDraft.message].filter(Boolean).join("\n"));
+    setRequirementIds(previous => [...new Set([...previous, ...documentDraft.requirementIds])]);
+    setDocs(previous => [...new Set([...previous, ...documentTypes.filter(type => documentDraft.documentTypes.includes(type))])]);
+    setAppliedDocumentDraft(documentDraft);
+  }, [documentDraft, kase.id, kase.version]);
+  useEffect(() => {
+    if (appliedDocumentDraft) openFormStep("d-msg");
+  }, [appliedDocumentDraft]);
+
   const calculatedOffer = !!basis || !isMock;
   const candidates = basis?.candidates ?? [];
   const picked = candidates.find((c) => c.candidate_id === candidateId) ?? null;
@@ -531,6 +559,7 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
   }
   if (outcome === "REQUEST_INFO") {
     if (!message.trim()) problems.push({ field: "d-msg", message: "Напишите клиенту, что нужно уточнить." });
+    else if ([...message].length > INFO_REQUEST_MESSAGE_MAX) problems.push({ field: "d-msg", message: `Сократите сообщение до ${INFO_REQUEST_MESSAGE_MAX} символов.` });
     if (selectedRequirements ? !selectedRequirements.length : !fields.length && !docs.length) {
       problems.push({ field: "d-requirements", message: "Отметьте хотя бы одно поле или документ." });
     }
@@ -592,6 +621,7 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
   }
 
   if (attempt) return <section className="panel side-panel" id="bank-decision">
+    <FormGuidance steps={[{ text: act.busy ? "Дождитесь подтверждения сохранения решения." : "Проверьте статус предыдущей отправки решения.", target: "bank-decision" }]} />
     <h2>Решение</h2>
     <p role="status">{act.busy ? "Сохраняем решение…" : "Банк не подтвердил получение решения. Можно повторить отправку с теми же данными."}</p>
     <ErrorNote error={act.error} />
@@ -610,6 +640,8 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
         void submit(e.currentTarget);
       }}
     >
+      <FormGuidance steps={!outcome ? [] : problems.length ? problems.map(p => ({ text: p.message, target: p.field }))
+        : [{ text: "Проверьте заполненное решение и подтвердите его отправку.", target: "decision-submit" }]} />
       <fieldset id="d-outcome" className="group" aria-describedby={fieldError("d-outcome") ? "d-outcome-note" : undefined}>
         <legend>
           <h2>Решение</h2>
@@ -705,6 +737,7 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
       {outcome === "REQUEST_INFO" && (
         <fieldset className="sub-form">
           <legend>Что запросить</legend>
+          {appliedDocumentDraft && appliedDocumentDraft.version !== kase.version && <p role="status">Дело обновилось после проверки документов. Сверьте черновик с актуальными вложениями.</p>}
           <Field label="Сообщение клиенту" htmlFor="d-msg" hint={`${[...message].length} из ${INFO_REQUEST_MESSAGE_MAX} символов`} error={fieldError("d-msg")}>
             <textarea
               id="d-msg"
@@ -713,7 +746,7 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
               value={message}
               required
               aria-invalid={!!fieldError("d-msg")}
-              onChange={(e) => setMessage(limitDecisionText(e.target.value, INFO_REQUEST_MESSAGE_MAX))}
+              onChange={(e) => setMessage([...message].length > INFO_REQUEST_MESSAGE_MAX ? e.target.value : limitDecisionText(e.target.value, INFO_REQUEST_MESSAGE_MAX))}
               placeholder="Пришлите, пожалуйста, выписку за последние 12 месяцев"
             />
           </Field>
@@ -733,7 +766,7 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
                   <span>
                     {r.label}
                     {r.period ? ` (${r.period.from} — ${r.period.to})` : ""}
-                    {r.status === "PROVIDED" && <em className="tag tag-ok">есть</em>}
+                    {r.status === "PROVIDED" && <em className="tag tag-ok">{r.kind === "DOCUMENT" && r.document_ids.length ? "есть · запросить замену" : "есть"}</em>}
                   </span>
                 </label>
               ))
@@ -770,7 +803,7 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
         <p className="note note-attention" role="status">Проверьте отмеченные поля.</p>
       )}
       <ErrorNote error={act.error} />
-      <button type="submit" className="btn btn-primary btn-block" disabled={act.busy}>
+      <button type="submit" id="decision-submit" className="btn btn-primary btn-block" disabled={act.busy}>
         {act.busy ? "Сохраняем…" : "Зафиксировать решение"}
       </button>
     </form>

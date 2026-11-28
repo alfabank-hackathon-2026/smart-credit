@@ -922,6 +922,23 @@ paths:
           content:
             application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/AgentCollectionTask}}
         default: {$ref: '#/components/responses/Error'}
+  /backoffice/partner-intakes:
+    get:
+      tags: [BankCollection]
+      operationId: listBankPartnerIntakes
+      summary: List handed-off folders awaiting formal application submission
+      x-required-role: ANALYST
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/Cursor
+        - $ref: ./common.yaml#/components/parameters/Limit
+      responses:
+        '200':
+          description: Early intake folders visible to the analyst.
+          headers:
+            Cache-Control: {required: true, schema: {type: string, const: no-store}}
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/BankPartnerIntakePage'}}
+        default: {$ref: '#/components/responses/Error'}
   /backoffice/applications/{application_id}/partner-collection:
     parameters:
       - {name: application_id, in: path, required: true, schema: {$ref: ./common.yaml#/components/schemas/Id}}
@@ -965,6 +982,19 @@ paths:
             application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/BankCollectionTask}}
         default: {$ref: '#/components/responses/Error'}
 components:
+  schemas:
+    BankPartnerIntakeItem:
+      type: object
+      required: [application_id, dossier_version]
+      properties:
+        application_id: {$ref: './common.yaml#/components/schemas/Id'}
+        dossier_version: {type: integer, format: int64, minimum: 1}
+    BankPartnerIntakePage:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/BankPartnerIntakeItem'}}
+        next_cursor: {type: string, minLength: 1}
   securitySchemes:
     BearerAuth:
       $ref: ./common.yaml#/components/securitySchemes/BearerAuth

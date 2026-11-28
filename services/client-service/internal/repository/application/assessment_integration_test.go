@@ -59,7 +59,7 @@ func TestAssessmentProjectionOrderingPrivacyAndHTTPIsolation(t *testing.T) {
 			org = uuid.New()
 		}
 		principal := assessmentPrincipal{model.Principal{OrgID: org, UserID: uuid.New(), Role: "CLIENT"}}
-		h := middleware.RequireClient(principal, assessmenthandler.New(f.db, "").Wrap(http.NotFoundHandler()))
+		h := middleware.RequireClient(principal, assessmenthandler.New(f.db, "", f.repo.GetHelp).Wrap(http.NotFoundHandler()))
 		for _, path := range []string{"assessment", "assessment-input", "help"} {
 			req := httptest.NewRequest("GET", "/client/applications/"+f.draft.ID.String()+"/"+path, nil)
 			req.Header.Set("Authorization", "Bearer synthetic")
@@ -83,3 +83,5 @@ func TestAssessmentProjectionOrderingPrivacyAndHTTPIsolation(t *testing.T) {
 		t.Fatal("status transition lost assessment")
 	}
 }
+
+func (v assessmentPrincipal) CheckCurrent(context.Context, string, model.Principal) error { return nil }

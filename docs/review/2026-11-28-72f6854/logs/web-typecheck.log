@@ -1,6 +1,0 @@
-Start 2026-11-28T09:00:20.867853+00:00 cwd /private/tmp/smart-web-review.HKye8y/web command npm run typecheck 
-
-> smart-credit-web@0.1.0 typecheck
-> tsc -b
-
-Finish 2026-11-28T09:00:48.115169+00:00 exit 0 elapsed_seconds 27.25

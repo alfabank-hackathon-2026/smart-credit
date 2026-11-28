@@ -3,7 +3,6 @@ package assistanthelp
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -78,7 +77,7 @@ func TestPythonGoParity(t *testing.T) {
 					}
 					p.Blocks = append(p.Blocks, block)
 				}
-				got, e = Render(&request, p, pb.ResponseSource_RESPONSE_SOURCE_MODEL, "fixture-model", pb.FallbackReason_FALLBACK_REASON_NONE, f.Now)
+				got, e = Render(&request, p, pb.ResponseSource_RESPONSE_SOURCE_MODEL, "qwen2.5:7b", pb.FallbackReason_FALLBACK_REASON_NONE, f.Now)
 			} else {
 				got, e = Fallback(&request, pb.FallbackReason(pb.FallbackReason_value["FALLBACK_REASON_"+f.Reason]), f.Now)
 			}
@@ -113,7 +112,7 @@ func TestHelpRejectsStalePostInferenceAndIncompatibleCatalog(t *testing.T) {
 	c := Context(v, pb.Audience_AUDIENCE_CLIENT, now)
 	body, _ := json.Marshal(SelectionRequest{ContextID: c.ContextId, SourceRevision: c.SourceRevision, CatalogVersion: CatalogVersion, Mode: "NEXT_STEP", Detail: "CONCISE"})
 	calls := 0
-	load := func(context.Context) (View, error) {
+	load := func(context.Context, HelpScope) (View, error) {
 		calls++
 		out := v
 		if calls == 2 {
@@ -123,20 +122,20 @@ func TestHelpRejectsStalePostInferenceAndIncompatibleCatalog(t *testing.T) {
 	}
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest(http.MethodPost, "/help", strings.NewReader(string(body)))
-	ServeHTTP(w, r, "", pb.Audience_AUDIENCE_CLIENT, load)
+	ServeHTTP(w, r, "", pb.Audience_AUDIENCE_CLIENT, allowTestRead, load)
 	if w.Code != 409 || !strings.Contains(w.Body.String(), "CONTEXT_STALE") {
 		t.Fatalf("stale result delivered: %d %s", w.Code, w.Body)
 	}
 	body = []byte(strings.ReplaceAll(string(body), CatalogVersion, "unknown-catalog"))
 	w = httptest.NewRecorder()
 	r = httptest.NewRequest(http.MethodPost, "/help", strings.NewReader(string(body)))
-	ServeHTTP(w, r, "", pb.Audience_AUDIENCE_CLIENT, func(context.Context) (View, error) { return v, nil })
+	ServeHTTP(w, r, "", pb.Audience_AUDIENCE_CLIENT, allowTestRead, func(context.Context, HelpScope) (View, error) { return v, nil })
 	if w.Code != 409 || !strings.Contains(w.Body.String(), "UNSUPPORTED_CATALOG_VERSION") {
 		t.Fatalf("unknown catalogue fallback: %d %s", w.Code, w.Body)
 	}
 	w = httptest.NewRecorder()
 	r = httptest.NewRequest(http.MethodGet, "/help", nil)
-	ServeHTTP(w, r, "", pb.Audience_AUDIENCE_CLIENT, func(context.Context) (View, error) { return View{}, errors.New("not owned") })
+	ServeHTTP(w, r, "", pb.Audience_AUDIENCE_CLIENT, allowTestRead, func(context.Context, HelpScope) (View, error) { return View{}, ErrNotVisible })
 	if w.Code != 404 {
 		t.Fatalf("unauthorized source status=%d", w.Code)
 	}

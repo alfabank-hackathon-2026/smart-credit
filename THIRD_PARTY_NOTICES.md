@@ -31,6 +31,10 @@
 | React, React DOM | 19.3.1 | MIT | UI |
 | React Router | 7.18.4 | MIT | маршруты ролей |
 | openapi-fetch | 0.17.0 | MIT | типизированные HTTP-вызовы |
+| PDF.js (pdfjs-dist) | 5.4.624 | Apache-2.0 | чтение PDF в браузере |
+| fflate | 0.8.3 | MIT | распаковка документов DOCX и XLSX |
+| Tesseract.js, tesseract.js-core | 7.0.0 | Apache-2.0 | локальное распознавание текста изображений |
+| @tesseract.js-data/rus и @tesseract.js-data/eng | 1.0.0 | MIT (npm-пакеты) | языковые данные для русского и английского текста |
 | Golos Text (Paratype), через @fontsource | 5.3.0 | SIL OFL 1.1 | основной шрифт, хранится в сборке |
 | Unbounded (NaN), через @fontsource | 5.3.0 | SIL OFL 1.1 | шрифт сумм и заголовков, хранится в сборке |
 | Vite, @vitejs/plugin-react | 8.3.5, 6.1.2 | MIT | сборка (только разработка) |
@@ -158,7 +162,7 @@ Buf в проекте не используется.
 | Проверки допуска: банкротство, арбитражные дела, исполнительные производства (ФССП) | Источники `BANKRUPTCY`, `ARBITRATION`, `ENFORCEMENT` в `GetAssessmentSources` | `pkg/assessment/demo.go` |
 | Связанные лица ООО (руководитель, владелец): банкротство и исполнительные производства | Источники с ролями `DIRECTOR`, `OWNER` | `pkg/assessment/demo.go` |
 | ГИР БО (бухгалтерская отчётность ООО за прошлый год) | Сведение `demo-girbo:<ИНН>`, закрывающее требование `BUSINESS_RESULT` | `pkg/assessment/demo.go` |
-| Банковские выписки и обороты по счёту | 12 месяцев синтетического денежного потока `demo-bank-ledger:<ИНН>`; загруженные клиентом файлы хранятся как демовложения (`is_mock=true`, SHA-256) без извлечения данных; парсер демо-формата TXT используется только в тестах | `pkg/assessment/demo.go`, `services/client-service`, `services/bank-service/internal/document/statement` |
+| Банковские выписки и обороты по счёту | Для кредитной оценки используются 12 месяцев синтетического денежного потока `demo-bank-ledger:<ИНН>`. В чате клиент и аналитик могут отдельно проверить содержимое вложений своей заявки и сверить выписки в браузере. | `pkg/assessment/demo.go`, `services/client-service`, `web/src/assistant` |
 | Электронная подпись договора | Кнопка «Подписать» отправляет событие `ContractSigned`; удостоверяющий центр и ЭП не используются | `services/client-service`, `services/bank-service/internal/repository/receive/signing.go` |
 | Выдача и обслуживание кредита | Демо-worker переводит дело в DISBURSED после проверок; SINGLE/линия, обеспечение, транши, ежедневные проценты и погашения ведутся во внутреннем учёте без платёжных систем | `services/bank-service/internal/repository/disbursement`, `services/bank-service/internal/domain/loan` |
 | Backend в браузере | Демо-режим web `VITE_API_MOCK=true` | `web/src/mock/` |

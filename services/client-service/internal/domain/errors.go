@@ -12,6 +12,7 @@ var (
 	ErrProductNotFound            = errors.New("product not found")
 	ErrApplicationNotFound        = errors.New("application not found")
 	ErrApplicationVersionConflict = errors.New("application version conflict")
+	ErrPartnerDraftHandedOff      = errors.New("partner draft handed off to bank")
 	ErrApplicationNotDraft        = errors.New("application is not a draft")
 	ErrInvalidApplicationPatch    = errors.New("invalid application patch")
 	ErrApplicationDocumentState   = errors.New("application does not accept documents")

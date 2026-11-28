@@ -12,6 +12,7 @@ import (
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/demodata"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/infra/password"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/model"
 )
 
 const (
@@ -112,22 +113,28 @@ func Run(ctx context.Context, db *pgxpool.Pool, credentials Credentials) ([]Acco
 	organizations := []organization{{orgID, organizationINN, "ООО «Северная пекарня»"}}
 	identities := []identity{
 		{
-			Account: Account{ID: uuid.MustParse(analystID), Email: "analyst@smart-credit.test", Role: "ANALYST"},
+			Account: Account{ID: uuid.MustParse(analystID), Email: "analyst@smart-credit.test", Role: model.RoleAnalyst},
 			name:    "Демо аналитик", secret: credentials.AnalystPassword,
 		},
 		{
-			Account: Account{ID: uuid.MustParse(adminID), Email: "admin@smart-credit.test", Role: "ADMIN"},
+			Account: Account{ID: uuid.MustParse(adminID), Email: "admin@smart-credit.test", Role: model.RoleAdmin},
 			name:    "Демо администратор", secret: credentials.AdminPassword,
 		},
 		{
-			Account: Account{ID: uuid.MustParse(clientID), Email: "client@smart-credit.test", Role: "CLIENT"},
+			Account: Account{ID: uuid.MustParse(clientID), Email: "client@smart-credit.test", Role: model.RoleClient},
 			name:    "Демо клиент", orgID: orgID, canSubmit: true, secret: credentials.ClientPassword,
 		},
 	}
 	if credentials.AgentPassword != "" {
 		identities = append(identities, identity{
-			Account: Account{ID: uuid.MustParse(agentID), Email: "agent@smart-credit.test", Role: "AGENT"},
+			Account: Account{ID: uuid.MustParse(agentID), Email: "agent@smart-credit.test", Role: model.RoleAgent},
 			name:    "Демо агент", secret: credentials.AgentPassword,
+		}, identity{
+			Account: Account{ID: uuid.MustParse("40000000-0000-4000-8000-000000000002"), Email: "colleague@smart-credit.test", Role: model.RoleAgent},
+			name:    "Коллега агента", secret: credentials.AgentPassword,
+		}, identity{
+			Account: Account{ID: uuid.MustParse("40000000-0000-4000-8000-000000000003"), Email: "other-agency@smart-credit.test", Role: model.RoleAgent},
+			name:    "Другое агентство", secret: credentials.AgentPassword,
 		})
 	}
 	clients := append([]personaClient(nil), personaClients...)
@@ -142,7 +149,7 @@ func Run(ctx context.Context, db *pgxpool.Pool, credentials Credentials) ([]Acco
 	for _, persona := range clients {
 		organizations = append(organizations, persona.org)
 		identities = append(identities, identity{
-			Account: Account{ID: uuid.MustParse(persona.userID), Email: persona.email, Role: "CLIENT"},
+			Account: Account{ID: uuid.MustParse(persona.userID), Email: persona.email, Role: model.RoleClient},
 			name:    persona.name, orgID: persona.org.id, canSubmit: true, secret: credentials.ClientPassword,
 		})
 	}

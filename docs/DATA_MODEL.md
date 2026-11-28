@@ -1,6 +1,6 @@
 # Модель данных
 
-Срез `5df6895` от 28 ноября 2026 года. Схемы построены по goose-миграциям: auth `00001–00003`, client-service `00001–00019`, bank-service `00001–00013`, agent-service `00001–00006`. Показаны ключи, статусы, версии, деньги и связи; полный список колонок и `CHECK` — в миграциях.
+Срез `824e1eb` от 28 ноября 2026 года; дополнения партнёрских таблиц приведены отдельным разделом ниже. Схемы построены по goose-миграциям: auth `00001–00003`, client-service `00001–00024`, bank-service `00001–00018`, agent-service `00001–00009`. Показаны ключи, статусы, версии, деньги и связи; полный список колонок и `CHECK` — в миграциях.
 
 Общие правила:
 
@@ -535,3 +535,23 @@ SQL view `agent_coin_milestones` разворачивает накопленны
 Миграции применяются в своей БД командами `make auth-db-up client-db-up bank-db-up agent-db-up`. Для старых demo volumes client migration 00017 восстанавливает кредитные колонки, которые могли отсутствовать из-за исторического совпадения номеров миграций; 00014 сохраняет legacy MIME, 00018 разрешает документы до создания заявки. Не заменяйте эти миграции ручной правкой goose history. Комментарии таблиц добавлены во все четыре схемы; [проверка](../scripts/quality/check_table_comments.sql) проверяет их наличие. Down-миграции S3/запросов документов могут отказать, если откат потеряет уже сохранённые данные.
 
 Client migration `00019_signature_offer.sql` добавляет `timeline_entries.offer_id` (FK на `offers`): новая оферта требует новой подписи клиента, исторические записи сохраняют NULL. Календарный согласованный график хранится в JSON `offers.credit_terms.payment_schedule`; отдельная SQL-миграция банка для его полей не требуется.
+
+
+## Дополнения партнёрского канала из main 824e1eb
+
+Схемы исходного сопровождения выше сохранены. Агентский runtime расширен
+`partner_prospects`, `partner_cases`, `partner_documents`, `partner_invitations`,
+`partner_commands` и группой `settlement_*` (получатель, членство, атрибуция,
+проводки, начисления, реестры и выплаты). Client-db добавляет
+`borrower_mandates`, `partner_applications`, `partner_collection_tasks`,
+`partner_delivered_documents`, `partner_link_failures`, `document_analysis_jobs`
+и `document_transmission_backfill`. Bank-db добавляет `partner_intakes`,
+`bank_partner_*`, `bank_product_history`, `bank_bonus_reservations`,
+`bank_money_transfers`, партнёрские inbox/outbox.
+
+Оригиналы, разрешения на передачу, SHA и результаты анализа хранятся у владельцев
+данных; приватные ответы клиента не становятся доступными агенту вместе со статусом
+готовности папки. Подробные инварианты — в миграциях agent `00007–00009`,
+client `00020–00024`, bank `00014–00018`, а сценарии — в
+[канале агента](agent-origination/README.md) и
+[расчётах](agent-origination/SETTLEMENT_HANDOFF.md).

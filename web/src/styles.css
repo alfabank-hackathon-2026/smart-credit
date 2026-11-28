@@ -3937,6 +3937,51 @@ fieldset.group > legend {
   margin-block-start: auto;
 }
 
+.helper-steps {
+  margin: 0;
+  padding-inline-start: 1.3em;
+}
+
+.helper-steps li + li {
+  margin-top: 0.45em;
+}
+
+.helper-steps:has(> :only-child) {
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+.document-review-answer {
+  display: grid;
+  gap: 0.7rem;
+  min-width: 0;
+}
+
+.document-review-answer ul {
+  margin: 0.25rem 0 0;
+  padding-inline-start: 1.3em;
+}
+
+.document-review-answer li + li {
+  margin-top: 0.3rem;
+}
+
+.document-review-answer summary {
+  cursor: pointer;
+}
+
+.helper-field-link {
+  color: var(--info);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+[data-assistant-focus] {
+  outline: 3px solid var(--info);
+  outline-offset: 3px;
+  scroll-margin-block: 5rem;
+}
+
 .helper-bubble {
   display: grid;
   justify-items: start;

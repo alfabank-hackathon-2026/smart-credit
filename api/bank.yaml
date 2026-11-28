@@ -122,6 +122,40 @@ paths:
           "$ref": "#/components/responses/Forbidden"
         '404':
           "$ref": "#/components/responses/NotFound"
+  "/backoffice/applications/{application_id}/documents/{document_id}/analysis":
+    get:
+      operationId: getCaseDocumentAnalysis
+      summary: Получить результат формальной проверки текущего документа
+      parameters:
+      - "$ref": "./common.yaml#/components/parameters/ApplicationId"
+      - name: document_id
+        in: path
+        required: true
+        schema:
+          "$ref": "./common.yaml#/components/schemas/Id"
+      responses:
+        '200':
+          description: Состояние анализа и доступные проверенные сведения.
+          content:
+            application/json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/DocumentAnalysis"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/Forbidden"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '502':
+          description: Cannot retrieve or validate the authorized result.
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/Problem"
+        '503':
+          "$ref": "#/components/responses/ServiceUnavailable"
   "/backoffice/applications/{application_id}/documents/{document_id}/content":
     get:
       tags:
@@ -299,6 +333,8 @@ paths:
           "$ref": "#/components/responses/Forbidden"
         '404':
           "$ref": "#/components/responses/NotFound"
+        '503':
+          "$ref": "#/components/responses/ServiceUnavailable"
 components:
   responses:
     ServiceUnavailable:

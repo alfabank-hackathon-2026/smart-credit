@@ -1,6 +1,7 @@
 import json
 import re
 import uuid
+import unicodedata
 from datetime import date, timezone
 
 from google.protobuf.json_format import MessageToDict
@@ -72,6 +73,8 @@ def has_primary_context(request) -> bool:
 
 
 def relevant_statement(item, request) -> bool:
+    if request.mode == help_pb2.HELP_MODE_NEXT_STEP and request.context.HasField("interface_context"):
+        return item.topic == help_pb2.STATEMENT_TOPIC_NEXT_STEP
     if request.mode != help_pb2.HELP_MODE_CASE_SUMMARY and request.mode != help_pb2.HELP_MODE_QUESTION and item.topic not in ALLOWED_TOPICS.get(request.mode, set()):
         return False
     if request.target_ids and item.target_id and item.target_id not in request.target_ids and request.mode in (help_pb2.HELP_MODE_REQUIREMENT, help_pb2.HELP_MODE_COMPARE_OPTIONS, help_pb2.HELP_MODE_CHANGES, help_pb2.HELP_MODE_ASSESSMENT):
@@ -221,7 +224,9 @@ def validate_request(request, catalog: dict, now) -> None:
     if any(key not in targets for key in request.target_ids):
         _fail("Unknown selected target")
     if request.mode == help_pb2.HELP_MODE_QUESTION:
-        if not 1 <= len(request.question) <= 1000:
+        if not request.question.strip() or len(request.question) > 1000 or any(
+            unicodedata.category(c) == "Cc" and c not in "\t\n\r" for c in request.question
+        ):
             _fail("Invalid question")
     elif request.question:
         _fail("Question only allowed in QUESTION mode")
@@ -237,7 +242,7 @@ def validate_request(request, catalog: dict, now) -> None:
         _fail("CASE_SUMMARY is analyst only")
 
 
-def validate_plan(plan: dict, request) -> None:
+def validate_plan(plan: dict, request, *, proposed=False) -> None:
     if not isinstance(plan, dict) or set(plan) != {"status", "blocks", "action_ids", "clarify_target_ids"}:
         raise PlanError("Invalid plan shape")
     if type(plan["status"]) is not str or plan["status"] not in STATUS:
@@ -264,12 +269,14 @@ def validate_plan(plan: dict, request) -> None:
             if not relevant_statement(statements[key], request):
                 raise PlanError("Unrelated statement")
             count += 1
-    if count > 18:
+    if count > (18 if proposed else 80):
         raise PlanError("Too many selections")
     if not isinstance(plan["action_ids"], list) or len(plan["action_ids"]) > 3 or any(type(key) is not str or key not in actions for key in plan["action_ids"]) or len(set(plan["action_ids"])) != len(plan["action_ids"]):
         raise PlanError("Invalid action IDs")
     if not isinstance(plan["clarify_target_ids"], list) or len(plan["clarify_target_ids"]) > 3 or any(type(key) is not str or key not in targets for key in plan["clarify_target_ids"]) or len(set(plan["clarify_target_ids"])) != len(plan["clarify_target_ids"]):
         raise PlanError("Invalid clarification targets")
+    if plan["status"] == "OUT_OF_SCOPE" and (count or plan["action_ids"] or plan["clarify_target_ids"]):
+        raise PlanError("Refusal must not invent fact support")
     if plan["status"] == "CLARIFY":
         if not plan["clarify_target_ids"]:
             raise PlanError("Missing clarification targets")

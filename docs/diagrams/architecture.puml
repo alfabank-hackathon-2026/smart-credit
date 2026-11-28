@@ -24,7 +24,7 @@ System_Boundary(sc, "Smart Credit / полный локальный demo") {
  ContainerDb(gdb, "agent_db", "PostgreSQL", "Назначения и этапы; без финансового досье")
  ContainerDb(bdb, "bank_db", "PostgreSQL", "Дела, кредиты, проводки и аудит")
  ContainerDb(s3, "MinIO / S3", "Приватный bucket", "Оригиналы документов; client-service — владелец")
- ContainerQueue(kafka, "Kafka KRaft", "4 топика", "client.events / bank.events / client.assistance.events / agent.events")
+ ContainerQueue(kafka, "Kafka KRaft", "10 топиков", "Заявки, кредиты, сопровождения и 6 партнёрских потоков")
  Container(bureau, "bureau-mocks", "Go / gRPC", "Синтетические источники")
  Container(scoring, "scoring", "Python / gRPC", "Baseline scorecard v1")
  Container(assistant, "assistant", "Python / gRPC", "Резюме, Help-чат, Guide")

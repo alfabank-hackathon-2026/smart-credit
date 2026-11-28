@@ -4,7 +4,7 @@
 Example:
   PYTHONPATH=proto/gen/python ml/assistant/.venv/bin/python scripts/assistant_help_eval.py
   PYTHONPATH=proto/gen/python ml/assistant/.venv/bin/python scripts/assistant_help_eval.py \
-      --target 127.0.0.1:50052 --concurrency 1,2,4,8 --requests-per-level 32 \
+      --target unix:/run/smart-credit-assistant/client/rpc.sock --role client --concurrency 1,2,4,8 --requests-per-level 32 \
       --output /tmp/assistant-evaluation.json
 
 The unary Help RPC cannot expose first-fragment latency. This client measures RPC
@@ -90,9 +90,11 @@ def source_category(response, request):
         return "template"
     if response.source != pb.RESPONSE_SOURCE_MODEL:
         return "unknown"
-    if response.prompt_version == "help-plan-v1":
+    if response.model_version != "qwen2.5:7b":
+        return "unverified_model"
+    if response.prompt_version == "help-plan-v2":
         return "model_fact_selection"
-    if response.prompt_version != "help-compose-v1" or not response.model_version:
+    if response.prompt_version != "help-compose-v2" or not response.model_version:
         return "unverified_model"
     prose = [item.text.strip() for block in response.blocks for item in block.items
              if not item.statement_id and item.text.strip()]
@@ -192,6 +194,20 @@ def timing_metadata(call):
     return result
 
 
+USAGE_FIELDS = ("model_calls", "prompt_tokens", "completion_tokens", "prompt_token_samples",
+                "completion_token_samples", "prompt_tokens_observed", "completion_tokens_observed")
+
+
+def usage_metadata(call):
+    metadata = dict(call.trailing_metadata() or ())
+    usage = {}
+    for name in USAGE_FIELDS:
+        raw = metadata.get("assistant-" + name.replace("_", "-"))
+        if isinstance(raw, str) and re.fullmatch(r"[0-9]{1,15}", raw):
+            usage[name] = int(raw)
+    return usage
+
+
 def validation_metadata(call):
     code = dict(call.trailing_metadata() or ()).get("assistant-validation-error")
     allowed = {"UNSUPPORTED_COMPLETED_ACTION","REFUSAL_WITH_CITATIONS","CONTRADICTORY_DECISION_PERMISSION", "CONTRADICTORY_PURCHASE_STAGING", "IMPLEMENTATION_DETAILS","UNSUPPORTED_PURPOSE","UNSUPPORTED_NOTIFICATION","FINANCIAL_FIELD_MISMATCH","UNGROUNDED_VOCABULARY","UNGROUNDED_NUMBER","UNGROUNDED_ASSERTION","UNKNOWN_BUTTON","UNAVAILABLE_COMMAND","MISSING_CITATIONS","INVALID_CITATIONS","UNSUPPORTED_PRODUCT","NON_CANONICAL_FINANCIAL_TERMS","MISSING_OPTION","ANSWER_TOO_LONG","INVALID_TEXT","CONTEXT_TOO_LARGE","OTHER"}
@@ -216,7 +232,7 @@ def invoke(stub, case, timeout, catalog_version=None):
             fallback_reason = "UNKNOWN"
         record.update(rpc_status="OK", source=source_category(response, request),
                       fallback_reason=fallback_reason,
-                      timings_ms=timing_metadata(call), validation_error=validation_metadata(call))
+                      usage=usage_metadata(call), timings_ms=timing_metadata(call), validation_error=validation_metadata(call))
         record["issues"] = check_response(case, request, response)
         if fallback_reason == "UNKNOWN":
             record["issues"].append("unknown_fallback_reason")
@@ -224,7 +240,7 @@ def invoke(stub, case, timeout, catalog_version=None):
             record["issues"].append("expected_rejection_missing")
     except grpc.RpcError as error:
         status = error.code().name
-        record.update(rpc_status=status, timings_ms=timing_metadata(error), validation_error=validation_metadata(error), source="rpc_rejection" if status in
+        record.update(rpc_status=status, usage=usage_metadata(error), timings_ms=timing_metadata(error), validation_error=validation_metadata(error), source="rpc_rejection" if status in
                       ("INVALID_ARGUMENT", "FAILED_PRECONDITION", "PERMISSION_DENIED", "UNAUTHENTICATED") else "rpc_error")
         record["issues"] = [] if status == expected_rpc else ["unexpected_rpc_status"]
         # Never expose details(), debug_error_string(), question, or generated prose.
@@ -267,7 +283,13 @@ def summarize(records, seconds, *, grouped=True):
     for key in (k.replace("-", "_") for k in TIMING_KEYS):
         values = [r["timings_ms"][key] for r in records if key in r["timings_ms"]]
         timings[key] = {"samples": len(values), "percentiles": percentiles(values)}
+    usage = {}
+    for field in USAGE_FIELDS:
+        measured = [r["usage"][field] for r in records if field in r.get("usage", {})]
+        usage[field] = {"measured_requests": len(measured), "observed_sum": sum(measured) if measured else None,
+                        "total": sum(measured) if total and len(measured) == total else None}
     summary = {
+        "usage": usage,
         "requests": total, "quality_passed": passed, "quality_failed": total - passed,
         "quality_pass_fraction": passed / total if total else None,
         "model_prose_fraction": sum(r["source"] == "model_prose" for r in records) / total if total else None,
@@ -299,6 +321,7 @@ def summarize(records, seconds, *, grouped=True):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", help="Explicit gRPC endpoint; omitted means offline fixture validation")
+    parser.add_argument("--role", choices=("client", "analyst"), help="Evaluate the audience authorized on this socket")
     parser.add_argument("--fixtures", type=Path, default=DEFAULT_FIXTURES)
     parser.add_argument("--catalog-version", help="Override fixture catalog for the server being evaluated")
     parser.add_argument("--concurrency", default="1,2,4,8")
@@ -318,6 +341,10 @@ def main(argv=None):
         if not math.isfinite(args.timeout) or not 0 < args.timeout <= 90:
             raise ValueError("timeout must be >0 and <=90 seconds")
         cases = load_cases(args.fixtures)
+        if args.role:
+            cases = [case for case in cases if case["role"] == args.role]
+            if not cases:
+                raise ValueError("No scenarios for the selected role")
         if args.case_id:
             if not set(args.case_id) <= {case["id"] for case in cases}:
                 raise ValueError("Unknown scenario selection")

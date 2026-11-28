@@ -56,7 +56,7 @@ func TestV2NullableFinancialsAndIdentity(t *testing.T) {
 }
 
 func TestProfileMigrationPreservesLegacyAndRejectsLossyDown(t *testing.T) {
-	db := testutil.Postgres(t)
+	db := testutil.PostgresThrough(t, "00002_profile_requirements.sql")
 	migration, err := os.ReadFile("../../../migrations/00002_profile_requirements.sql")
 	if err != nil {
 		t.Fatal(err)

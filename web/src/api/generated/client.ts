@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/internal/client/applications/{application_id}/documents/{document_id}/analysis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Получить результат формальной проверки текущего документа */
+        get: operations["getInternalApplicationDocumentAnalysis"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/internal/client/applications/{application_id}/documents/{document_id}/content": {
         parameters: {
             query?: never;
@@ -16,6 +33,23 @@ export interface paths {
          * @description PDF выдаётся с application/pdf и безопасным Content-Disposition inline; download=true переключает на attachment. Исторические форматы сохранены. Требует Bearer JWT с ролью ANALYST или ADMIN. Документ должен принадлежать указанной заявке. До подачи доступ открывается только для конкретного файла из подтверждённой передачи PartnerIntakeSubmitted или ответа CollectionAnswered этой организации и заявки. Иначе требуется submitted_at и статус после DRAFT. Возвращает исходные байты с Content-Type формата файла, без storage_key. Отсутствующий документ, несовпадающая заявка, файл вне разрешённого пакета или отсутствующий объект возвращают 404 DOCUMENT_NOT_FOUND.
          */
         get: operations["getInternalApplicationDocumentContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/client/applications/{application_id}/documents/{document_id}/analysis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Получить результат формальной проверки текущего документа */
+        get: operations["getApplicationDocumentAnalysis"];
         put?: never;
         post?: never;
         delete?: never;
@@ -422,6 +456,36 @@ export interface components {
         };
         /** Format: uuid */
         Id: string;
+        DocumentAnalysisField: {
+            key: string;
+            label: string;
+            value: string;
+            source: string;
+            raw?: string;
+        };
+        DocumentAnalysisCheck: {
+            code: string;
+            label: string;
+            /** @enum {string} */
+            status: "passed" | "issue" | "unknown";
+            message: string;
+            source?: string;
+        };
+        DocumentAnalysis: {
+            document_id: components["schemas"]["Id"];
+            sha256: string;
+            /** @enum {string} */
+            state: "not_analyzed" | "queued" | "processing" | "ready" | "partial" | "needs_review" | "failed";
+            /** Format: int64 */
+            revision: number;
+            profile_version: string;
+            format?: string;
+            /** Format: date-time */
+            completed_at?: string;
+            error_code?: string;
+            fields: components["schemas"]["DocumentAnalysisField"][];
+            checks: components["schemas"]["DocumentAnalysisCheck"][];
+        };
         Problem: {
             /**
              * Format: uri-reference
@@ -750,6 +814,34 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getInternalApplicationDocumentAnalysis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: components["parameters"]["ApplicationId"];
+                document_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Состояние анализа и доступные проверенные сведения. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentAnalysis"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
     getInternalApplicationDocumentContent: {
         parameters: {
             query?: {
@@ -791,6 +883,34 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getApplicationDocumentAnalysis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: components["parameters"]["ApplicationId"];
+                document_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Состояние анализа и доступные проверенные сведения. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentAnalysis"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };

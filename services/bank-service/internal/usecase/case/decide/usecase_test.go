@@ -110,60 +110,51 @@ func (s *decisionTransactionStub) WithinTransaction(ctx context.Context, fn func
 }
 
 type explanationStub struct {
-	facts  Facts
-	text   string
-	err    error
-	called bool
-	inTx   *decisionTransactionStub
+	outcome string
+	inTx    *decisionTransactionStub
+	result  bool
+	err     error
 }
 
-func (s *explanationStub) Explain(_ context.Context, facts Facts) (string, error) {
+func (s *explanationStub) Empathetic(_ context.Context, outcome string) (bool, error) {
 	if s.inTx.active {
-		return "", errors.New("assistant called inside transaction")
+		return false, errors.New("assistant called inside transaction")
 	}
-	s.called = true
-	s.facts = facts
-	return s.text, s.err
+	s.outcome = outcome
+	return s.result, s.err
 }
 
-func TestExecuteExplainsOutsideTransactionAndKeepsFallback(t *testing.T) {
-	for _, tt := range []struct {
-		name     string
-		text     string
-		err      error
-		ready    bool
-		expected string
-		called   bool
+func TestExecuteControlsPublicReasonAndDecisionStyle(t *testing.T) {
+	for _, tc := range []struct {
+		outcome            string
+		ready, style, want bool
+		err                error
 	}{
-		{name: "assistant", text: "  Текст клиенту.  ", ready: true, expected: "Текст клиенту.", called: true},
-		{name: "unavailable", err: errors.New("unavailable"), ready: true, called: true},
-		{name: "empty", text: "   ", ready: true, called: true},
-		{name: "oversized", text: strings.Repeat("а", 1001), ready: true, called: true},
-		{name: "NUL is not stored as an explanation", text: "Пояснение\x00", ready: true, called: true},
-		{name: "invalid or replay", text: "Текст", ready: false},
+		{"COUNTER", true, true, false, nil},
+		{"REJECT", true, true, true, nil},
+		{"REJECT", true, true, false, errors.New("unavailable")},
+		{"REJECT", false, true, false, nil},
 	} {
-		t.Run(tt.name, func(t *testing.T) {
-			repo := &decisionRepositoryStub{preview: Preview{RequestedProductName: "Оборотный кредит", OfferedProductName: "Гибкий кредит"}, ready: tt.ready}
-			tx := &decisionTransactionStub{}
-			assistant := &explanationStub{text: tt.text, err: tt.err, inTx: tx}
-			input := Input{
-				CaseID: uuid.New(), AnalystID: uuid.New(), IdempotencyKey: uuid.New(), ExpectedVersion: 1,
-				Outcome: "COUNTER", Comment: "Внутренний комментарий", PublicReason: "Предлагаем другие условия.",
-				Offer: &Offer{ProductID: uuid.New(), AmountKopecks: 100000000, TermMonths: 12, RateBPS: 1600},
-			}
-			if _, err := New(repo, tx, assistant).Execute(context.Background(), input); err != nil {
-				t.Fatal(err)
-			}
-			if assistant.called != tt.called || repo.input.ClientText != tt.expected {
-				t.Fatalf("called=%t, client text=%q", assistant.called, repo.input.ClientText)
-			}
-			if tt.called && (assistant.facts.ApplicationID != input.CaseID.String() || assistant.facts.Outcome != "COUNTER" ||
-				assistant.facts.ProductName != "Оборотный кредит" || assistant.facts.PublicReason != input.PublicReason ||
-				assistant.facts.Offer == nil || assistant.facts.Offer.ProductName != "Гибкий кредит" ||
-				assistant.facts.Offer.AmountKopecks != input.Offer.AmountKopecks) {
-				t.Fatalf("assistant facts = %+v", assistant.facts)
-			}
-		})
+		repo := &decisionRepositoryStub{ready: tc.ready}
+		tx := &decisionTransactionStub{}
+		assistant := &explanationStub{inTx: tx, result: tc.style, err: tc.err}
+		input := Input{CaseID: uuid.New(), AnalystID: uuid.New(), IdempotencyKey: uuid.New(), ExpectedVersion: 1, Outcome: tc.outcome, Comment: "Внутренний комментарий", PublicReason: "Предлагаем другие условия."}
+		if input.Outcome == "COUNTER" {
+			input.Offer = &Offer{ProductID: uuid.New(), AmountKopecks: 100000000, TermMonths: 12, RateBPS: 1600}
+		}
+		if _, err := New(repo, tx, assistant).Execute(t.Context(), input); err != nil {
+			t.Fatal(err)
+		}
+		if !repo.input.RenderExplanation || repo.input.Empathetic != tc.want || (assistant.outcome != "") != tc.ready {
+			t.Fatal("incorrect style or route")
+		}
+		text := Explanation(repo.input, "Гибкий кредит")
+		if !strings.Contains(text, input.PublicReason) || strings.Contains(text, input.Comment) || strings.Contains(text, "К сожалению") != tc.want {
+			t.Fatal(text)
+		}
+		if input.Outcome == "COUNTER" && (!strings.Contains(text, "Гибкий кредит") || !strings.Contains(text, "16,00%") || !strings.Contains(text, "1000000,00 ₽")) {
+			t.Fatal(text)
+		}
 	}
 }
 
@@ -179,7 +170,7 @@ func TestExecuteApproveHasTextWithoutAssistant(t *testing.T) {
 	if err != nil || got.ID != input.CaseID || got.Version != input.ExpectedVersion+1 {
 		t.Fatalf("case = %+v, err = %v", got, err)
 	}
-	if repo.prepared || repo.input.ClientText != "По вашей заявке принято решение об одобрении." {
+	if repo.prepared || !repo.input.RenderExplanation || !strings.Contains(Explanation(repo.input, ""), "решение об одобрении") {
 		t.Fatalf("prepared=%t client text=%q", repo.prepared, repo.input.ClientText)
 	}
 }

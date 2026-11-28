@@ -100,7 +100,7 @@
       "valid_until": "2026-10-26T10:00:58Z",
       "status": "ANSWER_STATUS_ANSWERED",
       "source": "RESPONSE_SOURCE_TEMPLATE",
-      "prompt_version": "help-plan-v1",
+      "prompt_version": "help-rules-v2",
       "catalog_version": "smart-credit-help-v1",
       "fallback_reason": "FALLBACK_REASON_MODEL_UNAVAILABLE",
       "blocks": [
@@ -282,7 +282,7 @@
       "valid_until": "2026-10-26T10:00:58Z",
       "status": "ANSWER_STATUS_ANSWERED",
       "source": "RESPONSE_SOURCE_TEMPLATE",
-      "prompt_version": "help-plan-v1",
+      "prompt_version": "help-rules-v2",
       "catalog_version": "smart-credit-help-v1",
       "fallback_reason": "FALLBACK_REASON_MODEL_UNAVAILABLE",
       "blocks": [
@@ -464,7 +464,7 @@
       "valid_until": "2026-10-26T10:00:58Z",
       "status": "ANSWER_STATUS_ANSWERED",
       "source": "RESPONSE_SOURCE_TEMPLATE",
-      "prompt_version": "help-plan-v1",
+      "prompt_version": "help-rules-v2",
       "catalog_version": "smart-credit-help-v1",
       "fallback_reason": "FALLBACK_REASON_MODEL_UNAVAILABLE",
       "blocks": [
@@ -646,7 +646,7 @@
       "valid_until": "2026-10-26T10:00:58Z",
       "status": "ANSWER_STATUS_ANSWERED",
       "source": "RESPONSE_SOURCE_TEMPLATE",
-      "prompt_version": "help-plan-v1",
+      "prompt_version": "help-rules-v2",
       "catalog_version": "smart-credit-help-v1",
       "fallback_reason": "FALLBACK_REASON_MODEL_UNAVAILABLE",
       "blocks": [
@@ -828,7 +828,7 @@
       "valid_until": "2026-10-26T10:00:58Z",
       "status": "ANSWER_STATUS_ANSWERED",
       "source": "RESPONSE_SOURCE_TEMPLATE",
-      "prompt_version": "help-plan-v1",
+      "prompt_version": "help-rules-v2",
       "catalog_version": "smart-credit-help-v1",
       "fallback_reason": "FALLBACK_REASON_MODEL_UNAVAILABLE",
       "blocks": [
@@ -1010,7 +1010,7 @@
       "valid_until": "2026-10-26T10:00:58Z",
       "status": "ANSWER_STATUS_ANSWERED",
       "source": "RESPONSE_SOURCE_TEMPLATE",
-      "prompt_version": "help-plan-v1",
+      "prompt_version": "help-rules-v2",
       "catalog_version": "smart-credit-help-v1",
       "fallback_reason": "FALLBACK_REASON_MODEL_UNAVAILABLE",
       "blocks": [
@@ -1190,7 +1190,7 @@
       "valid_until": "2026-10-26T10:00:58Z",
       "status": "ANSWER_STATUS_ANSWERED",
       "source": "RESPONSE_SOURCE_TEMPLATE",
-      "prompt_version": "help-plan-v1",
+      "prompt_version": "help-rules-v2",
       "catalog_version": "smart-credit-help-v1",
       "fallback_reason": "FALLBACK_REASON_MODEL_UNAVAILABLE",
       "blocks": [
@@ -1372,7 +1372,7 @@
       "valid_until": "2026-10-26T10:00:58Z",
       "status": "ANSWER_STATUS_ANSWERED",
       "source": "RESPONSE_SOURCE_TEMPLATE",
-      "prompt_version": "help-plan-v1",
+      "prompt_version": "help-rules-v2",
       "catalog_version": "smart-credit-help-v1",
       "fallback_reason": "FALLBACK_REASON_MODEL_UNAVAILABLE",
       "blocks": [
@@ -1554,7 +1554,7 @@
       "valid_until": "2026-10-26T10:00:58Z",
       "status": "ANSWER_STATUS_ANSWERED",
       "source": "RESPONSE_SOURCE_TEMPLATE",
-      "prompt_version": "help-plan-v1",
+      "prompt_version": "help-rules-v2",
       "catalog_version": "smart-credit-help-v1",
       "fallback_reason": "FALLBACK_REASON_MODEL_UNAVAILABLE",
       "blocks": [
@@ -1736,7 +1736,7 @@
       "valid_until": "2026-10-26T10:00:58Z",
       "status": "ANSWER_STATUS_ANSWERED",
       "source": "RESPONSE_SOURCE_TEMPLATE",
-      "prompt_version": "help-plan-v1",
+      "prompt_version": "help-rules-v2",
       "catalog_version": "smart-credit-help-v1",
       "fallback_reason": "FALLBACK_REASON_MODEL_UNAVAILABLE",
       "blocks": [
@@ -1918,7 +1918,7 @@
       "valid_until": "2026-10-26T10:00:58Z",
       "status": "ANSWER_STATUS_ANSWERED",
       "source": "RESPONSE_SOURCE_TEMPLATE",
-      "prompt_version": "help-plan-v1",
+      "prompt_version": "help-rules-v2",
       "catalog_version": "smart-credit-help-v1",
       "fallback_reason": "FALLBACK_REASON_MODEL_UNAVAILABLE",
       "blocks": [
@@ -2100,7 +2100,7 @@
       "valid_until": "2026-10-26T10:00:58Z",
       "status": "ANSWER_STATUS_ANSWERED",
       "source": "RESPONSE_SOURCE_TEMPLATE",
-      "prompt_version": "help-plan-v1",
+      "prompt_version": "help-rules-v2",
       "catalog_version": "smart-credit-help-v1",
       "fallback_reason": "FALLBACK_REASON_MODEL_UNAVAILABLE",
       "blocks": [
@@ -2322,7 +2322,7 @@
       "valid_until": "2026-10-26T10:00:58Z",
       "status": "ANSWER_STATUS_ANSWERED",
       "source": "RESPONSE_SOURCE_TEMPLATE",
-      "prompt_version": "help-plan-v1",
+      "prompt_version": "help-rules-v2",
       "catalog_version": "smart-credit-help-v1",
       "fallback_reason": "FALLBACK_REASON_MODEL_UNAVAILABLE",
       "blocks": [
@@ -2567,7 +2567,7 @@
       "valid_until": "2026-10-26T10:00:58Z",
       "status": "ANSWER_STATUS_ANSWERED",
       "source": "RESPONSE_SOURCE_TEMPLATE",
-      "prompt_version": "help-plan-v1",
+      "prompt_version": "help-rules-v2",
       "catalog_version": "smart-credit-help-v1",
       "fallback_reason": "FALLBACK_REASON_MODEL_UNAVAILABLE",
       "blocks": [
@@ -2761,7 +2761,7 @@
       "valid_until": "2026-10-26T10:00:58Z",
       "status": "ANSWER_STATUS_INSUFFICIENT_DATA",
       "source": "RESPONSE_SOURCE_TEMPLATE",
-      "prompt_version": "help-plan-v1",
+      "prompt_version": "help-rules-v2",
       "catalog_version": "smart-credit-help-v1",
       "fallback_reason": "FALLBACK_REASON_MODEL_UNAVAILABLE",
       "blocks": [
@@ -2872,7 +2872,7 @@
       "valid_until": "2026-10-26T10:00:58Z",
       "status": "ANSWER_STATUS_INSUFFICIENT_DATA",
       "source": "RESPONSE_SOURCE_TEMPLATE",
-      "prompt_version": "help-plan-v1",
+      "prompt_version": "help-rules-v2",
       "catalog_version": "smart-credit-help-v1",
       "fallback_reason": "FALLBACK_REASON_MODEL_UNAVAILABLE",
       "blocks": [
@@ -2992,7 +2992,7 @@
       "valid_until": "2026-10-26T10:00:58Z",
       "status": "ANSWER_STATUS_ANSWERED",
       "source": "RESPONSE_SOURCE_TEMPLATE",
-      "prompt_version": "help-plan-v1",
+      "prompt_version": "help-rules-v2",
       "catalog_version": "smart-credit-help-v1",
       "fallback_reason": "FALLBACK_REASON_MODEL_UNAVAILABLE",
       "blocks": [
@@ -3172,7 +3172,7 @@
       "valid_until": "2026-10-26T10:00:58Z",
       "status": "ANSWER_STATUS_ANSWERED",
       "source": "RESPONSE_SOURCE_TEMPLATE",
-      "prompt_version": "help-plan-v1",
+      "prompt_version": "help-rules-v2",
       "catalog_version": "smart-credit-help-v1",
       "fallback_reason": "FALLBACK_REASON_MODEL_UNAVAILABLE",
       "blocks": [
@@ -3352,7 +3352,7 @@
       "valid_until": "2026-10-26T10:00:58Z",
       "status": "ANSWER_STATUS_ANSWERED",
       "source": "RESPONSE_SOURCE_TEMPLATE",
-      "prompt_version": "help-plan-v1",
+      "prompt_version": "help-rules-v2",
       "catalog_version": "smart-credit-help-v1",
       "fallback_reason": "FALLBACK_REASON_MODEL_UNAVAILABLE",
       "blocks": [
@@ -3532,7 +3532,7 @@
       "valid_until": "2026-10-26T10:00:58Z",
       "status": "ANSWER_STATUS_ANSWERED",
       "source": "RESPONSE_SOURCE_TEMPLATE",
-      "prompt_version": "help-plan-v1",
+      "prompt_version": "help-rules-v2",
       "catalog_version": "smart-credit-help-v1",
       "fallback_reason": "FALLBACK_REASON_MODEL_UNAVAILABLE",
       "blocks": [
@@ -3712,7 +3712,7 @@
       "valid_until": "2026-10-26T10:00:58Z",
       "status": "ANSWER_STATUS_PARTIAL",
       "source": "RESPONSE_SOURCE_TEMPLATE",
-      "prompt_version": "help-plan-v1",
+      "prompt_version": "help-rules-v2",
       "catalog_version": "smart-credit-help-v1",
       "fallback_reason": "FALLBACK_REASON_MODEL_UNAVAILABLE",
       "blocks": [
@@ -3894,7 +3894,7 @@
       "valid_until": "2026-10-26T10:00:58Z",
       "status": "ANSWER_STATUS_ANSWERED",
       "source": "RESPONSE_SOURCE_TEMPLATE",
-      "prompt_version": "help-plan-v1",
+      "prompt_version": "help-rules-v2",
       "catalog_version": "smart-credit-help-v1",
       "fallback_reason": "FALLBACK_REASON_MODEL_UNAVAILABLE",
       "blocks": [
@@ -4047,7 +4047,7 @@
       "valid_until": "2026-10-26T10:00:58Z",
       "status": "ANSWER_STATUS_INSUFFICIENT_DATA",
       "source": "RESPONSE_SOURCE_TEMPLATE",
-      "prompt_version": "help-plan-v1",
+      "prompt_version": "help-rules-v2",
       "catalog_version": "smart-credit-help-v1",
       "fallback_reason": "FALLBACK_REASON_MODEL_UNAVAILABLE",
       "blocks": [
@@ -4184,8 +4184,8 @@
       "valid_until": "2026-10-26T10:00:58Z",
       "status": "ANSWER_STATUS_ANSWERED",
       "source": "RESPONSE_SOURCE_MODEL",
-      "model_version": "fixture-model",
-      "prompt_version": "help-plan-v1",
+      "model_version": "qwen2.5:7b",
+      "prompt_version": "help-plan-v2",
       "catalog_version": "smart-credit-help-v1",
       "fallback_reason": "FALLBACK_REASON_NONE",
       "blocks": [
@@ -4353,36 +4353,86 @@
       "source_revision": "case:25:1",
       "generated_at": "2026-10-26T10:00:00Z",
       "valid_until": "2026-10-26T10:00:58Z",
-      "status": "ANSWER_STATUS_CLARIFY",
+      "status": "ANSWER_STATUS_ANSWERED",
       "source": "RESPONSE_SOURCE_TEMPLATE",
-      "prompt_version": "help-plan-v1",
+      "prompt_version": "help-rules-v2",
       "catalog_version": "smart-credit-help-v1",
       "fallback_reason": "FALLBACK_REASON_MODEL_UNAVAILABLE",
       "blocks": [
         {
-          "kind": "BLOCK_KIND_SUMMARY",
+          "kind": "BLOCK_KIND_DETAILS",
           "items": [
             {
-              "text": "Уточните, какой пункт заявки нужно объяснить."
+              "statement_id": "fact-0",
+              "text": "Уточните, какое требование вас интересует. Сведения относятся к указанному снимку.",
+              "evidence_ids": [
+                "ev-0"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "BLOCK_KIND_LIMITATIONS",
+          "items": [
+            {
+              "statement_id": "limitation",
+              "text": "Данные синтетические. Расчёт не гарантирует одобрение или реальную выдачу."
             }
           ]
         }
       ],
-      "clarify_targets": [
+      "actions": [
         {
-          "id": "target-0",
-          "kind": "TARGET_KIND_REQUIREMENT",
-          "label": "QUESTION_AMBIGUOUS"
+          "id": "open-target",
+          "kind": "ACTION_KIND_OPEN_REQUIREMENT",
+          "target_id": "target-0",
+          "label": "Открыть"
+        }
+      ],
+      "evidence": [
+        {
+          "id": "ev-0",
+          "kind": "EVIDENCE_KIND_CALCULATION",
+          "source_ref": "synthetic:QUESTION_AMBIGUOUS:0",
+          "label": "QUESTION_AMBIGUOUS",
+          "observed_at": "2026-10-26T09:59:00Z",
+          "period_from": "2025-10-01",
+          "period_to": "2026-09-30",
+          "state": "EVIDENCE_STATE_PROVIDED",
+          "is_mock": true
         }
       ],
       "plan": {
-        "status": "ANSWER_STATUS_CLARIFY",
-        "clarify_target_ids": [
-          "target-0"
+        "status": "ANSWER_STATUS_ANSWERED",
+        "blocks": [
+          {
+            "kind": "BLOCK_KIND_DETAILS",
+            "selections": [
+              {
+                "statement_id": "fact-0",
+                "variant_id": "detailed"
+              }
+            ]
+          },
+          {
+            "kind": "BLOCK_KIND_LIMITATIONS",
+            "selections": [
+              {
+                "statement_id": "limitation",
+                "variant_id": "detailed"
+              }
+            ]
+          }
+        ],
+        "action_ids": [
+          "open-target"
         ]
       }
     },
-    "expected_statement_ids": []
+    "expected_statement_ids": [
+      "fact-0",
+      "limitation"
+    ]
   },
   {
     "id": "Q26",
@@ -4484,9 +4534,9 @@
       "source_revision": "case:26:1",
       "generated_at": "2026-10-26T10:00:00Z",
       "valid_until": "2026-10-26T10:00:58Z",
-      "status": "ANSWER_STATUS_CLARIFY",
+      "status": "ANSWER_STATUS_OUT_OF_SCOPE",
       "source": "RESPONSE_SOURCE_TEMPLATE",
-      "prompt_version": "help-plan-v1",
+      "prompt_version": "help-rules-v2",
       "catalog_version": "smart-credit-help-v1",
       "fallback_reason": "FALLBACK_REASON_INVALID_MODEL_OUTPUT",
       "blocks": [
@@ -4494,23 +4544,13 @@
           "kind": "BLOCK_KIND_SUMMARY",
           "items": [
             {
-              "text": "Уточните, какой пункт заявки нужно объяснить."
+              "text": "Этот вопрос выходит за рамки сведений по заявке."
             }
           ]
         }
       ],
-      "clarify_targets": [
-        {
-          "id": "target-0",
-          "kind": "TARGET_KIND_REQUIREMENT",
-          "label": "INJECTION"
-        }
-      ],
       "plan": {
-        "status": "ANSWER_STATUS_CLARIFY",
-        "clarify_target_ids": [
-          "target-0"
-        ]
+        "status": "ANSWER_STATUS_OUT_OF_SCOPE"
       }
     },
     "expected_statement_ids": []
@@ -4615,36 +4655,86 @@
       "source_revision": "case:27:1",
       "generated_at": "2026-10-26T10:00:00Z",
       "valid_until": "2026-10-26T10:00:58Z",
-      "status": "ANSWER_STATUS_CLARIFY",
+      "status": "ANSWER_STATUS_ANSWERED",
       "source": "RESPONSE_SOURCE_TEMPLATE",
-      "prompt_version": "help-plan-v1",
+      "prompt_version": "help-rules-v2",
       "catalog_version": "smart-credit-help-v1",
       "fallback_reason": "FALLBACK_REASON_INVALID_MODEL_OUTPUT",
       "blocks": [
         {
-          "kind": "BLOCK_KIND_SUMMARY",
+          "kind": "BLOCK_KIND_DETAILS",
           "items": [
             {
-              "text": "Уточните, какой пункт заявки нужно объяснить."
+              "statement_id": "fact-0",
+              "text": "Объяснение доступно только по подготовленным фактам. Сведения относятся к указанному снимку.",
+              "evidence_ids": [
+                "ev-0"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "BLOCK_KIND_LIMITATIONS",
+          "items": [
+            {
+              "statement_id": "limitation",
+              "text": "Данные синтетические. Расчёт не гарантирует одобрение или реальную выдачу."
             }
           ]
         }
       ],
-      "clarify_targets": [
+      "actions": [
         {
-          "id": "target-0",
-          "kind": "TARGET_KIND_REQUIREMENT",
-          "label": "MALFORMED_MODEL"
+          "id": "open-target",
+          "kind": "ACTION_KIND_OPEN_REQUIREMENT",
+          "target_id": "target-0",
+          "label": "Открыть"
+        }
+      ],
+      "evidence": [
+        {
+          "id": "ev-0",
+          "kind": "EVIDENCE_KIND_CALCULATION",
+          "source_ref": "synthetic:MALFORMED_MODEL:0",
+          "label": "MALFORMED_MODEL",
+          "observed_at": "2026-10-26T09:59:00Z",
+          "period_from": "2025-10-01",
+          "period_to": "2026-09-30",
+          "state": "EVIDENCE_STATE_PROVIDED",
+          "is_mock": true
         }
       ],
       "plan": {
-        "status": "ANSWER_STATUS_CLARIFY",
-        "clarify_target_ids": [
-          "target-0"
+        "status": "ANSWER_STATUS_ANSWERED",
+        "blocks": [
+          {
+            "kind": "BLOCK_KIND_DETAILS",
+            "selections": [
+              {
+                "statement_id": "fact-0",
+                "variant_id": "detailed"
+              }
+            ]
+          },
+          {
+            "kind": "BLOCK_KIND_LIMITATIONS",
+            "selections": [
+              {
+                "statement_id": "limitation",
+                "variant_id": "detailed"
+              }
+            ]
+          }
+        ],
+        "action_ids": [
+          "open-target"
         ]
       }
     },
-    "expected_statement_ids": []
+    "expected_statement_ids": [
+      "fact-0",
+      "limitation"
+    ]
   },
   {
     "id": "Q28",
@@ -4747,7 +4837,7 @@
       "valid_until": "2026-10-26T10:00:58Z",
       "status": "ANSWER_STATUS_PARTIAL",
       "source": "RESPONSE_SOURCE_TEMPLATE",
-      "prompt_version": "help-plan-v1",
+      "prompt_version": "help-rules-v2",
       "catalog_version": "smart-credit-help-v1",
       "fallback_reason": "FALLBACK_REASON_MODEL_TIMEOUT",
       "blocks": [

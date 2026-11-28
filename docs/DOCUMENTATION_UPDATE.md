@@ -1,12 +1,12 @@
 # Обновление документации проекта
 
-Срез документации: `5df6895` от 28 ноября 2026 года. Сохранены прежние точки входа — корневой README, README сервисов, архитектура, модель данных, тестовые сценарии и PlantUML/SVG. Изменения этого прохода затрагивают документацию и описательные метаданные OpenAPI; бизнес-код, paths/schemas/security контрактов не меняются.
+Срез документации: `824e1eb` от 28 ноября 2026 года. Сохранены прежние точки входа — корневой README, README сервисов, архитектура, модель данных, тестовые сценарии и PlantUML/SVG. Изменения этого прохода затрагивают документацию и описательные метаданные OpenAPI; бизнес-код, paths/schemas/security контрактов не меняются.
 
 ## Откуда начинается проверка
 
 Последняя полная сверка README/диаграмм — `00ef1b6` (`docs: align READMEs with the current code and demo scenario`, 26 октября 2026 года). Ей предшествовала перерисовка PlantUML в `b828d5f`. Позднее `5b9ad11` точечно обновил gateway в `ARCHITECTURE.md`, а несколько feature-коммитов дополнили отдельные README; это не было полным проходом проекта.
 
-Диапазон `00ef1b6..5df6895` содержит **176 коммитов: 102 коммита с изменениями и 74 merge-коммита**. Совокупный diff — 1424 файлов. История сопоставлена с текущими сервисами, миграциями, HTTP/gRPC/event-контрактами, frontend, Compose/CI и проверочными скриптами. Ниже сохранён полный реестр коммитов, чтобы следующую сверку начинать с определённого среза. Сообщения приведены в исходном виде; merge-коммиты выделены отдельно, чтобы не считать одну feature дважды.
+Диапазон `00ef1b6..824e1eb` содержит **186 коммитов: 107 обычных и 79 merge-коммитов**. Совокупный diff — 1453 файлов. История сопоставлена с текущими сервисами, миграциями, HTTP/gRPC/event-контрактами, frontend, Compose/CI и проверочными скриптами. Ниже сохранён полный реестр коммитов, чтобы следующую сверку начинать с определённого среза. Сообщения приведены в исходном виде; merge-коммиты выделены отдельно, чтобы не считать одну feature дважды.
 
 ## Что изменилось и где описано
 
@@ -22,8 +22,8 @@
 | Assistant и web | Три live-кабинета, история и монеты, чат/ограниченная история, help-compose-v1 и повторная валидация фактов, Guide/покрытие покупки, бюджеты 60/70/90/95s, loan-term UI до 36 мес. | [Web](../web/README.md), [assistant](../ml/assistant/README.md), [runbook](ASSESSMENT_RUNBOOK.md). |
 | Телеметрия | OTLP traces/metrics/logs, Go/Python instrumentation, Kafka/SQL/workers/agent, Collector→Prometheus/Jaeger/Loki, Grafana dashboards/alerts, recovery при сбое экспортёра. | [Наблюдаемость](../deploy/observability/README.md). |
 | Нагрузка и качество | HTTP/gRPC/Kafka/credit journey, профили smoke/normal/step/spike/soak, отчёты и fault/recovery, UI browser CI. | [Q1](../scripts/quality/README.md), [сценарии проверок](TEST_SCENARIOS.md). |
-| Эксплуатация и CI | Pinned MinIO build, локальный `make all-test`, self-hosted deploy на push в main, проверка SHA перед deploy, server overlays/backup ограничения, комментарии таблиц и reconciliation старых migrations. | [Финальный сервер](../deploy/server/README.final.md), migration READMEs четырёх сервисов. |
-| Дополнения свежего main | Партнёрские контракты следующего этапа (без runtime), общий календарный график BANK-01, привязка подписи к оферте, 12 подписанных demo-профилей, реестр кредитов аналитика и локальный runner проверок. | [API](../api/README.md), [assessment](ASSESSMENT_V2.md), [профили](SERVICING_DEMO.md). |
+| Эксплуатация и CI | Pinned MinIO build, восстановленные сервисные CI workflow, self-hosted deploy после CI main, проверка SHA перед deploy, server overlays/backup ограничения, комментарии таблиц и reconciliation старых migrations. | [Финальный сервер](../deploy/server/README.final.md), migration READMEs четырёх сервисов. |
+| Дополнения свежего main | Реализованные партнёрские досье/приватные документы и рублёвые расчёты, общий календарный график BANK-01, привязка подписи к оферте, 12 подписанных demo-профилей, реестр кредитов аналитика и локальный runner проверок. | [API](../api/README.md), [assessment](ASSESSMENT_V2.md), [профили](SERVICING_DEMO.md). |
 
 ## Диаграммы
 
@@ -46,12 +46,14 @@
 
 - Все локальные ссылки, якоря и code fences изменённых Markdown проверены; `git diff --check` проходит.
 - PlantUML `1.2026.8` принимает все 18 исходников; SVG пересобраны. Повторная сборка во временный каталог совпала побайтно; новые схемы и общие карты просмотрены после растеризации.
-- Прочитаны все 15 OpenAPI/schema-файлов, разрешены 1519 локальных `$ref`. В пяти изменённых спецификациях различается только `info`; генерация TypeScript для них дала файлы, совпадающие с сохранёнными типами.
+- Прочитаны все 15 OpenAPI/schema-файлов, разрешены 1555 локальных `$ref`. В пяти изменённых спецификациях различается только `info`; генерация TypeScript для них дала файлы, совпадающие с сохранёнными типами.
 - `docker compose --env-file .env.example -f deploy/docker-compose.yml -f deploy/compose.agent-demo.yml -f deploy/compose.observability.yml config --quiet` проходит без чтения локального `.env` и без запуска стенда.
-- `python3 -B -m unittest discover -s deploy/server -p 'test_*.py' -v`: 12 тестов прошли.
+- `python3 -B -m unittest discover -s deploy/server -p 'test_*.py' -v`: на свежем main прошли 11 тестов.
 - После слияния main прошли `go test ./pkg/creditcalc ./pkg/assessment`: календарные графики и assessment согласованы с новой финансовой политикой.
 
-После обновления до свежего main `make all-test` был запущен, но полный прогон не завершился: Docker недоступен, а загрузка golangci-lint упёрлась в DNS/network среды. Нагрузка, настоящая модель, полный Docker E2E и удалённый стенд этим набором проверок не подтверждаются. Удаление старого `AGENT_ASSIGNMENT_INTEGRATION_PLAN.md` из main сохранено; актуальные ссылки ведут на workflow и тестовые сценарии.
+На предыдущем срезе `5df6895` был запущен `make all-test` (в новом main runner уже удалён откатом), но полный прогон не завершился: Docker недоступен, а загрузка golangci-lint упёрлась в DNS/network среды. Нагрузка, настоящая модель, полный Docker E2E и удалённый стенд этим набором проверок не подтверждаются. Удаление старого `AGENT_ASSIGNMENT_INTEGRATION_PLAN.md` из main сохранено; актуальные ссылки ведут на workflow и тестовые сценарии.
+
+После слияния `824e1eb` сохранены обновлённые архитектура, runbook и тестовые сценарии ветки документации; удалённые в main старые review-отчёты/логи не восстановлены. Конфигурация Grafana проверена по source: final включает observability, порт привязан к loopback, публичного маршрута нет. Фактический статус контейнера не подтверждён: SSH отказал на проверке неизвестного ключа хоста; доверие к ключу не менялось.
 
 ## Реестр обычных коммитов
 
@@ -156,14 +158,19 @@
 | `86c65e6` | 2026-11-28 | fix(web): hide internal scoring details and redesign analyst case attachments | `web` |
 | `1e0bd14` | 2026-11-28 | feat: define partner origination and settlement contracts | `Makefile`, `api`, `deploy/docker-compose.yml`, `docs`, `pkg` и др. |
 | `c6d44a1` | 2026-11-28 | fix: clear docs | `docs` |
+| `d245f08` | 2026-11-28 | feat(assistant): add grounded role-aware guidance and document review | `.env.example`, `Makefile`, `README.md`, `THIRD_PARTY_NOTICES.md`, `api` и др. |
+| `bdf5cf1` | 2026-11-28 | docs: remove retired project documentation and review artifacts | `docs` |
 | `592eaa5` | 2026-11-28 | fix(client): show company cards on applications under review | `web` |
 | `9251d31` | 2026-11-28 | feat(web): add a paginated loan registry for analysts | `web` |
 | `4c3ce03` | 2026-11-28 | chore(ci): move checks to make all-test and deploy on main pushes | `.github`, `Makefile`, `README.md`, `deploy/server`, `scripts/all_test.py` и др. |
+| `2c29c09` | 2026-11-28 | Revert "chore(ci): move checks to make all-test and deploy on main pushes" | `.github`, `Makefile`, `README.md`, `deploy/server`, `scripts/all_test.py` и др. |
+| `511f79d` | 2026-11-28 | feat: implement agency commission wallet and payouts | `deploy/nginx`, `pkg`, `scripts/partner_settlements_smoke.py`, `services/agent-service`, `services/bank-service` и др. |
+| `67dacaa` | 2026-11-28 | feat: integrate agent origination with private document collection and commission wallet | `.gitignore`, `Makefile`, `api`, `deploy/compose.agent-demo.yml`, `deploy/nginx` и др. |
 
 ## Merge-коммиты диапазона
 
 <details>
-<summary>Полный список слияний (74)</summary>
+<summary>Полный список слияний (79)</summary>
 
 | Коммит | Дата | Исходное сообщение |
 |---|---|---|
@@ -241,5 +248,10 @@
 | `0586194` | 2026-11-28 | Merge pull request #167 from alfabank-hackathon-2026/feat/agent-channel-contracts |
 | `cc36659` | 2026-11-28 | Merge pull request #168 from alfabank-hackathon-2026/frontend/client&analyst |
 | `5df6895` | 2026-11-28 | Merge pull request #169 from alfabank-hackathon-2026/codex/local-checks-deploy-only |
+| `9a21db0` | 2026-11-28 | Merge pull request #171 from alfabank-hackathon-2026/revert-169-codex/local-checks-deploy-only |
+| `ce0d34b` | 2026-11-28 | feat: implement agency commission wallet and payouts |
+| `debddb1` | 2026-11-28 | feat: integrate agent origination with private document collection an… |
+| `3ec4867` | 2026-11-28 | Merge remote-tracking branch 'origin/main' into frontend |
+| `824e1eb` | 2026-11-28 | Merge pull request #174 from alfabank-hackathon-2026/frontend |
 
 </details>

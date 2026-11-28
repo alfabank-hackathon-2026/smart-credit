@@ -48,6 +48,9 @@ services:
     restart: unless-stopped
 
   bank-service:
+    group_add: ["10001"]
+    volumes:
+      - assistant_bank_rpc:/run/smart-credit-assistant/bank:ro
     build:
       context: ..
       dockerfile: deploy/docker/go-service.Dockerfile
@@ -78,8 +81,9 @@ services:
       BANK_JWKS_URL: http://auth:8080/.well-known/jwks.json
       BANK_JWT_ISSUER: ${AUTH_JWT_ISSUER:-smart-credit-auth}
       BANK_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-smart-credit}
-      BANK_ASSISTANT_GRPC_ADDR: assistant:50052
+      BANK_ASSISTANT_GRPC_ADDR: unix:/run/smart-credit-assistant/bank/rpc.sock
       BANK_ASSISTANT_TIMEOUT: ${BANK_ASSISTANT_TIMEOUT:-70s}
+      ASSISTANT_ADVISOR_ENABLED: ${ASSISTANT_ADVISOR_ENABLED:-true}
       ASSISTANT_HELP_TIMEOUT: ${ASSISTANT_HELP_TIMEOUT:-70s}
       BANK_CLIENT_DOCUMENT_URL: http://client-service:8080
       BANK_CLIENT_DOCUMENT_TIMEOUT: ${BANK_CLIENT_DOCUMENT_TIMEOUT:-5s}
@@ -157,6 +161,7 @@ services:
     restart: unless-stopped
 
   client-service:
+    group_add: ["10001"]
     build:
       context: ..
       dockerfile: deploy/docker/go-service.Dockerfile
@@ -167,12 +172,14 @@ services:
       CLIENT_HTTP_ADDR: ":8080"
       CLIENT_DATABASE_URL: postgres://client_user:${CLIENT_DB_PASSWORD}@postgres:5432/client_db?sslmode=disable
       CLIENT_DOCUMENT_STORAGE_PATH: /var/lib/smart-credit/documents
+      CLIENT_DOCUMENT_ANALYSIS_MODE: ${CLIENT_DOCUMENT_ANALYSIS_MODE:-on}
       CLIENT_S3_ENDPOINT: ${CLIENT_S3_ENDPOINT:-http://minio:9000}
       CLIENT_S3_BUCKET: ${CLIENT_S3_BUCKET:-client-documents}
       CLIENT_S3_REGION: ${CLIENT_S3_REGION:-us-east-1}
       CLIENT_S3_ACCESS_KEY: ${CLIENT_S3_ACCESS_KEY:-client-local-demo}
       CLIENT_S3_SECRET_KEY: ${CLIENT_S3_SECRET_KEY:-client-local-demo-secret}
-      CLIENT_ASSISTANT_TARGET: assistant:50052
+      CLIENT_ASSISTANT_TARGET: unix:/run/smart-credit-assistant/client/rpc.sock
+      ASSISTANT_ADVISOR_ENABLED: ${ASSISTANT_ADVISOR_ENABLED:-true}
       ASSISTANT_HELP_TIMEOUT: ${ASSISTANT_HELP_TIMEOUT:-70s}
       CLIENT_KAFKA_BROKERS: kafka:19092
       CLIENT_KAFKA_CONSUMER_GROUP: client-service
@@ -211,6 +218,7 @@ services:
     ports:
       - "127.0.0.1:8083:8080"
     volumes:
+      - assistant_client_rpc:/run/smart-credit-assistant/client:ro
       - client_documents:/var/lib/smart-credit/documents
       - ../.data/agent-service/public:/etc/smart-credit/agent-service:ro
     healthcheck:
@@ -385,13 +393,15 @@ services:
     build:
       context: ..
       dockerfile: deploy/docker/assistant.Dockerfile
-    ports:
-      - "127.0.0.1:${ASSISTANT_PORT:-50052}:50052"
+    networks: [assistant_inference]
+    volumes:
+      - assistant_bank_rpc:/run/smart-credit-assistant/bank
+      - assistant_client_rpc:/run/smart-credit-assistant/client
     environment:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
-      ASSISTANT_ADDR: "0.0.0.0:50052"
+      ASSISTANT_INFERENCE_ORIGIN: ${ASSISTANT_INFERENCE_ORIGIN:-http://host.docker.internal:11434}
       ASSISTANT_GENERATION: ${ASSISTANT_GENERATION:-true}
-      ASSISTANT_CLIENT_GENERATION: ${ASSISTANT_CLIENT_GENERATION:-false}
+      ASSISTANT_GENERATION_ROUTES: ${ASSISTANT_GENERATION_ROUTES-compose,selector,finance-compose,finance-selector,guide,summary,style}
       OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:7b}
       LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
@@ -420,6 +430,8 @@ services:
     build:
       context: ..
       dockerfile: deploy/docker/web.Dockerfile
+      args:
+        VITE_ASSISTANT_ADVISOR_ENABLED: ${ASSISTANT_ADVISOR_ENABLED:-true}
     depends_on:
       client-gateway:
         condition: service_healthy
@@ -436,7 +448,12 @@ services:
       retries: 20
     restart: unless-stopped
 
+networks:
+  assistant_inference: {}
+
 volumes:
+  assistant_bank_rpc:
+  assistant_client_rpc:
   client_s3:
   postgres_data:
   client_documents:

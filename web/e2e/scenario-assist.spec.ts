@@ -38,7 +38,7 @@ test.describe("сценарий трёх ролей: сопровождение"
     await page.getByRole("button", { name: "Выйти" }).click();
     await expect(page).toHaveURL(/\/login/);
     await loginAs(page, DEMO.agent);
-    await page.locator('a[href^="/agent/"]').first().click();
+    await page.getByRole("region", { name: "Входящие назначения" }).getByRole("link", { name: DEMO.client }).click();
     await page.getByRole("button", { name: "Принять назначение" }).click();
 
     // Доступ открывается не сразу — кабинет опрашивает статус.

@@ -28,10 +28,12 @@ services:
     environment: *telemetry
     logging: *logging
   assistant:
+    networks: [assistant_inference, assistant_telemetry]
     environment: *telemetry
     logging: *logging
 
   otel-collector:
+    networks: [default, assistant_telemetry]
     image: otel/opentelemetry-collector-contrib:0.165.0
     command: ["--config=/etc/smart-credit/collector.yml"]
     volumes:
@@ -132,3 +134,7 @@ volumes:
   loki_data:
   jaeger_data:
   grafana_data:
+
+networks:
+  assistant_telemetry:
+    internal: true

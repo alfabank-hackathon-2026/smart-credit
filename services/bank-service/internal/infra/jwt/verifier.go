@@ -17,15 +17,19 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assistantauth"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/config"
 )
 
+var ErrUnavailable = errors.New("identity keys unavailable")
+
 var ErrInvalidToken = errors.New("invalid access token")
 
 type Principal struct {
-	UserID uuid.UUID
-	Role   string
+	Expires int64
+	UserID  uuid.UUID
+	Role    string
 }
 
 type Verifier struct {
@@ -109,7 +113,7 @@ func (v *Verifier) Verify(ctx context.Context, token string) (Principal, error) 
 	} else if c.OrgID != "" {
 		return Principal{}, ErrInvalidToken
 	}
-	return Principal{UserID: userID, Role: c.Role}, nil
+	return Principal{UserID: userID, Role: c.Role, Expires: c.Expires}, nil
 }
 
 func decode(part string, target any) error {
@@ -152,22 +156,22 @@ func (v *Verifier) key(ctx context.Context, kid string) (*rsa.PublicKey, error) 
 
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, v.url, nil)
 	if err != nil {
-		return nil, ErrInvalidToken
+		return nil, ErrUnavailable
 	}
 
 	response, err := v.client.Do(request)
 	if err != nil {
-		return nil, ErrInvalidToken
+		return nil, ErrUnavailable
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != http.StatusOK {
-		return nil, ErrInvalidToken
+		return nil, ErrUnavailable
 	}
 	const maxJWKSBytes = 1 << 20
 
 	data, err := io.ReadAll(io.LimitReader(response.Body, maxJWKSBytes+1))
 	if err != nil || len(data) > maxJWKSBytes {
-		return nil, ErrInvalidToken
+		return nil, ErrUnavailable
 	}
 	var document struct {
 		Keys []struct {
@@ -180,7 +184,7 @@ func (v *Verifier) key(ctx context.Context, kid string) (*rsa.PublicKey, error) 
 		} `json:"keys"`
 	}
 	if json.Unmarshal(data, &document) != nil {
-		return nil, ErrInvalidToken
+		return nil, ErrUnavailable
 	}
 
 	keys := make(map[string]*rsa.PublicKey)
@@ -205,4 +209,8 @@ func (v *Verifier) key(ctx context.Context, kid string) (*rsa.PublicKey, error) 
 		return key, nil
 	}
 	return nil, ErrInvalidToken
+}
+
+func (v *Verifier) CheckCurrent(ctx context.Context, token string, p Principal) error {
+	return assistantauth.Current(ctx, v.client, v.url, token, assistantauth.Identity{ID: p.UserID, Role: p.Role, Expires: p.Expires})
 }

@@ -4,7 +4,7 @@ import json
 import time
 from urllib.parse import urlsplit
 
-from .observability import first_model_token
+from .observability import first_model_token, note_model_usage
 
 
 def read_ollama_stream(request, timeout):
@@ -62,6 +62,7 @@ def read_ollama_stream(request, timeout):
                 pieces.append(piece)
                 if chunk.get("done") is True:
                     if chunk.get("done_reason") == "length":
+                        note_model_usage(chunk)
                         raise ValueError("Model generation truncated")
                     return {**chunk, "response":"".join(pieces)}
             raise ValueError("Too many stream chunks")

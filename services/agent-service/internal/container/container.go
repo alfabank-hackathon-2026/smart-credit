@@ -5,9 +5,13 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/partnerevents"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/partneridentity"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/partnerstream"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/client/clientservice"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/config"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/consumer/clientassistance"
@@ -18,6 +22,7 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/infra/postgres"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/infra/servicejwt"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/infra/transaction"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/origination"
 	activationrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/activation"
 	agentrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/agent"
 	assignmentrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/assignment"
@@ -26,6 +31,7 @@ import (
 	idempotencyrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/idempotency"
 	outboxrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/outbox"
 	processedrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/processed"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/settlement"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/usecase/assignment/activate"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/usecase/assignment/dispatch"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/usecase/assignment/expire"
@@ -39,6 +45,8 @@ import (
 )
 
 type Container struct {
+	PartnerEvents    *partnerevents.Relay
+	Partner          *partnerstream.Worker
 	DB               *pgxpool.Pool
 	ClientAssistance *clientassistance.Consumer
 	HTTPHandler      http.Handler
@@ -53,6 +61,14 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 	signer, err := servicejwt.New(cfg.ClientAccess.PrivateKeyPath, cfg.ClientAccess.KeyID, cfg.ClientAccess.Issuer)
 	if err != nil {
 		return nil, fmt.Errorf("create agent service identity: %w", err)
+	}
+	partnerVerifier, err := partneridentity.NewVerifier(cfg.PartnerClientPublicKeyPath, cfg.PartnerClientKeyID, "client-service", "agent-service", "partner-invitations")
+	if err != nil {
+		return nil, err
+	}
+	partnerSigner, err := partneridentity.NewSigner(cfg.ClientAccess.PrivateKeyPath, cfg.ClientAccess.KeyID, "agent-service", "client-service", "linked-case-access")
+	if err != nil {
+		return nil, err
 	}
 	access := clientservice.New(cfg.ClientAccess.BaseURL, cfg.ClientAccess.Timeout, signer)
 
@@ -71,7 +87,7 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 	for i := range brokers {
 		brokers[i] = strings.TrimSpace(brokers[i])
 	}
-	consumer, err := clientassistance.New(brokers, cfg.KafkaConsumerGroup, receiver)
+	consumer, err := clientassistance.New(brokers, cfg.KafkaConsumerGroup, origination.AssistanceReceiver{DB: db, Legacy: receiver})
 	if err != nil {
 		db.Close()
 
@@ -86,9 +102,41 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 		return nil, err
 	}
 
+	settlements := settlement.New(db)
+	if cfg.SettlementDemoNow != "" {
+		demoNow, err := time.Parse(time.RFC3339, cfg.SettlementDemoNow)
+		if err != nil {
+			publisher.Close()
+			consumer.Close()
+			db.Close()
+			return nil, err
+		}
+		settlements.Now = func() time.Time { return demoNow }
+	}
+	partnerRelay, err := partnerevents.New(db, brokers, cfg.KafkaConsumerGroup+"-settlements", []string{"partner.settlements.bank"}, settlements.Apply)
+	if err != nil {
+		publisher.Close()
+		consumer.Close()
+		db.Close()
+		return nil, err
+	}
+	origin := origination.New(db, partnerVerifier, partnerSigner, cfg.ClientAccess.BaseURL, settlements)
+	partnerWorker, err := partnerstream.New(db, brokers, cfg.KafkaConsumerGroup+"-origination", []string{"partner.origination.client"}, origin.Consume)
+	if err != nil {
+		partnerRelay.Close()
+		publisher.Close()
+		consumer.Close()
+		db.Close()
+		return nil, err
+	}
+	verifier := jwt.New(cfg.JWT)
+	handler := httpapi.New(db, consumer, cfg.ReadinessTimeout, verifier, read.New(assignments, access, cfg.ClientAccess.ReadTimeout), respond.New(transactions, requests, assignments, idempotencyrepository.New(db), events), coins.New(db), workflowhandler.New(read.New(assignments, access, cfg.ClientAccess.ReadTimeout), access))
+	handler = settlement.NewHandler(settlements, verifier).Wrap(handler)
 	return &Container{
-		DB:       db,
-		Dispatch: dispatchworker.New(dispatcher, cfg.Dispatch.PollInterval, cfg.Dispatch.OperationTimeout),
+		PartnerEvents: partnerRelay,
+		Partner:       partnerWorker,
+		DB:            db,
+		Dispatch:      dispatchworker.New(dispatcher, cfg.Dispatch.PollInterval, cfg.Dispatch.OperationTimeout),
 		Expiration: expirationworker.New(
 			expire.New(transactions, requests, assignments, events),
 			cfg.Expiration.PollInterval,
@@ -102,20 +150,13 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 		Outbox:           outboxworker.New(events, publisher, cfg.Outbox),
 		publisher:        publisher,
 		ClientAssistance: consumer,
-		HTTPHandler: httpapi.New(
-			db,
-			consumer,
-			cfg.ReadinessTimeout,
-			jwt.New(cfg.JWT),
-			read.New(assignments, access, cfg.ClientAccess.ReadTimeout),
-			respond.New(transactions, requests, assignments, idempotencyrepository.New(db), events),
-			coins.New(db),
-			workflowhandler.New(read.New(assignments, access, cfg.ClientAccess.ReadTimeout), access),
-		),
+		HTTPHandler:      origin.Wrap(handler, verifier),
 	}, nil
 }
 
 func (c *Container) Close() {
+	c.PartnerEvents.Close()
+	c.Partner.Close()
 	c.publisher.Close()
 	c.ClientAssistance.Close()
 	c.DB.Close()

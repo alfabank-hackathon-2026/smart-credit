@@ -20,6 +20,7 @@ go.work.sum
 .data/auth/
 .data/demo-agent-identity/
 .data/servicing-demo/
+.data/partner-loan-check/
 
 .idea/
 .vscode/

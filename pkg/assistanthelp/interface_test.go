@@ -73,7 +73,7 @@ func TestHelpObservationsCannotGrantActionsOrCrossRoleScreens(t *testing.T) {
 			}
 			raw, _ := json.Marshal(body)
 			w := httptest.NewRecorder()
-			ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/help", strings.NewReader(string(raw))), "", pb.Audience_AUDIENCE_CLIENT, func(context.Context) (View, error) { return v, nil })
+			ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/help", strings.NewReader(string(raw))), "", pb.Audience_AUDIENCE_CLIENT, allowTestRead, func(context.Context, HelpScope) (View, error) { return v, nil })
 			if w.Code != tt.want {
 				t.Fatalf("status %d want %d: %s", w.Code, tt.want, w.Body)
 			}
@@ -111,12 +111,12 @@ func TestHelpHTTPReportsContextAndRecheckWithoutClaimingClientDelivery(t *testin
 	body, _ := json.Marshal(SelectionRequest{ContextID: c.ContextId, SourceRevision: c.SourceRevision, CatalogVersion: CatalogVersion, Mode: "NEXT_STEP", Detail: "CONCISE"})
 	calls := 0
 	w := httptest.NewRecorder()
-	ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/help", strings.NewReader(string(body))), "", pb.Audience_AUDIENCE_CLIENT, func(context.Context) (View, error) { calls++; return v, nil })
+	ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/help", strings.NewReader(string(body))), "", pb.Audience_AUDIENCE_CLIENT, allowTestRead, func(context.Context, HelpScope) (View, error) { calls++; return v, nil })
 	if w.Code != 200 || calls != 2 {
 		t.Fatalf("response=%d context reads=%d", w.Code, calls)
 	}
 	timings := w.Result().Header.Get("Server-Timing")
-	for _, stage := range []string{"context_load;dur=", "model_roundtrip;dur=", "recheck;dur=", "encode;dur="} {
+	for _, stage := range []string{"context_load;dur=", "trusted_answer;dur=", "recheck;dur=", "encode;dur="} {
 		if !strings.Contains(timings, stage) {
 			t.Fatalf("missing stage %s in %s", stage, timings)
 		}
@@ -159,3 +159,5 @@ func TestAnalystNextStepPointsToAssessmentInsteadOfCompanyProfile(t *testing.T) 
 	}
 	t.Fatal("next-step navigation missing")
 }
+
+func allowTestRead(context.Context) error { return nil }

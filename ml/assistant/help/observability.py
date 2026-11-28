@@ -5,14 +5,17 @@ import time
 from contextlib import contextmanager
 from contextvars import ContextVar
 
-from opentelemetry import metrics
+from opentelemetry import metrics, trace
 from proto.assistant import help_pb2
+from .prompts import POLICY
 
 _METER = metrics.get_meter("smart-credit.assistant")
 _STAGE = _METER.create_histogram("smartcredit.assistant.stage.duration", unit="s",
     explicit_bucket_boundaries_advisory=(.001,.005,.01,.025,.05,.1,.25,.5,1,2,5,10,20,40,60,90))
 _RESPONSES = _METER.create_counter("smartcredit.assistant.responses")
 _VALIDATION_ERRORS = _METER.create_counter("smartcredit.assistant.validation_errors")
+_MODEL_CALLS = _METER.create_counter("smartcredit.assistant.model.calls")
+_MODEL_TOKENS = _METER.create_counter("smartcredit.assistant.model.tokens")
 _REPAIRS = _METER.create_counter("smartcredit.assistant.repairs")
 _VALIDATION_CODES = {
     "Unsupported notification":"UNSUPPORTED_NOTIFICATION",
@@ -28,6 +31,7 @@ _VALIDATION_CODES = {
     "Invalid generated text":"INVALID_TEXT", "Too many composition facts":"CONTEXT_TOO_LARGE",
     "Composition context too large":"CONTEXT_TOO_LARGE",
 }
+_VALIDATION_CODES.update({code: code for code in POLICY["repair_codes"]})
 _CURRENT = ContextVar("assistant_measurements", default=None)
 _MODES = {name.removeprefix("HELP_MODE_") for name in help_pb2.HelpMode.keys()}
 _STAGES = {"queue", "generation", "validation", "model_load", "prompt_eval", "decode", "model_first_token"}
@@ -38,8 +42,8 @@ def response_kind(response):
         return "fallback"
     if response.source == help_pb2.RESPONSE_SOURCE_TEMPLATE:
         return "rules"
-    if response.source == help_pb2.RESPONSE_SOURCE_MODEL:
-        return "model_prose" if response.prompt_version == "help-compose-v1" else "model_selection"
+    if response.source == help_pb2.RESPONSE_SOURCE_MODEL and response.model_version == POLICY["model_version"]:
+        return {POLICY["version"]: "model_prose", POLICY["plan_version"]: "model_selection"}.get(response.prompt_version, "unknown")
     return "unknown"
 
 
@@ -48,7 +52,7 @@ def measure_request(role, mode):
     labels = {"role": role if role in ("client", "analyst") else "unknown",
               "mode": mode if mode in _MODES else "UNKNOWN"}
     values = {}
-    token = _CURRENT.set((labels, values))
+    token = _CURRENT.set((labels, values, []))
     try:
         yield values
     finally:
@@ -70,7 +74,7 @@ def stage(name):
 
 def note_failure(reason):
     current = _CURRENT.get()
-    if current is not None and reason in ("QUEUE_FULL", "INVALID_MODEL_OUTPUT"):
+    if current is not None and reason in ("QUEUE_FULL", "INVALID_MODEL_OUTPUT", "UNSUPPORTED_CATALOG_VERSION"):
         current[0]["failure.reason"] = reason
 
 
@@ -85,6 +89,47 @@ def note_repair(outcome):
     if current is not None and outcome in ("attempted", "succeeded", "failed"):
         labels = {key: current[0][key] for key in ("role", "mode")}
         _REPAIRS.add(1, {**labels, "outcome": outcome})
+
+
+def note_model_dispatch():
+    current = _CURRENT.get()
+    if current is None:
+        return
+    labels, _, attempts = current
+    attempts.append({})
+    _MODEL_CALLS.add(1, {key: labels[key] for key in ("role", "mode")})
+
+
+def note_model_usage(response):
+    current = _CURRENT.get()
+    if current is None or not current[2] or not isinstance(response, dict):
+        return
+    labels, _, attempts = current
+    usage = response.get("usage")
+    if isinstance(usage, dict):
+        counts = (("prompt", usage.get("prompt_tokens")), ("completion", usage.get("completion_tokens")))
+    else:
+        counts = (("prompt", response.get("prompt_eval_count")), ("completion", response.get("eval_count")))
+    for kind, value in counts:
+        if type(value) is int and 0 <= value <= 2**31-1 and kind not in attempts[-1]:
+            attempts[-1][kind] = value
+            _MODEL_TOKENS.add(value, {"role": labels["role"], "mode": labels["mode"], "kind": kind})
+
+
+def _usage_trailers():
+    attempts = _CURRENT.get()[2]
+    totals = {"model-calls": len(attempts)}
+    for kind in ("prompt", "completion"):
+        counts = [attempt[kind] for attempt in attempts if kind in attempt]
+        totals[kind + "-token-samples"] = len(counts)
+        if counts or not attempts:
+            totals[kind + "-tokens-observed"] = sum(counts)
+        if len(counts) == len(attempts):
+            totals[kind + "-tokens"] = sum(counts)
+    span = trace.get_current_span()
+    for key, value in totals.items():
+        span.set_attribute("assistant." + key.replace("-", "_"), value)
+    return tuple(("assistant-" + name, str(value)) for name, value in totals.items())
 
 
 def _timing_trailers(values):
@@ -119,13 +164,11 @@ def observed_help(call):
             result = None
             try:
                 result = call(self, request, context)
-                context.set_trailing_metadata(_timing_trailers(values))
                 return result
             finally:
                 failure = _CURRENT.get()[0].get("failure.reason")
-                if result is None and failure:
-                    timings=_timing_trailers(values)
-                    context.set_trailing_metadata((("assistant-error",failure),)+timings)
+                errors = (("assistant-error", failure),) if result is None and failure else ()
+                context.set_trailing_metadata(errors + _timing_trailers(values) + _usage_trailers())
                 validation_reason = _CURRENT.get()[0].get("validation.reason")
                 if validation_reason:
                     _VALIDATION_ERRORS.add(1, {**labels,"reason":validation_reason})

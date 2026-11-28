@@ -1,5 +1,7 @@
 # Архитектура
 
+Обновлённый документ ветки документации сохранён при слиянии `824e1eb`. Подробности новых потоков из main: [партнёрское привлечение](agent-origination/README.md), [кошелёк и выплаты](agent-origination/SETTLEMENT_HANDOFF.md), [банковские AI-помощники](BANK_AI_ASSISTANTS.md).
+
 Срез кода: `5df6895`, 28 ноября 2026 года. Документ описывает топологию из `deploy/docker-compose.yml`, `deploy/compose.agent-demo.yml`, `deploy/compose.observability.yml`, `deploy/server/compose.final.yml`, nginx и кода сервисов. Контракты: [OpenAPI](../api/README.md), gRPC и события в `proto/*/*.proto`. Локальная база Compose и `make demo-up` различаются: demo-overlay добавляет agent-service и включает обмен событиями кредитов. Схемы БД — в [DATA_MODEL.md](DATA_MODEL.md), проверки — в [TEST_SCENARIOS.md](TEST_SCENARIOS.md).
 
 ## Компоненты
@@ -23,7 +25,7 @@
 | `scoring` | 50051 | Python gRPC `ScoringService/Score`: детерминированная скоркарта `monotone-scorecard-v1` (`ml/scoring/models/scorecard-v1.json`). В v2 её результат хранится как `baseline_v1`. |
 | `assistant` | 50052 | Python gRPC: `AssistantService` (резюме дела, текст решения) и `AssistantHelpService/Help`, `/Guide`. Help поддерживает историю чата и проверяемую генерацию; Guide рассчитывает покрытие покупки и рекомендует готовые варианты. Вызывает Ollama; timeout/unavailable допускают аварийный шаблон. В полной генерации очередь и невалидный текст дают явную ошибку Help. |
 | `postgres` | 5432 | PostgreSQL 16.15, четыре БД с отдельными ролями (`deploy/postgres/init-dbs.sh`). |
-| `kafka` | 9092 (внутри 19092) | Apache Kafka 3.9.2 KRaft, четыре топика `client.events`, `bank.events`, `client.assistance.events`, `agent.events` по одной партиции (`make infra-up`). |
+| `kafka` | 9092 (внутри 19092) | Apache Kafka 3.9.2 KRaft, десять топиков: `client.events`, `bank.events`, `client.assistance.events`, `agent.events` и шесть `partner.*` по одной партиции (`make infra-up`). |
 | `minio` / `document-storage-init` | не опубликован | Приватные оригиналы S3; init создаёт bucket. Метаданные, SHA-256 и очередь очистки — в client_db. |
 | OpenTelemetry Collector / Prometheus / Loki / Jaeger / Grafana / Alertmanager | 9090 / 16686 / 3001 / 9093 для UI, loopback | Дополнительный observability-overlay; метрики, трассы, логи, dashboards и алерты. [Конфигурация](../deploy/observability/README.md). |
 | Ollama | 11434 | Локально запускается на хосте и не входит в compose; на публичном сервере — контейнер из `deploy/server/compose.server.yml`. Модель по умолчанию `OLLAMA_MODEL=qwen2.5:7b`. |
@@ -192,7 +194,7 @@ sequenceDiagram
 
 Runtime client-service сохраняет оригиналы в приватный MinIO/S3 bucket; в `application_documents` — метаданные, в `document_objects` — реестр хранения и надёжная очередь удаления. Ни клиент, ни агент, ни банк не получают публичный S3 URL или ключ доступа. Файлы выдаются авторизованными HTTP-маршрутами; банк сверяет SHA-256 со снимком дела. Предпросмотр PDF читает этот же защищённый оригинал.
 
-`assistance_prepared_documents` хранит файлы до применения пакета (срок по умолчанию 24 часа), `assistance_document_requests` — запросы агента и решения по версиям ответов клиента. До появления заявки `application_id` может быть NULL; связь идёт через сопровождение. Применение и передача в банк отмечаются отдельно. Legacy volume `client_documents` нужен только явной проверяемой миграции, описанной в [README client-service](../services/client-service/README.md). Автоматическое извлечение финансовых значений из загруженных файлов не подключено.
+`assistance_prepared_documents` хранит файлы до применения пакета (срок по умолчанию 24 часа), `assistance_document_requests` — запросы агента и решения по версиям ответов клиента. До появления заявки `application_id` может быть NULL; связь идёт через сопровождение. Применение и передача в банк отмечаются отдельно. Legacy volume `client_documents` нужен только явной проверяемой миграции, описанной в [README client-service](../services/client-service/README.md). В свежем main для поддерживаемых выписок добавлен анализ: формальные проверки и извлечённые значения сохраняются отдельно; они не подменяют автоматически финансовую анкету и не являются подтверждением подлинности документа.
 
 ## Телеметрия и проверка под нагрузкой
 
@@ -205,13 +207,15 @@ Go `pkg/telemetry` и Python `ml/telemetry/smart_credit_telemetry` связыв�
 Нагрузочные сценарии покрывают HTTP, gRPC, Kafka и кредитный путь; есть smoke и recovery-проверки. Профили, k6 thresholds, выбор отдельного стенда и файлы отчётов — [Q1 README](../scripts/quality/README.md). Старые make-цели с upstream `gateway:8080` требуют описанного там обхода через текущий web/gateway. Этот аудит не запускал нагрузку и не заявляет измеренную пропускную способность.
 
 
-## Контракты партнёрского привлечения и расчётов
+## Партнёрское привлечение и расчёты
 
-В `main` добавлены `api/agent-origination.yaml`, `api/partner-common.yaml`,
-`api/partner-settlements.yaml` и `proto/partner/partner.proto`. Это контракты
-следующего этапа: агентства, досье/приглашения, атрибуция привлечения,
-рублёвые начисления, реестры и подтверждение выплат. Генерация типов уже
-подключена; HTTP-обработчики, новые подписки и выплаты ещё не реализованы.
-Существующие сопровождения, grants и монеты продолжают работать по текущему
-workflow. Проектные потоки не добавлены на C4 как запущенные контейнеры.
-Подробный статус и примеры — [реестр API](../api/README.md#агентский-канал-и-рублёвые-выплаты).
+В main `824e1eb` интегрированы runtime агентского привлечения, приватного сбора
+документов и комиссионного кошелька. Они используют существующие сервисы и
+добавленные миграции, HTTP API, события и фоновые обработчики. Это больше не
+поставка одних generated-интерфейсов. Актуальные границы владения и сквозные
+сценарии подробно описаны в [канале агента](agent-origination/README.md) и
+[расчётах](agent-origination/SETTLEMENT_HANDOFF.md). C4-схемы назначения выше
+детализируют исходный контур сопровождения; новые таблицы и потоки расширяют
+его внутри тех же agent/client/bank сервисов.
+
+Партнёрские топики: `partner.origination.agent`, `partner.origination.client`, `partner.intake.bank`, `partner.intake.client`, `partner.settlements.bank`, `partner.settlements.agent`. В финальном деплое Grafana включена в observability-overlay, но слушает loopback; [причина недоступности снаружи и проверка](../deploy/server/README.final.md#почему-grafana-не-открывается-по-публичному-адресу).

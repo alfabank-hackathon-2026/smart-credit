@@ -1,7 +1,0 @@
-UTC 2026-11-28T09:22:31+00:00
-cwd /private/tmp/smart-credit-audit.F31iN91p
-HEAD 72f6854a125ab7389b3fcddd651ba613fdc3719a
-argv ['gh', 'api', 'repos/alfabank-hackathon-2026/smart-credit/actions/runs?branch=main&head_sha=72f6854a125ab7389b3fcddd651ba613fdc3719a&per_page=100', '--jq', '.workflow_runs[] | [.name,.event,.status,.conclusion,.updated_at,.id] | @tsv']
-error connecting to api.github.com
-check your internet connection or https://githubstatus.com
-END UTC 2026-11-28T09:23:01+00:00 | exit 1 | elapsed 30.17s

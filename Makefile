@@ -15,7 +15,6 @@ AGENT_COMPOSE = $(if $(wildcard $(AGENT_DEMO_DIR)/private.pem),-f deploy/compose
 COMPOSE = docker compose --env-file $(ENV_FILE) -f deploy/docker-compose.yml $(AGENT_COMPOSE) $(if $(filter 1,$(WITH_OBSERVABILITY)),$(OBSERVABILITY_COMPOSE))
 POSTGRES_PORT ?= 5432
 SCORING_PORT ?= 50051
-ASSISTANT_PORT ?= 50052
 BUREAU_PORT ?= 50053
 OLLAMA_MODEL ?= qwen2.5:7b
 SWAGGER_PORT ?= 8081
@@ -47,7 +46,6 @@ OPENAPI_OUTPUT_DIRS := \
 	services/client-service/internal/generated/assistanceinternal
 
 .PHONY: help require-env gen gen-openapi lint docs-up docs-down docs-logs gateway-up gateway-down gateway-reload gateway-logs demo-up demo-reset infra-up infra-down infra-ps infra-logs bank-run bank-up bank-down bank-logs bank-db-up bank-db-down bank-db-status bank-demo-seed bank-submitted-smoke bank-info-smoke bank-outbox-test bank-decision-test bank-audit-test bank-catalog-test bank-offer-test bank-cancel-test bank-signing-test bank-offer-expiry-test
-.PHONY: all-test
 .PHONY: web-install web-gen web-dev web-mock web-build web-up web-down web-logs
 .PHONY: client-up client-down client-logs client-test assistant-up assistant-down assistant-logs assistant-smoke bureau-up bureau-down bureau-logs bureau-smoke
 
@@ -62,7 +60,6 @@ Q1_RECOVERY_DEPENDENCY ?= postgres
 
 help:
 	@echo 'Сначала: cp .env.example .env'
-	@echo 'make all-test         Прогнать локальные тесты, линтеры и smoke-проверки перед push'
 	@echo 'make WITH_OBSERVABILITY=1 demo-up  Запустить демо с наблюдаемостью'
 	@echo 'make agent-db-up     Применить миграции agent-service'
 	@echo 'make agent-db-test   Проверить схему на отдельной AGENT_TEST_DATABASE_URL'
@@ -91,6 +88,10 @@ help:
 	@echo 'make docs-logs        Показать логи Swagger UI'
 	@echo 'make gateway-up       Запустить Gateway клиента/банка и Swagger UI'
 	@echo 'make demo-up          Запустить полный демо-стенд: web, API, Swagger и сиды'
+	@echo 'make demo-partner-up      Поднять стенд для передачи папки в банк'
+	@echo 'make demo-partner-check   Пройти передачу папки и проверку доступа через три шлюза'
+	@echo 'make demo-partner-loan    Оформить разовый кредит и платёж для APPLICATION_ID'
+	@echo 'make demo-partner-browser Проверить кабинеты трёх ролей в Chrome'
 	@echo 'make demo-servicing   Подготовить подписанные демодоговоры для показа'
 	@echo 'make demo-servicing-verify   Сверить договоры, остатки и стартовые состояния'
 	@echo 'make gateway-down     Остановить Gateway клиента/банка'
@@ -240,7 +241,7 @@ assistant-logs: require-env
 	$(COMPOSE) logs -f assistant
 
 assistant-smoke: require-env
-	$(COMPOSE) exec -T assistant .venv/bin/python /app/scripts/assistant_smoke.py --target 127.0.0.1:50052 --timeout 30 --expect-version $(if $(strip $(LLM_MODEL)),$(LLM_MODEL),$(OLLAMA_MODEL))
+	$(COMPOSE) exec -T assistant .venv/bin/python /app/scripts/assistant_smoke.py --target unix:/run/smart-credit-assistant/bank/rpc.sock --timeout 30 --expect-version $(if $(strip $(LLM_MODEL)),$(LLM_MODEL),$(OLLAMA_MODEL))
 
 BUREAU_TARGET ?= 127.0.0.1:$(BUREAU_PORT)
 
@@ -285,9 +286,6 @@ gen-openapi:
 lint:
 	$(GOLANGCI_LINT) run ./...
 
-all-test:
-	python3 scripts/all_test.py
-
 q1-smoke:
 	python3 scripts/profile_v2_docker_smoke.py --quality --k6-smoke $(Q1_SMOKE_ARGS)
 
@@ -310,17 +308,24 @@ q1-load-credit:
 q1-load-contract:
 	python3 scripts/profile_v2_docker_smoke.py --k6-flow "$(Q1_LOAD_PROFILE)" --k6-contract $(Q1_SMOKE_ARGS)
 
+K6_GRPC_SERVICE ?= all
 q1-load-grpc:
+ifneq ($(K6_GRPC_SERVICE),assistant)
 	docker run --rm --network "$(Q1_NETWORK)" \
 	  -e LOAD_PROFILE="$(Q1_LOAD_PROFILE)" -e K6_ACTIVE_USERS -e Q1_LOAD_DURATION -e K6_THINK_TIME \
-	  -e K6_GRPC_SERVICE -e K6_GRPC_TIMEOUT -e K6_SCORING_ADDR -e K6_BUREAU_ADDR -e K6_ASSISTANT_ADDR \
-	  -e K6_ASSISTANT_MODE \
+	  -e K6_GRPC_SERVICE -e K6_GRPC_TIMEOUT -e K6_SCORING_ADDR -e K6_BUREAU_ADDR \
 	  -v "$(CURDIR)/scripts/quality:/repo/scripts/quality:ro" -v "$(CURDIR)/proto:/repo/proto:ro" \
 	  -v "$(CURDIR)/seed/scoring:/repo/seed/scoring:ro" \
-	  -v "$(CURDIR)/ml/assistant/scenarios.json:/repo/ml/assistant/scenarios.json:ro" \
-	  -v "$(CURDIR)/ml/assistant/tests/fixtures/help-smoke.json:/repo/ml/assistant/tests/fixtures/help-smoke.json:ro" \
-	  -v "$(CURDIR)/pkg/assistanthelp/catalog.json:/repo/pkg/assistanthelp/catalog.json:ro" \
 	  grafana/k6:1.4.0 run /repo/scripts/quality/grpc-load.js
+endif
+ifneq ($(filter all assistant,$(K6_GRPC_SERVICE)),)
+	$(COMPOSE) run --rm --no-deps -T \
+	  -e K6_ASSISTANT_MODE -e K6_ACTIVE_USERS -e K6_THINK_TIME -e K6_GRPC_TIMEOUT \
+	  -e LOAD_PROFILE="$(Q1_LOAD_PROFILE)" -e Q1_LOAD_DURATION \
+	  -v "$(CURDIR)/scripts/quality/assistant_load.py:/qa/assistant_load.py:ro" \
+	  -v "$(CURDIR)/ml/assistant/tests/fixtures/help-smoke.json:/qa/help-smoke.json:ro" \
+	  assistant .venv/bin/python /qa/assistant_load.py
+endif
 
 q1-load-kafka:
 	docker run --rm --network "$(Q1_NETWORK)" \
@@ -371,9 +376,9 @@ observability-config:
 observability-up:
 	docker compose --env-file $(ENV_FILE) -f deploy/docker-compose.yml $(OBSERVABILITY_COMPOSE) up -d $(OBSERVABILITY_SERVICES)
 
-.PHONY: demo-agent-identity demo-agent-up
+.PHONY: demo-agent-identity demo-agent-up demo-partner-up demo-partner-check demo-partner-loan demo-partner-commission demo-partner-browser
 .PHONY: demo-servicing demo-servicing-verify
-demo-up demo-agent-up: AGENT_COMPOSE := -f deploy/compose.agent-demo.yml
+demo-up demo-agent-up demo-partner-up: AGENT_COMPOSE := -f deploy/compose.agent-demo.yml
 demo-agent-identity:
 	@python3 -m scripts.demo_agent_identity "$(AGENT_DEMO_DIR)"
 
@@ -382,7 +387,7 @@ demo-agent-up: demo-agent-identity agent-db-up
 	@$(COMPOSE) exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d auth_db < services/agent-service/seeds/demo.sql
 	$(COMPOSE) up -d --build --wait agent-service
 
-demo-up: require-env demo-agent-identity
+demo-up demo-partner-up: require-env demo-agent-identity
 	$(if $(filter 1,$(WITH_OBSERVABILITY)),@$(MAKE) observability-up)
 	@$(MAKE) infra-up
 	@$(MAKE) client-up
@@ -395,8 +400,20 @@ demo-up: require-env demo-agent-identity
 	@$(MAKE) bank-demo-seed
 	@$(MAKE) gateway-up
 	@$(MAKE) web-up
-	@$(MAKE) demo-servicing
+	$(if $(filter demo-up,$@),@$(MAKE) demo-servicing)
 	@echo 'Swagger: http://localhost:$(SWAGGER_PORT)'
+
+demo-partner-check: require-env
+	@AUTH_DEV_AGENT_PASSWORD="$${AUTH_DEV_AGENT_PASSWORD:-$$(cat "$(AGENT_DEMO_DIR)/password")}" python3 -m scripts.partner_origination_journey
+
+demo-partner-commission: require-env
+	@AUTH_DEV_AGENT_PASSWORD="$${AUTH_DEV_AGENT_PASSWORD:-$$(cat "$(AGENT_DEMO_DIR)/password")}" python3 -m scripts.partner_commission_journey
+
+demo-partner-loan: require-env
+	@python3 -m scripts.partner_loan_journey "$${APPLICATION_ID:?Set APPLICATION_ID to the confirmed mixed application}" --state-dir .data/partner-loan-check
+
+demo-partner-browser: require-env
+	@AUTH_DEV_AGENT_PASSWORD="$${AUTH_DEV_AGENT_PASSWORD:-$$(cat "$(AGENT_DEMO_DIR)/password")}" E2E_PARTNER_LIVE=1 npm --prefix web run e2e -- --project=api live-partner-origination.spec.ts
 
 demo-servicing: require-env
 	@AUTH_DEV_SERVICING_PROFILES=1 go run ./services/auth/cmd/dev-seed
@@ -413,6 +430,9 @@ infra-up: require-env
 	$(COMPOSE) exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic bank.events --partitions 1 --replication-factor 1
 	$(COMPOSE) exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic client.assistance.events --partitions 1 --replication-factor 1
 	$(COMPOSE) exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic agent.events --partitions 1 --replication-factor 1
+	@for topic in partner.origination.agent partner.origination.client partner.intake.bank partner.intake.client partner.settlements.bank partner.settlements.agent; do \
+		$(COMPOSE) exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic $$topic --partitions 1 --replication-factor 1 || exit 1; \
+	done
 
 infra-down: require-env
 	$(COMPOSE) down
