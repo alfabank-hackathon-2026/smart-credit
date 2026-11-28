@@ -8,12 +8,18 @@ UpdateElementStyle("external_system", $bgColor="#F4F6F8", $fontColor="#172234", 
 
 title Smart Credit — C4 L1: контекст агентской подсистемы
 
-Person(agent_user, "Агент", "Принимает назначения, готовит рекомендации и документы")
-Person(customer, "Клиент", "Разрешает помощь и подтверждает подготовленные изменения")
-System(agent_system, "Агентская подсистема", "Назначения, слоты, активация доступа, история и монеты")
+Person(agent_user, "Агент", "Ведёт портфель агентства, досье и сопровождение")
+Person(customer, "Клиент", "Подтверждает приглашение, подаёт заявку и подписывает")
+System(agent_system, "Агентская подсистема", "Портфель, приглашения, назначения, доступ и RUB-кошелёк")
 System_Ext(auth, "Аутентификация Smart Credit", "Учётки, сессии и access JWT роли AGENT")
 System_Ext(client, "Клиентская подсистема Smart Credit", "Владеет согласием, grants, финансовыми данными и материалами сопровождения")
 
+Person(manager, "Менеджер агентства", "Назначает исполнителей, проверяет кошелёк и реестры")
+Person(admin, "Администратор расчётов", "Закрывает периоды и запускает демо-выплату")
+System_Ext(bank, "Банковская подсистема Smart Credit", "Intake, приватный сбор, кредитное решение и проводки выдачи")
+
+Rel(manager, agent_system, "Управляет своим агентством", "AGENT JWT + MANAGER membership")
+Rel(admin, agent_system, "Управляет расчётами", "ADMIN JWT")
 Rel(agent_user, agent_system, "Работает с назначениями и workspace через web", "HTTPS / HTTP, AGENT JWT")
 Rel(agent_user, auth, "Входит и продлевает сессию через web", "HTTPS / HTTP")
 Rel(customer, client, "Запрашивает помощь, подтверждает пакет, отправляет заявку", "Клиентский кабинет")
@@ -21,6 +27,12 @@ Rel(agent_system, auth, "Проверяет подпись access JWT по JWKS"
 Rel(client, agent_system, "Передаёт согласие, scope, отзыв и подтверждённые этапы", "Kafka: client.assistance.events")
 Rel(agent_system, client, "Публикует состояние назначения", "Kafka: agent.events")
 Rel(agent_system, client, "Активирует grant; проверяет доступ и делегирует workspace", "Internal HTTP; service JWT, для доступа и workspace также AGENT JWT")
+
+Rel(agent_system, client, "Передаёт подтверждённое досье; получает связанный grant", "Kafka: partner.origination.*")
+Rel(customer, client, "Читает приглашение, передаёт приватные документы", "CLIENT JWT + проверенный мандат")
+Rel(client, bank, "Подтверждённый intake, сбор и подача", "Kafka: partner.intake.* / client.events")
+Rel(bank, agent_system, "Квалификация, выдача, отмена, результат выплаты", "Kafka: partner.settlements.bank")
+Rel(agent_system, bank, "Запрос / сверка демо-выплаты", "Kafka: partner.settlements.agent")
 
 SHOW_LEGEND()
 @enduml

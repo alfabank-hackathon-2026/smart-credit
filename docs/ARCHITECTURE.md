@@ -1,8 +1,6 @@
 # Архитектура
 
-Обновлённый документ ветки документации сохранён при слиянии `824e1eb`. Подробности новых потоков из main: [партнёрское привлечение](agent-origination/README.md), [кошелёк и выплаты](agent-origination/SETTLEMENT_HANDOFF.md), [банковские AI-помощники](BANK_AI_ASSISTANTS.md).
-
-Срез кода: `5df6895`, 28 ноября 2026 года. Документ описывает топологию из `deploy/docker-compose.yml`, `deploy/compose.agent-demo.yml`, `deploy/compose.observability.yml`, `deploy/server/compose.final.yml`, nginx и кода сервисов. Контракты: [OpenAPI](../api/README.md), gRPC и события в `proto/*/*.proto`. Локальная база Compose и `make demo-up` различаются: demo-overlay добавляет agent-service и включает обмен событиями кредитов. Схемы БД — в [DATA_MODEL.md](DATA_MODEL.md), проверки — в [TEST_SCENARIOS.md](TEST_SCENARIOS.md).
+Документ описывает топологию из `deploy/docker-compose.yml`, `deploy/compose.agent-demo.yml`, `deploy/compose.observability.yml`, `deploy/server/compose.final.yml`, nginx и кода сервисов. Контракты: [OpenAPI](../api/README.md), gRPC и события в `proto/*/*.proto`. Локальная база Compose и `make demo-up` различаются: demo-overlay добавляет agent-service и включает обмен событиями кредитов. Схемы БД — в [DATA_MODEL.md](DATA_MODEL.md), проверки — в [TEST_SCENARIOS.md](TEST_SCENARIOS.md).
 
 ## Компоненты
 
@@ -19,7 +17,7 @@
 | `swagger-ui` | 8081 | Swagger UI по `api/auth.yaml`, `client.yaml`, `bank.yaml`, `agent.yaml`, `assessment.yaml`. |
 | `auth` | 8082 | Логин, refresh-cookie, `me`, выпуск RS256 JWT, `/.well-known/jwks.json`. Роли `CLIENT`, `AGENT`, `ANALYST`, `ADMIN`. БД `auth_db`. |
 | `client-service` | 8083 | Профиль компании, каталог (проекция), черновики, документы, отправка и действия клиента, Help клиента, проекция публичной оценки. Потребности, согласия/grants, рекомендации, пакеты и запросы документов агента; проекция кредитов. Оригиналы — приватный S3 bucket, `client_documents` — legacy volume миграции. БД `client_db`. |
-| `agent-service` | не опубликован в demo-overlay; 8084 при запуске на хосте | Очередь сопровождений, резервирование слотов, назначения, активация/retry, outbox, история и монеты. БД `agent_db`. Доступ к данным клиента — через client-service. |
+| `agent-service` | не опубликован в demo-overlay; 8084 при запуске на хосте | Очередь сопровождений, слоты, активация/retry; портфель агентства, исходные досье и приглашения; рублёвый ledger, реестры и демо-выплаты. БД `agent_db`. Исторические монеты заморожены. Доступ к клиентским данным — через client-service. |
 | `bank-service` | 8080 | Конвейер дела (validation → enrichment → scoring → assessment), очередь и решения аналитика, повторная оценка, оферты, истечение, подпись, демо-выдача, аудит, публикация каталога; обеспечение, разовые кредиты/линии, транши, ежедневные проценты, график и погашения. БД `bank_db`. |
 | `bureau-mocks` | 50053 | gRPC-моки внешних источников по `seed/personas.yaml`: профиль компании, кредитная история, синтетические источники оценки. |
 | `scoring` | 50051 | Python gRPC `ScoringService/Score`: детерминированная скоркарта `monotone-scorecard-v1` (`ml/scoring/models/scorecard-v1.json`). В v2 её результат хранится как `baseline_v1`. |
@@ -170,13 +168,14 @@ sequenceDiagram
 [C4 L2: контейнеры](diagrams/agent-containers.svg) встроены в
 [README agent-service](../services/agent-service/README.md#архитектура-c4).
 
-![Запрос помощи, назначение, grant и подтверждение клиента](diagrams/agent-flow.svg)
+![Сопровождение, партнёрское привлечение и расчёты](diagrams/agent-flow.svg)
 
 `client-service` создаёт кредитную потребность (`credit_needs`) и сопровождение с версией согласия. События `AssistanceRequested`, `AssistanceRequestCancelled`, `AssistanceGrantActivated`, `AssistanceGrantRevoked` идут через отдельный `assistance_outbox` в `client.assistance.events`; protobuf-обёртка — `AssistanceEvent` в [assistance.proto](../proto/assistance/assistance.proto). Снимки содержат scope и подтверждённые этапы, не финансовое досье.
 
 `agent-service` хранит inbox, durable queue и слоты. Dispatch резервирует свободный слот и создаёт `OFFERED`; принятие — `PENDING_ACTIVATION`, а не немедленный доступ. Activation worker обращается в client-service с идемпотентным ключом. Только сохранённый grant позволяет перейти в `ACTIVE`. Потерянный или задержанный HTTP-ответ не доказывает отказ: повтор выполняется с тем же ключом. После отказа агента или истечения предложения запрос остаётся в очереди для следующего назначения. Состояние назначений публикуется в `agent.events`, client-service хранит свою проекцию.
 
-Для workspace agent-service предъявляет короткий сервисный RS256 JWT (`sub=agent-service`, `aud=client-service`) и передаёт исходный AGENT JWT. Client-service сверяет личность, scope, assignment и действующий grant на каждом обращении. Даже известный агенту ID не даёт доступа к отозванному сопровождению: 404; если доступ нельзя проверить — 503. Публичные gateway блокируют `/internal/*`. Данные клиента не копируются в agent_db.
+Для workspace agent-service предъявляет короткий сервисный RS256 JWT (`sub=agent-service`, `aud=client-service`) и передаёт исходный AGENT JWT. Client-service сверяет личность, scope, assignment и действующий grant на каждом обращении. Даже известный агенту ID не даёт доступа к отозванному сопровождению: 404; если доступ нельзя проверить — 503. Публичные gateway блокируют `/internal/*`. Клиентское финансовое workspace не копируется в agent_db. Исходное партнёрское
+досье и его файлы — отдельные ресурсы agent-service.
 
 Рекомендации, пакеты изменений, временные документы и запросы документов агента принадлежат client-service. Агент готовит предложение; клиент подтверждает рекомендацию/применение пакета и самостоятельно отправляет заявку, принимает оферту и подписывает договор. Запрос агента не является банковским `info_request`. Перепривязка к новой заявке меняет scope и версии grant/назначения, сохраняя их идентификаторы, слот и историю. Подробности и статусы — [README агента](../services/agent-service/README.md).
 
@@ -194,7 +193,7 @@ sequenceDiagram
 
 Runtime client-service сохраняет оригиналы в приватный MinIO/S3 bucket; в `application_documents` — метаданные, в `document_objects` — реестр хранения и надёжная очередь удаления. Ни клиент, ни агент, ни банк не получают публичный S3 URL или ключ доступа. Файлы выдаются авторизованными HTTP-маршрутами; банк сверяет SHA-256 со снимком дела. Предпросмотр PDF читает этот же защищённый оригинал.
 
-`assistance_prepared_documents` хранит файлы до применения пакета (срок по умолчанию 24 часа), `assistance_document_requests` — запросы агента и решения по версиям ответов клиента. До появления заявки `application_id` может быть NULL; связь идёт через сопровождение. Применение и передача в банк отмечаются отдельно. Legacy volume `client_documents` нужен только явной проверяемой миграции, описанной в [README client-service](../services/client-service/README.md). В свежем main для поддерживаемых выписок добавлен анализ: формальные проверки и извлечённые значения сохраняются отдельно; они не подменяют автоматически финансовую анкету и не являются подтверждением подлинности документа.
+`assistance_prepared_documents` хранит файлы до применения пакета (срок по умолчанию 24 часа), `assistance_document_requests` — запросы агента и решения по версиям ответов клиента. До появления заявки `application_id` может быть NULL; связь идёт через сопровождение. Применение и передача в банк отмечаются отдельно. Legacy volume `client_documents` нужен только явной проверяемой миграции, описанной в [README client-service](../services/client-service/README.md). Для поддерживаемых выписок реализован анализ: формальные проверки и извлечённые значения сохраняются отдельно; они не подменяют автоматически финансовую анкету и не являются подтверждением подлинности документа.
 
 ## Телеметрия и проверка под нагрузкой
 
@@ -209,13 +208,37 @@ Go `pkg/telemetry` и Python `ml/telemetry/smart_credit_telemetry` связыв�
 
 ## Партнёрское привлечение и расчёты
 
-В main `824e1eb` интегрированы runtime агентского привлечения, приватного сбора
-документов и комиссионного кошелька. Они используют существующие сервисы и
-добавленные миграции, HTTP API, события и фоновые обработчики. Это больше не
-поставка одних generated-интерфейсов. Актуальные границы владения и сквозные
-сценарии подробно описаны в [канале агента](agent-origination/README.md) и
-[расчётах](agent-origination/SETTLEMENT_HANDOFF.md). C4-схемы назначения выше
-детализируют исходный контур сопровождения; новые таблицы и потоки расширяют
-его внутри тех же agent/client/bank сервисов.
+Агентский канал состоит из двух входов. Входящий запрос клиента использует
+очередь, слоты и activation worker. Привлечённая агентством компания проходит
+портфель `partner_prospects`, дело `partner_cases`, досье и замороженное
+приглашение заёмщику. Активное членство MEMBER/MANAGER ограничивает агентство,
+назначенного исполнителя и менеджера. Client-service проверяет CLIENT,
+организацию, ИНН и мандат; подтверждение фиксирует атрибуцию/тариф и запускает
+событийное связывание с заявкой, assistance и grant. Такое назначение обходит
+legacy dispatch. Формальная подача и подпись остаются клиентскими действиями.
 
-Партнёрские топики: `partner.origination.agent`, `partner.origination.client`, `partner.intake.bank`, `partner.intake.client`, `partner.settlements.bank`, `partner.settlements.agent`. В финальном деплое Grafana включена в observability-overlay, но слушает loopback; [причина недоступности снаружи и проверка](../deploy/server/README.final.md#почему-grafana-не-открывается-по-публичному-адресу).
+Исходные PDF партнёрского досье хранятся как `partner_documents.content` в agent_db.
+Позициями банковского сбора и приватными ответами заёмщика владеет client-service;
+для агента нужны grant и разрешение на конкретную позицию. Приватный
+`CLIENT_TO_BANK` файл агенту не выдаётся. Внутренние вызовы client → agent
+используют scoped JWT `partner-invitations`, agent → client — `linked-case-access`
+с TTL 60 секунд и отдельными сервисными ключами.
+
+Тариф v2 (1%/1,1% и условный бонус нового клиента) фиксируется при подтверждении,
+а рублёвые начисления возникают по банковским проводкам фактической выдачи.
+Отмена выдачи создаёт обратные начисления. MANAGER работает с кошельком,
+реестрами и спорами своего агентства, ADMIN закрывает периоды и запускает
+демо-выплаты. Неизвестный результат сверяется до новой попытки. Исторический
+`agent_coin_ledger` доступен для чтения, новые монеты запрещены миграцией `00007`.
+
+Банковский `COUNTER_OFFER` относится к обычному пути заявки и подтверждается
+клиентом по `offer_id`; отдельное пересогласование контроффера через новую
+партнёрскую папку в текущем API не реализовано.
+
+Партнёрские топики: `partner.origination.agent`, `partner.origination.client`,
+`partner.intake.bank`, `partner.intake.client`, `partner.settlements.bank`,
+`partner.settlements.agent`. Очереди transport, inbox и outbox находятся в своих
+сервисах; чужие БД не читаются. Контракты:
+[agent-origination.yaml](../api/agent-origination.yaml),
+[partner-settlements.yaml](../api/partner-settlements.yaml).
+Сквозные переходы, права и правила кошелька — [AGENT_WORKFLOW.md](AGENT_WORKFLOW.md).

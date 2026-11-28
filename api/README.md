@@ -198,7 +198,7 @@ Generated Go находится в `proto/gen/go`, Python — в `proto/gen/pyth
 | Файл | Действующий контракт |
 |---|---|
 | `client-assistance.yaml`, `assistance-common.yaml` | `POST /client/needs`, `POST /client/assistance-requests`, список/карточка сопровождений `/client/assistances`, отмена. Область согласия — потребность (`need_id`) и, после выбора, конкретная заявка (`application_id`). |
-| `agent.yaml` | Назначения агента, принятие/отклонение предложений, баланс и журнал монет. |
+| `agent.yaml` | Назначения агента, принятие/отклонение предложений, исторический баланс и журнал монет прежней программы. |
 | `client-assistance-internal.yaml` | Активация grant принятых назначений и `check-access`; только внутренний сервисный вызов. |
 | `assistance-workflow.yaml` | Клиентское подтверждение рекомендаций/пакетов, документы и рабочее пространство; внутренний API client-service и делегирующие `/agent/assignments/{assignment_id}/workspace/*`. |
 

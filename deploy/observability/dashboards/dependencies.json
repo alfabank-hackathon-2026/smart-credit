@@ -16,7 +16,7 @@
     {
       "type": "link",
       "title": "Обзор",
-      "url": "/d/smart-credit-operations",
+      "url": "d/smart-credit-operations",
       "keepTime": true,
       "includeVars": true,
       "targetBlank": false
@@ -24,7 +24,7 @@
     {
       "type": "link",
       "title": "Доставка заявок",
-      "url": "/d/smart-credit-credit-flow",
+      "url": "d/smart-credit-credit-flow",
       "keepTime": true,
       "includeVars": true,
       "targetBlank": false
@@ -32,7 +32,7 @@
     {
       "type": "link",
       "title": "Логи и трейсы",
-      "url": "/d/smart-credit-diagnostics",
+      "url": "d/smart-credit-diagnostics",
       "keepTime": true,
       "includeVars": true,
       "targetBlank": false
@@ -56,10 +56,13 @@
       "description": "Для чего: различить медленный SQL и ожидание свободного подключения. Польза бизнесу: восстановить скорость сохранения данных и обработки заявок. Действие: при росте query проверить SQL/блокировки; при росте pool — занятость пула.",
       "options": {
         "legend": {
-          "displayMode": "list",
+          "displayMode": "table",
           "placement": "bottom",
           "showLegend": true,
-          "calcs": []
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
         },
         "tooltip": {
           "mode": "multi",
@@ -77,9 +80,9 @@
             "drawStyle": "line",
             "lineWidth": 2,
             "lineInterpolation": "linear",
-            "fillOpacity": 10,
+            "fillOpacity": 8,
             "gradientMode": "none",
-            "showPoints": "auto",
+            "showPoints": "never",
             "spanNulls": false,
             "axisPlacement": "auto",
             "scaleDistribution": {
@@ -226,10 +229,13 @@
       "description": "Для чего: увидеть исчерпание пула подключений. Польза бизнесу: предотвратить таймауты сохранения и чтения заявок. Действие: сравнить in_use с limit; проверить длительные транзакции и рост запросов. Ограничения: Это лимит пула приложения, не общий лимит PostgreSQL.",
       "options": {
         "legend": {
-          "displayMode": "list",
+          "displayMode": "table",
           "placement": "bottom",
           "showLegend": true,
-          "calcs": []
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
         },
         "tooltip": {
           "mode": "multi",
@@ -248,7 +254,7 @@
             "drawStyle": "line",
             "lineWidth": 2,
             "lineInterpolation": "linear",
-            "fillOpacity": 10,
+            "fillOpacity": 8,
             "gradientMode": "none",
             "showPoints": "never",
             "spanNulls": false,
@@ -406,15 +412,18 @@
           "title": "Открыть «Логи и трейсы»",
           "tooltip": "",
           "type": "link",
-          "url": "/d/smart-credit-diagnostics"
+          "url": "d/smart-credit-diagnostics"
         }
       ],
       "options": {
         "legend": {
-          "displayMode": "list",
+          "displayMode": "table",
           "placement": "bottom",
           "showLegend": true,
-          "calcs": []
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
         },
         "tooltip": {
           "mode": "multi",
@@ -431,9 +440,9 @@
           },
           "custom": {
             "drawStyle": "bars",
-            "lineWidth": 1,
+            "lineWidth": 2,
             "lineInterpolation": "linear",
-            "fillOpacity": 58,
+            "fillOpacity": 8,
             "gradientMode": "none",
             "showPoints": "never",
             "spanNulls": false,
@@ -476,10 +485,13 @@
       "description": "Для чего: обнаружить конкурирующие транзакции. Польза бизнесу: предотвратить зависание подтверждений и обработки заявок. Действие: проверить блокирующие транзакции в соответствующей БД.",
       "options": {
         "legend": {
-          "displayMode": "list",
+          "displayMode": "table",
           "placement": "bottom",
           "showLegend": true,
-          "calcs": []
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
         },
         "tooltip": {
           "mode": "multi",
@@ -498,7 +510,7 @@
             "drawStyle": "line",
             "lineWidth": 2,
             "lineInterpolation": "linear",
-            "fillOpacity": 10,
+            "fillOpacity": 8,
             "gradientMode": "none",
             "showPoints": "never",
             "spanNulls": false,
@@ -647,10 +659,13 @@
       "description": "Для чего: определить медленный вызов скоринга, бюро или помощника. Польза бизнесу: сократить ожидание результата клиентом или аналитиком. Действие: найти метод, затем открыть его трейс и логи принимающего сервиса. Ограничения: Синтетическое bureau не является реальным внешним бюро; p95 без вызовов не определён.",
       "options": {
         "legend": {
-          "displayMode": "list",
+          "displayMode": "table",
           "placement": "bottom",
           "showLegend": true,
-          "calcs": []
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
         },
         "tooltip": {
           "mode": "multi",
@@ -668,9 +683,9 @@
             "drawStyle": "line",
             "lineWidth": 2,
             "lineInterpolation": "linear",
-            "fillOpacity": 10,
+            "fillOpacity": 8,
             "gradientMode": "none",
-            "showPoints": "auto",
+            "showPoints": "never",
             "spanNulls": false,
             "axisPlacement": "auto",
             "scaleDistribution": {
@@ -826,15 +841,18 @@
           "title": "Открыть «Логи и трейсы»",
           "tooltip": "",
           "type": "link",
-          "url": "/d/smart-credit-diagnostics"
+          "url": "d/smart-credit-diagnostics"
         }
       ],
       "options": {
         "legend": {
-          "displayMode": "list",
+          "displayMode": "table",
           "placement": "bottom",
           "showLegend": true,
-          "calcs": []
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
         },
         "tooltip": {
           "mode": "multi",
@@ -852,9 +870,9 @@
           },
           "custom": {
             "drawStyle": "bars",
-            "lineWidth": 1,
+            "lineWidth": 2,
             "lineInterpolation": "linear",
-            "fillOpacity": 58,
+            "fillOpacity": 8,
             "gradientMode": "none",
             "showPoints": "never",
             "spanNulls": false,
@@ -897,10 +915,13 @@
       "description": "Для чего: оценить время полного backend-ответа по роли. Польза бизнесу: заметить длительное ожидание помощи в кабинете. Действие: сопоставить с RPC, ответами по источникам и логами. Ограничения: Без времени браузера и сети. Это не время первого содержательного фрагмента.",
       "options": {
         "legend": {
-          "displayMode": "list",
+          "displayMode": "table",
           "placement": "bottom",
           "showLegend": true,
-          "calcs": []
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
         },
         "tooltip": {
           "mode": "multi",
@@ -919,7 +940,7 @@
             "drawStyle": "line",
             "lineWidth": 2,
             "lineInterpolation": "linear",
-            "fillOpacity": 10,
+            "fillOpacity": 8,
             "gradientMode": "none",
             "showPoints": "never",
             "spanNulls": false,
@@ -962,10 +983,13 @@
       "description": "Для чего: различить текст модели, резервный ответ и ошибку. Польза бизнесу: увидеть деградацию помощи при формально успешном HTTP. Действие: при росте fallback/error открыть причины и логи. Ограничения: Резервный ответ — предусмотренная деградация; наличие текста модели не доказывает качество совета.",
       "options": {
         "legend": {
-          "displayMode": "list",
+          "displayMode": "table",
           "placement": "bottom",
           "showLegend": true,
-          "calcs": []
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
         },
         "tooltip": {
           "mode": "multi",
@@ -984,7 +1008,7 @@
             "drawStyle": "line",
             "lineWidth": 2,
             "lineInterpolation": "linear",
-            "fillOpacity": 10,
+            "fillOpacity": 8,
             "gradientMode": "none",
             "showPoints": "never",
             "spanNulls": false,
@@ -1027,10 +1051,13 @@
       "description": "Для чего: объяснить переход от модели к шаблону. Польза бизнесу: восстановить качество помощи, сохраняя доступность основного процесса. Действие: проверить причину, доступность провайдера и таймауты.",
       "options": {
         "legend": {
-          "displayMode": "list",
+          "displayMode": "table",
           "placement": "bottom",
           "showLegend": true,
-          "calcs": []
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
         },
         "tooltip": {
           "mode": "multi",
@@ -1048,9 +1075,9 @@
           },
           "custom": {
             "drawStyle": "bars",
-            "lineWidth": 1,
+            "lineWidth": 2,
             "lineInterpolation": "linear",
-            "fillOpacity": 58,
+            "fillOpacity": 8,
             "gradientMode": "none",
             "showPoints": "never",
             "spanNulls": false,
@@ -1105,10 +1132,13 @@
           "description": "Для чего: увидеть рост потребления CPU сервиса. Польза бизнесу: объяснить замедление и оценить потребность в ресурсах. Действие: сопоставить с трафиком и задержками; проверить лимиты контейнера. Ограничения: Не CPU всего сервера и не процент от его общей мощности.",
           "options": {
             "legend": {
-              "displayMode": "list",
+              "displayMode": "table",
               "placement": "bottom",
               "showLegend": true,
-              "calcs": []
+              "calcs": [
+                "lastNotNull",
+                "max"
+              ]
             },
             "tooltip": {
               "mode": "multi",
@@ -1126,7 +1156,7 @@
                 "drawStyle": "line",
                 "lineWidth": 2,
                 "lineInterpolation": "linear",
-                "fillOpacity": 10,
+                "fillOpacity": 8,
                 "gradientMode": "none",
                 "showPoints": "never",
                 "spanNulls": false,
@@ -1275,10 +1305,13 @@
           "description": "Для чего: увидеть рост используемой процессами памяти. Польза бизнесу: заранее заметить риск нехватки RAM и сбоев процесса. Действие: сравнить с лимитами контейнеров и историей; проверить утечку. Ограничения: Не общая память VM и не сумма памяти всех контейнеров инфраструктуры.",
           "options": {
             "legend": {
-              "displayMode": "list",
+              "displayMode": "table",
               "placement": "bottom",
               "showLegend": true,
-              "calcs": []
+              "calcs": [
+                "lastNotNull",
+                "max"
+              ]
             },
             "tooltip": {
               "mode": "multi",
@@ -1296,7 +1329,7 @@
                 "drawStyle": "line",
                 "lineWidth": 2,
                 "lineInterpolation": "linear",
-                "fillOpacity": 10,
+                "fillOpacity": 8,
                 "gradientMode": "none",
                 "showPoints": "never",
                 "spanNulls": false,
@@ -1461,7 +1494,7 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "Запущен"
+                  "options": "Время запуска"
                 },
                 "properties": [
                   {

@@ -6,7 +6,7 @@
 
 [Deploy legacy server](../../.github/workflows/deploy.yml) запускается вручную (`workflow_dispatch`) только из `main`, на `ubuntu-latest`. В репозитории нужен Actions secret `SERVER_SSH_KEY`; адрес и закреплённый публичный ключ хоста находятся в workflow. Используйте отдельный ключ деплоя.
 
-Соответствующий `authorized_keys` сервера должен ограничивать ключ через `restrict` и принудительную команду `/usr/bin/python3 /opt/smart-credit/deployer/receive.py`. Приёмник допускает только `deploy <40-символьный SHA>` с Git-архивом на stdin, без интерактивной оболочки, forwarding или произвольных SSH-команд. Workflow должен уже присутствовать в `main`.
+Соответствующий `authorized_keys` сервера должен ограничивать ключ через `restrict` и принудительную команду `/usr/bin/python3 /opt/smart-credit/deployer/receive.py`. Приёмник допускает только `deploy <идентификатор Git-ревизии>` с Git-архивом на stdin, без интерактивной оболочки, forwarding или произвольных SSH-команд. Workflow должен уже присутствовать в `main`.
 
 ## Последовательность релиза
 
@@ -31,7 +31,7 @@
 
 ## S3 и сохранность данных
 
-При первом релизе с S3 генерируются отдельные MinIO credentials в `runtime.env`; `document-storage-init` создаёт приватный bucket. В текущем Compose используется MinIO из закреплённых исходников. Адрес, bucket, region и ключи задаются `CLIENT_S3_ENDPOINT`, `CLIENT_S3_BUCKET`, `CLIENT_S3_REGION`, `CLIENT_S3_ACCESS_KEY`, `CLIENT_S3_SECRET_KEY`. Внешнее S3 требует явно настроенных credentials.
+При стандартном `CLIENT_S3_ENDPOINT=http://minio:9000` скрипт генерирует отдельные MinIO credentials в `runtime.env`, только если оба S3-ключа ещё отсутствуют. Уже заданная полная пара сохраняется. Неполная пара и значения из `.env.example` отклоняются; `document-storage-init` создаёт приватный bucket. В текущем Compose используется MinIO из закреплённых исходников. Адрес, bucket, region и ключи задаются `CLIENT_S3_ENDPOINT`, `CLIENT_S3_BUCKET`, `CLIENT_S3_REGION`, `CLIENT_S3_ACCESS_KEY`, `CLIENT_S3_SECRET_KEY`. Для внешнего S3 заранее задайте оба ключа: `CLIENT_S3_ACCESS_KEY` и `CLIENT_S3_SECRET_KEY`. Без них деплой останавливается.
 
 Перенос legacy-файлов выполняется отдельной командой `document-storage migrate` с `CLIENT_DATABASE_URL`, `CLIENT_DOCUMENT_STORAGE_PATH` и S3-настройками. Мигратор сверяет объекты и сохраняет исходные файлы. [Локальная схема и пример](../README.md#хранилища).
 
@@ -46,12 +46,14 @@
 | `/opt/smart-credit/shared/qwen-patches/` | Локальные CPU patches |
 | `/opt/smart-credit/current` | Последний проверенный исходный релиз |
 | `/opt/smart-credit/compose` | Wrapper с точным набором Compose-файлов релиза |
-| `/opt/smart-credit/deploy-state.json` | SHA, статус, backup и результат rollback |
+| `/opt/smart-credit/deploy-state.json` | Версия релиза, статус, backup и результат rollback |
 | `/opt/smart-credit/deploy-logs/` | Закрытые журналы, известные секреты редактируются |
 | `/opt/smart-credit/backups/` | Резервные копии перед обновлением |
 | `/opt/smart-credit/deployer/` | Явно установленные скрипты и overlay |
 
-Основные демо-роли — client, analyst, admin на `smart-credit.test`. Учётки ip и closing используют клиентский пароль и существующие синтетические компании. Обновление не сбрасывает пароли и не перезапускает разрушительную инициализацию сценариев.
+Серверные учётки: `client@smart-credit.test` — клиент, `analyst@smart-credit.test` — аналитик, `admin@smart-credit.test` — администратор банковского кабинета. Роль `ADMIN` допускается к банковским API вместе с `ANALYST`; отдельного интерфейса администрирования пользователей нет. Учётки `ip@smart-credit.test` и `closing@smart-credit.test` используют клиентский пароль и синтетические компании. Полный агентский стенд использует одну учётку `agent@smart-credit.test`, демопароль `agent`; для него нужен финальный overlay. Обновление не сбрасывает пароли и не перезапускает разрушительную инициализацию сценариев.
+
+Для показа интерфейса на `/login` доступны готовые браузерные сценарии без пароля. Они используют `localStorage` и mock server, включая пример с коллегой агента, и не создают дополнительных серверных учёток. Обычная форма входа работает с серверными API.
 
 На сервере, без вывода секретов:
 

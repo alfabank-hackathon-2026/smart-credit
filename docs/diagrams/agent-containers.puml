@@ -9,16 +9,18 @@ UpdateElementStyle("container_db", $bgColor="#E7F5EF", $fontColor="#172234", $bo
 
 title Smart Credit — C4 L2: контейнеры агентского контура
 
-Person(agent_user, "Агент", "Назначения и подготовка материалов")
+Person(agent_user, "Агент", "Портфель, досье, сопровождение")
 Container_Ext(web, "web", "React + nginx :3000", "Общий интерфейс Smart Credit, кабинет /agent")
 Container_Ext(auth, "auth", "Go / HTTP", "Сессии AGENT и JWKS; ключ access JWT")
 Container_Ext(client, "client-service", "Go / HTTP + Kafka", "Источник истины для grant; workspace и документы в client_db / S3")
-ContainerQueue_Ext(kafka, "Kafka KRaft", "Kafka", "client.assistance.events / agent.events")
+ContainerQueue_Ext(kafka, "Kafka KRaft", "Kafka", "Сопровождение + шесть partner.* топиков")
+
+Container_Ext(bank, "bank-service", "Go / HTTP + Kafka", "Intake и требования сбора, кредитное решение, проводки выдачи, демо-выплаты")
 
 System_Boundary(agent_scope, "Агентский контур Smart Credit") {
     Container(gateway, "agent-gateway", "nginx :8002", "Проксирует /api/agent, auth и JWKS; internal закрыт")
-    Container(agent, "agent-service", "Go / HTTP :8084 + Kafka", "Один процесс: HTTP API, consumer, dispatch, expiration, activation и outbox workers")
-    ContainerDb(db, "agent_db", "PostgreSQL", "Очередь, слоты, назначения, activation jobs, audit, outbox / inbox, coin ledger")
+    Container(agent, "agent-service", "Go / HTTP :8084 + Kafka", "HTTP API, dispatch / activation, assistance consumer, partnerstream и settlement relay")
+    ContainerDb(db, "agent_db", "PostgreSQL", "Очередь и слоты; портфель и PDF досье; приглашения; RUB ledger / реестры / выплаты; inbox / outbox")
 }
 
 Rel(agent_user, web, "Работает в кабинете", "HTTPS / HTTP")
@@ -31,6 +33,13 @@ Rel(kafka, agent, "Consumer: согласие, scope, grants, milestones", "clie
 Rel(agent, kafka, "Outbox relay: AssignmentPublicStatePublished", "agent.events")
 Rel(agent, client, "Activation worker: идемпотентный activate-grant", "Internal HTTP, service JWT")
 Rel(agent, client, "check-access и workspace; проверка grant на каждом обращении", "Internal HTTP, service JWT + X-Agent-Authorization")
+
+Rel(agent, client, "Подтверждённое досье / связанная заявка и grant", "Kafka: partner.origination.agent/client")
+Rel(client, bank, "Intake и позиции сбора; приватный файл через client-service", "partner.intake.* / Internal HTTP")
+Rel(bank, agent, "Квалификация, фактическая выдача / отмена, результат выплаты", "Kafka: partner.settlements.bank")
+Rel(agent, bank, "Команда / сверка демо-выплаты", "Kafka: partner.settlements.agent")
+Rel(client, agent, "Проверенный заёмщик читает и подтверждает invitation", "Internal HTTP, JWT scope partner-invitations")
+Rel(agent, client, "Переназначение / закрытие связанного дела", "Internal HTTP, JWT scope linked-case-access")
 
 SHOW_LEGEND()
 @enduml

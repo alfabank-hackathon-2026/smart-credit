@@ -1,6 +1,6 @@
 # Диаграммы Smart Credit
 
-Срез `5df6895` от 28 ноября 2026 года. Сохранён прежний формат: каждую схему задаёт `.puml`, рядом лежит собранный из него `.svg`. Обновлены все 10 прежних схем, добавлены 8 схем новых подсистем, включая отдельные C4 L1/L2 для агента. Всего 18 схем. Карты C4 используют встроенную C4-stdlib PlantUML; вертикальные маршруты и ER-схемы сохраняют прежние цвета и обозначения.
+Каждую схему задаёт `.puml`, рядом лежит собранный из него `.svg`. Всего 18 схем, включая отдельные C4 L1/L2 для агента. Карты C4 используют встроенную C4-stdlib PlantUML; вертикальные маршруты и ER-схемы сохраняют прежние цвета и обозначения.
 
 ## Состав
 
@@ -13,7 +13,7 @@
 | [bank-flow.svg](bank-flow.svg) | Дело/оценка/аналитик, обеспечение, подпись и открытие кредита. | [PlantUML](bank-flow.puml) |
 | [client-journey.svg](client-journey.svg) | Последовательность: подготовка/подача → расчёт → подтверждённая оферта. | [PlantUML](client-journey.puml) |
 | [fulfillment.svg](fulfillment.svg) | Принятие → подпись → Loan и демо-выдача. | [PlantUML](fulfillment.puml) |
-| [agent-flow.svg](agent-flow.svg) | Согласие, очередь/слоты, активация с retry, подготовка и подтверждение, монеты. | [PlantUML](agent-flow.puml) |
+| [agent-flow.svg](agent-flow.svg) | Согласие, очередь/слоты, активация с retry, подготовка и подтверждение, история прежних монет. | [PlantUML](agent-flow.puml) |
 | [agent-context.svg](agent-context.svg) | C4 L1: агентская подсистема, роли, auth и клиентская подсистема. Встроена в README агента. | [PlantUML](agent-context.puml) |
 | [agent-containers.svg](agent-containers.svg) | C4 L2: agent-gateway, единый процесс agent-service, agent_db, Kafka и internal HTTP. Встроена в README агента. | [PlantUML](agent-containers.puml) |
 | [loan-servicing.svg](loan-servicing.svg) | Разовый кредит/линия, транши, проценты, погашения и клиентская проекция. | [PlantUML](loan-servicing.puml) |

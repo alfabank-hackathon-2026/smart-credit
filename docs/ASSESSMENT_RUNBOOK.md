@@ -1,6 +1,6 @@
 # Запуск оценки v2 и Help
 
-Обновлённый документ ветки документации сохранён при слиянии `824e1eb`. Подробности новых потоков из main: [партнёрское привлечение](agent-origination/README.md), [кошелёк и выплаты](agent-origination/SETTLEMENT_HANDOFF.md), [банковские AI-помощники](BANK_AI_ASSISTANTS.md).
+Смежные сценарии: [партнёрское привлечение](agent-origination/README.md), [кошелёк и выплаты](agent-origination/SETTLEMENT_HANDOFF.md), [банковские AI-помощники](BANK_AI_ASSISTANTS.md).
 
 ## Окружение
 

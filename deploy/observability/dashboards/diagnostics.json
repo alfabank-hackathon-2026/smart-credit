@@ -16,7 +16,7 @@
     {
       "type": "link",
       "title": "Обзор",
-      "url": "/d/smart-credit-operations",
+      "url": "d/smart-credit-operations",
       "keepTime": true,
       "includeVars": true,
       "targetBlank": false
@@ -24,7 +24,7 @@
     {
       "type": "link",
       "title": "Доставка заявок",
-      "url": "/d/smart-credit-credit-flow",
+      "url": "d/smart-credit-credit-flow",
       "keepTime": true,
       "includeVars": true,
       "targetBlank": false
@@ -32,7 +32,7 @@
     {
       "type": "link",
       "title": "Зависимости и ресурсы",
-      "url": "/d/smart-credit-dependencies",
+      "url": "d/smart-credit-dependencies",
       "keepTime": true,
       "includeVars": true,
       "targetBlank": false
@@ -56,10 +56,13 @@
       "description": "Для чего: увидеть сервис и время появления ошибок в логах. Польза бизнесу: сократить время поиска причины инцидента. Действие: выбрать сервис и соответствующий период ниже. Ограничения: Это число записей, не число пострадавших клиентов; один сбой может породить несколько записей.",
       "options": {
         "legend": {
-          "displayMode": "list",
+          "displayMode": "table",
           "placement": "bottom",
           "showLegend": true,
-          "calcs": []
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
         },
         "tooltip": {
           "mode": "multi",
@@ -76,9 +79,9 @@
           },
           "custom": {
             "drawStyle": "bars",
-            "lineWidth": 1,
+            "lineWidth": 2,
             "lineInterpolation": "linear",
-            "fillOpacity": 58,
+            "fillOpacity": 8,
             "gradientMode": "none",
             "showPoints": "never",
             "spanNulls": false,
