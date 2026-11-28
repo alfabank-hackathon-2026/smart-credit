@@ -100,10 +100,3 @@ export function timeLeft(value: string): string {
   if (hours >= 24) return `ещё ${Math.floor(hours / 24)} дн ${hours % 24} ч`;
   return `ещё ${hours} ч ${Math.floor((ms % 3_600_000) / 60000)} мин`;
 }
-
-export function monthlyPayment(amount: Money, termMonths: number, rateBps: number): Money {
-  const principal = amount.amount_kopecks;
-  const r = rateBps / 10000 / 12;
-  const payment = r === 0 ? principal / termMonths : (principal * r) / (1 - Math.pow(1 + r, -termMonths));
-  return rub(Math.round(payment));
-}

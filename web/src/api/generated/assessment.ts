@@ -326,6 +326,8 @@ export interface components {
             requested_term_months: number;
             sources: components["schemas"]["Sources"];
             submission: components["schemas"]["Submission"];
+            /** @description SINGLE or NON_REVOLVING_LINE. Unknown drawdowns do not produce an assumed SINGLE schedule. */
+            financing_mode?: string;
         };
         Issue: {
             code: string;
@@ -354,6 +356,11 @@ export interface components {
             period: string;
             /** Format: int64 */
             principal_kopecks: number;
+            /**
+             * Format: date
+             * @description Present in new differentiated schedules; absent in historical calculations.
+             */
+            due_date?: string;
         };
         Preferences: {
             max_payment_kopecks?: number | null;
@@ -456,8 +463,12 @@ export interface components {
             /** Format: int64 */
             amount_kopecks: number;
             currency: string;
+            /** @description differentiated-act365-daily-half-up-v1 for new calculations. Historic schedules retain their original method. */
             method: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Maximum of all payments in this schedule, in kopecks.
+             */
             payment_kopecks: number;
             payments: components["schemas"]["Payment"][] | null;
             /** Format: int64 */
@@ -468,6 +479,11 @@ export interface components {
             total_interest_kopecks: number;
             /** Format: int64 */
             total_payment_kopecks: number;
+            /**
+             * Format: date
+             * @description Present in new differentiated schedules; absent in historical calculations.
+             */
+            schedule_date?: string;
         };
         Source: {
             conclusion: string;

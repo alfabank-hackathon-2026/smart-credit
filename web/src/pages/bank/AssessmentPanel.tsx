@@ -133,18 +133,18 @@ function OptionRow({ c, selected, onSelect, onUse, canUse, requested }: { c: Can
       <button type="button" className="option-select" aria-pressed={selected} onClick={onSelect}>
         <strong className="amount">{money(rub(s.amount_kopecks))}</strong>
         <span>
-          {months(s.term_months)}, {rate(s.rate_bps)}, платёж {money(rub(s.payment_kopecks))}
+          {months(s.term_months)}, {rate(s.rate_bps)}, максимальный платёж {money(rub(s.payment_kopecks), true)}
         </span>
         <span className="muted">
           {productName(c.product_name)}
           {c.uncovered_need_kopecks > 0 ? `, не хватает ${money(rub(c.uncovered_need_kopecks))} из ${money(rub(requested))}` : ""}
         </span>
       </button>
-      <details><summary>График расчётного варианта</summary>
+      <details><summary>График расчётного варианта</summary><p>{s.method === "differentiated-act365-daily-half-up-v1" ? "Дифференцированные платежи, ежедневные проценты ACT/365." : `Исторический метод: ${s.method}`}</p>
         <p>Общая выплата {money(rub(s.total_payment_kopecks), true)} · проценты {money(rub(s.total_interest_kopecks), true)}</p>
         {!!s.payments?.length && <div className="table-wrap"><table className="cases">
           <thead><tr><th>Месяц</th><th>Платёж</th><th>Долг</th><th>Проценты</th><th>Остаток</th></tr></thead>
-          <tbody>{s.payments.map(p => <tr key={p.number}><th scope="row">{p.period}</th>
+          <tbody>{s.payments.map(p => <tr key={p.number}><th scope="row">{p.due_date ?? p.period}</th>
             {[p.payment_kopecks, p.principal_kopecks, p.interest_kopecks, p.balance_kopecks].map((value, i) => <td key={i}>{money(rub(value), true)}</td>)}</tr>)}</tbody>
         </table></div>}
       </details>

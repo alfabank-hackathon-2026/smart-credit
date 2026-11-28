@@ -7,7 +7,7 @@ import { ApiError, call } from "../../api/problem";
 import type { Product } from "../../api/types";
 import { MoneyInput, TermInput } from "../../components/inputs";
 import { ErrorNote, Field, Loading, Select, useAction, useTitle } from "../../components/ui";
-import { money, moneyInputIssueMessage, monthlyPayment, rub, type MoneyInputIssue } from "../../lib/format";
+import { money, moneyInputIssueMessage, rub, type MoneyInputIssue } from "../../lib/format";
 import { purposeHint, purposeLabel, purposeOrder } from "../../lib/labels";
 import { useIntents } from "../../lib/util";
 import { CatalogProduct } from "./CatalogProduct";
@@ -180,11 +180,10 @@ export function CatalogPage() {
           <p>Банк сейчас не публикует продукты. Загляните чуть позже.</p>
         </div>
       )}
-      {Boolean(ranked?.length) && <p className="catalog-note">Ставка и платёж предварительные. Точные условия банк предложит после проверки.</p>}
+      {Boolean(ranked?.length) && <p className="catalog-note">Ставка предварительная. График и максимальный платёж банк рассчитает после проверки.</p>}
       <div className="products">
         {ranked?.map(({ p, why }) => {
-          const estimate = !paramsInvalid && !why && prefill.amount && term && p.indicative_rate_bps !== undefined
-            ? monthlyPayment(rub(prefill.amount), term, p.indicative_rate_bps) : null;
+          const estimate = null;
           return (
             <CatalogProduct
               key={p.id}

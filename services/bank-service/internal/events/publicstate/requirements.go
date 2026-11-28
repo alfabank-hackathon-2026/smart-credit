@@ -46,3 +46,15 @@ func WithRequirements(payload []byte, plan *commonpb.RequirementsPlan, requested
 	}
 	return proto.Marshal(event)
 }
+
+func ScheduleReview(eventID, caseID uuid.UUID, version int64, at time.Time) ([]byte, error) {
+	event := new(eventspb.Event)
+	if err := proto.Unmarshal(UnderReview(eventID, caseID, caseID, version, at), event); err != nil {
+		return nil, err
+	}
+	state := event.GetApplicationPublicStatePublished()
+	state.StageLabel = "Нужен новый график платежей"
+	state.NextAction = "Банк пересчитает условия. Проверьте новое предложение и подтвердите его перед выдачей."
+	state.PublicReason = state.NextAction
+	return proto.Marshal(event)
+}

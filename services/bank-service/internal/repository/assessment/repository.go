@@ -38,7 +38,7 @@ func LoadInput(ctx context.Context, q transaction.Queryer, id uuid.UUID) (assess
 	var in assessment.Input
 	var sub, sources []byte
 	var legal string
-	err := q.QueryRow(ctx, `SELECT id::text,scoring_input_revision,assessment_generation,assessment_as_of,company_inn,COALESCE(company_snapshot->>'legal_form',''),product_id::text,requested_amount_kopecks,requested_term_months,purpose_tag,assessment_input,assessment_sources FROM cases WHERE id=$1`, id).Scan(&in.ApplicationID, &in.InputRevision, &in.Generation, &in.AsOf, &in.INN, &legal, &in.RequestedProductID, &in.RequestedAmount, &in.RequestedTerm, &in.Purpose, &sub, &sources)
+	err := q.QueryRow(ctx, `SELECT id::text,scoring_input_revision,assessment_generation,assessment_as_of,company_inn,COALESCE(company_snapshot->>'legal_form',''),product_id::text,requested_amount_kopecks,requested_term_months,purpose_tag,assessment_input,assessment_sources,COALESCE(application_snapshot->'credit_request'->>'financing_mode','SINGLE') FROM cases WHERE id=$1`, id).Scan(&in.ApplicationID, &in.InputRevision, &in.Generation, &in.AsOf, &in.INN, &legal, &in.RequestedProductID, &in.RequestedAmount, &in.RequestedTerm, &in.Purpose, &sub, &sources, &in.FinancingMode)
 	if err != nil {
 		return in, err
 	}
@@ -271,7 +271,7 @@ func CheckCurrentOffer(ctx context.Context, q transaction.Queryer, id, productID
 	if err = json.Unmarshal(raw, &result); err != nil {
 		return 0, err
 	}
-	if !assessment.IsCurrent(result, in, now) {
+	if !assessment.IsCurrent(result, in, now) || !now.Before(creditcalc.MonthDate(in.AsOf, 1)) {
 		return 0, errors.New("ASSESSMENT_STALE")
 	}
 	allowed := false

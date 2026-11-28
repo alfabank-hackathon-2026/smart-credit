@@ -45,6 +45,23 @@ func creditTerms(value *commonpb.CreditTerms) (*common.CreditTerms, error) {
 		FinancingMode: mode, RepaymentMethod: common.DIFFERENTIATED, InterestDayCount: common.ACT365FIXED,
 		SecurityRequirements: make([]common.SecurityRequirement, 0, len(value.GetSecurityRequirements())),
 	}
+	if value.ScheduleDate != nil {
+		anchor, err := time.Parse(time.DateOnly, value.GetScheduleDate())
+		if err != nil || mode != common.SINGLE {
+			return nil, errors.New("invalid schedule date")
+		}
+		terms.ScheduleDate = &openapi.Date{Time: anchor}
+		terms.PaymentLimitKopecks = value.PaymentLimitKopecks
+		rows := make([]common.CreditPayment, 0, len(value.GetPaymentSchedule()))
+		for _, p := range value.GetPaymentSchedule() {
+			due, err := time.Parse(time.DateOnly, p.GetDueDate())
+			if err != nil {
+				return nil, err
+			}
+			rows = append(rows, common.CreditPayment{Number: int(p.GetNumber()), Period: p.GetPeriod(), DueDate: openapi.Date{Time: due}, PaymentKopecks: p.GetPaymentKopecks(), PrincipalKopecks: p.GetPrincipalKopecks(), InterestKopecks: p.GetInterestKopecks(), BalanceKopecks: p.GetBalanceKopecks()})
+		}
+		terms.PaymentSchedule = &rows
+	}
 	if mode == common.NONREVOLVINGLINE {
 		deadline, err := time.Parse(time.DateOnly, value.GetDrawdownDeadline())
 		if err != nil {

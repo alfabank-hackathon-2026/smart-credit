@@ -44,7 +44,7 @@ go test -race ./services/bank-service/...
 | `make auth-dev-seed-test` | Seed учёток ANALYST/ADMIN/CLIENT | Учётки создаются идемпотентно. |
 | `make bank-scoring-smoke` | Go-adapter к запущенному scoring (`TestLiveScoringAdapter`) | Ответ проходит проверку контракта v1. |
 
-Ключевые unit-пакеты без БД: `pkg/assessment` (скоркарта v2, кандидаты, стресс, допуск), `pkg/creditcalc` (аннуитет), `pkg/requirements`, `pkg/assistanthelp` (рендер Help и паритет с Python по `pkg/assistanthelp/testdata/parity.json`), `services/bank-service/internal/document/statement` (парсер демо-выписки).
+Ключевые unit-пакеты без БД: `pkg/assessment` (скоркарта v2, кандидаты, стресс, допуск), `pkg/creditcalc` (дифференцированный ACT/365, BANK-01), `pkg/requirements`, `pkg/assistanthelp` (рендер Help и паритет с Python по `pkg/assistanthelp/testdata/parity.json`), `services/bank-service/internal/document/statement` (парсер демо-выписки).
 
 ## 3. Python
 

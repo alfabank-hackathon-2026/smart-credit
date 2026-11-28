@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/creditcalc"
 	domain "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/domain/loan"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 	repository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/loan"
@@ -421,5 +422,69 @@ func TestForeignOrganizationAndOversizeSnapshotRollback(t *testing.T) {
 	var count int
 	if e = f.db.QueryRow(ctx, "SELECT count(*) FROM loan_processed_events").Scan(&count); e != nil || count != 0 {
 		t.Fatal(count, e)
+	}
+}
+
+func TestBANK01SignedReplacementOfUnfundedLoan(t *testing.T) {
+	f := setup(t, domain.ModeSingle, 100_000_000, 1800, func(terms *domain.Terms, now time.Time) {
+		schedule, err := creditcalc.BuildSchedule(creditcalc.Terms{AmountKopecks: 100_000_000, TermMonths: 12, RateBPS: 1800}, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		terms.ScheduleDate = schedule.ScheduleDate
+		terms.PaymentSchedule = schedule.Payments
+	})
+	old := f.state(t)
+	now := time.Now().UTC()
+	schedule, err := creditcalc.BuildSchedule(creditcalc.Terms{AmountKopecks: 80_000_000, TermMonths: 12, RateBPS: 1800}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cap := int64(9_300_000)
+	terms := domain.SingleTerms()
+	terms.ScheduleDate = schedule.ScheduleDate
+	terms.PaymentSchedule = schedule.Payments
+	terms.PaymentLimit = &cap
+	raw, err := json.Marshal(terms)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	err = f.tx.WithinTransaction(ctx, func(ctx context.Context) error {
+		if _, err := transaction.QueryerFromContext(ctx, f.db).Exec(ctx, `UPDATE offers SET status='EXPIRED' WHERE case_id=$1 AND status='SIGNED'`, f.app); err != nil {
+			return err
+		}
+		if _, err := transaction.QueryerFromContext(ctx, f.db).Exec(ctx, `INSERT INTO offers(id,case_id,decision_id,kind,product_id,product_version,product_name,amount_kopecks,term_months,rate_bps,status,expires_at,credit_terms,signed_at)
+ SELECT $2,case_id,decision_id,kind,product_id,product_version,product_name,80000000,12,1800,'SIGNED',now()+interval '1 day',$3,now() FROM offers WHERE case_id=$1 LIMIT 1`, f.app, uuid.New(), raw); err != nil {
+			return err
+		}
+		_, err := servicing.OpenSigned(ctx, f.r, f.app, now, "replacement-signed-by-client")
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := f.state(t)
+	if next.Loan.ID != old.Loan.ID || next.Loan.Limit.Amount != 80_000_000 || len(next.Tranches) != 2 || next.Tranches[0].Status != domain.StatusRejected || next.Tranches[1].Status != domain.StatusPending {
+		t.Fatalf("replacement lost audit state or did not update terms: %+v", next)
+	}
+	if err = f.u.Tick(ctx, f.loan); err != nil {
+		t.Fatal(err)
+	}
+	funded := f.state(t)
+	if funded.Loan.TotalDisbursed.Amount != 80_000_000 {
+		t.Fatal("replacement did not reach disbursement")
+	}
+	for _, p := range funded.Schedule {
+		if p.PrincipalDue.Amount+p.InterestDue.Amount > cap {
+			t.Fatal(p)
+		}
+	}
+	// Once money was disbursed this path cannot rewrite the financial agreement.
+	if _, err = f.r.ReopenUnfunded(ctx, f.app, servicing.SignedOffer{LoanID: &f.loan, OrgID: f.org, Amount: 50_000_000, Months: 12, Rate: 1800, Terms: terms}, now, "must-not-rewrite-funded-loan"); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.state(t); got.Loan.Limit.Amount != 80_000_000 || got.Loan.TotalDisbursed.Amount != 80_000_000 {
+		t.Fatal("funded loan changed")
 	}
 }

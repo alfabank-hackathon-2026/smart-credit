@@ -6,8 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/pkg/demodata"
 	"google.golang.org/protobuf/proto"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/demodata"
 )
 
 func TestSeedScenarios(t *testing.T) {

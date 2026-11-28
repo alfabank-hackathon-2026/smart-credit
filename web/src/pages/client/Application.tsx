@@ -9,7 +9,7 @@ import { CompareBars, offerRows } from "../../components/Compare";
 import { HelpPanel, clientModes } from "../../components/HelpPanel";
 import { ClientPipeline } from "../../components/Pipeline";
 import { Select, Badge, Dl, ErrorNote, Field, Loading, useAction, useNow, useTitle } from "../../components/ui";
-import { date, dateTime, money, moneyShort, monthlyPayment, months, rate, rub, timeLeft, moneyInputIssueMessage, type MoneyInputIssue } from "../../lib/format";
+import { date, dateTime, money, moneyShort, months, rate, rub, timeLeft, moneyInputIssueMessage, type MoneyInputIssue } from "../../lib/format";
 import { financialBasisLabel, vatStatusLabel, clientStatusLabel, clientStatusTone, documentLabel, infoFieldLabel, legalFormLabel, purposeLabel, purposeOrder, taxRegimeLabel } from "../../lib/labels";
 import { CANCEL_REASON_MAX, PURPOSE_DESCRIPTION_MAX, isBoundedText, latestDocuments, limitCodePoints, validateInfoValue, validatePurposeDescription } from "../../lib/applicationValidation";
 import { usePolling, useIntent } from "../../lib/util";
@@ -652,8 +652,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
         )}
         {formReady && product?.indicative_rate_bps !== undefined && (
           <p className="estimate">
-            Примерный платёж — <strong>{money(monthlyPayment(rub(form.amount!), form.term!, product.indicative_rate_bps), false)}</strong> в месяц при ставке{" "}
-            {rate(product.indicative_rate_bps)} годовых.
+            Ориентировочная ставка — {rate(product.indicative_rate_bps)} годовых. Дифференцированный график и максимальный платёж банк рассчитает после проверки.
           </p>
         )}
         <HintsPanel
@@ -1180,8 +1179,9 @@ function OfferView({ app, offer, reload }: { app: ClientApplication; offer: Offe
   const [confirmDecline, setConfirmDecline] = useState(false);
   const [simulated, setSimulated] = useState(false);
   const expired = Date.parse(offer.expires_at) <= now;
-  const canAccept = !expired && app.allowed_actions.includes("ACCEPT_OFFER");
-  const canSign = app.allowed_actions.includes("SIGN");
+  const scheduleExpired = !!offer.credit_terms?.payment_schedule?.[0] && Date.parse(offer.credit_terms.payment_schedule[0].due_date + "T00:00:00Z") <= now;
+  const canAccept = !expired && !scheduleExpired && app.allowed_actions.includes("ACCEPT_OFFER");
+  const canSign = !scheduleExpired && app.allowed_actions.includes("SIGN");
   const accepted = !canAccept && canSign;
   const counter = offer.kind === "COUNTER_OFFER";
   const differentProduct = offer.product_id !== app.product_id;
@@ -1220,7 +1220,6 @@ function OfferView({ app, offer, reload }: { app: ClientApplication; offer: Offe
         </div>
         <Dl
           items={[
-            ...(!offer.credit_terms ? [["Предварительный платёж в месяц", `≈ ${money(monthlyPayment(offer.amount, offer.term_months, offer.rate_bps), false)}`] as [string, string]] : []),
             ...(app.status !== "OFFER_AVAILABLE" ? [] : ([["Предложение действует", `до ${dateTime(offer.expires_at)}, ${timeLeft(offer.expires_at)}`]] as [string, string][])),
           ]}
         />
@@ -1230,6 +1229,7 @@ function OfferView({ app, offer, reload }: { app: ClientApplication; offer: Offe
       )}
       <CreditTermsView terms={offer.credit_terms} />
       {offer.explanation && <p className="offer-explanation">{offer.explanation}</p>}
+      {scheduleExpired && <p className="note note-attention">Даты графика устарели. Банк пересчитает условия и направит новое предложение для вашего согласия.</p>}
       {expired && app.status === "OFFER_AVAILABLE" && <p className="note note-attention">Срок предложения истёк.</p>}
       {canAccept && !isMock && (!offer.credit_terms || offer.credit_terms.financing_mode === "SINGLE") && (
         <PurchaseGuidance key={offer.id + ":" + app.version} applicationId={app.id} version={app.version} offer_id={offer.id} />
