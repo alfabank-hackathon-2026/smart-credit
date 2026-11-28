@@ -7,6 +7,7 @@ async function servicing(page: Page, role: "CLIENT" | "ANALYST" = "CLIENT", line
   if (line) await page.clock.setFixedTime(new Date("2026-11-01T12:00:00Z"));
   const state = { gets: 0, histories: 0, forbidden: false, loseReply: false, pending: role === "ANALYST", paginated: false, cursorReads: [] as (string | null)[], version: 1,
     status: "ACTIVE", drawdown: "2027-11-01", available: 500000, lineDebt: 0, requiresSecurity: false,
+    portfolioSize: 0, listReads: [] as { cursor: string | null; limit: number; status: string | null }[],
     trancheStatus: "" as "" | "PENDING" | "DISBURSED" | "REJECTED", reason: "",
     commands: [] as { path: string; key: string; etag: string; body: string }[] };
   const prefix = role === "CLIENT" ? "/api/client/loans" : "/api/backoffice/loans";
@@ -36,7 +37,23 @@ async function servicing(page: Page, role: "CLIENT" | "ANALYST" = "CLIENT", line
       state.version++;
       return route.fulfill({ headers, status: role === "CLIENT" ? 202 : 200, json: { id: requestId } });
     }
-    if (path === prefix) return route.fulfill({ headers, json: { items: [loan] } });
+    if (path === prefix) {
+      if (!state.portfolioSize) return route.fulfill({ headers, json: { items: [loan] } });
+      const query = new URL(req.url()).searchParams;
+      const cursor = query.get("cursor");
+      const limit = Number(query.get("limit"));
+      const status = query.get("status");
+      state.listReads.push({ cursor, limit, status });
+      const portfolio = Array.from({ length: state.portfolioSize }, (_, index) => ({
+        ...loan,
+        id: `01010101-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+        borrower_name: `Компания ${index + 1}`,
+        status: index === state.portfolioSize - 1 ? "CLOSED" : "ACTIVE",
+      })).filter(item => !status || item.status === status);
+      const offset = Number(cursor ?? 0);
+      const end = offset + limit;
+      return route.fulfill({ headers, json: { items: portfolio.slice(offset, end), next_cursor: end < portfolio.length ? String(end) : undefined } });
+    }
     if (path === prefix + "/" + loanId) {
       state.gets++;
       return route.fulfill({ headers, json: loan });
@@ -100,7 +117,8 @@ test("unchanged loan version reuses history and loss of access removes financial
 test("bank analyst opens a credit and confirms the requested repayment", async ({ page }) => {
   const state = await servicing(page, "ANALYST");
   await page.goto("/bank/loans");
-  await expect(page.getByText("Просроченный основной долг", { exact: true })).toBeVisible({ timeout: 2000 });
+  const registry = page.getByRole("table", { name: "Реестр кредитов" });
+  await expect(registry.getByRole("columnheader", { name: "Просрочка" })).toBeVisible();
   await page.getByRole("link", { name: /Разовый кредит на/ }).click();
   const section = page.locator("section").filter({ has: page.getByRole("heading", { name: "Погашения", exact: true }) });
   await section.getByRole("button", { name: "Подтвердить платёж" }).click();
@@ -109,6 +127,52 @@ test("bank analyst opens a credit and confirms the requested repayment", async (
   expect(state.commands[0].etag).toBe('"1"');
   expect(state.commands[0].key).toBeTruthy();
   await expect(section.getByRole("button", { name: "Подтвердить платёж" })).toHaveCount(0);
+});
+
+test("bank loan registry replaces rows when paging and resets the cursor after filtering", async ({ page }) => {
+  const state = await servicing(page, "ANALYST");
+  state.portfolioSize = 43;
+  await page.goto("/bank/loans");
+  const registry = page.getByRole("table", { name: "Реестр кредитов" });
+  const rows = registry.locator("tbody tr");
+  const pager = page.getByRole("navigation", { name: "Страницы реестра кредитов" });
+  const previous = pager.getByRole("button", { name: "Назад" });
+  const next = pager.getByRole("button", { name: "Дальше" });
+
+  await expect(rows).toHaveCount(20);
+  await expect(previous).toBeDisabled();
+  await next.click();
+  await expect(pager.getByRole("status")).toHaveText("Страница 2");
+  await expect(rows).toHaveCount(20);
+  await expect(rows.first()).toContainText("Компания 21");
+
+  await next.click();
+  await expect(rows).toHaveCount(3);
+  await expect(next).toBeDisabled();
+  await previous.click();
+  await expect(rows.first()).toContainText("Компания 21");
+  await page.getByRole("button", { name: "Обновить" }).click();
+  await expect.poll(() => state.listReads.slice(-2).map(read => read.cursor)).toEqual(["20", "20"]);
+  await expect(pager.getByRole("status")).toHaveText("Страница 2");
+  await expect(next).toBeEnabled();
+
+  await page.getByLabel("Статус", { exact: true }).selectOption("CLOSED");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Компания 43");
+  await expect(pager).toHaveCount(0);
+  expect(state.listReads.slice(-6)).toEqual([
+    { cursor: null, limit: 20, status: null },
+    { cursor: "20", limit: 20, status: null },
+    { cursor: "40", limit: 20, status: null },
+    { cursor: "20", limit: 20, status: null },
+    { cursor: "20", limit: 20, status: null },
+    { cursor: null, limit: 20, status: "CLOSED" },
+  ]);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect((await rows.first().getByRole("cell").first().boundingBox())?.width).toBeGreaterThanOrEqual(160);
+  expect(await registry.evaluate(table => table.parentElement!.scrollWidth > table.parentElement!.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
 test("additional history is loaded on demand and a repeated cursor stops pagination", async ({ page }) => {

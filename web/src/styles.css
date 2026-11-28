@@ -1092,6 +1092,76 @@ legend {
   width: min(100%, 16rem);
 }
 
+.loan-registry-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.loan-registry-pagination > span {
+  margin-inline-end: 4px;
+  color: var(--muted);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.loan-registry .cases {
+  min-width: 53rem;
+}
+
+.loan-registry .cases th {
+  background: color-mix(in srgb, var(--bg) 55%, var(--paper));
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.loan-registry .cases td {
+  padding-block: 12px;
+}
+
+.loan-registry td:first-child,
+.loan-registry td:nth-child(2) {
+  width: 22%;
+  min-width: 10.25rem;
+  overflow-wrap: anywhere;
+}
+
+.loan-registry td:nth-last-child(-n + 2) {
+  white-space: nowrap;
+}
+
+.loan-registry td small {
+  margin-top: 2px;
+}
+
+.loan-registry-loan {
+  font-weight: 600;
+}
+
+.loan-registry-application {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.loan-registry :is(.loan-registry-loan, .loan-registry-application):hover {
+  color: var(--red-strong);
+}
+
+@media (max-width: 540px) {
+  .loan-registry-filters .field {
+    flex: 1 1 10rem;
+    width: auto;
+  }
+
+  .loan-registry-pagination {
+    flex-basis: 100%;
+    margin-inline-start: 0;
+  }
+}
+
 .loan-details > .back {
   margin-bottom: 0;
 }

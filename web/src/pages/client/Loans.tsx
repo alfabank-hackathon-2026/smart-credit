@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { creditApi, isMock } from "../../api/http";
 import type { components } from "../../api/generated/client-credit";
 import { ApiError, assertPage, call, toApiError } from "../../api/problem";
-import { Archive, Dl, ErrorNote, Field, Loading, Select, useTitle } from "../../components/ui";
+import { Archive, Badge, Dl, ErrorNote, Field, Loading, Select, useTitle } from "../../components/ui";
 import { date, dateTime, money, rate } from "../../lib/format";
 import { BankLoanDecision } from "../bank/LoanDecision";
 import { LoanOperations, repaymentKinds } from "./LoanOperations";
@@ -19,6 +19,7 @@ type HistoryKey = keyof Histories;
 type PageState = { cursor?: string; seen: string[] };
 type Card = Histories & { loan: Loan; etag: string; pages: Record<HistoryKey, PageState> };
 const loanStatus = { ACTIVE: "Действует", OVERDUE: "Есть просрочка", REPAID: "Задолженность погашена", CLOSED: "Закрыт" };
+const loanStatusTone = { ACTIVE: "success", OVERDUE: "danger", REPAID: "muted", CLOSED: "muted" } as const;
 const operationStatus = { PENDING: "Ожидает решения банка", DISBURSED: "Выдан", POSTED: "Проведён", REJECTED: "Отклонён" };
 const scheduleStatus = { PLANNED: "По графику", PARTIALLY_PAID: "Оплачен частично", PAID: "Оплачен", OVERDUE: "Просрочен" };
 const transactionKinds = { DISBURSEMENT: "Выдача", INTEREST_ACCRUAL: "Начисление процентов", REPAYMENT: "Погашение" };
@@ -53,42 +54,83 @@ function LoanList({ bank }: ViewProps) {
     call(creditApi.GET(bank ? "/backoffice/loans" : "/client/loans", {
       params: { query: { limit: 20, cursor, status: status || undefined } }, signal,
     })), [bank, status]);
-  const { page, loading: busy, failure, load } = useCursorPage(fetchPage, loanKey);
+  const { page, position, loading: busy, failure, load } = useCursorPage(fetchPage, loanKey, bank ? "replace" : "append");
   const items = page?.items ?? [];
   const cursor = page?.next_cursor;
   const inArchive = (loan: Loan) => !status && (loan.status === "CLOSED" || (loan.status === "REPAID" && (loan.terms.financing_mode === "SINGLE" || loan.available_limit.amount_kopecks === 0)));
-  const working = items.filter(loan => !inArchive(loan));
-  const history = items.filter(inArchive);
+  const working = bank ? [] : items.filter(loan => !inArchive(loan));
+  const history = bank ? [] : items.filter(inArchive);
   function loanCard(loan: Loan) {
     return <section className="panel loan-summary" key={loan.id}>
       <h2><Link to={`${base}/loans/${loan.id}`}>{loanTitle(loan)}</Link></h2>
-      <p>{bank && <>{loan.borrower_name} · </>}{loanStatus[loan.status]}{loan.opened_at && ` · Открыт ${date(loan.opened_at)}`}</p>
+      <p>{loanStatus[loan.status]}{loan.opened_at && ` · Открыт ${date(loan.opened_at)}`}</p>
       <Dl items={[["Выдано", money(loan.total_disbursed, true)], ["Основной долг", money(loan.principal_outstanding, true)], ["Начисленные неоплаченные проценты", money(loan.accrued_interest, true)], ["Расчёт на дату", date(loan.as_of_date)]]} />
       {loan.terms.financing_mode === "NON_REVOLVING_LINE" && <>
         <p>Доступно для траншей: <strong>{money(loan.available_limit, true)}</strong>{loan.terms.drawdown_deadline && ` · по ${date(loan.terms.drawdown_deadline)} включительно`}</p>
         <Link to={`${base}/loans/${loan.id}#tranches`}>Перейти к траншам</Link>
-      </>}
-      {bank && <>
-        <Dl items={[["Просроченный основной долг", money(loan.overdue_principal, true)], ["Просроченные проценты", money(loan.overdue_interest, true)], ["Ближайший платёж", loan.next_payment ? `${date(loan.next_payment.due_date)} · долг ${money(loan.next_payment.principal_due, true)}, проценты ${money(loan.next_payment.interest_due, true)}` : "Нет по графику"]]} />
-        <Link to={`/bank/cases/${loan.application_id}`}>К заявке</Link>
       </>}
     </section>;
   }
 
   return <div className="loan-list">
     <h1>{title}</h1>
-    <div className="loan-filters">
+    <div className={bank ? "loan-filters loan-registry-filters" : "loan-filters"}>
       <Field label="Статус" htmlFor="loan-status"><Select id="loan-status" value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
         <option value="">Все кредиты</option>{Object.entries(loanStatus).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </Select></Field>
-      <button className="btn btn-secondary" disabled={busy} onClick={() => void load()}>Обновить</button>
+      <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void load(position.cursor)}>Обновить</button>
+      {bank && page && (position.number > 1 || cursor) && (
+        <nav className="loan-registry-pagination" aria-label="Страницы реестра кредитов">
+          <span role="status">Страница {position.number}</span>
+          <button type="button" className="btn btn-secondary" disabled={busy || position.number === 1} onClick={() => void load(position.previousCursor)}>Назад</button>
+          <button type="button" className="btn btn-secondary" disabled={busy || !cursor} onClick={() => void load(cursor ?? undefined)}>Дальше</button>
+        </nav>
+      )}
     </div>
     <ErrorNote error={failure?.error} onRetry={() => void load(failure?.cursor)} />
     {busy && !items.length && <Loading />}
     {!busy && !failure && !items.length && !cursor && <p>{status ? "Кредитов с таким статусом нет." : "Кредитов пока нет."} <Link to={base}>{bank ? "К очереди дел" : "Перейти к заявкам"}</Link></p>}
-    {working.map(loanCard)}
-    {history.length > 0 && <Archive label="Погашенные и закрытые кредиты">{history.map(loanCard)}</Archive>}
-    {cursor && <button className="btn btn-secondary" disabled={busy} onClick={() => void load(cursor)}>Ещё кредиты</button>}
+    {bank ? items.length > 0 && <BankLoanRegistry items={items} busy={busy} /> : <>
+      {working.map(loanCard)}
+      {history.length > 0 && <Archive label="Погашенные и закрытые кредиты">{history.map(loanCard)}</Archive>}
+      {cursor && <button className="btn btn-secondary" disabled={busy} onClick={() => void load(cursor)}>Ещё кредиты</button>}
+    </>}
+  </div>;
+}
+
+function BankLoanRegistry({ items, busy }: { items: Loan[]; busy: boolean }) {
+  return <div className="table-wrap panel loan-registry" role="region" aria-label="Таблица кредитов" tabIndex={0}>
+    <table className="cases" aria-label="Реестр кредитов" aria-busy={busy}>
+      <thead><tr>
+        <th scope="col">Заёмщик</th>
+        <th scope="col">Кредит</th>
+        <th scope="col">Статус</th>
+        <th scope="col" className="num">Основной долг</th>
+        <th scope="col" className="num">Просрочка</th>
+        <th scope="col">Ближайший платёж</th>
+        <th scope="col">Заявка</th>
+      </tr></thead>
+      <tbody>
+        {items.map(loan => {
+          const href = `/bank/loans/${loan.id}`;
+          return <tr key={loan.id}>
+            <td><strong>{loan.borrower_name || "—"}</strong>{loan.opened_at && <small>Открыт {date(loan.opened_at)}</small>}</td>
+            <td>
+              <Link className="loan-registry-loan" to={href}>{loanTitle(loan)}</Link>
+              {loan.terms.financing_mode === "NON_REVOLVING_LINE" && <small><Link to={`${href}#tranches`}>К траншам</Link></small>}
+            </td>
+            <td><Badge tone={loanStatusTone[loan.status]}>{loanStatus[loan.status]}</Badge></td>
+            <td className="num">{money(loan.principal_outstanding, true)}</td>
+            <td className="num">
+              {money(loan.overdue_principal, true)}
+              {loan.overdue_interest.amount_kopecks > 0 && <small>Проценты {money(loan.overdue_interest, true)}</small>}
+            </td>
+            <td>{date(loan.next_payment?.due_date)}</td>
+            <td><Link className="loan-registry-application" to={`/bank/cases/${loan.application_id}`}>К заявке</Link></td>
+          </tr>;
+        })}
+      </tbody>
+    </table>
   </div>;
 }
 
