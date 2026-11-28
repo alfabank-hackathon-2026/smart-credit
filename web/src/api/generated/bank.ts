@@ -101,7 +101,7 @@ export interface paths {
         };
         /**
          * Открыть оригинал вложения из карточки дела
-         * @description PDF выдаётся с application/pdf и безопасным Content-Disposition inline; download=true переключает на attachment. Исторические форматы сохранены. Банк проверяет право сотрудника и наличие документа в снимке дела, затем запрашивает неизменённый файл у client-service. Финансовые данные из содержимого не извлекаются.
+         * @description PDF выдаётся с application/pdf и безопасным Content-Disposition inline; download=true переключает на attachment. Исторические форматы сохранены. Банк проверяет право сотрудника и наличие документа в снимке дела либо в подтверждённой партнёрской передаче или ответе по этой заявке, затем запрашивает неизменённый файл у client-service. Финансовые данные из содержимого не извлекаются.
          */
         get: operations["getCaseDocumentContent"];
         put?: never;

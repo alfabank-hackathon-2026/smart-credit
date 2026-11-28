@@ -1,0 +1,14 @@
+package: origination
+generate:
+  models: true
+  chi-server: true
+  strict-server: true
+output-options:
+  include-tags:
+    - Borrower
+    - BorrowerInternal
+    - CollectionAgent
+import-mapping:
+  ./common.yaml: github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common
+  ./partner-common.yaml: github.com/alfabank-hackathon-2026/smart-credit/pkg/api/partner
+output: services/client-service/internal/generated/origination/openapi.gen.go

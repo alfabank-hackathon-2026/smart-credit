@@ -87,7 +87,7 @@ type CreateCreditNeedJSONRequestBody = externalRef0.CreateNeed
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// RequestCreditAssistance Разрешить помощь для потребности либо существующего черновика
+	// RequestCreditAssistance Разрешить сопровождение по подтверждённому партнёрскому делу
 	// (POST /client/assistance-requests)
 	RequestCreditAssistance(w http.ResponseWriter, r *http.Request, params RequestCreditAssistanceParams)
 	// ListClientAssistances Сопровождения организации клиента, включая завершённые
@@ -108,7 +108,7 @@ type ServerInterface interface {
 
 type Unimplemented struct{}
 
-// RequestCreditAssistance Разрешить помощь для потребности либо существующего черновика
+// RequestCreditAssistance Разрешить сопровождение по подтверждённому партнёрскому делу
 // (POST /client/assistance-requests)
 func (_ Unimplemented) RequestCreditAssistance(w http.ResponseWriter, r *http.Request, params RequestCreditAssistanceParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -1256,7 +1256,7 @@ func (response CreateCreditNeed503ApplicationProblemPlusJSONResponse) VisitCreat
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// RequestCreditAssistance Разрешить помощь для потребности либо существующего черновика
+	// RequestCreditAssistance Разрешить сопровождение по подтверждённому партнёрскому делу
 	// (POST /client/assistance-requests)
 	RequestCreditAssistance(ctx context.Context, request RequestCreditAssistanceRequestObject) (RequestCreditAssistanceResponseObject, error)
 	// ListClientAssistances Сопровождения организации клиента, включая завершённые

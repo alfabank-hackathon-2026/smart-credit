@@ -265,6 +265,8 @@ services:
           { "url": "/api/client.yaml", "name": "Client API" },
           { "url": "/api/bank.yaml", "name": "Bank API" },
           { "url": "/api/agent.yaml", "name": "Agent API" },
+          { "url": "/api/agent-origination.yaml", "name": "Partner origination (contract)" },
+          { "url": "/api/partner-settlements.yaml", "name": "Partner settlements (contract)" },
           { "url": "/api/assessment.yaml", "name": "Assessment and Help API" }
         ]
       URLS_PRIMARY_NAME: Bank API

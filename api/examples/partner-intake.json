@@ -1,0 +1,275 @@
+{
+  "draft_without_list": {
+    "product_id": "00000000-0000-4000-8000-000000000022",
+    "product_version": 1
+  },
+  "draft_with_empty_list": {
+    "product_id": "00000000-0000-4000-8000-000000000022",
+    "product_version": 1,
+    "request_from_client": []
+  },
+  "dossier": {
+    "case_id": "00000000-0000-4000-8000-000000000002",
+    "version": 3,
+    "draft": {
+      "product_id": "00000000-0000-4000-8000-000000000022",
+      "product_version": 1,
+      "request_from_client": [
+        {
+          "requirement_id": "cash_flow:2026-09-01:2026-09-30:all",
+          "kind": "DOCUMENT",
+          "document_type": "BANK_STATEMENT",
+          "period": {
+            "from": "2026-09-01",
+            "to": "2026-09-30"
+          }
+        },
+        {
+          "requirement_id": "form_purpose_description",
+          "kind": "FIELD",
+          "field_path": "form.purpose_description"
+        }
+      ]
+    },
+    "documents": [
+      {
+        "id": "00000000-0000-4000-8000-000000000020",
+        "document_type": "BUSINESS_PLAN",
+        "file_name": "plan-demo.pdf",
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "uploaded_at": "2026-10-01T07:00:00Z",
+        "is_mock": true
+      }
+    ],
+    "issues": [],
+    "collection_options": [
+      {
+        "item": {
+          "requirement_id": "cash_flow:2026-09-01:2026-09-30:all",
+          "kind": "DOCUMENT",
+          "document_type": "BANK_STATEMENT",
+          "period": {
+            "from": "2026-09-01",
+            "to": "2026-09-30"
+          }
+        },
+        "label": "Выписка за сентябрь"
+      },
+      {
+        "item": {
+          "requirement_id": "management_report:2026-09-01:2026-09-30:all",
+          "kind": "DOCUMENT",
+          "document_type": "MANAGEMENT_REPORT",
+          "period": {
+            "from": "2026-09-01",
+            "to": "2026-09-30"
+          }
+        },
+        "label": "Управленческий отчёт за сентябрь"
+      },
+      {
+        "item": {
+          "requirement_id": "form_purpose_description",
+          "kind": "FIELD",
+          "field_path": "form.purpose_description"
+        },
+        "label": "Назначение кредита"
+      }
+    ]
+  },
+  "borrower_confirmation": {
+    "action": "CONFIRM",
+    "dossier_version": 3,
+    "consent_version": 1,
+    "agent_allowed_items": [
+      "management_report:2026-09-01:2026-09-30:all"
+    ]
+  },
+  "intake_submitted": {
+    "attribution": {
+      "channel": "AGENT",
+      "application_id": "00000000-0000-4000-8000-000000000001",
+      "case_id": "00000000-0000-4000-8000-000000000002",
+      "partner_id": "00000000-0000-4000-8000-000000000003",
+      "originating_agent_id": "00000000-0000-4000-8000-000000000004",
+      "fixed_at": "2026-10-01T08:00:00Z"
+    },
+    "org_id": "00000000-0000-4000-8000-000000000023",
+    "product_id": "00000000-0000-4000-8000-000000000022",
+    "product_version": "1",
+    "dossier_version": "3",
+    "supplied_documents": [
+      {
+        "document_type": "DOCUMENT_TYPE_BUSINESS_PLAN",
+        "file_name": "plan-demo.pdf",
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "uploaded_at": "2026-10-01T07:00:00Z",
+        "is_mock": true,
+        "document_id": "00000000-0000-4000-8000-000000000020"
+      }
+    ],
+    "request_from_client": [
+      {
+        "requirement_id": "cash_flow:2026-09-01:2026-09-30:all",
+        "document_type": "DOCUMENT_TYPE_BANK_STATEMENT",
+        "period": {
+          "from": "2026-09-01",
+          "to": "2026-09-30"
+        }
+      },
+      {
+        "requirement_id": "form_purpose_description",
+        "field_path": "form.purpose_description"
+      }
+    ]
+  },
+  "borrower_view_on_request": {
+    "items": [
+      {
+        "item": {
+          "requirement_id": "cash_flow:2026-09-01:2026-09-30:all",
+          "kind": "DOCUMENT",
+          "document_type": "BANK_STATEMENT",
+          "period": {
+            "from": "2026-09-01",
+            "to": "2026-09-30"
+          }
+        },
+        "version": 1,
+        "recipient": "BORROWER_DIRECT",
+        "status": "OPEN"
+      },
+      {
+        "item": {
+          "requirement_id": "form_purpose_description",
+          "kind": "FIELD",
+          "field_path": "form.purpose_description"
+        },
+        "version": 1,
+        "recipient": "BORROWER_DIRECT",
+        "status": "OPEN"
+      },
+      {
+        "item": {
+          "requirement_id": "management_report:2026-09-01:2026-09-30:all",
+          "kind": "DOCUMENT",
+          "document_type": "MANAGEMENT_REPORT",
+          "period": {
+            "from": "2026-09-01",
+            "to": "2026-09-30"
+          }
+        },
+        "version": 1,
+        "recipient": "ASSIGNED_AGENT",
+        "status": "OPEN"
+      }
+    ]
+  },
+  "agent_view_on_request": {
+    "bank_status": "WAITING",
+    "tasks": [
+      {
+        "item": {
+          "requirement_id": "management_report:2026-09-01:2026-09-30:all",
+          "kind": "DOCUMENT",
+          "document_type": "MANAGEMENT_REPORT",
+          "period": {
+            "from": "2026-09-01",
+            "to": "2026-09-30"
+          }
+        },
+        "version": 1,
+        "status": "OPEN"
+      }
+    ]
+  },
+  "bank_view_after_private_answers": {
+    "application_id": "00000000-0000-4000-8000-000000000001",
+    "dossier_version": 3,
+    "supplied_documents": [
+      {
+        "id": "00000000-0000-4000-8000-000000000020",
+        "document_type": "BUSINESS_PLAN",
+        "file_name": "plan-demo.pdf",
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "uploaded_at": "2026-10-01T07:00:00Z",
+        "is_mock": true
+      }
+    ],
+    "request_from_client": [
+      {
+        "requirement_id": "cash_flow:2026-09-01:2026-09-30:all",
+        "kind": "DOCUMENT",
+        "document_type": "BANK_STATEMENT",
+        "period": {
+          "from": "2026-09-01",
+          "to": "2026-09-30"
+        }
+      },
+      {
+        "requirement_id": "form_purpose_description",
+        "kind": "FIELD",
+        "field_path": "form.purpose_description"
+      }
+    ],
+    "tasks": [
+      {
+        "item": {
+          "requirement_id": "cash_flow:2026-09-01:2026-09-30:all",
+          "kind": "DOCUMENT",
+          "document_type": "BANK_STATEMENT",
+          "period": {
+            "from": "2026-09-01",
+            "to": "2026-09-30"
+          }
+        },
+        "request_revision": 1,
+        "routing_version": 1,
+        "status": "ANSWERED",
+        "recipient": "BORROWER_DIRECT",
+        "document": {
+          "id": "00000000-0000-4000-8000-000000000021",
+          "document_type": "BANK_STATEMENT",
+          "file_name": "statement-direct-demo.pdf",
+          "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+          "uploaded_at": "2026-10-01T09:00:00Z",
+          "is_mock": true,
+          "requirement_id": "cash_flow:2026-09-01:2026-09-30:all",
+          "coverage_period": {
+            "from": "2026-09-01",
+            "to": "2026-09-30"
+          }
+        }
+      },
+      {
+        "item": {
+          "requirement_id": "form_purpose_description",
+          "kind": "FIELD",
+          "field_path": "form.purpose_description"
+        },
+        "request_revision": 1,
+        "routing_version": 1,
+        "status": "ANSWERED",
+        "recipient": "BORROWER_DIRECT",
+        "text": {
+          "value": "Закупка демонстрационного оборудования"
+        }
+      },
+      {
+        "item": {
+          "requirement_id": "management_report:2026-09-01:2026-09-30:all",
+          "kind": "DOCUMENT",
+          "document_type": "MANAGEMENT_REPORT",
+          "period": {
+            "from": "2026-09-01",
+            "to": "2026-09-30"
+          }
+        },
+        "request_revision": 1,
+        "routing_version": 1,
+        "status": "OPEN",
+        "recipient": "ASSIGNED_AGENT"
+      }
+    ]
+  }
+}

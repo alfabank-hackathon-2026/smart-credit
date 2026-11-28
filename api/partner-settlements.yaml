@@ -1,0 +1,500 @@
+openapi: 3.1.0
+info:
+  title: Smart Credit partner settlements
+  version: 1.1.0
+  description: >-
+    RUB commission statements, disputes and simulated bank payouts. Agency finance data requires an active
+    manager of the contracting partner. Backoffice finance operations require ADMIN. Idempotent mutations
+    replay the original authorised result; conflicting bodies or versions return 409.
+servers:
+  - url: /api
+security:
+  - BearerAuth: []
+paths:
+  /backoffice/partner-settlements/unsettled-partners:
+    get:
+      tags: [SettlementAdmin]
+      operationId: listUnsettledPartners
+      summary: Find partners with entries or a carry balance eligible for period close
+      x-required-role: ADMIN
+      parameters:
+        - name: period
+          in: query
+          required: true
+          schema: {$ref: ./partner-common.yaml#/components/schemas/Month}
+        - $ref: ./common.yaml#/components/parameters/Cursor
+        - $ref: ./common.yaml#/components/parameters/Limit
+      responses:
+        '200':
+          description: Partners with an open settlement period, ordered by partner_id.
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/UnsettledPartnerPage}}
+        default:
+          $ref: '#/components/responses/Error'
+  /agent/wallet:
+    get:
+      tags:
+        - PartnerFinance
+      operationId: getPartnerWallet
+      summary: >-
+        Read forecast, unsettled, payable, pending transfer and confirmed payments for the authenticated legal
+        payee
+      x-required-role: AGENT
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/WalletSummary}}
+        default:
+          $ref: '#/components/responses/Error'
+      x-partner-role: MANAGER
+  /agent/wallet/cases/{case_id}:
+    parameters:
+      - name: case_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    get:
+      tags:
+        - PartnerFinance
+      operationId: getCaseCommission
+      summary: Read the remaining forecast and earned commission for one attributed case
+      description: >-
+        The originating employee or a manager of the same partner may inspect this receipt independently of
+        access to borrower documents.
+      x-required-role: AGENT
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/CaseCommission}}
+        default:
+          $ref: '#/components/responses/Error'
+  /agent/wallet/entries:
+    get:
+      tags:
+        - PartnerFinance
+      operationId: listPartnerEntries
+      summary: List commission movements in stable order
+      description: List commission movements in stable order. A statement filter returns exactly its current itemisation.
+      x-required-role: AGENT
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/Cursor
+        - $ref: ./common.yaml#/components/parameters/Limit
+        - name: statement_id
+          in: query
+          schema:
+            $ref: ./common.yaml#/components/schemas/Id
+        - name: case_id
+          in: query
+          schema:
+            $ref: ./common.yaml#/components/schemas/Id
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/EntryPage}}
+        default:
+          $ref: '#/components/responses/Error'
+      x-partner-role: MANAGER
+  /agent/wallet/statements:
+    get:
+      tags:
+        - PartnerFinance
+      operationId: listPartnerStatements
+      summary: List monthly statements for this partner
+      x-required-role: AGENT
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/Cursor
+        - $ref: ./common.yaml#/components/parameters/Limit
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/StatementPage}}
+        default:
+          $ref: '#/components/responses/Error'
+      x-partner-role: MANAGER
+  /agent/wallet/statements/{statement_id}:
+    parameters:
+      - name: statement_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    get:
+      tags:
+        - PartnerFinance
+      operationId: getPartnerStatement
+      summary: Read a monthly report and its settlement status
+      x-required-role: AGENT
+      responses:
+        '200':
+          description: Success.
+          headers:
+            ETag: {description: Quoted version of the resource being changed., schema: {type: string, pattern: '^"[0-9]+"$'}, required: true}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/Statement}}
+        default:
+          $ref: '#/components/responses/Error'
+      x-partner-role: MANAGER
+  /agent/wallet/statements/{statement_id}/approve:
+    parameters:
+      - name: statement_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    post:
+      tags:
+        - PartnerFinance
+      operationId: approvePartnerStatement
+      summary: Approve the exact version of the statement
+      description: Approve the exact version of the statement. A nonpositive net is carried to the next period.
+      x-required-role: AGENT
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+        - $ref: ./common.yaml#/components/parameters/IfMatch
+      responses:
+        '200':
+          description: Success.
+          headers:
+            ETag: {description: Quoted version of the resource being changed., schema: {type: string, pattern: '^"[0-9]+"$'}, required: true}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/Statement}}
+        default:
+          $ref: '#/components/responses/Error'
+      x-partner-role: MANAGER
+  /agent/wallet/statements/{statement_id}/dispute:
+    parameters:
+      - name: statement_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    post:
+      tags:
+        - PartnerFinance
+      operationId: disputePartnerStatement
+      summary: Dispute one included entry before approval
+      x-required-role: AGENT
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+        - $ref: ./common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: ./partner-common.yaml#/components/schemas/Dispute}
+      responses:
+        '200':
+          description: Success.
+          headers:
+            ETag: {description: Quoted version of the resource being changed., schema: {type: string, pattern: '^"[0-9]+"$'}, required: true}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/Statement}}
+        default:
+          $ref: '#/components/responses/Error'
+      x-partner-role: MANAGER
+  /agent/wallet/payouts/{payout_id}:
+    parameters:
+      - name: payout_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    get:
+      tags:
+        - PartnerFinance
+      operationId: getPartnerPayout
+      summary: Read the result of the simulated transfer for this partner
+      x-required-role: AGENT
+      responses:
+        '200':
+          description: Success.
+          headers:
+            ETag: {description: Quoted version of the resource being changed., schema: {type: string, pattern: '^"[0-9]+"$'}, required: true}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/Payout}}
+        default:
+          $ref: '#/components/responses/Error'
+      x-partner-role: MANAGER
+  /backoffice/partner-settlements/statements:
+    get:
+      tags:
+        - SettlementAdmin
+      operationId: listSettlementStatements
+      summary: Search settlement reports across partners
+      x-required-role: ADMIN
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/Cursor
+        - $ref: ./common.yaml#/components/parameters/Limit
+        - name: partner_id
+          in: query
+          schema:
+            $ref: ./common.yaml#/components/schemas/Id
+        - name: period
+          in: query
+          schema:
+            $ref: ./partner-common.yaml#/components/schemas/Month
+        - name: status
+          in: query
+          schema:
+            $ref: ./partner-common.yaml#/components/schemas/StatementStatus
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/StatementPage}}
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags:
+        - SettlementAdmin
+      operationId: closePartnerPeriod
+      summary: Close one UTC business period for one partner
+      description: >-
+        Close one UTC business period for one partner. Uniqueness is partner and period even with different
+        command keys.
+      x-required-role: ADMIN
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: ./partner-common.yaml#/components/schemas/ClosePeriod}
+      responses:
+        '201':
+          description: Created.
+          headers:
+            ETag: {description: Quoted version of the resource being changed., schema: {type: string, pattern: '^"[0-9]+"$'}, required: true}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/Statement}}
+        default:
+          $ref: '#/components/responses/Error'
+  /backoffice/partner-settlements/statements/{statement_id}:
+    parameters:
+      - name: statement_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    get:
+      tags:
+        - SettlementAdmin
+      operationId: getSettlementStatement
+      summary: Read a report for reconciliation
+      x-required-role: ADMIN
+      responses:
+        '200':
+          description: Success.
+          headers:
+            ETag: {description: Quoted version of the resource being changed., schema: {type: string, pattern: '^"[0-9]+"$'}, required: true}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/Statement}}
+        default:
+          $ref: '#/components/responses/Error'
+  /backoffice/partner-settlements/statements/{statement_id}/entries:
+    parameters:
+      - name: statement_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    get:
+      tags:
+        - SettlementAdmin
+      operationId: listStatementEntries
+      summary: Read the exact lines included in the bank report
+      x-required-role: ADMIN
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/Cursor
+        - $ref: ./common.yaml#/components/parameters/Limit
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/EntryPage}}
+        default:
+          $ref: '#/components/responses/Error'
+  /backoffice/partner-settlements/statements/{statement_id}/resolve-dispute:
+    parameters:
+      - name: statement_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    post:
+      tags:
+        - SettlementAdmin
+      operationId: resolveStatementDispute
+      summary: >-
+        Record a resolution and any signed adjustment, increment the statement version and return it for
+        partner review
+      x-required-role: ADMIN
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+        - $ref: ./common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: ./partner-common.yaml#/components/schemas/ResolveDispute}
+      responses:
+        '200':
+          description: Success.
+          headers:
+            ETag: {description: Quoted version of the resource being changed., schema: {type: string, pattern: '^"[0-9]+"$'}, required: true}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/Statement}}
+        default:
+          $ref: '#/components/responses/Error'
+  /backoffice/partner-settlements/statements/{statement_id}/payout:
+    parameters:
+      - name: statement_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    post:
+      tags:
+        - SettlementAdmin
+      operationId: startPartnerPayout
+      summary: Schedule one simulated transfer for the approved positive statement
+      description: >-
+        Schedule one simulated transfer for the approved positive statement. If-Match is the statement
+        version; the returned ETag versions the payout.
+      x-required-role: ADMIN
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+        - $ref: ./common.yaml#/components/parameters/IfMatch
+      responses:
+        '202':
+          description: Accepted for asynchronous processing; poll the returned resource.
+          headers:
+            ETag: {description: Quoted version of the resource being changed., schema: {type: string, pattern: '^"[0-9]+"$'}, required: true}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/Payout}}
+        default:
+          $ref: '#/components/responses/Error'
+  /backoffice/partner-settlements/payouts/{payout_id}:
+    parameters:
+      - name: payout_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    get:
+      tags:
+        - SettlementAdmin
+      operationId: getSettlementPayout
+      summary: Read the bank transfer attempt and confirmed outcome
+      x-required-role: ADMIN
+      responses:
+        '200':
+          description: Success.
+          headers:
+            ETag: {description: Quoted version of the resource being changed., schema: {type: string, pattern: '^"[0-9]+"$'}, required: true}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/Payout}}
+        default:
+          $ref: '#/components/responses/Error'
+  /backoffice/partner-settlements/payouts/{payout_id}/retry:
+    parameters:
+      - name: payout_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    post:
+      tags:
+        - SettlementAdmin
+      operationId: retryPartnerPayout
+      summary: Retry a definitively FAILED payout with a new attempt identity and the same logical transfer id
+      description: >-
+        Retry a definitively FAILED payout with a new attempt identity and the same logical transfer id.
+        UNKNOWN requires reconciliation with the bank first.
+      x-required-role: ADMIN
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+        - $ref: ./common.yaml#/components/parameters/IfMatch
+      responses:
+        '202':
+          description: Accepted for asynchronous processing; poll the returned resource.
+          headers:
+            ETag: {description: Quoted version of the resource being changed., schema: {type: string, pattern: '^"[0-9]+"$'}, required: true}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/Payout}}
+        default:
+          $ref: '#/components/responses/Error'
+  /backoffice/partner-settlements/payouts/{payout_id}/reconcile:
+    parameters:
+      - name: payout_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    post:
+      tags:
+        - SettlementAdmin
+      operationId: reconcilePartnerPayout
+      summary: Reconcile an unresolved transfer
+      description: Look up the same payout and attempt at the bank when PENDING or UNKNOWN. A lookup cannot move funds.
+      x-required-role: ADMIN
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+        - $ref: ./common.yaml#/components/parameters/IfMatch
+      responses:
+        '202':
+          description: Accepted for asynchronous processing; poll the returned resource.
+          headers:
+            ETag: {description: Quoted version of the resource being changed., schema: {type: string, pattern: '^"[0-9]+"$'}, required: true}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/Payout}}
+        default:
+          $ref: '#/components/responses/Error'
+  /backoffice/partner-settlements/entries/{entry_id}/adjustments:
+    parameters:
+      - name: entry_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    post:
+      tags:
+        - SettlementAdmin
+      operationId: adjustSettledEntry
+      summary: Correct a settled entry
+      description: Record a correction in the next open period against an immutable paid or carried-forward entry.
+      x-required-role: ADMIN
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: ./partner-common.yaml#/components/schemas/EntryAdjustment}
+      responses:
+        '201':
+          description: New adjustment entry.
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/WalletEntry}}
+        default:
+          $ref: '#/components/responses/Error'
+components:
+  securitySchemes:
+    BearerAuth:
+      $ref: ./common.yaml#/components/securitySchemes/BearerAuth
+  responses:
+    Error:
+      description: >-
+        Invalid input (400), missing identity (401), insufficient role (403), unknown or out-of-scope object
+        (404), stale version, state or idempotency mismatch (409), expired invitation (410), unsupported
+        document (413/415), business rule (422) or temporarily unavailable (503). Structured code identifies
+        the cause.
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem
