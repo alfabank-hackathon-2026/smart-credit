@@ -63,3 +63,40 @@ func addAnalystContext(c *pb.HelpContext, v View, now time.Time) {
 		}
 	}
 }
+
+func addFinancialQuotes(c *pb.HelpContext, quotes []FinancialQuote, now time.Time) {
+	if c.Audience != pb.Audience_AUDIENCE_ANALYST {
+		return
+	}
+	for _, q := range quotes {
+		var terms []string
+		if q.Rate != nil {
+			terms = append(terms, fmt.Sprintf("ставка %s годовых", percent(*q.Rate)))
+		}
+		if q.Amount != nil {
+			terms = append(terms, fmt.Sprintf("сумма %s руб.", money(*q.Amount)))
+		}
+		if q.Term != nil {
+			terms = append(terms, fmt.Sprintf("срок %d мес.", *q.Term))
+		}
+		if q.Payment != nil {
+			terms = append(terms, fmt.Sprintf("платёж %s руб.", money(*q.Payment)))
+		}
+		if len(terms) == 0 {
+			continue
+		}
+		label, prefix, source := "Расчётный вариант", "Предварительный расчёт", "calculation:"
+		if q.Final {
+			label, prefix, source = "Актуальная оферта", "Предложение банка", "offer:"
+		}
+		if q.ValidUntil.Before(c.ValidUntil.AsTime()) {
+			c.ValidUntil = timestamppb.New(q.ValidUntil)
+		}
+		target := "quote:" + q.ID
+		eid := "e:" + target
+		message := fmt.Sprintf("%s «%s»: %s.", prefix, q.Label, strings.Join(terms, ", "))
+		c.Targets = append(c.Targets, &pb.Target{Id: target, Label: label, Kind: pb.TargetKind_TARGET_KIND_OPTION})
+		c.Evidence = append(c.Evidence, &pb.Evidence{Id: eid, Kind: pb.EvidenceKind_EVIDENCE_KIND_CALCULATION, SourceRef: source + q.ID, Label: label, ObservedAt: timestamppb.New(now), State: pb.EvidenceState_EVIDENCE_STATE_PROVIDED})
+		c.Statements = append(c.Statements, &pb.Statement{Id: "s:" + target, TargetId: target, Topic: pb.StatementTopic_STATEMENT_TOPIC_OPTION, Priority: 70, EvidenceIds: []string{eid}, Variants: []*pb.StatementVariant{{Id: variantConcise, Text: message}, {Id: variantDetailed, Text: message}}})
+	}
+}

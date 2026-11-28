@@ -20,6 +20,10 @@ type downloadKey struct{}
 // handlers and the streaming workflow routes use the same download behavior.
 func Preference(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// A private lookup can become visible after handoff or disappear on revocation.
+		if strings.HasSuffix(r.URL.Path, "/analysis") {
+			w.Header().Set("Cache-Control", "no-store")
+		}
 		ctx := context.WithValue(r.Context(), downloadKey{}, r.URL.Query().Get("download") == "true")
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})

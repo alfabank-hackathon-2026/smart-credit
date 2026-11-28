@@ -6,21 +6,21 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
-	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assistantrpc"
 	pb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistant"
 )
 
@@ -33,6 +33,9 @@ const (
 	modeCaseSummary    = "CASE_SUMMARY"
 	modeQuestion       = "QUESTION"
 	topicDataQuality   = "DATA_QUALITY"
+	topicOption        = "OPTION"
+	topicAffordability = "AFFORDABILITY"
+	topicScore         = "SCORE"
 )
 
 //go:embed catalog.json
@@ -61,6 +64,10 @@ func topic(s *pb.Statement) string  { return strings.TrimPrefix(s.Topic.String()
 
 func relevant(s *pb.Statement, r *pb.HelpRequest) bool {
 	m := mode(r)
+	if m == topicNextStep && r.Context.InterfaceContext != nil {
+		// Workflow guidance is grounded in the current case, independently of assessment disclaimers.
+		return topic(s) == topicNextStep
+	}
 	allowed := map[string]string{topicNextStep: "NEXT_STEP PROFILE REQUIREMENT DATA_QUALITY", modeRequirement: "REQUIREMENT POLICY DATA_QUALITY", modeAssessment: "SCORE AFFORDABILITY POLICY DATA_QUALITY", modeCompareOptions: "OPTION AFFORDABILITY DATA_QUALITY", decisionCode: "DECISION DATA_QUALITY", modeChanges: "CHANGE DATA_QUALITY"}
 	if m != modeCaseSummary && m != modeQuestion && !strings.Contains(" "+allowed[m]+" ", " "+topic(s)+" ") {
 		return false
@@ -84,7 +91,7 @@ func primaryTopic(s *pb.Statement, r *pb.HelpRequest) bool {
 	case modeRequirement:
 		return topic(s) == modeRequirement
 	case modeCompareOptions:
-		return topic(s) == "OPTION"
+		return topic(s) == topicOption
 	case modeChanges:
 		return topic(s) == "CHANGE"
 	case decisionCode:
@@ -310,7 +317,8 @@ func validateHelpSelection(r *pb.HelpRequest, targets map[string]*pb.Target) err
 	}
 	m := mode(r)
 	if m == modeQuestion {
-		if n := utf8.RuneCountInString(r.Question); n < 1 || n > 1000 {
+		badControl := strings.ContainsFunc(r.Question, func(c rune) bool { return unicode.IsControl(c) && c != '\t' && c != '\n' && c != '\r' })
+		if strings.TrimSpace(r.Question) == "" || badControl || utf8.RuneCountInString(r.Question) > 1000 {
 			return errors.New("INVALID_QUESTION")
 		}
 	} else if r.Question != "" {
@@ -348,25 +356,79 @@ func validateHelpSelection(r *pb.HelpRequest, targets map[string]*pb.Target) err
 	return nil
 }
 
-func questionTopics(question string) []string {
-	q := strings.ToLower(question)
-	switch {
-	case strings.Contains(q, "сумм") || strings.Contains(q, "вариант") || strings.Contains(q, "платеж") || strings.Contains(q, "платёж"):
-		return []string{"AFFORDABILITY", "OPTION"}
-	case strings.Contains(q, "отказ") || strings.Contains(q, "решен") || strings.Contains(q, "решён") || strings.Contains(q, "статус"):
-		return []string{decisionCode}
-	case strings.Contains(q, "документ") || strings.Contains(q, "патент"):
-		return []string{modeRequirement}
-	case strings.Contains(q, "дальше") || strings.Contains(q, "следующ"):
-		return []string{topicNextStep}
-	case strings.Contains(q, "оценк") || strings.Contains(q, "скоринг"):
-		return []string{"SCORE", "AFFORDABILITY"}
+func mentionsTerm(key string, terms []string) bool {
+	return slices.ContainsFunc(terms, func(term string) bool { return strings.Contains(key, term) })
+}
+
+func sourceMentions(key string) int {
+	count := 0
+	for _, terms := range compositionPolicy.SourceReview.Sources {
+		if mentionsTerm(key, terms) {
+			count++
+		}
 	}
-	return nil
+	return count
+}
+
+func sourceReviewSentence(key string) bool {
+	return mentionsTerm(key, compositionPolicy.SourceReview.Disagreement) || sourceMentions(key) >= 2 && mentionsTerm(key, compositionPolicy.SourceReview.Compare)
+}
+
+func sourceReviewQuestion(question string) bool {
+	return slices.ContainsFunc(sourceReviewSentences.Split(questionKey(question), -1), sourceReviewSentence)
+}
+
+func questionTopics(question string) []string {
+	topics := []string{}
+	add := func(values ...string) {
+		for _, value := range values {
+			if !slices.Contains(topics, value) {
+				topics = append(topics, value)
+			}
+		}
+	}
+	reviewing := sourceReviewQuestion(question)
+	for _, sentence := range sourceReviewSentences.Split(questionKey(question), -1) {
+		review := sourceReviewSentence(sentence)
+		if review {
+			add(topicDataQuality)
+		}
+		for _, clause := range questionClauses.Split(sentence, -1) {
+			if review && (sourceMentions(clause) > 0 || sourceReviewSentence(clause)) {
+				continue
+			}
+			if assessmentFactorQuestion(clause) {
+				add(topicScore, topicAffordability, "POLICY")
+				continue
+			}
+			if mentionsTerm(clause, compositionPolicy.QualityQuestions) {
+				add(topicDataQuality)
+				continue
+			}
+			for _, category := range compositionPolicy.TopicOrder {
+				if mentionsTerm(clause, questionPolicy.Topics[category]) {
+					followUp := review || reviewing && mentionsTerm(clause, compositionPolicy.SourceReview.Continuation)
+					if !followUp || category != "workflow" && category != "decision" {
+						add(compositionPolicy.QuestionTopics[category]...)
+					}
+					break
+				}
+			}
+		}
+	}
+	return topics
 }
 
 func FallbackPlan(r *pb.HelpRequest) *pb.AnswerPlan {
+	if p := controlPlan(r); p != nil {
+		return p
+	}
 	p := &pb.AnswerPlan{Status: pb.AnswerStatus_ANSWER_STATUS_INSUFFICIENT_DATA}
+	if r.Context.InterfaceContext != nil && isWorkflowSelection(mode(r), r.Question, r.TargetIds) {
+		if plan := fallbackWorkflowPlan(r); plan != nil {
+			return plan
+		}
+	}
 	if mode(r) == modeQuestion {
 		return fallbackQuestionPlan(r, p)
 	}
@@ -444,8 +506,32 @@ func FallbackPlan(r *pb.HelpRequest) *pb.AnswerPlan {
 	return p
 }
 
+func fallbackWorkflowPlan(r *pb.HelpRequest) *pb.AnswerPlan {
+	for _, s := range r.Context.Statements {
+		if s.Id == "s:application" && topic(s) == topicNextStep {
+			variant := variantConcise
+			if r.Detail == pb.Detail_DETAIL_DETAILED {
+				variant = variantDetailed
+			}
+			p := &pb.AnswerPlan{Status: pb.AnswerStatus_ANSWER_STATUS_ANSWERED}
+			p.Blocks = []*pb.PlanBlock{{Kind: pb.BlockKind_BLOCK_KIND_NEXT_STEPS, Selections: []*pb.Selection{{StatementId: s.Id, VariantId: variant}}}}
+			for _, action := range r.Context.Actions {
+				if action.Id == actionOpenApplication {
+					p.ActionIds = []string{action.Id}
+					break
+				}
+			}
+			return p
+		}
+	}
+	return nil
+}
+
 func fallbackQuestionPlan(r *pb.HelpRequest, p *pb.AnswerPlan) *pb.AnswerPlan {
 	if topics := questionTopics(r.Question); len(topics) > 0 {
+		if len(r.Context.Statements) > 0 && !slices.ContainsFunc(r.Context.Statements, func(s *pb.Statement) bool { return topic(s) != topicDataQuality }) {
+			topics = []string{topicDataQuality}
+		}
 		items := append([]*pb.Statement(nil), r.Context.Statements...)
 		sort.SliceStable(items, func(i, j int) bool {
 			if items[i].Priority != items[j].Priority {
@@ -453,23 +539,26 @@ func fallbackQuestionPlan(r *pb.HelpRequest, p *pb.AnswerPlan) *pb.AnswerPlan {
 			}
 			return items[i].Id < items[j].Id
 		})
-		block := &pb.PlanBlock{Kind: pb.BlockKind_BLOCK_KIND_DETAILS}
-		for _, wanted := range topics {
-			for _, s := range items {
-				if topic(s) == wanted && relevant(s, r) {
-					block.Selections = append(block.Selections, &pb.Selection{StatementId: s.Id, VariantId: variantDetailed})
-					if len(block.Selections) == 3 {
-						break
-					}
-				}
-			}
-			if len(block.Selections) == 3 {
-				break
-			}
-		}
+		block := questionDetailBlock(r, items, topics)
 		if len(block.Selections) > 0 {
 			p.Status = pb.AnswerStatus_ANSWER_STATUS_ANSWERED
 			p.Blocks = []*pb.PlanBlock{block}
+			chosen := map[string]bool{}
+			for _, sel := range block.Selections {
+				chosen[sel.StatementId] = true
+			}
+			targets := map[string]bool{}
+			for _, s := range r.Context.Statements {
+				if chosen[s.Id] {
+					targets[s.TargetId] = true
+				}
+			}
+			for _, action := range r.Context.Actions {
+				if targets[action.TargetId] && len(p.ActionIds) < 3 {
+					p.ActionIds = append(p.ActionIds, action.Id)
+				}
+			}
+
 			return p
 		}
 	}
@@ -488,8 +577,37 @@ func fallbackQuestionPlan(r *pb.HelpRequest, p *pb.AnswerPlan) *pb.AnswerPlan {
 	return p
 }
 
+func questionDetailBlock(r *pb.HelpRequest, items []*pb.Statement, topics []string) *pb.PlanBlock {
+	block := &pb.PlanBlock{Kind: pb.BlockKind_BLOCK_KIND_DETAILS}
+	diverse := len(r.TargetIds) == 0 && assessmentFactorQuestion(r.Question)
+	var first, rest []*pb.Statement
+	for _, wanted := range topics {
+		seen := false
+		for _, s := range items {
+			if topic(s) != wanted || !relevant(s, r) {
+				continue
+			}
+			if diverse && !seen {
+				first = append(first, s)
+			} else {
+				rest = append(rest, s)
+			}
+			seen = true
+		}
+	}
+	ranked := slices.Concat(first, rest)
+	for _, s := range ranked[:min(3, len(ranked))] {
+		block.Selections = append(block.Selections, &pb.Selection{StatementId: s.Id, VariantId: variantDetailed})
+	}
+	return block
+}
+
+func invalidPlanShape(p *pb.AnswerPlan) bool {
+	return p == nil || p.Status < 1 || p.Status > 5 || len(p.Blocks) > 6 || len(p.ActionIds) > 3 || len(p.ClarifyTargetIds) > 3
+}
+
 func ValidatePlan(p *pb.AnswerPlan, r *pb.HelpRequest) error {
-	if p == nil || p.Status < 1 || p.Status > 5 || len(p.Blocks) > 6 || len(p.ActionIds) > 3 || len(p.ClarifyTargetIds) > 3 {
+	if invalidPlanShape(p) {
 		return errors.New("INVALID_PLAN")
 	}
 	statements := map[string]*pb.Statement{}
@@ -511,6 +629,9 @@ func ValidatePlan(p *pb.AnswerPlan, r *pb.HelpRequest) error {
 			count++
 			hasMain = hasMain || primaryTopic(statements[s.StatementId], r)
 		}
+	}
+	if p.Status == pb.AnswerStatus_ANSWER_STATUS_OUT_OF_SCOPE && count != 0 {
+		return errors.New("UNSUPPORTED_SELECTION")
 	}
 	if count > 80 {
 		return errors.New("TOO_MANY_SELECTIONS")
@@ -575,11 +696,35 @@ func Render(r *pb.HelpRequest, plan *pb.AnswerPlan, source pb.ResponseSource, mo
 	return renderPlan(r, plan, source, model, reason, now, true)
 }
 
+func renderSource(status pb.AnswerStatus, source pb.ResponseSource, model string, reason pb.FallbackReason) (pb.ResponseSource, string, error) {
+	switch source {
+	case pb.ResponseSource_RESPONSE_SOURCE_MODEL:
+		if reason != pb.FallbackReason_FALLBACK_REASON_NONE || model != compositionPolicy.ModelVersion {
+			return 0, "", ErrModelRejected
+		}
+		if status != pb.AnswerStatus_ANSWER_STATUS_ANSWERED && status != pb.AnswerStatus_ANSWER_STATUS_PARTIAL {
+			source = pb.ResponseSource_RESPONSE_SOURCE_TEMPLATE
+			model = ""
+		}
+	case pb.ResponseSource_RESPONSE_SOURCE_TEMPLATE:
+		if model != "" {
+			return 0, "", ErrModelRejected
+		}
+	default:
+		return 0, "", ErrModelRejected
+	}
+	return source, model, nil
+}
+
 func renderPlan(r *pb.HelpRequest, plan *pb.AnswerPlan, source pb.ResponseSource, model string, reason pb.FallbackReason, now time.Time, enforceLength bool) (*pb.HelpResponse, error) {
 	if err := Validate(r, now); err != nil {
 		return nil, err
 	}
 	if err := ValidatePlan(plan, r); err != nil {
+		return nil, err
+	}
+	source, model, err := renderSource(plan.Status, source, model, reason)
+	if err != nil {
 		return nil, err
 	}
 	p := proto.Clone(plan).(*pb.AnswerPlan)
@@ -591,7 +736,11 @@ func renderPlan(r *pb.HelpRequest, plan *pb.AnswerPlan, source pb.ResponseSource
 		includeRequiredStatements(p, r, statements)
 	}
 	c := r.Context
-	out := &pb.HelpResponse{RequestId: r.RequestId, ContextId: c.ContextId, SourceRevision: c.SourceRevision, GeneratedAt: timestamppb.New(now), ValidUntil: c.ValidUntil, Status: p.Status, Source: source, ModelVersion: model, PromptVersion: "help-plan-v1", CatalogVersion: CatalogVersion, FallbackReason: reason, Plan: p}
+	version := compositionPolicy.TemplateVersion
+	if source == pb.ResponseSource_RESPONSE_SOURCE_MODEL {
+		version = compositionPolicy.PlanVersion
+	}
+	out := &pb.HelpResponse{RequestId: r.RequestId, ContextId: c.ContextId, SourceRevision: c.SourceRevision, GeneratedAt: timestamppb.New(now), ValidUntil: c.ValidUntil, Status: p.Status, Source: source, ModelVersion: model, PromptVersion: version, CatalogVersion: CatalogVersion, FallbackReason: reason, Plan: p}
 	used := map[string]bool{}
 	chars := 0
 	for _, b := range p.Blocks {
@@ -613,7 +762,7 @@ func renderPlan(r *pb.HelpRequest, plan *pb.AnswerPlan, source pb.ResponseSource
 		out.Blocks = append(out.Blocks, block)
 	}
 	label := strings.TrimPrefix(p.Status.String(), "ANSWER_STATUS_")
-	if label == "CLARIFY" || label == "INSUFFICIENT_DATA" || label == "OUT_OF_SCOPE" {
+	if label == decisionClarify || label == "INSUFFICIENT_DATA" || label == "OUT_OF_SCOPE" {
 		text := phrases[label]
 		out.Blocks = append(out.Blocks, &pb.Block{Kind: pb.BlockKind_BLOCK_KIND_SUMMARY, Items: []*pb.BlockItem{{Text: text}}})
 		chars += utf8.RuneCountInString(text)
@@ -651,6 +800,7 @@ func renderPlan(r *pb.HelpRequest, plan *pb.AnswerPlan, source pb.ResponseSource
 		out.Status = pb.AnswerStatus_ANSWER_STATUS_PARTIAL
 		out.Source = pb.ResponseSource_RESPONSE_SOURCE_TEMPLATE
 		out.ModelVersion = ""
+		out.PromptVersion = compositionPolicy.TemplateVersion
 		out.Plan = &pb.AnswerPlan{Status: out.Status}
 	}
 	return out, nil
@@ -706,6 +856,10 @@ func includeRequiredStatements(p *pb.AnswerPlan, r *pb.HelpRequest, statements m
 }
 
 func Fallback(r *pb.HelpRequest, reason pb.FallbackReason, now time.Time) (*pb.HelpResponse, error) {
+	if err := Validate(r, now); err != nil {
+		return nil, err
+	}
+	r = projectHelpRequest(r)
 	return Render(r, FallbackPlan(r), pb.ResponseSource_RESPONSE_SOURCE_TEMPLATE, "", reason, now)
 }
 
@@ -713,9 +867,13 @@ func Call(ctx context.Context, target string, r *pb.HelpRequest) (*pb.HelpRespon
 	if err := Validate(r, time.Now().UTC()); err != nil {
 		return nil, err
 	}
+	r = projectHelpRequest(r)
+	if plan := controlPlan(r); plan != nil {
+		return Render(r, plan, pb.ResponseSource_RESPONSE_SOURCE_TEMPLATE, "", pb.FallbackReason_FALLBACK_REASON_NONE, time.Now().UTC())
+	}
 	reason := pb.FallbackReason_FALLBACK_REASON_MODEL_UNAVAILABLE
 	if target != "" {
-		conn, err := grpc.NewClient(target, grpc.WithTransportCredentials(insecure.NewCredentials()), grpc.WithUnaryInterceptor(telemetry.GRPCClient))
+		conn, err := assistantrpc.Dial(target)
 		if err == nil {
 			defer func() { _ = conn.Close() }()
 			callCtx, cancel := context.WithTimeout(ctx, rpcTimeout())
@@ -738,21 +896,188 @@ func Call(ctx context.Context, target string, r *pb.HelpRequest) (*pb.HelpRespon
 				if response != nil && response.CatalogVersion != CatalogVersion {
 					return nil, ErrIncompatible
 				}
-				if response != nil && response.RequestId == r.RequestId && response.ContextId == r.Context.ContextId && response.SourceRevision == r.Context.SourceRevision && response.Status == response.GetPlan().GetStatus() && response.Source >= 1 && response.Source <= 2 && response.FallbackReason >= 1 && response.FallbackReason <= 7 {
-					composing := response.PromptVersion == compositionPolicy.Version && response.Source == pb.ResponseSource_RESPONSE_SOURCE_MODEL && response.FallbackReason == pb.FallbackReason_FALLBACK_REASON_NONE
-					if rendered, e := renderPlan(r, response.Plan, response.Source, response.ModelVersion, response.FallbackReason, time.Now().UTC(), !composing); e == nil {
-						if response.PromptVersion == compositionPolicy.Version {
-							if composed, err := applyComposition(r, rendered, response); err == nil {
-								return composed, nil
-							}
-							return nil, ErrModelRejected
-						} else {
-							return rendered, nil
-						}
-					}
+				if response != nil {
+					return validatedRemoteResponse(r, response, time.Now().UTC())
 				}
 			}
 		}
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	return Fallback(r, reason, time.Now().UTC())
+}
+
+func validatedRemoteResponse(r *pb.HelpRequest, received *pb.HelpResponse, now time.Time) (*pb.HelpResponse, error) {
+	if received.RequestId != r.RequestId || received.ContextId != r.Context.ContextId || received.SourceRevision != r.Context.SourceRevision || received.Status != received.GetPlan().GetStatus() {
+		return nil, ErrModelRejected
+	}
+	if received.GeneratedAt.CheckValid() != nil || received.GeneratedAt.AsTime().Before(r.Context.GeneratedAt.AsTime()) || received.GeneratedAt.AsTime().After(now) || !proto.Equal(received.ValidUntil, r.Context.ValidUntil) {
+		return nil, ErrModelRejected
+	}
+	composing := received.PromptVersion == compositionPolicy.Version
+	switch received.Source {
+	case pb.ResponseSource_RESPONSE_SOURCE_MODEL:
+		if !composing && received.PromptVersion != compositionPolicy.PlanVersion || received.FallbackReason != pb.FallbackReason_FALLBACK_REASON_NONE || received.ModelVersion != compositionPolicy.ModelVersion {
+			return nil, ErrModelRejected
+		}
+	case pb.ResponseSource_RESPONSE_SOURCE_TEMPLATE:
+		if received.PromptVersion != compositionPolicy.TemplateVersion || received.ModelVersion != "" || received.FallbackReason < 1 || received.FallbackReason > 7 {
+			return nil, ErrModelRejected
+		}
+	default:
+		return nil, ErrModelRejected
+	}
+	if received.Source == pb.ResponseSource_RESPONSE_SOURCE_TEMPLATE {
+		base, err := Fallback(r, received.FallbackReason, now)
+		if err != nil {
+			return nil, ErrModelRejected
+		}
+		base.GeneratedAt = received.GeneratedAt
+		if proto.Equal(base, received) {
+			return base, nil
+		}
+		if received.FallbackReason != pb.FallbackReason_FALLBACK_REASON_NONE || !controlReplyAllowed(r, received.Plan) {
+			return nil, ErrModelRejected
+		}
+	} else if !modelPlanAllowed(r, received.Plan, composing) {
+		return nil, ErrModelRejected
+	}
+	canonical, err := renderPlan(r, received.Plan, received.Source, received.ModelVersion, received.FallbackReason, now, !composing)
+	if err != nil {
+		return nil, ErrModelRejected
+	}
+	if composing {
+		canonical, err = applyComposition(r, canonical, received)
+		if err != nil {
+			return nil, ErrModelRejected
+		}
+	}
+	canonical.GeneratedAt = received.GeneratedAt
+	if !proto.Equal(canonical, received) {
+		return nil, ErrModelRejected
+	}
+	return canonical, nil
+}
+
+// The RPC plan is expanded. Independently count roots before mandatory facts and
+// companions, and ensure that each action belongs to a selected target.
+func modelPlanAllowed(r *pb.HelpRequest, p *pb.AnswerPlan, composing bool) bool {
+	if err := ValidatePlan(p, r); err != nil {
+		return false
+	}
+	if p.Status == pb.AnswerStatus_ANSWER_STATUS_CLARIFY || p.Status == pb.AnswerStatus_ANSWER_STATUS_INSUFFICIENT_DATA || p.Status == pb.AnswerStatus_ANSWER_STATUS_OUT_OF_SCOPE {
+		return false
+	}
+	if !composing {
+		return matchesSelectorPlan(r, p)
+	}
+	if structuredTask(r) {
+		return false
+	}
+	statements := map[string]*pb.Statement{}
+	for _, s := range r.Context.Statements {
+		statements[s.Id] = s
+	}
+	attached := map[string]bool{}
+	selected := map[string]bool{}
+	targets := map[string]bool{}
+	options := map[string]bool{}
+	for _, b := range p.Blocks {
+		for _, sel := range b.Selections {
+			s := statements[sel.StatementId]
+			selected[s.Id] = true
+			targets[s.TargetId] = true
+			if topic(s) == topicOption {
+				options[s.TargetId] = true
+			}
+			for _, linked := range s.CompanionIds {
+				attached[linked] = true
+			}
+		}
+	}
+	if r.Mode == pb.HelpMode_HELP_MODE_COMPARE_OPTIONS && slices.ContainsFunc(r.TargetIds, func(id string) bool { return !options[id] }) {
+		return false
+	}
+	if composing {
+		eligible := compositionCandidates(r)
+		if r.Mode == pb.HelpMode_HELP_MODE_QUESTION && len(eligible) > 18 {
+			return false
+		}
+		for id := range selected {
+			if !eligible[id] {
+				return false
+			}
+		}
+	}
+	roots := 0
+	for id := range selected {
+		if !attached[id] && !statements[id].Required {
+			roots++
+		}
+	}
+	if roots > 18 {
+		return false
+	}
+	for _, a := range r.Context.Actions {
+		if slices.Contains(p.ActionIds, a.Id) && !targets[a.TargetId] {
+			return false
+		}
+	}
+	return len(selected) > 0
+}
+
+// A model may select only a closed control status and owner-supplied supporting facts.
+func controlReplyAllowed(r *pb.HelpRequest, p *pb.AnswerPlan) bool {
+	if r.Mode != pb.HelpMode_HELP_MODE_QUESTION || controlPlan(r) != nil || ValidatePlan(p, r) != nil {
+		return false
+	}
+	switch p.Status {
+	case pb.AnswerStatus_ANSWER_STATUS_OUT_OF_SCOPE:
+		return len(p.Blocks) == 0 && len(p.ActionIds) == 0 && len(p.ClarifyTargetIds) == 0
+	case pb.AnswerStatus_ANSWER_STATUS_CLARIFY, pb.AnswerStatus_ANSWER_STATUS_INSUFFICIENT_DATA:
+	default:
+		return false
+	}
+	if len(p.Blocks) == 0 {
+		expected := []string{}
+		if p.Status == pb.AnswerStatus_ANSWER_STATUS_CLARIFY {
+			for _, t := range r.Context.Targets[:min(3, len(r.Context.Targets))] {
+				expected = append(expected, t.Id)
+			}
+		}
+		return len(p.ActionIds) == 0 && slices.Equal(p.ClarifyTargetIds, expected)
+	}
+	// Supporting a clarification follows the same companion closure as an answer.
+	statements := map[string]*pb.Statement{}
+	for _, s := range r.Context.Statements {
+		statements[s.Id] = s
+	}
+	expanded := proto.Clone(p).(*pb.AnswerPlan)
+	includeRequiredStatements(expanded, r, statements)
+	if !proto.Equal(p, expanded) {
+		return false
+	}
+	eligible := compositionCandidates(r)
+	selected := map[string]bool{}
+	for _, b := range p.Blocks {
+		for _, sel := range b.Selections {
+			if !eligible[sel.StatementId] {
+				return false
+			}
+			selected[sel.StatementId] = true
+		}
+	}
+	targets := map[string]bool{}
+	for _, s := range r.Context.Statements {
+		if selected[s.Id] {
+			targets[s.TargetId] = true
+		}
+	}
+	for _, a := range r.Context.Actions {
+		if slices.Contains(p.ActionIds, a.Id) && !targets[a.TargetId] {
+			return false
+		}
+	}
+	return len(selected) > 0 && !slices.ContainsFunc(p.ClarifyTargetIds, func(id string) bool { return !targets[id] })
 }

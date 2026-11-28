@@ -22,13 +22,13 @@ func addPurchaseContext(c *pb.HelpContext, v View, now time.Time) {
 			mode = "закупка по этапам подтверждена"
 		}
 		text = fmt.Sprintf("Клиент подтвердил: вся закупка %s руб.; обязательно сейчас %s руб.; собственные средства %s руб.; %s.", money(n.TotalKopecks), money(*n.RequiredNowKopecks), money(*n.OwnFundsKopecks), mode)
-		if o := c.CurrentOffer; o != nil && o.FinancingMode == "SINGLE" {
+		if o := c.CurrentOffer; o != nil && o.FinancingMode == financingSingle {
 			if coverage, err := assessment.PurchaseCoverageFor(o.AmountKopecks, n); err == nil {
 				text += fmt.Sprintf(" По актуальной оферте дефицит первого этапа %s руб.; всей закупки %s руб.", money(coverage.FirstGapKopecks), money(coverage.TotalGapKopecks))
 			}
 		}
 	}
-	if o := c.CurrentOffer; o != nil && o.FinancingMode != "SINGLE" {
+	if o := c.CurrentOffer; o != nil && o.FinancingMode != financingSingle {
 		text += " Покрытие закупки по лимиту не рассчитано: сначала подтвердите сумму и дату фактической выдачи. Лимит не означает наличие всей суммы сейчас."
 	}
 	c.Targets = append(c.Targets, &pb.Target{Id: "purchase-need", Kind: pb.TargetKind_TARGET_KIND_FACTOR, Label: "Потребность бизнеса"})

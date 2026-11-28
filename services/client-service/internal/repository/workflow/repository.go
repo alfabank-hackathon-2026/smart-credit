@@ -23,6 +23,7 @@ import (
 	apprepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/application"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/assistance"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/company"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/documentjobs"
 	productrepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/product"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/storage"
 )
@@ -41,8 +42,13 @@ const (
 )
 
 type Repository struct {
-	db    *pgxpool.Pool
-	store storage.Store
+	analysisMode string
+	db           *pgxpool.Pool
+	store        storage.Store
+}
+
+func (r *Repository) SetDocumentAnalysisMode(mode string) {
+	r.analysisMode = mode
 }
 
 func New(db *pgxpool.Pool, store storage.Store) *Repository { return &Repository{db: db, store: store} }
@@ -657,6 +663,9 @@ func (r *Repository) attachDocuments(ctx context.Context, tx pgx.Tx, s *state, p
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE assistance_prepared_documents SET applied_at=now() WHERE id=$1`, d.Id); err != nil {
+			return err
+		}
+		if err := documentjobs.Enqueue(ctx, tx, d.Id, r.analysisMode); err != nil {
 			return err
 		}
 	}

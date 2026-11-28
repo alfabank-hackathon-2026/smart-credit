@@ -1,3 +1,4 @@
+import { DocumentAnalysisCard } from "../../assistant/DocumentAnalysisCard";
 import { useEffect, useState } from "react";
 import { isMock } from "../../api/http";
 import type { BankCase } from "../../api/types";
@@ -65,6 +66,7 @@ export function CaseRequest({ kase }: { kase: BankCase }) {
         <summary>Реквизиты дела</summary>
         <Dl items={[["Номер дела", kase.id], ["Обновлено", dateTime(kase.updated_at)]]} />
       </details>
+      {!isMock && kase.documents.length > 0 && <DocumentAnalysisCard record={kase} audience="analyst" />}
       {kase.documents.length > 0 && (
         <details className="case-files">
           <summary>Файлы заявки <span className="case-files-count">({kase.documents.length})</span></summary>
@@ -73,7 +75,7 @@ export function CaseRequest({ kase }: { kase: BankCase }) {
               const requirements = kase.requirements_plan?.items.filter(item => item.id === doc.requirement_id || item.document_ids.includes(doc.id));
               const securities = (kase.securities ?? application.credit_request?.securities ?? []).filter(item => item.document_ids.includes(doc.id));
               return (
-                <li key={doc.id} className="case-file">
+                <li key={doc.id} className="case-file" id={`help-target-document:${doc.id}`}>
                   <span className="case-file-icon" aria-hidden="true" />
                   <div className="case-file-content">
                     {isMock ? <strong>{doc.file_name}</strong> : <DownloadDocument audience="bank" applicationId={kase.id} document={doc} />}
@@ -95,7 +97,7 @@ export function CaseRequest({ kase }: { kase: BankCase }) {
         <summary>Требования к заявке</summary>
         <p>На {date(kase.requirements_plan.reference_date)} · {kase.requirements_plan.route === "MANUAL_REVIEW" ? "Ручной разбор" : "Стандартная проверка"}</p>
         {[...new Set(kase.requirements_plan.reason_codes.map(code => planReasonLabel[code] ?? "Требуется дополнительная проверка"))].map(reason => <p key={reason}>{reason}</p>)}
-        <ul>{kase.requirements_plan.items.map(item => <li key={item.id}>
+        <ul>{kase.requirements_plan.items.map(item => <li key={item.id} id={`help-target-requirement:${item.id}`}>
           <strong>{item.label}</strong> · {item.status === "PROVIDED" ? "Предоставлено" : "Отсутствует"}
           <p>{requiredAtLabel[item.required_at]} · {item.reason}</p>
           {item.period && <p>Период {date(item.period.from)} — {date(item.period.to)}</p>}

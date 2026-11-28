@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "release": "requirements-explanations-v1",
+  "source_revision": "0586194889ab2cc2efc494b863756820e416ddde",
+  "published_on": "2026-11-28",
+  "owner": "pkg/requirements",
+  "review_basis": "Published requirement contract and executable source checks in advisor_test.go",
+  "sources": [
+    "pkg/requirements/build.go#addDocumentRequirements",
+    "pkg/requirements/documents.go#MatchDocuments"
+  ],
+  "rules": [
+    {
+      "id": "REQ.CASH_FLOW.COVERAGE",
+      "version": "1",
+      "code": "CASH_FLOW",
+      "stage": "ASSESSMENT",
+      "types": [
+        "BANK_STATEMENT"
+      ],
+      "title": "Выписка за расчётный период",
+      "explanation": "Выписка нужна, чтобы проверить движение денег по счёту за расчётный период.",
+      "policies": [
+        "sme-profile-v1",
+        "sme-profile-v2"
+      ],
+      "audiences": [
+        "CLIENT",
+        "ANALYST"
+      ],
+      "effective_from": null,
+      "effective_to": null,
+      "tax_regime": "UNSPECIFIED"
+    },
+    {
+      "id": "REQ.BUSINESS_RESULT.DOCUMENT",
+      "version": "1",
+      "code": "BUSINESS_RESULT",
+      "stage": "ASSESSMENT",
+      "types": [
+        "ACCOUNTING_REPORT",
+        "MANAGEMENT_REPORT"
+      ],
+      "title": "Подтверждение финансовых результатов",
+      "explanation": "Банк сверяет заявленные результаты бизнеса с отчётом. Вид отчёта и период определены планом этой заявки.",
+      "policies": [
+        "sme-profile-v1",
+        "sme-profile-v2"
+      ],
+      "audiences": [
+        "CLIENT",
+        "ANALYST"
+      ],
+      "effective_from": null,
+      "effective_to": null,
+      "tax_regime": "UNSPECIFIED"
+    },
+    {
+      "id": "REQ.PATENT_RIGHT.DOCUMENT",
+      "version": "1",
+      "code": "PATENT_RIGHT",
+      "stage": "ASSESSMENT",
+      "types": [
+        "PATENT"
+      ],
+      "title": "Патент на дату оценки",
+      "explanation": "Для ИП на патентной системе банк проверяет, что патент действует на дату, указанную в требовании.",
+      "policies": [
+        "sme-profile-v1",
+        "sme-profile-v2"
+      ],
+      "audiences": [
+        "CLIENT",
+        "ANALYST"
+      ],
+      "effective_from": null,
+      "effective_to": null,
+      "tax_regime": "PSN"
+    }
+  ],
+  "reviewer_role": "Maintainer of the requirements engine",
+  "publication_kind": "technical_explanation"
+}

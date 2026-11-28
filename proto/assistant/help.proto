@@ -338,6 +338,7 @@ message GuideRequest {
   oneof task {
     string purchase_description = 1;
     GuideOptions options = 2;
+    PurchaseFragments purchase_fragments = 3;
   }
 }
 
@@ -360,10 +361,26 @@ message GuideResponse {
   oneof result {
     PurchaseDraft purchase = 2;
     string candidate_id = 3;
+    PurchaseLabels purchase_labels = 4;
   }
 }
 
 message PurchaseDraft {
   optional int64 total_kopecks = 1;
   optional int64 required_now_kopecks = 2;
+}
+
+// The client-service keeps the original amounts and their source positions.
+// Fragments contain only allowlisted item vocabulary in local source order.
+message PurchaseFragments {
+  repeated string items = 1;
+}
+
+enum PurchaseItemRole {
+  PURCHASE_ITEM_ROLE_UNKNOWN = 0;
+  PURCHASE_ITEM_ROLE_ITEM = 1;
+}
+
+message PurchaseLabels {
+  repeated PurchaseItemRole roles = 1;
 }

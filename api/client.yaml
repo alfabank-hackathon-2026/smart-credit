@@ -16,6 +16,36 @@ tags:
 - name: Applications
 - name: InternalDocuments
 paths:
+  "/internal/client/applications/{application_id}/documents/{document_id}/analysis":
+    get:
+      operationId: getInternalApplicationDocumentAnalysis
+      summary: Получить результат формальной проверки текущего документа
+      servers:
+      - url: "/"
+      parameters:
+      - "$ref": "./common.yaml#/components/parameters/ApplicationId"
+      - name: document_id
+        in: path
+        required: true
+        schema:
+          "$ref": "./common.yaml#/components/schemas/Id"
+      responses:
+        '200':
+          description: Состояние анализа и доступные проверенные сведения.
+          content:
+            application/json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/DocumentAnalysis"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/Forbidden"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '503':
+          "$ref": "#/components/responses/ServiceUnavailable"
   "/internal/client/applications/{application_id}/documents/{document_id}/content":
     get:
       tags:
@@ -84,6 +114,34 @@ paths:
             application/problem+json:
               schema:
                 "$ref": "./common.yaml#/components/schemas/Problem"
+        '503':
+          "$ref": "#/components/responses/ServiceUnavailable"
+  "/client/applications/{application_id}/documents/{document_id}/analysis":
+    get:
+      operationId: getApplicationDocumentAnalysis
+      summary: Получить результат формальной проверки текущего документа
+      parameters:
+      - "$ref": "./common.yaml#/components/parameters/ApplicationId"
+      - name: document_id
+        in: path
+        required: true
+        schema:
+          "$ref": "./common.yaml#/components/schemas/Id"
+      responses:
+        '200':
+          description: Состояние анализа и доступные проверенные сведения.
+          content:
+            application/json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/DocumentAnalysis"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/Forbidden"
+        '404':
+          "$ref": "#/components/responses/NotFound"
         '503':
           "$ref": "#/components/responses/ServiceUnavailable"
   "/client/applications/{application_id}/documents/{document_id}/content":

@@ -15,6 +15,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assessment"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assistantauth"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assistanthelp"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/httpjson"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
@@ -51,13 +52,13 @@ func (h *Handler) Wrap(next http.Handler) http.Handler {
 			return
 		}
 		id, err := uuid.Parse(parts[2])
-		if err != nil {
+		if err != nil || id == uuid.Nil || len(parts[2]) != 36 {
 			httpjson.Problem(w, 400, "INVALID_APPLICATION_ID")
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		if parts[3] == "credit-guidance" {
-			assistanthelp.ServePurchase(w, r, h.assistant, func(ctx context.Context) (assistanthelp.ClientOffer, error) {
+			assistanthelp.ServePurchase(w, r, h.assistant, assistantauth.Check, func(ctx context.Context) (assistanthelp.ClientOffer, error) {
 				var offer assistanthelp.ClientOffer
 				err := h.db.QueryRow(ctx, `
 					SELECT o.id::text, a.version, o.amount_kopecks, o.expires_at
@@ -70,9 +71,8 @@ func (h *Handler) Wrap(next http.Handler) http.Handler {
 			return
 		}
 		if parts[3] == "help" {
-			assistanthelp.ServeHTTP(w, r, h.assistant, pb.Audience_AUDIENCE_CLIENT, func(ctx context.Context) (assistanthelp.View, error) {
-				_, v, e := h.load(ctx, id, principal.OrgID)
-				return v, e
+			assistanthelp.ServeHTTP(w, r, h.assistant, pb.Audience_AUDIENCE_CLIENT, assistantauth.Check, func(ctx context.Context, scope assistanthelp.HelpScope) (assistanthelp.View, error) {
+				return h.helpView(ctx, id, principal.OrgID, scope)
 			})
 			return
 		}
@@ -103,11 +103,35 @@ type Snapshot struct {
 	Assessment  *assessment.PublicResult `json:"assessment"`
 }
 
+const latestHelpEvent = ` LEFT JOIN LATERAL (
+		SELECT t.occurred_at,t.status FROM timeline_entries t WHERE t.application_id=a.id
+		ORDER BY t.occurred_at DESC,t.id DESC LIMIT 1
+	) latest ON TRUE `
+
+func (h *Handler) helpView(ctx context.Context, id, org uuid.UUID, scope assistanthelp.HelpScope) (assistanthelp.View, error) {
+	v := assistanthelp.View{ApplicationID: id.String(), SnapshotKey: assistantauth.Binding(ctx)}
+	var bankVersion int64
+	var err error
+	if scope.Events {
+		err = h.db.QueryRow(ctx, `SELECT a.version,a.bank_event_version,a.status,a.pending_action IS NOT NULL,latest.occurred_at,COALESCE(latest.status,'') FROM applications a`+latestHelpEvent+`WHERE a.id=$1 AND a.org_id=$2`, id, org).Scan(&v.Version, &bankVersion, &v.Status, &v.Pending, &v.LastEventAt, &v.LastEventCode)
+	} else {
+		err = h.db.QueryRow(ctx, `SELECT a.version,a.bank_event_version,a.status,a.pending_action IS NOT NULL FROM applications a WHERE a.id=$1 AND a.org_id=$2`, id, org).Scan(&v.Version, &bankVersion, &v.Status, &v.Pending)
+	}
+	if err != nil {
+		return v, err
+	}
+	v.Revision = fmt.Sprintf("client:%d:%d", v.Version, bankVersion)
+	err = h.scopedFacts(ctx, id, org, scope, &v)
+	return v, err
+}
+
 func (h *Handler) load(ctx context.Context, id, org uuid.UUID) (Snapshot, assistanthelp.View, error) {
 	var s Snapshot
 	var raw, submission []byte
+	var lastEventAt *time.Time
+	var lastEventCode string
 	var next, reason string
-	err := h.db.QueryRow(ctx, `SELECT version,bank_event_version,status,pending_action,next_action,COALESCE(public_reason,''),public_assessment,assessment_input FROM applications WHERE id=$1 AND org_id=$2`, id, org).Scan(&s.Version, &s.BankVersion, &s.Status, &s.Pending, &next, &reason, &raw, &submission)
+	err := h.db.QueryRow(ctx, `SELECT a.version,a.bank_event_version,a.status,a.pending_action,a.next_action,COALESCE(a.public_reason,''),a.public_assessment,a.assessment_input,latest.occurred_at,COALESCE(latest.status,'') FROM applications a`+latestHelpEvent+`WHERE a.id=$1 AND a.org_id=$2`, id, org).Scan(&s.Version, &s.BankVersion, &s.Status, &s.Pending, &next, &reason, &raw, &submission, &lastEventAt, &lastEventCode)
 	if err != nil {
 		return s, assistanthelp.View{}, err
 	}
@@ -124,9 +148,12 @@ func (h *Handler) load(ctx context.Context, id, org uuid.UUID) (Snapshot, assist
 	if s.Pending != nil {
 		s.Freshness = "PENDING"
 	}
-	v := assistanthelp.View{ApplicationID: id.String(), Revision: fmt.Sprintf("client:%d:%d", s.Version, s.BankVersion), Status: s.Status, NextStep: next, Reason: reason, Pending: s.Freshness != "CURRENT", Public: s.Assessment}
+	v := assistanthelp.View{ApplicationID: id.String(), Revision: fmt.Sprintf("client:%d:%d", s.Version, s.BankVersion), Status: s.Status, LastEventAt: lastEventAt, LastEventCode: lastEventCode, NextStep: next, Reason: reason, Pending: s.Pending != nil, Public: s.Assessment}
 	if err = h.authority(ctx, id, org, s.Version, submission, &v); err != nil {
 		return s, v, err
+	}
+	if h.loadApplication != nil {
+		return s, v, nil
 	}
 	rows, err := h.db.Query(ctx, `SELECT requirements FROM info_requests WHERE application_id=$1 AND is_active`, id)
 	if err != nil {
@@ -147,7 +174,7 @@ func (h *Handler) load(ctx context.Context, id, org uuid.UUID) (Snapshot, assist
 			if err = protojson.Unmarshal(b, &q); err != nil {
 				return s, v, err
 			}
-			v.Requirements = append(v.Requirements, assistanthelp.Requirement{ID: q.Id, Label: q.Label, Reason: q.Reason})
+			v.Requirements = append(v.Requirements, assistanthelp.Requirement{ID: q.Id, Label: q.Label, Reason: q.Reason, IsDocument: q.GetKind() == commonpb.RequirementKind_REQUIREMENT_KIND_DOCUMENT, Provided: q.Status == commonpb.RequirementStatus_REQUIREMENT_STATUS_PROVIDED})
 		}
 	}
 	return s, v, rows.Err()

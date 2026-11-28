@@ -27,7 +27,12 @@ def main():
     parser.add_argument("--images-from", help="Reuse images from a previous smart-credit-assessment-smoke-* project")
     parser.add_argument("--go-binaries", type=Path, help="Use current Linux Go service binaries with reusable runtime images")
     parser.add_argument("--check-recovery", action="store_true", help="Verify queued submission and recovery after stopping Kafka and bank")
+    parser.add_argument("--advisor-only", action="store_true", help="Exercise role-scoped Help and the upload-to-analysis flow using real services")
+    parser.add_argument("--advisor-measurements", type=Path, help="Write anonymous timings for the advisor smoke")
+    parser.add_argument("--compare-prompts", type=Path, help="Measure client and analyst chat in Chrome on local synthetic data")
     args = parser.parse_args()
+    if args.compare_prompts and args.advisor_only:
+        parser.error("Select either the browser prompt comparison or the advisor smoke")
     if args.go_binaries:
         if not args.images_from:
             parser.error("--go-binaries requires --images-from")
@@ -41,7 +46,8 @@ def main():
                     if line and not line.startswith("#") and "=" in line)
     project = "smart-credit-assessment-smoke-" + uuid.uuid4().hex[:12]
     settings["COMPOSE_PROJECT_NAME"] = project
-    settings["OLLAMA_URL"] = "http://127.0.0.1:1"
+    if not (args.advisor_only or args.compare_prompts):
+        settings["OLLAMA_URL"] = "http://127.0.0.1:1"
     secret = "v2-smoke-" + uuid.uuid4().hex
     settings.update(AUTH_DEV_ANALYST_PASSWORD=secret, AUTH_DEV_ADMIN_PASSWORD=secret,
                     AUTH_DEV_CLIENT_PASSWORD=secret)
@@ -161,7 +167,7 @@ def main():
                     time.sleep(1)
                 raise AssertionError(f"client did not reach {status}: {current['status']}")
 
-            def new_application(profile_file, inn=None, amount=100000000, reuse_profile=False):
+            def new_application(profile_file, inn=None, amount=100000000, reuse_profile=False, before_submit=None):
                 nonlocal client
                 profile = json.loads((ROOT / "seed/profile-requirements" / profile_file).read_text())
                 if inn:
@@ -205,9 +211,30 @@ def main():
                 api("PUT", f"/api/client/applications/{application_id}/assessment-input", client,
                     {"schema_version": 1, "preferences": {}}, {"If-Match": f'"{updated["version"]}"'}, 409)
                 assert saved["version"] > updated["version"]
+                if before_submit is not None:
+                    before_submit(application_id, client)
                 api("POST", f"/api/client/applications/{application_id}/submit", client, {},
                     {"Idempotency-Key": str(uuid.uuid4())})
                 return application_id
+
+            if args.compare_prompts:
+                app_id = new_application("company-llc-usn.json", "7707083893")
+                case = wait_case(app_id, {"MANUAL_REVIEW", "NEEDS_INFO", "REJECTED"})
+                samples = subprocess.run(
+                    ["node", "web/scripts/help-prompt-latency.mjs"], cwd=ROOT,
+                    input=json.dumps({"applicationId": app_id, "clientGateway": base, "bankGateway": bank_base,
+                                      "clientToken": client, "analystToken": analyst,
+                                      "screenshotBase": str(args.compare_prompts.resolve().with_suffix(""))}),
+                    text=True, check=True, stdout=subprocess.PIPE, timeout=900)
+                report = json.loads(samples.stdout)
+                report["case_status"] = case["status"]
+                args.compare_prompts.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
+                print("Completed isolated click-to-DOM measurement", flush=True)
+                return
+            if args.advisor_only:
+                from advisor_smoke import exercise_advisor
+                exercise_advisor(api, new_application, wait_case, login, analyst, base, bank_base, args.advisor_measurements)
+                return
 
             print("LLC: external facts before repeated documents; alternatives and Help fallback", flush=True)
             application_id = new_application("company-llc-usn.json", "7707083893", 500000000)

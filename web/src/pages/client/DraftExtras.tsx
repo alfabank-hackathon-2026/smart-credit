@@ -78,7 +78,7 @@ export function PreferencesSection({ prefs, onChange, amountKopecks, onValidityC
   }, [invalid, minimum, onChange, onValidityChange, payment, prefs, priority, term.value, purchase]);
 
   return (
-    <div className="prefs" id="help-target-purchase-need">
+    <div className="prefs" id="help-target-purchase-need" data-help-fields>
       <p className="field-hint">
         Укажите, какие условия вам подойдут. Все поля необязательные.
       </p>

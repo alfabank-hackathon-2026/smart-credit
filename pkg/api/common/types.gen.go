@@ -240,6 +240,60 @@ func (e CreditTermsRepaymentMethod) Valid() bool {
 	}
 }
 
+// Defines values for DocumentAnalysisState.
+const (
+	Failed      DocumentAnalysisState = "failed"
+	NeedsReview DocumentAnalysisState = "needs_review"
+	NotAnalyzed DocumentAnalysisState = "not_analyzed"
+	Partial     DocumentAnalysisState = "partial"
+	Processing  DocumentAnalysisState = "processing"
+	Queued      DocumentAnalysisState = "queued"
+	Ready       DocumentAnalysisState = "ready"
+)
+
+// Valid indicates whether the value is a known member of the DocumentAnalysisState enum.
+func (e DocumentAnalysisState) Valid() bool {
+	switch e {
+	case Failed:
+		return true
+	case NeedsReview:
+		return true
+	case NotAnalyzed:
+		return true
+	case Partial:
+		return true
+	case Processing:
+		return true
+	case Queued:
+		return true
+	case Ready:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DocumentAnalysisCheckStatus.
+const (
+	Issue   DocumentAnalysisCheckStatus = "issue"
+	Passed  DocumentAnalysisCheckStatus = "passed"
+	Unknown DocumentAnalysisCheckStatus = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the DocumentAnalysisCheckStatus enum.
+func (e DocumentAnalysisCheckStatus) Valid() bool {
+	switch e {
+	case Issue:
+		return true
+	case Passed:
+		return true
+	case Unknown:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DocumentType.
 const (
 	ACCOUNTINGREPORT    DocumentType = "ACCOUNTING_REPORT"
@@ -1018,6 +1072,44 @@ type CreditTermsRepaymentMethod string
 type DatePeriod struct {
 	From openapi_types.Date `json:"from"`
 	To   openapi_types.Date `json:"to"`
+}
+
+// DocumentAnalysis defines model for DocumentAnalysis.
+type DocumentAnalysis struct {
+	Checks         []DocumentAnalysisCheck `json:"checks"`
+	CompletedAt    *time.Time              `json:"completed_at,omitempty"`
+	DocumentId     Id                      `json:"document_id"`
+	ErrorCode      *string                 `json:"error_code,omitempty"`
+	Fields         []DocumentAnalysisField `json:"fields"`
+	Format         *string                 `json:"format,omitempty"`
+	ProfileVersion string                  `json:"profile_version"`
+	Revision       int64                   `json:"revision"`
+	Sha256         string                  `json:"sha256"`
+	State          DocumentAnalysisState   `json:"state"`
+}
+
+// DocumentAnalysisState defines model for DocumentAnalysis.State.
+type DocumentAnalysisState string
+
+// DocumentAnalysisCheck defines model for DocumentAnalysisCheck.
+type DocumentAnalysisCheck struct {
+	Code    string                      `json:"code"`
+	Label   string                      `json:"label"`
+	Message string                      `json:"message"`
+	Source  *string                     `json:"source,omitempty"`
+	Status  DocumentAnalysisCheckStatus `json:"status"`
+}
+
+// DocumentAnalysisCheckStatus defines model for DocumentAnalysisCheck.Status.
+type DocumentAnalysisCheckStatus string
+
+// DocumentAnalysisField defines model for DocumentAnalysisField.
+type DocumentAnalysisField struct {
+	Key    string  `json:"key"`
+	Label  string  `json:"label"`
+	Raw    *string `json:"raw,omitempty"`
+	Source string  `json:"source"`
+	Value  string  `json:"value"`
 }
 
 // DocumentMetadata defines model for DocumentMetadata.

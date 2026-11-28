@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import type { ScoreResult } from "../src/api/types";
+import type { DocumentMetadata, ScoreResult } from "../src/api/types";
 
 const id = "00000000-0000-4000-8000-000000000001";
 const product = "00000000-0000-4000-8000-000000000002";
@@ -33,7 +33,7 @@ function documentPDF() {
   return Buffer.from(pdf);
 }
 
-async function dossier(page: Page, options: { needsInfo?: boolean; assigned?: boolean; planned?: boolean; submissionChannel?: "DIRECT" | "AGENT"; audit?: Record<string, unknown>[]; score?: ScoreResult } = {}) {
+async function dossier(page: Page, options: { documents?: DocumentMetadata[]; reviewText?: string; needsInfo?: boolean; assigned?: boolean; planned?: boolean; submissionChannel?: "DIRECT" | "AGENT"; audit?: Record<string, unknown>[]; score?: ScoreResult } = {}) {
   if (page.url() !== "about:blank") {
     // Stop the previous case's background requests before replacing its API routes.
     await page.goto("about:blank");
@@ -56,7 +56,7 @@ async function dossier(page: Page, options: { needsInfo?: boolean; assigned?: bo
         { id: "collateral", kind: "DOCUMENT", label: "Подтверждение залога", status: "PROVIDED", required_at: "SUBMIT", document_ids: [document], accepted_document_types: ["COLLATERAL_DOCUMENT"] },
         { id: "profit", kind: "FIELD", label: "Уточнение прибыли", status: "PROVIDED", required_at: "ASSESSMENT", document_ids: [], accepted_document_types: [] },
       ] } } : {}),
-    documents: [{ id: document, file_name: "Залог.pdf", document_type: "COLLATERAL_DOCUMENT", sha256: "a".repeat(64), content_type: "application/pdf", size_bytes: documentPDF().length, uploaded_at: date }],
+    documents: options.documents ?? [{ id: document, sha256: "a".repeat(64), file_name: options.reviewText ? "Залог.txt" : "Залог.pdf", requirement_id: options.planned ? "collateral" : undefined, document_type: "COLLATERAL_DOCUMENT", content_type: options.reviewText ? "text/plain" : "application/pdf", size_bytes: options.reviewText ? Buffer.byteLength(options.reviewText) : documentPDF().length, uploaded_at: date }],
     assignee_id: options.assigned === false ? product : employee, created_at: date, updated_at: date,
   };
   const assessment = {
@@ -85,7 +85,7 @@ async function dossier(page: Page, options: { needsInfo?: boolean; assigned?: bo
       expect(req.headers().authorization).toBe("Bearer employee-session");
       state.downloads++;
       state.documentQueries.push(new URL(req.url()).searchParams.get("download") ?? "false");
-      return route.fulfill({ body: documentPDF(), contentType: "application/pdf" });
+      return route.fulfill(options.reviewText ? { body: options.reviewText, contentType: "text/plain; charset=utf-8" } : { body: documentPDF(), contentType: "application/pdf" });
     }
     if (path === base + "/assessment") return route.fulfill({ json: {
       version: state.version, case_status: state.status, freshness: "CURRENT", assessment,
@@ -382,16 +382,16 @@ test("help keeps the conversation, the reader's scroll position and the question
   expect(requests[2]).toMatchObject({ question: "Что влияет на сумму?", target_ids: ["field-2"] });
 });
 
-test("requests distinguish repeatable fields from completed documents and accept legacy collateral documents", async ({ page }) => {
+test("requests accept replacements for attached documents, repeatable fields and legacy collateral documents", async ({ page }) => {
   const planned = await dossier(page, { planned: true });
   await page.getByRole("radio", { name: /Запросить данные/ }).check();
-  await expect(page.getByRole("checkbox", { name: /Подтверждение залога/ })).toBeDisabled();
+  await page.getByRole("checkbox", { name: /Подтверждение залога/ }).check();
   await page.getByRole("checkbox", { name: /Уточнение прибыли/ }).check();
   await page.getByLabel("Сообщение клиенту").fill("Уточните прибыль.");
   await page.getByLabel("Внутренний комментарий").fill("Нужны уточнения.");
   await page.getByRole("button", { name: "Зафиксировать решение" }).click();
   await expect.poll(() => planned.commands.length).toBe(1);
-  expect(JSON.parse(planned.commands[0].body!).info_request).toEqual({ message: "Уточните прибыль.", required_fields: [], required_document_types: [], requirement_ids: ["profit"] });
+  expect(JSON.parse(planned.commands[0].body!).info_request).toEqual({ message: "Уточните прибыль.", required_fields: [], required_document_types: [], requirement_ids: ["collateral", "profit"] });
 
   const legacy = await dossier(page);
   await page.getByRole("radio", { name: /Запросить данные/ }).check();
@@ -422,4 +422,88 @@ test("the queue loads subsequent overview pages and filters by an employee UUID"
   await page.getByRole("textbox", { name: "ID аналитика", exact: true }).fill(employee);
   await page.getByRole("button", { name: "Применить" }).click();
   await expect.poll(() => queries.some(query => query.get("assignee") === employee)).toBeTruthy();
+});
+
+test('analyst reviews the attached document and edits the suggested request before explicitly sending', async ({ page }) => {
+  const state = await dossier(page, { planned: true, reviewText: 'Тип документа: BANK_STATEMENT\nИНН: 7700000001' });
+  await page.getByRole('button', { name: 'Помощник', exact: true }).click();
+  const review = page.getByRole('button', { name: 'Проверить документы', exact: true });
+  await expect(review).toBeVisible();
+  expect(state.downloads).toBe(0);
+  await review.click();
+  const transfer = page.getByRole('button', { name: 'Перенести в форму запроса' });
+  await expect(transfer).toBeVisible();
+  expect(state.downloads).toBe(1);
+  expect(state.commands).toHaveLength(0);
+  await transfer.click();
+  const message = page.locator('#d-msg');
+  await expect(message).toBeFocused();
+  await expect(message).toHaveAttribute("data-assistant-focus", "");
+  await expect(message).not.toHaveValue('');
+  await expect(page.getByRole('checkbox', { name: /Подтверждение залога/ })).toBeChecked();
+  expect(state.commands).toHaveLength(0);
+  const edited = 'Проверьте тип файла и приложите исправленный документ по залогу.';
+  await message.fill(edited);
+  await page.locator('#d-comment').fill('Сверено аналитиком.');
+  expect(state.commands).toHaveLength(0);
+  await page.getByRole('button', { name: 'Зафиксировать решение' }).click();
+  await expect.poll(() => state.commands.length).toBe(1);
+  expect(JSON.parse(state.commands[0].body!).info_request).toMatchObject({ message: edited, requirement_ids: ['collateral'] });
+});
+
+test("assistant guides the assigned analyst to the next missing decision field", async ({ page }) => {
+  const state = await dossier(page);
+  await page.getByRole("radio", { name: /Запросить данные/ }).check();
+  const chat = page.getByRole("region", { name: "Помощник" });
+  await page.getByRole("button", { name: "Помощник", exact: true }).click();
+  await chat.getByRole("button", { name: "Следующий шаг", exact: true }).click();
+  await chat.getByRole("link", { name: "Напишите клиенту, что нужно уточнить." }).click();
+  await expect(page.locator("#d-msg")).toBeFocused();
+  await page.locator("#d-msg").fill("Уточните период выписки.");
+  await page.getByRole("button", { name: "Помощник", exact: true }).click();
+  await chat.getByLabel("Подробность ответа").selectOption("CONCISE");
+  await chat.getByRole("button", { name: "Следующий шаг", exact: true }).click();
+  await chat.getByRole("link", { name: "Отметьте хотя бы одно поле или документ." }).last().click();
+  await expect(page.locator("#d-requirements")).toBeFocused();
+  expect(state.commands).toHaveLength(0);
+});
+
+test("analyst compares two saved statements and transfers a draft only after verifying the current revision", async ({ page }) => {
+  const docs = [
+    { id: document, sha256: "a".repeat(64), file_name: "Январь.txt" },
+    { id: "00000000-0000-4000-8000-000000000025", sha256: "b".repeat(64), file_name: "Февраль.txt" },
+  ].map(doc => ({ ...doc, uploaded_at: date, is_mock: false, document_type: "BANK_STATEMENT" as const }));
+  const state = await dossier(page, { documents: docs });
+  let revision = 1, contentReads = 0;
+  await page.route(url => url.pathname.endsWith("/content"), route => { contentReads++; return route.abort(); });
+  await page.route(url => url.pathname.endsWith("/analysis"), route => {
+    const index = docs.findIndex(doc => route.request().url().includes(doc.id));
+    const doc = docs[index];
+    expect(route.request().headers().authorization).toBe("Bearer employee-session");
+    return route.fulfill({ json: {
+      document_id: doc.id, sha256: doc.sha256, profile_version: "statement-checks-v1", state: "ready", revision,
+      fields: Object.entries({ account: "40702810000000000001", currency: "RUB", inn: "385000000001",
+        period_from: index ? "2026-02-01" : "2026-01-01", period_to: index ? "2026-02-28" : "2026-01-31",
+        opening: index ? "100.01" : "0.00", closing: index ? "200.01" : "100.00", credits: "100.00", debits: "0.00",
+      }).map(([key, value], i) => ({ key, label: key, value, source: "Строка " + (i + 1) })),
+      checks: ["owner", "totals"].map(code => ({ code, status: "passed", label: code, message: "Проверено" })),
+    } });
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Помощник", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Помощник" });
+  await dialog.getByRole("button", { name: "Проверить документы" }).click();
+  await expect(dialog.getByText(/Остатки по одному счёту на стыке/)).toContainText("Строка 7");
+  await expect(dialog.getByText("Черновик запроса клиенту")).toBeVisible();
+  expect(contentReads).toBe(0);
+  expect(state.commands).toHaveLength(0);
+  revision = 2;
+  await dialog.getByRole("button", { name: "Перенести в форму запроса" }).click();
+  await expect(dialog.getByText("Проверка документа обновилась. Повторите проверку.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Повторить проверку" }).click();
+  await dialog.getByRole("button", { name: "Перенести в форму запроса" }).click();
+  await expect(page.locator("#d-msg")).toHaveValue(/100,01 ₽/);
+  await expect(page.locator("#d-msg")).toBeEditable();
+  expect(contentReads).toBe(0);
+  expect(state.commands).toHaveLength(0);
 });

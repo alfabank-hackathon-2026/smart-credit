@@ -115,7 +115,7 @@ class AssistantTests(unittest.TestCase):
             result = self.service.SummarizeCase(request, self.context)
         prompt, facts = generate.call_args.args[:2]
         self.assertEqual(result.model_version, "qwen2.5:7b")
-        self.assertIn("аналитика", prompt)
+        self.assertIn("аналитику", prompt)
         self.assertNotIn("грейд", json.dumps(facts, ensure_ascii=False).lower())
         self.assertNotIn("WORKING_CAPITAL", json.dumps(facts))
         self.assertNotIn("NEEDS_INFO", json.dumps(facts))
@@ -210,8 +210,8 @@ class AssistantTests(unittest.TestCase):
         self.assertNotIn("Грейд", result.text)
 
     def test_ollama_transport_uses_custom_url_model_and_key(self):
-        answer = BytesIO(json.dumps({"message": {"content": '{"style":"neutral"}'}, "model": "local"}).encode())
-        with patch.multiple(server, LLM_PROVIDER="ollama", LLM_BASE_URL="http://localhost:11434", LLM_MODEL="local", LLM_API_KEY="secret"):
+        answer = BytesIO(json.dumps({"message": {"content": '{"style":"neutral"}'}, "model": "qwen2.5:7b"}).encode())
+        with patch.multiple(server, LLM_PROVIDER="ollama", LLM_BASE_URL="http://localhost:11434", ALLOWED_ORIGIN="http://localhost:11434", LLM_MODEL="qwen2.5:7b", LLM_API_KEY="secret"):
             with patch.object(server, "urlopen", return_value=answer) as open_mock:
                 data, version = server.generate_json("Выбери стиль", {"outcome": "COUNTER"}, server.STYLE_FORMAT, 5)
         request = open_mock.call_args.args[0]
@@ -220,20 +220,20 @@ class AssistantTests(unittest.TestCase):
         self.assertEqual(payload["messages"][0],{"role":"system","content":"Выбери стиль"})
         self.assertEqual(json.loads(payload["messages"][1]["content"]),{"outcome":"COUNTER"})
         self.assertEqual(request.get_header("Authorization"), "Bearer secret")
-        self.assertEqual(json.loads(request.data)["model"], "local")
-        self.assertEqual((data, version), ({"style": "neutral"}, "local"))
+        self.assertEqual(json.loads(request.data)["model"], "qwen2.5:7b")
+        self.assertEqual((data, version), ({"style": "neutral"}, "qwen2.5:7b"))
 
     def test_openai_compatible_transport_uses_base_url_model_and_key(self):
-        answer = BytesIO(json.dumps({"choices": [{"message": {"content": '{"style":"empathetic"}'}}], "model": "remote"}).encode())
-        with patch.multiple(server, LLM_PROVIDER="openai", LLM_BASE_URL="https://example.test/v1", LLM_MODEL="remote", LLM_API_KEY="secret"):
+        answer = BytesIO(json.dumps({"choices": [{"message": {"content": '{"style":"empathetic"}'}}], "model": "qwen2.5:7b"}).encode())
+        with patch.multiple(server, LLM_PROVIDER="openai", LLM_BASE_URL="http://127.0.0.1:8080/v1", ALLOWED_ORIGIN="http://127.0.0.1:8080", LLM_MODEL="qwen2.5:7b", LLM_API_KEY="secret"):
             with patch.object(server, "urlopen", return_value=answer) as open_mock:
                 data, version = server.generate_json("Выбери стиль", {"outcome": "REJECT"}, server.STYLE_FORMAT, 5)
         request = open_mock.call_args.args[0]
         payload = json.loads(request.data)
-        self.assertEqual(request.full_url, "https://example.test/v1/chat/completions")
+        self.assertEqual(request.full_url, "http://127.0.0.1:8080/v1/chat/completions")
         self.assertEqual(request.get_header("Authorization"), "Bearer secret")
-        self.assertEqual(payload["model"], "remote")
-        self.assertEqual((data, version), ({"style": "empathetic"}, "remote"))
+        self.assertEqual(payload["model"], "qwen2.5:7b")
+        self.assertEqual((data, version), ({"style": "empathetic"}, "qwen2.5:7b"))
 
     def test_provider_rejects_oversized_response(self):
         with patch.object(server, "urlopen", return_value=BytesIO(b"x" * 65537)):

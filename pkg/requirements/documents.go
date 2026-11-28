@@ -1,6 +1,7 @@
 package requirements
 
 import (
+	"slices"
 	"sort"
 	"strings"
 
@@ -76,8 +77,8 @@ func SelectRequest(plan *commonpb.RequirementsPlan, ids []string) ([]*commonpb.R
 	selected := make([]*commonpb.Requirement, 0, len(ids))
 	for _, id := range ids {
 		r := index[id]
-		if id == "" || seen[id] || r == nil || r.GetKind() == commonpb.RequirementKind_REQUIREMENT_KIND_DOCUMENT && r.GetStatus() != commonpb.RequirementStatus_REQUIREMENT_STATUS_MISSING {
-			return nil, &RuleError{Code: UnknownRequirement, Issues: []Issue{issue("requirement_ids", UnknownRequirement, "Неизвестное, повторное или уже выполненное требование: "+id)}}
+		if id == "" || seen[id] || r == nil || r.GetKind() == commonpb.RequirementKind_REQUIREMENT_KIND_DOCUMENT && !requestableDocument(r) {
+			return nil, &RuleError{Code: UnknownRequirement, Issues: []Issue{issue("requirement_ids", UnknownRequirement, "Неизвестное, повторное или недоступное требование: "+id)}}
 		}
 		seen[id] = true
 		selected = append(selected, proto.Clone(r).(*commonpb.Requirement))
@@ -85,7 +86,49 @@ func SelectRequest(plan *commonpb.RequirementsPlan, ids []string) ([]*commonpb.R
 	return selected, nil
 }
 
-func ValidateResponse(request []*commonpb.Requirement, current *commonpb.RequirementsPlan, answeredFieldIDs []string) []Issue {
+func requestableDocument(r *commonpb.Requirement) bool {
+	return r.GetStatus() == commonpb.RequirementStatus_REQUIREMENT_STATUS_MISSING ||
+		r.GetStatus() == commonpb.RequirementStatus_REQUIREMENT_STATUS_PROVIDED && len(r.GetDocumentIds()) > 0
+}
+
+// DocumentReplyProvided checks a replacement against the IDs captured when the analyst sent the request.
+func DocumentReplyProvided(requested, current *commonpb.Requirement, documents ...*commonpb.DocumentMetadata) bool {
+	if current.GetStatus() != commonpb.RequirementStatus_REQUIREMENT_STATUS_PROVIDED {
+		return false
+	}
+	if requested.GetStatus() != commonpb.RequirementStatus_REQUIREMENT_STATUS_PROVIDED || len(requested.GetDocumentIds()) == 0 {
+		return true
+	}
+	type revision struct {
+		SHA256, From, To string
+		Kind             commonpb.DocumentType
+	}
+	previous := map[revision]bool{}
+	byID := map[string]revision{}
+	for _, doc := range documents {
+		if doc.GetSha256() == "" {
+			continue
+		}
+		key := revision{
+			SHA256: doc.GetSha256(),
+			From:   doc.GetCoveragePeriod().GetFrom(),
+			To:     doc.GetCoveragePeriod().GetTo(),
+			Kind:   doc.GetDocumentType(),
+		}
+		byID[doc.GetDocumentId()] = key
+		if slices.Contains(requested.GetDocumentIds(), doc.GetDocumentId()) {
+			previous[key] = true
+		}
+	}
+	for _, id := range current.GetDocumentIds() {
+		if id != "" && !slices.Contains(requested.GetDocumentIds(), id) && !previous[byID[id]] {
+			return true
+		}
+	}
+	return false
+}
+
+func ValidateResponse(request []*commonpb.Requirement, current *commonpb.RequirementsPlan, answeredFieldIDs []string, documents ...*commonpb.DocumentMetadata) []Issue {
 	if current == nil {
 		return []Issue{issue("requirements_plan", RequirementsNotMet, "Не удалось пересчитать требования")}
 	}
@@ -124,8 +167,8 @@ func ValidateResponse(request []*commonpb.Requirement, current *commonpb.Require
 			if !answered[r.GetId()] || now.GetStatus() != commonpb.RequirementStatus_REQUIREMENT_STATUS_PROVIDED {
 				issues = append(issues, issue(strings.TrimSpace(r.GetFieldPath()), RequirementsNotMet, "На запрошенное поле нужен явный ответ"))
 			}
-		} else if now.GetStatus() != commonpb.RequirementStatus_REQUIREMENT_STATUS_PROVIDED {
-			issues = append(issues, issue(r.GetId(), RequirementsNotMet, "Запрошенный документ не предоставлен"))
+		} else if !DocumentReplyProvided(r, now, documents...) {
+			issues = append(issues, issue(r.GetId(), RequirementsNotMet, "Приложите запрошенный документ или его исправленную версию"))
 		}
 	}
 	return issues

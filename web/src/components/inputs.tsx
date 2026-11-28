@@ -1,6 +1,7 @@
 import { DocumentViewer } from "./DocumentViewer";
 import { useEffect, useRef, useState, type InputHTMLAttributes } from "react";
-import { bankApi, clientApi, isMock } from "../api/http";
+import { readApplicationDocument } from "../api/documentContent";
+import { clientApi, isMock } from "../api/http";
 import { ApiError, call } from "../api/problem";
 import type { DocumentMetadata, DocumentType, LegalForm, Requirement } from "../api/types";
 import { DOCUMENT_ACCEPT, documentMetadataError } from "../assistance/documentUpload";
@@ -144,6 +145,8 @@ type UploadProps = {
   applicationId: string;
   type?: DocumentType;
   requirement?: Requirement;
+  anchorId?: string;
+  responseDocuments?: DocumentMetadata[];
   legalForm?: LegalForm;
   documents: DocumentMetadata[];
   enabled: boolean;
@@ -161,7 +164,7 @@ function requirementText(r: Requirement): string {
   return r.reason.includes("за указанный период") ? r.reason.replace("за указанный период", period) : `${r.reason}, ${period}`;
 }
 
-export function DocumentSlot({ applicationId, type, requirement, legalForm, documents, enabled, onUploaded, beforeUpload }: UploadProps) {
+export function DocumentSlot({ applicationId, type, requirement, anchorId, responseDocuments, legalForm, documents, enabled, onUploaded, beforeUpload }: UploadProps) {
   const input = useRef<HTMLInputElement>(null);
   const upload = useAction();
   const types = requirement ? requirement.accepted_document_types : type ? [type] : [];
@@ -170,7 +173,7 @@ export function DocumentSlot({ applicationId, type, requirement, legalForm, docu
   const attached = requirement
     ? documents.filter((d) => d.requirement_id === requirement.id || requirement.document_ids.includes(d.id))
     : documents.filter((d) => d.document_type === type);
-  const done = attached.length > 0 || requirement?.status === "PROVIDED";
+  const done = responseDocuments ? responseDocuments.length > 0 : attached.length > 0 || requirement?.status === "PROVIDED";
   const source = docType ? documentSource(docType, legalForm) : null;
 
   const attempt = useRef<{ file: File; scope: string; intent: Intent } | null>(null);
@@ -210,7 +213,7 @@ export function DocumentSlot({ applicationId, type, requirement, legalForm, docu
   }
 
   return (
-    <div className={`doc-slot${done ? " doc-slot-done" : ""}`}>
+    <div id={anchorId ?? (requirement && `help-target-requirement:${requirement.id}`)} className={`doc-slot${done ? " doc-slot-done" : ""}`}>
       <div className="doc-slot-text">
         <strong>{requirement?.label ?? (type ? documentLabel[type] : "Документ")}</strong>
         <span>
@@ -243,9 +246,11 @@ export function DocumentSlot({ applicationId, type, requirement, legalForm, docu
           </span>
         )}
         <div className="doc-files" role="status">
+          {responseDocuments && requirement?.status === "PROVIDED" && !done && <span>Для ответа банку приложите исправленную версию.</span>}
           {attached.map((d) => (
             <span key={d.id} className="doc-file">
               <DownloadDocument applicationId={applicationId} document={d} /> · {dateTime(d.uploaded_at)}
+              {responseDocuments && (responseDocuments.some(doc => doc.id === d.id) ? " · для ответа банку" : " · ранее приложен")}
             </span>
           ))}
         </div>
@@ -279,10 +284,5 @@ export function DownloadDocument({ applicationId, document: file, audience = "cl
   audience?: "bank" | "client";
 }) {
   if (isMock) return <span>{file.file_name}</span>;
-  return <DocumentViewer name={file.file_name} load={async download => {
-    const params = { path: { application_id: applicationId, document_id: file.id }, query: { download } };
-    return call(audience === "bank"
-      ? bankApi.GET("/backoffice/applications/{application_id}/documents/{document_id}/content", { params, parseAs: "blob" })
-      : clientApi.GET("/client/applications/{application_id}/documents/{document_id}/content", { params, parseAs: "blob" }));
-  }} />;
+  return <DocumentViewer name={file.file_name} load={download => readApplicationDocument(audience, applicationId, file.id, download)} />;
 }

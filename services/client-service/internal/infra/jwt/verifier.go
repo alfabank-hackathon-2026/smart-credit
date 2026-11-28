@@ -17,6 +17,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assistantauth"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/config"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
@@ -127,7 +128,7 @@ func (v *Verifier) Verify(ctx context.Context, token string) (model.Principal, e
 	if !signed.validSignature(key) {
 		return model.Principal{}, errInvalidToken
 	}
-	return model.Principal{UserID: userID, OrgID: orgID, Role: c.Role, CanSubmit: c.CanSubmit}, nil
+	return model.Principal{UserID: userID, OrgID: orgID, Role: c.Role, CanSubmit: c.CanSubmit, Expires: c.Expires}, nil
 }
 
 func decode(part string, target any) error {
@@ -220,4 +221,8 @@ func (v *Verifier) key(ctx context.Context, kid string) (*rsa.PublicKey, error) 
 		return nil, errInvalidToken
 	}
 	return key, nil
+}
+
+func (v *Verifier) CheckCurrent(ctx context.Context, token string, p model.Principal) error {
+	return assistantauth.Current(ctx, v.client, v.url, token, assistantauth.Identity{ID: p.UserID, Role: p.Role, Expires: p.Expires, OrgID: p.OrgID, CanSubmit: p.CanSubmit})
 }

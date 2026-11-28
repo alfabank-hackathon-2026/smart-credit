@@ -38,6 +38,7 @@ services:
     ports: !reset []
   client-service:
     environment:
+      CLIENT_DOCUMENT_ANALYSIS_MODE: ${CLIENT_DOCUMENT_ANALYSIS_MODE:-off}
       ASSISTANT_HELP_TIMEOUT: ${ASSISTANT_HELP_TIMEOUT:-70s}
     logging:
       driver: json-file
@@ -89,6 +90,7 @@ services:
     ports: !reset []
   assistant:
     environment:
+      ASSISTANT_INFERENCE_ORIGIN: http://ollama:11434
       LLM_NUM_THREADS: ${LLM_NUM_THREADS:-8}
     logging:
       driver: json-file
@@ -97,9 +99,6 @@ services:
         max-file: "3"
     image: smart-credit-assistant:${RELEASE_TAG}
     ports: !reset []
-    depends_on:
-      ollama:
-        condition: service_healthy
   web:
     volumes:
       - ${RELEASE_DIR}/.server/web.conf:/etc/nginx/nginx.conf:ro
@@ -111,6 +110,7 @@ services:
     image: smart-credit-web:${RELEASE_TAG}
     ports: !reset []
   ollama:
+    networks: [assistant_inference, model_download]
     image: ollama/ollama@sha256:dea72d1e22270fe095b68fdf756d2b489d615643c5a2eaebbc5f569181e322d8
     environment:
       OLLAMA_HOST: 0.0.0.0:11434
@@ -177,3 +177,8 @@ services:
 volumes:
   kafka_data:
   ollama_data:
+
+networks:
+  assistant_inference:
+    internal: true
+  model_download: {}

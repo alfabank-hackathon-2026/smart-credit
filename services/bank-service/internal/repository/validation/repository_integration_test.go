@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -45,8 +46,10 @@ VALUES ($1, 1, $2, 'Validation test', ARRAY['WORKING_CAPITAL'],
 	if err != nil {
 		t.Fatal(err)
 	}
-	caseID := uuid.New()
-	_, err = tx.Exec(ctx, `
+	newClaim := func(t *testing.T) validation.Claim {
+		t.Helper()
+		caseID := uuid.New()
+		_, err := tx.Exec(ctx, `
 INSERT INTO cases (id, org_id, client_user_id, product_id, product_version, product_name,
     company_inn, company_name, company_snapshot, application_snapshot, documents_snapshot,
     requested_amount_kopecks, requested_term_months, purpose_tag, status,
@@ -54,48 +57,46 @@ INSERT INTO cases (id, org_id, client_user_id, product_id, product_version, prod
 VALUES ($1, $2, $3, $4, 1, 'Validation test', '7707083893', 'Test',
     '{"inn":"7707083893","name":"Test","okved":"10.71","registered_at":"2020-01-01"}'::jsonb,
     '{}'::jsonb, '[]'::jsonb, 1000, 12, 'WORKING_CAPITAL', 'VALIDATION', now(), 1)`,
-		caseID, uuid.New(), uuid.New(), productID)
-	if err != nil {
-		t.Fatal(err)
+			caseID, uuid.New(), uuid.New(), productID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return validation.Claim{CaseID: caseID, Version: 1, ProductID: productID, ProductVersion: 1}
 	}
-	claim := validation.Claim{CaseID: caseID, Version: 1, ProductID: productID, ProductVersion: 1}
-	product, err := repository.LoadProduct(ctx, claim)
-	if err != nil || !product.Found || len(product.RequiredDocumentTypes) != 1 {
-		t.Fatalf("LoadProduct = %+v, %v", product, err)
+	for _, test := range []struct {
+		name              string
+		fields, documents []string
+	}{
+		{"fields and documents", []string{"COMPANY_REVENUE_12M"}, []string{"BANK_STATEMENT"}},
+		{"fields only", []string{"COMPANY_PROFIT_12M"}, nil},
+		{"documents only", nil, []string{"BANK_STATEMENT"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			claim := newClaim(t)
+			product, err := repository.LoadProduct(ctx, claim)
+			if err != nil || !product.Found || len(product.RequiredDocumentTypes) != 1 {
+				t.Fatalf("LoadProduct = %+v, %v", product, err)
+			}
+			outcome := validation.Outcome{
+				Status: model.CaseStatusNeedsInfo, Reason: "MISSING_REQUIRED_DATA",
+				RequiredFields: test.fields, RequiredDocumentTypes: test.documents,
+			}
+			if err := repository.Complete(ctx, claim, outcome); err != nil {
+				t.Fatal(err)
+			}
+			assertValidationRequestPublished(t, ctx, tx, claim.CaseID, test.fields, test.documents)
+			if err := repository.Complete(ctx, claim, outcome); !errors.Is(err, pgx.ErrNoRows) {
+				t.Fatalf("replayed Complete error = %v, want no rows", err)
+			}
+		})
 	}
-	outcome := validation.Outcome{
-		Status: model.CaseStatusNeedsInfo, Reason: "MISSING_REQUIRED_DATA",
-		RequiredFields:        []string{"COMPANY_REVENUE_12M"},
-		RequiredDocumentTypes: []string{"BANK_STATEMENT"},
-	}
-	if err := repository.Complete(ctx, claim, outcome); err != nil {
-		t.Fatal(err)
-	}
-	assertValidationRequestPublished(t, ctx, tx, caseID)
-	if err := repository.Complete(ctx, claim, outcome); !errors.Is(err, pgx.ErrNoRows) {
-		t.Fatalf("replayed Complete error = %v, want no rows", err)
-	}
-
-	readyCaseID := uuid.New()
-	_, err = tx.Exec(ctx, `
-INSERT INTO cases (id, org_id, client_user_id, product_id, product_version, product_name,
-    company_inn, company_name, company_snapshot, application_snapshot, documents_snapshot,
-    requested_amount_kopecks, requested_term_months, purpose_tag, status,
-    next_run_at, client_event_version)
-VALUES ($1, $2, $3, $4, 1, 'Validation test', '7707083893', 'Test',
-    '{"inn":"7707083893","name":"Test","okved":"10.71","registered_at":"2020-01-01"}'::jsonb,
-    '{}'::jsonb, '[]'::jsonb, 1000, 12, 'WORKING_CAPITAL', 'VALIDATION', now(), 1)`,
-		readyCaseID, uuid.New(), uuid.New(), productID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	readyClaim := validation.Claim{CaseID: readyCaseID, Version: 1, ProductID: productID, ProductVersion: 1}
+	readyClaim := newClaim(t)
 	if err := repository.Complete(ctx, readyClaim, validation.Outcome{Status: model.CaseStatusEnrichment}); err != nil {
 		t.Fatal(err)
 	}
 	var status string
 	var scheduled bool
-	if err := tx.QueryRow(ctx, `SELECT status, next_run_at IS NOT NULL FROM cases WHERE id=$1`, readyCaseID).
+	if err := tx.QueryRow(ctx, `SELECT status, next_run_at IS NOT NULL FROM cases WHERE id=$1`, readyClaim.CaseID).
 		Scan(&status, &scheduled); err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +105,7 @@ VALUES ($1, $2, $3, $4, 1, 'Validation test', '7707083893', 'Test',
 	}
 }
 
-func assertValidationRequestPublished(t *testing.T, ctx context.Context, tx pgx.Tx, caseID uuid.UUID) {
+func assertValidationRequestPublished(t *testing.T, ctx context.Context, tx pgx.Tx, caseID uuid.UUID, wantFields, wantDocuments []string) {
 	t.Helper()
 	var status, recommendation, reason string
 	var version, auditVersion int64
@@ -126,8 +127,7 @@ func assertValidationRequestPublished(t *testing.T, ctx context.Context, tx pgx.
 		Scan(&requestID, &fields, &documents); err != nil {
 		t.Fatal(err)
 	}
-	if len(fields) != 1 || fields[0] != "COMPANY_REVENUE_12M" ||
-		len(documents) != 1 || documents[0] != "BANK_STATEMENT" {
+	if fields == nil || documents == nil || !slices.Equal(fields, wantFields) || !slices.Equal(documents, wantDocuments) {
 		t.Fatalf("info request = %v, %v", fields, documents)
 	}
 	var payload []byte
@@ -154,7 +154,7 @@ func assertValidationRequestPublished(t *testing.T, ctx context.Context, tx pgx.
 	}
 	caseItem, found, err := caserepository.New(tx).GetCase(ctx, caseID)
 	if err != nil || !found || caseItem.InfoRequest == nil ||
-		len(caseItem.InfoRequest.RequiredFields) != 1 {
+		len(caseItem.InfoRequest.RequiredFields) != len(wantFields) || len(caseItem.InfoRequest.RequiredDocumentTypes) != len(wantDocuments) {
 		t.Fatalf("GetCase with missing money = %+v, found %v, error %v", caseItem, found, err)
 	}
 }

@@ -9,27 +9,59 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assessment"
 	pb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistant"
+	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 )
 
 const (
-	statusNeedsInfo    = "NEEDS_INFO"
-	statusManualReview = "MANUAL_REVIEW"
-	sourceRules        = "rules"
-	conclusionClear    = "CLEAR"
-	decisionCode       = "DECISION"
-	variantConcise     = "concise"
-	variantDetailed    = "detailed"
-	matchAmbiguous     = "AMBIGUOUS"
+	statusDraft           = string(common.ClientStatusDRAFT)
+	statusOffer           = string(common.BankStatusOFFER)
+	statusOfferAvailable  = string(common.ClientStatusOFFERAVAILABLE)
+	statusCounterOffer    = string(common.BankStatusCOUNTEROFFER)
+	statusFormalizing     = string(common.ClientStatusFORMALIZING)
+	financingSingle       = string(common.SINGLE)
+	targetApplication     = "application"
+	statementApplication  = "s:" + targetApplication
+	targetRequirements    = "requirements"
+	targetOffer           = "offer"
+	actionOpenApplication = "open:" + targetApplication
+	statusNeedsInfo       = "NEEDS_INFO"
+	statusManualReview    = "MANUAL_REVIEW"
+	sourceRules           = "rules"
+	conclusionClear       = "CLEAR"
+	decisionCode          = "DECISION"
+	variantConcise        = "concise"
+	variantDetailed       = "detailed"
+	matchAmbiguous        = "AMBIGUOUS"
 )
 
+type FinancialSourceReview struct {
+	AssessmentID string
+	ValidUntil   time.Time
+	Conflict     bool
+}
+
+type FinancialQuote struct {
+	ID, Label                   string
+	Final                       bool
+	ValidUntil                  time.Time
+	Rate, Amount, Term, Payment *int64
+}
+
 type View struct {
+	Quotes               []FinancialQuote
+	SourceReview         *FinancialSourceReview
+	PickerTargets        []*pb.Target
+	Version              int64
+	SnapshotKey          string `json:"-"`
 	OriginalFailureCodes []string
 	Preferences          *assessment.Preferences
 	ApplicationID        string
 	Revision             string
 	Status               string
+	DraftBlocker         *DraftBlocker
 	NextStep             string
 	Reason               string
 	Pending              bool
@@ -37,20 +69,28 @@ type View struct {
 	Risk                 *assessment.RiskResult
 	Checks               *assessment.CheckResult
 	Requirements         []Requirement
+	RequirementsPlan     *commonpb.RequirementsPlan
+	LegacyRequiredTypes  []string
+	LastEventAt          *time.Time
+	LastEventCode        string
 	Interface            *pb.InterfaceContext
 	Documents            []*pb.DocumentContext
 	ActiveRequestIDs     []string
 	Offer                *pb.OfferContext
 }
 
-type Requirement struct{ ID, Label, Reason string }
+type Requirement struct {
+	ID, Label, Reason, NavigationTarget string
+	Provided                            bool
+	IsDocument                          bool
+}
 
 var statusLabels = map[string]string{
-	"DRAFT": "черновик", "SUBMITTED": "отправлена", "UNDER_REVIEW": "на рассмотрении", statusNeedsInfo: "нужны данные",
-	"OFFER_AVAILABLE": "есть предложение банка", "FORMALIZING": "оформление", "DISBURSED": "деньги выданы",
+	statusDraft: "черновик", "SUBMITTED": "отправлена", "UNDER_REVIEW": "на рассмотрении", statusNeedsInfo: "нужны данные",
+	statusOfferAvailable: "есть предложение банка", statusFormalizing: "оформление", "DISBURSED": "деньги выданы",
 	"REJECTED": "отказ", "CLOSED": "закрыта", "VALIDATION": "проверка полноты", "ENRICHMENT": "проверка источников",
-	"SCORING": "скоринг", decisionCode: "решение по правилам", statusManualReview: "ручной разбор", "OFFER": "оферта",
-	"COUNTER_OFFER": "контрпредложение", "OFFER_ACCEPTED": "оферта принята", "SIGNING": "подписание",
+	"SCORING": "скоринг", decisionCode: "решение по правилам", statusManualReview: "ручной разбор", statusOffer: "оферта",
+	statusCounterOffer: "контрпредложение", "OFFER_ACCEPTED": "оферта принята", "SIGNING": "подписание",
 	"CANCELLED": "отменена", "EXPIRED": "срок предложения истёк",
 }
 
@@ -62,6 +102,10 @@ func statusLabel(status string) string {
 }
 
 func Context(v View, audience pb.Audience, now time.Time) *pb.HelpContext {
+	return buildContext(v, audience, now, viewID(v, audience))
+}
+
+func buildContext(v View, audience pb.Audience, now time.Time, id string) *pb.HelpContext {
 	c := &pb.HelpContext{SchemaVersion: 1, ApplicationId: v.ApplicationID, SourceRevision: v.Revision, Audience: audience, CatalogVersion: CatalogVersion, PolicyVersion: assessment.PolicyVersion, GeneratedAt: timestamppb.New(now), ValidUntil: timestamppb.New(now.Add(90 * time.Second)), Freshness: pb.Freshness_FRESHNESS_CURRENT}
 	addInterfaceContext(c, v, now)
 	if v.Pending {
@@ -73,17 +117,17 @@ func Context(v View, audience pb.Audience, now time.Time) *pb.HelpContext {
 		c.Evidence = append(c.Evidence, &pb.Evidence{Id: ref, Kind: evidence, SourceRef: "snapshot:" + v.Revision, Label: label, ObservedAt: timestamppb.New(now), State: pb.EvidenceState_EVIDENCE_STATE_PROVIDED, IsMock: true})
 		c.Statements = append(c.Statements, &pb.Statement{Id: "s:" + id, TargetId: id, Topic: topic, Priority: 50, EvidenceIds: []string{ref}, Variants: []*pb.StatementVariant{{Id: variantConcise, Text: value}, {Id: variantDetailed, Text: value}}})
 	}
-	next := nextStep(v, audience)
-	add("application", "Следующий шаг", next, pb.TargetKind_TARGET_KIND_PROFILE, pb.StatementTopic_STATEMENT_TOPIC_NEXT_STEP, pb.EvidenceKind_EVIDENCE_KIND_PROFILE)
+	next := workflowStep(v, audience, now)
+	add(targetApplication, "Следующий шаг", next.text, pb.TargetKind_TARGET_KIND_PROFILE, pb.StatementTopic_STATEMENT_TOPIC_NEXT_STEP, pb.EvidenceKind_EVIDENCE_KIND_PROFILE)
 	decision := fmt.Sprintf("Текущий статус заявки: %s.", statusLabel(v.Status))
 	if v.Reason != "" {
 		decision += " " + v.Reason
 	}
 	add("decision", "Статус заявки", decision, pb.TargetKind_TARGET_KIND_DECISION, pb.StatementTopic_STATEMENT_TOPIC_DECISION, pb.EvidenceKind_EVIDENCE_KIND_DECISION)
-	for _, q := range v.Requirements[:min(30, len(v.Requirements))] {
-		add("requirement:"+q.ID, q.Label, q.Label+". "+q.Reason, pb.TargetKind_TARGET_KIND_REQUIREMENT, pb.StatementTopic_STATEMENT_TOPIC_REQUIREMENT, pb.EvidenceKind_EVIDENCE_KIND_REQUIREMENT)
-	}
-	addInterfaceStatements(c, v, now)
+	visitRequirements(v, func(id, label, reason string) {
+		add("requirement:"+id, label, label+". "+reason, pb.TargetKind_TARGET_KIND_REQUIREMENT, pb.StatementTopic_STATEMENT_TOPIC_REQUIREMENT, pb.EvidenceKind_EVIDENCE_KIND_REQUIREMENT)
+	})
+	addInterfaceStatements(c, now)
 	if v.Public != nil {
 		r := v.Public
 		if !r.ValidUntil.IsZero() && r.ValidUntil.Before(c.ValidUntil.AsTime()) {
@@ -140,9 +184,12 @@ func Context(v View, audience pb.Audience, now time.Time) *pb.HelpContext {
 			}
 		}
 	}
+	addFinancialSourceReview(c, v, now)
+	addFinancialQuotes(c, v.Quotes, now)
 	addAnalystContext(c, v, now)
 	addPurchaseContext(c, v, now)
 	addNavigationActions(c, v.Status)
+	next.attachNavigation(c)
 	limitation := "Данные и расчёты демонстрационные; условия и решение банка подтверждаются отдельно."
 	if c.Freshness == pb.Freshness_FRESHNESS_STALE {
 		limitation += " Срок актуальности оценки истёк; требуется новая проверка."
@@ -159,18 +206,80 @@ func Context(v View, audience pb.Audience, now time.Time) *pb.HelpContext {
 		}
 	}
 	c.Statements = append(c.Statements, &pb.Statement{Id: "limitations", Topic: pb.StatementTopic_STATEMENT_TOPIC_DATA_QUALITY, Required: true, Priority: 100, Variants: []*pb.StatementVariant{{Id: variantConcise, Text: conciseLimitation}, {Id: variantDetailed, Text: limitation}}})
-	raw, _ := json.Marshal(struct {
-		View     View
-		Audience pb.Audience
-		Catalog  string
-	}{v, audience, CatalogVersion})
-	sum := sha256.Sum256(raw)
-	c.ContextId = hex.EncodeToString(sum[:])
+	c.ContextId = id
 	return c
+}
+
+func addFinancialSourceReview(c *pb.HelpContext, v View, now time.Time) {
+	review := v.SourceReview
+	if c.Audience != pb.Audience_AUDIENCE_ANALYST || review == nil {
+		return
+	}
+	if review.ValidUntil.Before(c.ValidUntil.AsTime()) {
+		c.ValidUntil = timestamppb.New(review.ValidUntil)
+	}
+	message := "В текущей оценке не зафиксировано расхождение между заявленными и полученными финансовыми данными. Конкретные суммы требуют сверки с источниками."
+	if review.Conflict {
+		message = "Заявленные и полученные финансовые данные различаются. В оценке отмечен конфликт источников без указания конкретных расходящихся сумм."
+	}
+	const target = "financial-source-conflict"
+	const label = "Сверка финансовых данных"
+	const ref = "e:" + target
+	c.Targets = append(c.Targets, &pb.Target{Id: target, Kind: pb.TargetKind_TARGET_KIND_FACTOR, Label: label})
+	c.Evidence = append(c.Evidence, &pb.Evidence{Id: ref, Kind: pb.EvidenceKind_EVIDENCE_KIND_CHECK, SourceRef: "assessment:" + review.AssessmentID, Label: label, ObservedAt: timestamppb.New(now), State: pb.EvidenceState_EVIDENCE_STATE_PROVIDED})
+	s := &pb.Statement{Id: "s:" + target, TargetId: target, Topic: pb.StatementTopic_STATEMENT_TOPIC_DATA_QUALITY, Priority: 50, EvidenceIds: []string{ref}, Variants: []*pb.StatementVariant{{Id: variantConcise, Text: message}, {Id: variantDetailed, Text: message}}}
+	if v.Interface != nil {
+		s.CompanionIds = []string{statementApplication}
+	}
+	c.Statements = append(c.Statements, s)
+}
+
+func visitRequirements(v View, add func(id, label, reason string)) {
+	seenRequirements := map[string]bool{}
+	for _, q := range v.Requirements[:min(30, len(v.Requirements))] {
+		seenRequirements[q.ID] = true
+		add(q.ID, q.Label, q.Reason)
+	}
+	var plan *commonpb.RequirementsPlan
+	if AdvisorEnabled() {
+		plan = v.RequirementsPlan
+	}
+	for _, q := range plan.GetItems() {
+		if len(seenRequirements) >= 30 {
+			break
+		}
+		if q.GetId() == "" || q.GetLabel() == "" || seenRequirements[q.Id] || q.GetKind() != commonpb.RequirementKind_REQUIREMENT_KIND_DOCUMENT {
+			continue
+		}
+		seenRequirements[q.Id] = true
+		add(q.Id, q.Label, q.Reason)
+	}
+}
+
+func viewID(v View, audience pb.Audience) string {
+	if v.SnapshotKey != "" {
+		raw, _ := json.Marshal([]string{v.ApplicationID, v.Revision, v.SnapshotKey, audience.String(), CatalogVersion, knowledgeDigest, questionPolicy.Version})
+		sum := sha256.Sum256(raw)
+		return hex.EncodeToString(sum[:])
+	}
+	return viewFingerprint(v, audience)
+}
+
+func viewFingerprint(v View, audience pb.Audience) string {
+	raw, _ := json.Marshal(struct {
+		View               View
+		Audience           pb.Audience
+		Catalog, Knowledge string
+	}{v, audience, CatalogVersion, knowledgeDigest})
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
 }
 
 func addNavigationActions(c *pb.HelpContext, status string) {
 	for _, target := range c.Targets {
+		if target.Id == targetApplication {
+			continue
+		}
 		kind := pb.ActionKind_ACTION_KIND_UNSPECIFIED
 		switch target.Kind {
 		case pb.TargetKind_TARGET_KIND_REQUIREMENT:
@@ -182,16 +291,12 @@ func addNavigationActions(c *pb.HelpContext, status string) {
 		case pb.TargetKind_TARGET_KIND_CHANGE:
 			kind = pb.ActionKind_ACTION_KIND_OPEN_TIMELINE
 		case pb.TargetKind_TARGET_KIND_PROFILE:
-			if target.Id == "application" && c.Audience == pb.Audience_AUDIENCE_ANALYST && status == statusManualReview {
-				kind = pb.ActionKind_ACTION_KIND_OPEN_FACTOR
-				break
-			}
-			if c.Audience == pb.Audience_AUDIENCE_CLIENT && status != "DRAFT" && status != statusNeedsInfo {
+			if c.Audience == pb.Audience_AUDIENCE_CLIENT && status != statusDraft && status != statusNeedsInfo {
 				continue
 			}
 			kind = pb.ActionKind_ACTION_KIND_OPEN_PROFILE
 		case pb.TargetKind_TARGET_KIND_DECISION:
-			if status == "OFFER_AVAILABLE" || status == "OFFERED" || status == "FORMALIZING" {
+			if status == statusOfferAvailable || status == "OFFERED" || status == statusFormalizing {
 				kind = pb.ActionKind_ACTION_KIND_OPEN_OFFER
 			} else {
 				kind = pb.ActionKind_ACTION_KIND_OPEN_TIMELINE
@@ -201,31 +306,4 @@ func addNavigationActions(c *pb.HelpContext, status string) {
 			c.Actions = append(c.Actions, &pb.Action{Id: "open:" + target.Id, Kind: kind, TargetId: target.Id, Label: target.Label})
 		}
 	}
-}
-
-func nextStep(v View, audience pb.Audience) string {
-	if audience == pb.Audience_AUDIENCE_ANALYST && v.Interface != nil && v.Status == statusManualReview {
-		for _, command := range v.Interface.Commands {
-			if command.Id == commandDecide && command.Enabled {
-				return "Проверьте оценку и доступные варианты, затем подготовьте черновик решения. Окончательное решение подтверждает аналитик."
-			}
-		}
-		return "Проверьте оценку и доступные действия. Подтверждение решения сейчас недоступно текущему пользователю."
-	}
-	next := v.NextStep
-	if next == "" {
-		switch {
-		case audience == pb.Audience_AUDIENCE_ANALYST && v.Status == statusManualReview:
-			next = "Проверьте оценку и доступные варианты, затем зафиксируйте решение по делу."
-		case audience == pb.Audience_AUDIENCE_ANALYST:
-			next = "Проверьте текущий статус и данные дела перед дальнейшим действием."
-		case v.Status == "DISBURSED":
-			next = "Выдача завершена; подробности доступны в истории заявки."
-		case v.Status == "REJECTED":
-			next = "Посмотрите опубликованное объяснение решения в карточке заявки."
-		default:
-			next = "Следите за обновлением статуса заявки."
-		}
-	}
-	return next
 }

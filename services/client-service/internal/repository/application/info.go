@@ -189,7 +189,7 @@ func (r *Repository) ProvideInfo(ctx context.Context, params model.ProvideInfoPa
 	}
 
 	accepted := model.ActionAccepted{ApplicationID: params.ApplicationID, PendingAction: "INFO_SENT"}
-	if err := markDocumentTransfers(ctx, tx, selectedDocuments); err != nil {
+	if err := markDocumentTransfers(ctx, tx, params.ApplicationID, eventID, selectedDocuments); err != nil {
 		return model.ActionAccepted{}, err
 	}
 	responseBody, err := json.Marshal(accepted)
@@ -277,7 +277,7 @@ func prepareInfoResponse(ctx context.Context, tx Tx, snapshot infoSnapshot, para
 			filtered = append(filtered, item)
 		}
 		answered = answeredFields(filtered, params)
-		if issues := requirements.ValidateResponse(filtered, plan, answered); len(issues) > 0 {
+		if issues := requirements.ValidateResponse(filtered, plan, answered, documentMetadataProto(snapshot.documents)...); len(issues) > 0 {
 			return model.Company{}, model.ApplicationForm{}, nil, &requirements.RuleError{Code: issues[0].Code, Issues: issues}
 		}
 	} else if err := validateInfoResponse(snapshot, params, company, form); err != nil {

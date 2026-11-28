@@ -2,11 +2,16 @@ package middleware
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assistantauth"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/httpjson"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/domainerror"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 )
@@ -55,6 +60,11 @@ func RequireClient(verifier Verifier, next http.Handler) http.Handler {
 			return
 		}
 		p, err := verifier.Verify(r.Context(), authorization[1])
+		if errors.Is(err, domain.ErrIdentityUnavailable) && (strings.HasSuffix(r.URL.Path, "/help") || strings.HasSuffix(r.URL.Path, "/credit-guidance") || strings.HasSuffix(r.URL.Path, "/summary")) {
+			w.Header().Set("Retry-After", "2")
+			httpjson.Problem(w, http.StatusServiceUnavailable, "HELP_SOURCE_UNAVAILABLE")
+			return
+		}
 		if err != nil || p.UserID == uuid.Nil {
 			unauthorized(w, r)
 			return
@@ -67,7 +77,17 @@ func RequireClient(verifier Verifier, next http.Handler) http.Handler {
 			unauthorized(w, r)
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
+		ctx := context.WithValue(r.Context(), principalKey{}, p)
+		ctx = assistantauth.WithCheck(ctx, p.UserID.String()+"/"+p.OrgID.String()+"/"+strconv.FormatBool(p.CanSubmit), func(ctx context.Context) error {
+			checker, ok := verifier.(interface {
+				CheckCurrent(context.Context, string, model.Principal) error
+			})
+			if !ok {
+				return assistantauth.ErrUnavailable
+			}
+			return checker.CheckCurrent(ctx, authorization[1], p)
+		})
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 

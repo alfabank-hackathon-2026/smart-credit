@@ -4,17 +4,22 @@ from datetime import datetime, timezone
 import grpc
 from proto.assistant import help_pb2, help_pb2_grpc
 
+from .context_selection import project_request
 from .composition import compose, render_composition
 from .guidance import MODEL_BUDGET_SECONDS, GuidanceProviderError, guide
 from .observability import observed_help, stage, note_failure, note_validation_error
-from .planner import can_answer_next_step_directly, plan_answer
-from .render import fallback, fallback_plan, limited_fallback, render_plan
+from .planner import can_answer_next_step_directly, has_single_factor, plan_answer, structured_task
+from .render import fallback, fallback_plan, render_plan, control_plan, workflow_plan
+from .routes import ENABLED_ROUTES, help_route
 from .validation import InputError, PlanError, validate_plan, validate_request
 
 
 class HelpService(help_pb2_grpc.AssistantHelpServiceServicer):
-    def __init__(self, provider, catalog, clock=None, max_inflight: int = 2, timeout_error=TimeoutError, output_error=ValueError, client_generation=False, generation=False, ready=None):
+    def __init__(self, provider, catalog, clock=None, max_inflight: int = 2, timeout_error=TimeoutError, output_error=ValueError, client_generation=False, generation=False, ready=None, inference_enabled=True, retry_authorized=None, routes=ENABLED_ROUTES):
         self.ready = ready or (lambda:True)
+        self.inference_enabled = inference_enabled
+        self.routes = routes
+        self.retry_authorized = retry_authorized
         self.generation = generation
         self.client_generation = client_generation
         def measured_provider(*args, **kwargs):
@@ -32,25 +37,30 @@ class HelpService(help_pb2_grpc.AssistantHelpServiceServicer):
         if not request.HasField("context"):
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, "Missing context")
         if self.catalog is None or request.context.catalog_version != self.catalog["version"]:
-            context.set_trailing_metadata((("assistant-error", "UNSUPPORTED_CATALOG_VERSION"),))
+            note_failure("UNSUPPORTED_CATALOG_VERSION")
             context.abort(grpc.StatusCode.FAILED_PRECONDITION, "UNSUPPORTED_CATALOG_VERSION")
         now = self.clock()
         try:
             with stage("validation"):
                 validate_request(request, self.catalog, now)
         except InputError as exc:
-            if str(exc) in ("Input too large", "Context collection limit exceeded"):
-                return limited_fallback(request, self.catalog, now)
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
         if not context.is_active():
             context.abort(grpc.StatusCode.CANCELLED, "Request cancelled")
         if request.context.freshness == help_pb2.FRESHNESS_STALE:
             context.abort(grpc.StatusCode.FAILED_PRECONDITION, "CONTEXT_EXPIRED")
+        request = project_request(request)
+        if control_plan(request) is not None or workflow_plan(request) is not None:
+            return self._fallback(request, context, "NONE")
         verified_plan = fallback_plan(request)
         if verified_plan["status"] == "INSUFFICIENT_DATA" and not self.generation:
             return self._fallback(request, context, "NO_SUPPORTED_CONTEXT")
         composing = self.generation or (self.client_generation and request.context.audience == help_pb2.AUDIENCE_CLIENT)
-        if not composing and can_answer_next_step_directly(request):
+        if composing and structured_task(request):
+            composing = False
+        if has_single_factor(request) or (not composing and can_answer_next_step_directly(request)):
+            return self._fallback(request, context, "NONE")
+        if not self.inference_enabled or help_route(request, composing) not in self.routes:
             return self._fallback(request, context, "NONE")
         if not self.ready():
             return self._fallback(request,context,"MODEL_UNAVAILABLE")
@@ -66,7 +76,13 @@ class HelpService(help_pb2_grpc.AssistantHelpServiceServicer):
             try:
                 text = ""
                 if composing:
-                    plan, text, model_version = compose(request, timeout, self.provider, full_refusals=self.generation)
+                    def can_retry():
+                        return (self.retry_authorized is not None and self.inference_enabled and self.ready() and context.is_active()
+                                and request.context.valid_until.ToDatetime(tzinfo=timezone.utc) > self.clock()
+                                and self.retry_authorized(request))
+
+                    plan, text, model_version = compose(request, timeout, self.provider,
+                                                        full_refusals=self.generation, can_retry=can_retry)
                 else:
                     plan, model_version = plan_answer(request, timeout, self.provider)
             except self.timeout_error:
@@ -111,6 +127,8 @@ class HelpService(help_pb2_grpc.AssistantHelpServiceServicer):
         timeout = min(MODEL_BUDGET_SECONDS, remaining - 0.3) if remaining is not None else MODEL_BUDGET_SECONDS
 
         def classify(prompt, facts, schema, budget):
+            if not self.inference_enabled or "guide" not in self.routes or not self.ready():
+                raise GuidanceProviderError("MODEL_UNAVAILABLE")
             if budget <= 0 or not context.is_active():
                 raise GuidanceProviderError("MODEL_TIMEOUT")
             if not self.slots.acquire(blocking=False):

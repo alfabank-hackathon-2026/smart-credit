@@ -73,7 +73,7 @@ func TestDocumentContentStorageFailuresIntegration(t *testing.T) {
 		t.Fatalf("documents=%v err=%v", card.Documents, err)
 	}
 	id := card.Documents[0].ID
-	params := model.GetDocumentContentParams{ApplicationID: f.draft.ID, DocumentID: id}
+	params := model.GetDocumentContentParams{OrgID: f.params.OrgID, ApplicationID: f.draft.ID, DocumentID: id}
 	var bucket, key string
 	if err := f.db.QueryRow(t.Context(), `SELECT storage_bucket,storage_key FROM application_documents WHERE id=$1`, id).Scan(&bucket, &key); err != nil {
 		t.Fatal(err)

@@ -28,7 +28,7 @@ class CrossLanguageFixtures(unittest.TestCase):
                 if case["operation"] == "render":
                     validate_plan(case["plan"], request)
                     actual = render_plan(case["plan"], request, catalog, pb.RESPONSE_SOURCE_MODEL,
-                                         "fixture-model", "NONE", now)
+                                         "qwen2.5:7b", "NONE", now)
                 else:
                     actual = fallback(request, catalog, case["reason"], now)
                 self.assertEqual(MessageToDict(actual, preserving_proto_field_name=True), case["expected"])

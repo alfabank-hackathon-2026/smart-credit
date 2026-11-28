@@ -135,6 +135,9 @@ func (r *Repository) Decide(ctx context.Context, in decide.Input) (model.Case, e
 		if err != nil {
 			return model.Case{}, err
 		}
+		if in.RenderExplanation {
+			clientText = offer.Explanation
+		}
 		publicReason = nullableReason(clientText)
 	case "REQUEST_INFO":
 		request, err = insertDecisionInfoRequest(ctx, q, in, decisionID, now, dossier, company, documents, purpose)
@@ -144,6 +147,9 @@ func (r *Repository) Decide(ctx context.Context, in decide.Input) (model.Case, e
 		nextStatus = model.CaseStatusNeedsInfo
 		publicReason = in.InfoRequest.Message
 	case "REJECT":
+		if in.RenderExplanation {
+			clientText = decide.Explanation(in, "")
+		}
 		nextStatus = model.CaseStatusRejected
 		publicReason = clientText
 		_, err = q.Exec(ctx, insertDecision, decisionID, in.CaseID, in.AnalystID, in.Outcome, in.Comment, clientText, nil, nil, nil)
@@ -249,7 +255,10 @@ func (r *Repository) insertDecisionOffer(ctx context.Context, q transaction.Quer
 	offerID := uuid.New()
 	expires := now.Add(time.Duration(p.ttl) * time.Hour)
 	var explanation string
-	if in.Outcome == outcomeCounter || in.ClientText != "" {
+	if in.RenderExplanation {
+		clientText = decide.Explanation(in, p.name)
+	}
+	if in.RenderExplanation || in.Outcome == outcomeCounter || in.ClientText != "" {
 		explanation = clientText
 	}
 	_, err = q.Exec(ctx, insertDecision, decisionID, in.CaseID, in.AnalystID, in.Outcome, in.Comment, nullableReason(clientText), in.Offer.ProductID, p.version, p.version)

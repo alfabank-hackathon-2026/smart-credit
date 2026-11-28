@@ -1,4 +1,5 @@
 import json
+import io
 import os
 import subprocess
 import sys
@@ -21,12 +22,47 @@ class MeasurementTests(unittest.TestCase):
         self.assertEqual(counter.add.call_args.args,
                          (1, {"role": "client", "mode": "QUESTION", "outcome": "succeeded"}))
 
+    def test_dispatch_and_usage_include_failed_calls_and_report_partial_coverage(self):
+        import server
+        from help.observability import _usage_trailers
+        # Malformed generated JSON is still billable. A transport error has no measured tokens.
+        first = {"message": {"content": "invalid"}, "prompt_eval_count": 10, "eval_count": 0}
+        with measure_request("client", "QUESTION"), patch.object(server, "LLM_MODEL", "qwen2.5:7b"), patch.object(server, "LLM_PROVIDER", "ollama"), patch.object(server, "LLM_STREAM", False):
+            with patch.object(server, "urlopen", side_effect=[io.BytesIO(json.dumps(first).encode()), OSError("unavailable")]):
+                with self.assertRaises(server.ModelOutputError):
+                    server.generate_json("", {}, {}, 1)
+                with self.assertRaises(server.ModelUnavailable):
+                    server.generate_json("", {}, {}, 1)
+            metadata = dict(_usage_trailers())
+        self.assertEqual(metadata["assistant-model-calls"], "2")
+        self.assertEqual(metadata["assistant-prompt-token-samples"], "1")
+        self.assertEqual(metadata["assistant-prompt-tokens-observed"], "10")
+        self.assertEqual(metadata["assistant-completion-tokens-observed"], "0")
+        self.assertNotIn("assistant-completion-tokens", metadata)
+
+    def test_repair_accumulates_both_provider_usages_in_help_metadata(self):
+        from help.observability import note_model_dispatch, note_model_usage
+        provider = Mock()
+        def generate(*args):
+            note_model_dispatch()
+            note_model_usage({"usage": {"prompt_tokens": 7, "completion_tokens": 3}})
+            return {"status": "ANSWERED", "text": "", "facts": [1]}, "qwen2.5:7b"
+        provider.side_effect = generate
+        context = Context()
+        with self.assertRaises(RuntimeError):
+            HelpService(provider, CATALOG, clock=lambda:NOW, generation=True, retry_authorized=lambda req: True).Help(request(),context)
+        self.assertEqual(provider.call_count, 2)
+        metadata = dict(context.metadata)
+        self.assertEqual(metadata["assistant-model-calls"], "2")
+        self.assertEqual(metadata["assistant-prompt-tokens"], "14")
+        self.assertEqual(metadata["assistant-completion-tokens"], "6")
+
     def test_fact_selection_and_rules_are_not_generated_prose(self):
-        cases = [(help_pb2.RESPONSE_SOURCE_MODEL,"help-plan-v1","model_selection"),
-                 (help_pb2.RESPONSE_SOURCE_MODEL,"help-compose-v1","model_prose"),
-                 (help_pb2.RESPONSE_SOURCE_TEMPLATE,"help-plan-v1","rules")]
+        cases = [(help_pb2.RESPONSE_SOURCE_MODEL,"help-plan-v2","model_selection"),
+                 (help_pb2.RESPONSE_SOURCE_MODEL,"help-compose-v2","model_prose"),
+                 (help_pb2.RESPONSE_SOURCE_TEMPLATE,"help-plan-v2","rules")]
         for source,version,expected in cases:
-            response = help_pb2.HelpResponse(source=source,prompt_version=version,model_version="qwen",fallback_reason=help_pb2.FALLBACK_REASON_NONE)
+            response = help_pb2.HelpResponse(source=source,prompt_version=version,model_version="qwen2.5:7b",fallback_reason=help_pb2.FALLBACK_REASON_NONE)
             self.assertEqual(response_kind(response),expected)
         response.fallback_reason=help_pb2.FALLBACK_REASON_MODEL_TIMEOUT
         self.assertEqual(response_kind(response),"fallback")
@@ -44,7 +80,7 @@ class MeasurementTests(unittest.TestCase):
 
     def test_real_help_has_queue_model_and_validation_trailers(self):
         context=Context()
-        result=HelpService(Mock(return_value=({"i":1},"qwen")),CATALOG,clock=lambda:NOW).Help(request(),context)
+        result=HelpService(Mock(return_value=({"i":1},"qwen2.5:7b")),CATALOG,clock=lambda:NOW).Help(request(),context)
         timings=dict(context.metadata)
         for name in ("queue","generation","validation"):
             self.assertGreaterEqual(float(timings[f"assistant-{name}-ms"]),0)
@@ -56,10 +92,11 @@ class MeasurementTests(unittest.TestCase):
         context=Context()
         with self.assertRaises(RuntimeError):
             HelpService(Mock(),CATALOG,clock=lambda:NOW).Help(item,context)
-        self.assertEqual(context.metadata,(("assistant-error","UNSUPPORTED_CATALOG_VERSION"),))
+        self.assertEqual(dict(context.metadata)["assistant-error"], "UNSUPPORTED_CATALOG_VERSION")
+        self.assertEqual(dict(context.metadata)["assistant-model-calls"], "0")
 
     def test_rejected_prose_has_bounded_reason_without_generated_payload(self):
-        provider=Mock(return_value=({"status":"ANSWERED","text":"synthetic-secret-unrelated-word","facts":[1]},"qwen"))
+        provider=Mock(return_value=({"status":"ANSWERED","text":"synthetic-secret-unrelated-word","facts":[1]},"qwen2.5:7b"))
         context=Context()
         with self.assertRaises(RuntimeError):
             HelpService(provider,CATALOG,clock=lambda:NOW,generation=True).Help(request(),context)
@@ -80,7 +117,7 @@ reader=InMemoryMetricReader()
 provider=MeterProvider(metric_readers=[reader]);metrics.set_meter_provider(provider)
 from help.service import HelpService
 from test_help import request,Context,CATALOG,NOW
-service=HelpService(Mock(return_value=({"i":1},"qwen")),CATALOG,clock=lambda:NOW)
+service=HelpService(Mock(return_value=({"i":1},"qwen2.5:7b")),CATALOG,clock=lambda:NOW)
 service.Help(request(),Context())
 print(reader.get_metrics_data().to_json())
 provider.shutdown()

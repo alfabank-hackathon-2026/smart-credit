@@ -12,14 +12,15 @@ type Props = {
   value?: Financials | null;
   onSave: (value: Financials, previous?: Financials) => Promise<void>;
   onDirty: (dirty: boolean) => void;
+  onPreview?: (preview: Financials | string) => void;
   onReload: () => void;
 };
 
 const monthFormat = new Intl.DateTimeFormat("ru-RU", { month: "long", year: "numeric", timeZone: "UTC" });
 
-function Amount({ name, label, value }: { name: string; label: string; value?: number | null }) {
+function Amount({ name, label, value, path }: { name: string; label: string; value?: number | null; path?: string }) {
   return <label className="field"><span>{label}, ₽</span>
-    <input name={name} inputMode="decimal" defaultValue={rublesInput(value ?? undefined)} />
+    <input id={path && `financial-field:${path}`} name={name} inputMode="decimal" defaultValue={rublesInput(value ?? undefined)} />
   </label>;
 }
 
@@ -30,7 +31,7 @@ export function FinancialEditor(props: Props) {
     <h3>Финансовые сведения для оценки</h3>
     {editing ? <FinancialForm {...props} close={() => { setEditing(false); props.onDirty(false); }} done={() => { setEditing(false); setSaved(true); props.onDirty(false); }} /> : <>
       <p className="field-hint">{props.questions ? "Заполните сведения, которые запросил банк." : "Поступления и расходы за 12 полных месяцев, денежный резерв и график платежей по действующим долгам."}</p>
-      <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setEditing(true); setSaved(false); }}>
+      <button type="button" id="financial-open" className="btn btn-secondary btn-sm" onClick={() => { setEditing(true); setSaved(false); }}>
         {props.value ? "Изменить финансовые сведения" : "Заполнить финансовые сведения"}
       </button>
       {saved && <p className="field-hint" role="status">Финансовые сведения сохранены в заявке.</p>}
@@ -38,7 +39,7 @@ export function FinancialEditor(props: Props) {
   </section>;
 }
 
-function FinancialForm({ id, questions, legalForm, value, onDirty, onSave, onReload, close, done }: Props & { close: () => void; done: () => void }) {
+function FinancialForm({ id, questions, legalForm, value, onDirty, onSave, onReload, onPreview, close, done }: Props & { close: () => void; done: () => void }) {
   const [initial] = useState(value ?? undefined);
   const [periods] = useState(() => questions
     ? [...new Set(questions.filter(path => path.startsWith("months.")).map(path => path.split(".")[1]))].sort()
@@ -62,13 +63,21 @@ function FinancialForm({ id, questions, legalForm, value, onDirty, onSave, onRel
       done();
     });
   }
-  return <form onSubmit={submit} onChange={changed}>
+  return <form onSubmit={submit} onChange={event => {
+    changed();
+    if (!onPreview || !questions) return;
+    try {
+      onPreview(readFinancialForm(new FormData(event.currentTarget), initial, id, new Date(), periods, true));
+    } catch (error) {
+      onPreview(error instanceof Error ? error.message : "Проверьте введённые финансовые сведения.");
+    }
+  }}>
     <fieldset disabled={action.busy}>
       <legend>Показатели бизнеса</legend>
       <div className="form-grid">
-        {ask("initial_cash_kopecks") && <Amount name="cash" label="Доступный денежный резерв" value={initial?.initial_cash_kopecks} />}
+        {ask("initial_cash_kopecks") && <Amount name="cash" path="initial_cash_kopecks" label="Доступный денежный резерв" value={initial?.initial_cash_kopecks} />}
         {ask("largest_customer_share_bps") && <label className="field">Доля поступлений от крупнейшего клиента, %
-          <input name="share" inputMode="decimal" defaultValue={initial?.largest_customer_share_bps == null ? "" : initial.largest_customer_share_bps / 100} />
+          <input id="financial-field:largest_customer_share_bps" name="share" inputMode="decimal" defaultValue={initial?.largest_customer_share_bps == null ? "" : initial.largest_customer_share_bps / 100} />
         </label>}
       </div>
       <p className="field-hint">Впишите фактические суммы в рублях. Если показатель равен нулю, укажите 0. Пустое поле означает, что значение неизвестно.</p>
@@ -79,18 +88,18 @@ function FinancialForm({ id, questions, legalForm, value, onDirty, onSave, onRel
           const month = initial?.months?.find(row => row.period === period);
           return <fieldset className="form-grid" key={period}><legend>{monthFormat.format(new Date(period + "-01T00:00:00Z"))}</legend>
             {(Object.keys(monthlyFields) as (keyof typeof monthlyFields)[]).filter(key => ask(`months.${period}.${key}`)).map(key =>
-              <Amount key={key} name={period + key} label={monthlyFields[key]} value={month?.[key]} />)}
+              <Amount key={key} name={period + key} path={`months.${period}.${key}`} label={monthlyFields[key]} value={month?.[key]} />)}
           </fieldset>;
         })}
       </details>}
       {(ask("debt_schedule_known") || debtThrough) && <details className="draft-disclosure" open={questions ? true : undefined}><summary>Действующие долги</summary>
         <div className="form-grid">
           {ask("debt_schedule_known") && <label className="field">График платежей по действующим долгам
-            <Select name="known" defaultValue={initial?.debt_schedule_known == null ? "" : initial.debt_schedule_known ? "yes" : "no"}>
+            <Select id="financial-field:debt_schedule_known" name="known" defaultValue={initial?.debt_schedule_known == null ? "" : initial.debt_schedule_known ? "yes" : "no"}>
               <option value="">Выберите</option><option value="yes">Известен, включая отсутствие долгов</option><option value="no">Неизвестен</option>
             </Select>
           </label>}
-          {(!questions || debtThrough) && <label className="field">По какой месяц известен график<input type="month" name="through" min={debtThrough} defaultValue={initial?.debt_schedule_through} /></label>}
+          {(!questions || debtThrough) && <label className="field">По какой месяц известен график<input id={debtThrough && `financial-field:debt_schedule.${debtThrough}`} type="month" name="through" min={debtThrough} defaultValue={initial?.debt_schedule_through} /></label>}
         </div>
         {debtThrough && <p className="field-hint">Банку нужен график по {debtThrough} включительно.</p>}
         {(!questions || debtThrough) && <>
@@ -118,7 +127,7 @@ function FinancialForm({ id, questions, legalForm, value, onDirty, onSave, onRel
       <ErrorNote error={action.error} />
       {action.error instanceof ApiError && action.error.status === 409 && <button type="button" className="btn btn-secondary" onClick={() => { close(); onReload(); }}>Загрузить сохранённые данные</button>}
       <div className="form-actions">
-        <button className="btn btn-primary" type="submit" disabled={!dirty}>{action.busy ? "Сохраняем…" : "Сохранить финансовые сведения"}</button>
+        <button className="btn btn-primary" id="financial-save" type="submit" disabled={!dirty}>{action.busy ? "Сохраняем…" : "Сохранить финансовые сведения"}</button>
         <button type="button" className="btn btn-quiet" onClick={close}>Отменить изменения</button>
       </div>
     </fieldset>

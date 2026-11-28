@@ -1,5 +1,5 @@
 """Model-aware health probe; no requests, prompts or credentials in output."""
-import os
+from help.rpc_access import socket_target
 import grpc
 
 _METHOD = "/smartcredit.assistant.Readiness/Check"
@@ -24,4 +24,4 @@ def check_ready(target, timeout=2):
 
 
 if __name__=="__main__":
-    raise SystemExit(0 if check_ready(os.getenv("ASSISTANT_ADDR","127.0.0.1:50052")) else 1)
+    raise SystemExit(0 if all(check_ready(socket_target(role)) for role in ("bank", "client")) else 1)

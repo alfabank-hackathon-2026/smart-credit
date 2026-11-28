@@ -6,20 +6,19 @@ ENV UV_PYTHON_DOWNLOADS=never \
     UV_LINK_MODE=copy \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PYTHONPATH=/app/proto/gen/python \
-    ASSISTANT_ADDR=0.0.0.0:50052
+    PYTHONPATH=/app/proto/gen/python
 WORKDIR /app/ml/assistant
 COPY ml/assistant/pyproject.toml ml/assistant/uv.lock ml/assistant/.python-version ./
 COPY ml/telemetry /app/ml/telemetry
 RUN uv sync --locked --no-dev --no-editable --no-cache
 COPY ml/assistant/server.py ml/assistant/readiness.py ./
 COPY ml/assistant/help ./help
-COPY pkg/assistanthelp/catalog.json pkg/assistanthelp/composition-policy.json /app/pkg/assistanthelp/
+COPY pkg/assistanthelp/catalog.json pkg/assistanthelp/composition-policy.json pkg/assistanthelp/question-policy.json /app/pkg/assistanthelp/
 COPY ml/assistant/scenarios.json ./scenarios.json
 COPY scripts/assistant_smoke.py /app/scripts/assistant_smoke.py
 COPY proto/gen/python /app/proto/gen/python
+RUN install -d -m 0750 -o 10001 -g 10001 /run/smart-credit-assistant/bank /run/smart-credit-assistant/client
 USER 10001:10001
-EXPOSE 50052
 STOPSIGNAL SIGTERM
 HEALTHCHECK --interval=5s --timeout=3s --start-period=120s --retries=6 \
     CMD [".venv/bin/python", "readiness.py"]
