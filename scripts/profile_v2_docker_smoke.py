@@ -22,7 +22,7 @@ PRODUCT_ID = "10000000-0000-4000-8000-000000000021"
 def company_fixture(name, reference_date):
     profile = json.loads((ROOT / "seed/profile-requirements" / name).read_text())
     period_end = reference_date.replace(day=1) - timedelta(days=1)
-    period_start = date(period_end.year - 1, period_end.month, 1) + timedelta(days=period_end.day)
+    period_start = date(reference_date.year - 1, reference_date.month, 1)
     profile["financial_period"] = {"from": period_start.isoformat(), "to": period_end.isoformat()}
     profile["obligations_as_of"] = reference_date.isoformat()
     return profile

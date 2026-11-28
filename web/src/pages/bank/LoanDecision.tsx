@@ -26,7 +26,7 @@ function DecisionForm({ id, label, version, approveDisabled, decide, reload }: D
   const action = useAction();
 
   async function submit(approve: boolean) {
-    if (accepted || (!approve && !reason.trim()) || (approve && approveDisabled)) return;
+    if (accepted || (!approve && !reason.trim()) || (!pending && approve && approveDisabled)) return;
     await action.run(async () => {
       const attempt = pending ?? { approve, reason: approve ? "" : reason.trim(), version, key: uuid() };
       setPending(attempt);
@@ -65,11 +65,11 @@ function DecisionForm({ id, label, version, approveDisabled, decide, reload }: D
   </div>;
 }
 
-export function BankLoanDecision({ kind, loanId, requestId, etag, reload }: {
-  kind: "REPAYMENT" | "TRANCHE"; loanId: string; requestId: string; etag: string; reload: () => Promise<void>;
+export function BankLoanDecision({ kind, loanId, requestId, etag, reload, approveDisabled, approveLabel }: {
+  kind: "REPAYMENT" | "TRANCHE"; loanId: string; requestId: string; etag: string; reload: () => Promise<void>; approveDisabled?: boolean; approveLabel?: string;
 }) {
-  return <DecisionForm id={`decision-${requestId}`} version={etag} reload={reload}
-    label={kind === "REPAYMENT" ? "Подтвердить платёж" : "Выдать транш"} decide={attempt => {
+  return <DecisionForm id={`decision-${requestId}`} version={etag} reload={reload} approveDisabled={approveDisabled}
+    label={approveLabel ?? (kind === "REPAYMENT" ? "Подтвердить платёж" : "Выдать транш")} decide={attempt => {
       const params = { path: { loan_id: loanId, request_id: requestId }, header: { "If-Match": attempt.version, "Idempotency-Key": attempt.key } };
       const reason = attempt.approve ? undefined : attempt.reason;
       return kind === "REPAYMENT"
@@ -80,9 +80,10 @@ export function BankLoanDecision({ kind, loanId, requestId, etag, reload }: {
 
 export function BankCaseServicing({ kase, reload }: { kase: BankCase; reload: () => Promise<void> }) {
   if (!kase.loan_id && !kase.securities?.length) return null;
+  const line = kase.offer?.credit_terms?.financing_mode === "NON_REVOLVING_LINE";
   return <section className="panel">
     <h2>{kase.securities?.length ? "Обеспечение кредита" : "Обслуживание кредита"}</h2>
-    {kase.loan_id && <Link className="btn btn-secondary" to={`/bank/loans/${kase.loan_id}`}>Открыть кредит</Link>}
+    {kase.loan_id && <Link className="btn btn-secondary" to={`/bank/loans/${kase.loan_id}${line ? "#tranches" : ""}`}>{line ? "Перейти к траншам" : "Открыть кредит"}</Link>}
     {kase.securities?.map(item => {
       const requiredDoc = item.kind === "COLLATERAL" ? "COLLATERAL_DOCUMENT" : "GUARANTEE_AGREEMENT";
       const linkedDocs = item.document_ids.map(id => kase.documents.find(doc => doc.id === id));

@@ -3,7 +3,7 @@ WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
-COPY pkg/demodata/companies.json /src/pkg/demodata/companies.json
+COPY pkg/demodata/companies.json pkg/demodata/servicing.json /src/pkg/demodata/
 ARG VITE_LOCAL_DEMO_LOGIN=false
 RUN npm run build
 

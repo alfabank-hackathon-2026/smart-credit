@@ -7,8 +7,10 @@ from tempfile import NamedTemporaryFile
 
 def main():
     identity = Path(".data/demo-agent-identity")
-    companies = json.loads(Path("pkg/demodata/companies.json").read_text())
-    accounts = {company["email"]: os.environ["AUTH_DEV_CLIENT_PASSWORD"] for company in companies}
+    accounts = {}
+    for catalogue in ("companies.json", "servicing.json"):
+        profiles = json.loads((Path("pkg/demodata") / catalogue).read_text())
+        accounts.update({profile["email"]: os.environ["AUTH_DEV_CLIENT_PASSWORD"] for profile in profiles})
     accounts["analyst@smart-credit.test"] = os.environ["AUTH_DEV_ANALYST_PASSWORD"]
     accounts["admin@smart-credit.test"] = os.environ["AUTH_DEV_ADMIN_PASSWORD"]
     accounts["agent@smart-credit.test"] = (

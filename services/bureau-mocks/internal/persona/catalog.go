@@ -10,6 +10,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/demodata"
 	bureaupb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/bureau"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 )
@@ -28,8 +29,9 @@ type Catalog struct {
 }
 
 type seed struct {
-	Version  int           `yaml:"version"`
-	Personas []personaSeed `yaml:"personas"`
+	Version              int           `yaml:"version"`
+	ServicingTemplateINN string        `yaml:"servicing_template_inn"`
+	Personas             []personaSeed `yaml:"personas"`
 }
 
 type personaSeed struct {
@@ -111,6 +113,18 @@ func Load(path string) (*Catalog, error) {
 		}
 
 		catalog.byINN[item.INN] = scenario
+	}
+	if input.ServicingTemplateINN != "" {
+		template, ok := catalog.Lookup(input.ServicingTemplateINN)
+		if !ok {
+			return nil, fmt.Errorf("unknown servicing template INN %q", input.ServicingTemplateINN)
+		}
+		for _, profile := range demodata.ServicingProfiles() {
+			if _, exists := catalog.Lookup(profile.INN); exists {
+				return nil, fmt.Errorf("duplicate bureau persona INN %q", profile.INN)
+			}
+			catalog.byINN[profile.INN] = template
+		}
 	}
 
 	return catalog, nil

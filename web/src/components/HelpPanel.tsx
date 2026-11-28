@@ -140,6 +140,7 @@ export function HelpPanel({ applicationId, audience, modes, onOpenProfile }: Pro
     }
     if (retryId === undefined) {
       following.current = true;
+      log.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
       setTurns(previous => [...previous, { id, prompt, reply: { status: "pending" } }]);
     } else {
       update({ status: "pending" });

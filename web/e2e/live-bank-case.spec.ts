@@ -161,7 +161,10 @@ test("an employee can inspect a bank document and send a secured line offer with
   await page.getByRole("button", { name: "Залог.pdf", exact: true }).click();
   const preview = page.getByRole("dialog", { name: "Просмотр Залог.pdf", exact: true });
   await expect(preview).toBeVisible();
-  await expect(preview.getByTitle("PDF: Залог.pdf", { exact: true })).toHaveAttribute("src", /^blob:/);
+  const frame = preview.getByTitle("PDF: Залог.pdf", { exact: true });
+  await expect(frame).toHaveAttribute("src", /^blob:/);
+  const documentURL = await frame.getAttribute("src");
+  await expect.poll(() => page.frames().map(child => child.url())).toContain(documentURL);
   await preview.getByRole("button", { name: "Закрыть просмотр", exact: true }).click();
   await expect(preview).toHaveCount(0);
   const download = page.waitForEvent("download");

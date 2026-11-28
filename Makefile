@@ -89,6 +89,8 @@ help:
 	@echo 'make docs-logs        Показать логи Swagger UI'
 	@echo 'make gateway-up       Запустить Gateway клиента/банка и Swagger UI'
 	@echo 'make demo-up          Запустить полный демо-стенд: web, API, Swagger и сиды'
+	@echo 'make demo-servicing   Подготовить подписанные демодоговоры для показа'
+	@echo 'make demo-servicing-verify   Сверить договоры, остатки и стартовые состояния'
 	@echo 'make gateway-down     Остановить Gateway клиента/банка'
 	@echo 'make gateway-smoke-test Проверить nginx и границы Gateway в отдельном стенде'
 	@echo 'make gateway-reload   Проверить и перечитать конфигурацию nginx'
@@ -358,6 +360,7 @@ observability-up:
 	docker compose --env-file $(ENV_FILE) -f deploy/docker-compose.yml $(OBSERVABILITY_COMPOSE) up -d $(OBSERVABILITY_SERVICES)
 
 .PHONY: demo-agent-identity demo-agent-up
+.PHONY: demo-servicing demo-servicing-verify
 demo-up demo-agent-up: AGENT_COMPOSE := -f deploy/compose.agent-demo.yml
 demo-agent-identity:
 	@python3 -m scripts.demo_agent_identity "$(AGENT_DEMO_DIR)"
@@ -374,12 +377,23 @@ demo-up: require-env demo-agent-identity
 	@$(MAKE) demo-agent-up
 	@$(MAKE) scoring-up
 	@$(MAKE) bureau-up
-	@$(MAKE) assistant-up
+	@# Loan processing can start while the optional language model is warming up.
+	@$(COMPOSE) up -d --build assistant
 	@$(MAKE) bank-up
 	@$(MAKE) bank-demo-seed
 	@$(MAKE) gateway-up
 	@$(MAKE) web-up
+	@$(MAKE) demo-servicing
 	@echo 'Swagger: http://localhost:$(SWAGGER_PORT)'
+
+demo-servicing: require-env
+	@AUTH_DEV_SERVICING_PROFILES=1 go run ./services/auth/cmd/dev-seed
+	@mkdir -p .data/servicing-demo
+	@go build -o .data/servicing-demo/fixture ./services/bank-service/cmd/servicing-demo-fixture
+	@python3 -m scripts.servicing_demo
+
+demo-servicing-verify: require-env
+	@python3 -m scripts.servicing_demo --verify
 
 infra-up: require-env
 	$(COMPOSE) up -d --wait postgres kafka

@@ -111,6 +111,13 @@
 .agent-case-heading h2,
 .agent-case-heading h3 {
   margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.agent-case-summary {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
 }
 
 .agent-case small,

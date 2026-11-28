@@ -114,6 +114,8 @@ function ApplicationDetails({ id }: { id: string }) {
   const isDraft = app.status === "DRAFT";
   const amount = app.form?.amount;
   const issued = app.status === "FORMALIZING" || app.status === "DISBURSED" ? (app.offer ?? recallOffer(app.id)) : null;
+  const hasCreditLine = (app.offer ?? issued)?.credit_terms?.financing_mode === "NON_REVOLVING_LINE";
+  const lineOpened = hasCreditLine && !!app.loan_id;
   return (
     <div className="application-page" id={isDraft ? undefined : "help-target-application"}>
       <Link to="/cabinet" className="back">
@@ -131,10 +133,10 @@ function ApplicationDetails({ id }: { id: string }) {
             </p>
           )}
         </div>
-        <Badge tone={clientStatusTone[app.status]}>{clientStatusLabel[app.status]}</Badge>
+        <Badge tone={clientStatusTone[app.status]}>{lineOpened ? "Линия открыта" : clientStatusLabel[app.status]}</Badge>
       </header>
 
-      {!isDraft && <ClientPipeline status={app.status} waiting={waiting} />}
+      {!isDraft && <ClientPipeline status={app.status} waiting={waiting} creditLine={hasCreditLine} lineOpened={lineOpened} />}
       <ErrorNote error={error} onRetry={load} />
       {app.status === "DISBURSED" && !app.loan_id && <p role="status">Ожидаем синхронизацию данных обслуживания кредита.</p>}
       {!!app.securities?.length && <section className="panel"><h2>Проверка обеспечения</h2><SecuritiesView securities={app.securities} /></section>}
@@ -147,10 +149,13 @@ function ApplicationDetails({ id }: { id: string }) {
         <>
           <section className="next panel">
             <div aria-live="polite">
-              <h2>{systemMessage(app.stage_label)}</h2>
-              {!app.pending_action && app.next_action && <p className="next-action">{systemMessage(app.next_action)}</p>}
+              <h2>{lineOpened ? "Кредитная линия открыта" : systemMessage(app.stage_label)}</h2>
+              {lineOpened && <p className="next-action">Доступный лимит, история траншей и график платежей — в карточке линии.</p>}
+              {!lineOpened && !app.pending_action && app.next_action && <p className="next-action">{systemMessage(app.next_action)}</p>}
             </div>
-            {app.loan_id && <p className="form-actions"><Link className="btn btn-primary" to={`/cabinet/loans/${app.loan_id}`}>Перейти к обслуживанию кредита</Link></p>}
+            {app.loan_id && <p className="form-actions"><Link className="btn btn-primary" to={`/cabinet/loans/${app.loan_id}${hasCreditLine ? "#tranches" : ""}`}>
+              {hasCreditLine ? "Перейти к траншам" : "Перейти к обслуживанию кредита"}
+            </Link></p>}
             <NextStep app={app} product={product} reload={load} onChange={apply} />
           </section>
           <ApplicationAssistanceLink applicationId={app.id} />
@@ -647,7 +652,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
         )}
         {formReady && product?.indicative_rate_bps !== undefined && (
           <p className="estimate">
-            Примерный платёж — <strong>{money(monthlyPayment(rub(form.amount!), form.term!, product.indicative_rate_bps))}</strong> в месяц при ставке{" "}
+            Примерный платёж — <strong>{money(monthlyPayment(rub(form.amount!), form.term!, product.indicative_rate_bps), false)}</strong> в месяц при ставке{" "}
             {rate(product.indicative_rate_bps)} годовых.
           </p>
         )}
@@ -1215,7 +1220,7 @@ function OfferView({ app, offer, reload }: { app: ClientApplication; offer: Offe
         </div>
         <Dl
           items={[
-            ...(!offer.credit_terms ? [["Предварительный платёж в месяц", `≈ ${money(monthlyPayment(offer.amount, offer.term_months, offer.rate_bps))}`] as [string, string]] : []),
+            ...(!offer.credit_terms ? [["Предварительный платёж в месяц", `≈ ${money(monthlyPayment(offer.amount, offer.term_months, offer.rate_bps), false)}`] as [string, string]] : []),
             ...(app.status !== "OFFER_AVAILABLE" ? [] : ([["Предложение действует", `до ${dateTime(offer.expires_at)}, ${timeLeft(offer.expires_at)}`]] as [string, string][])),
           ]}
         />
@@ -1257,7 +1262,9 @@ function OfferView({ app, offer, reload }: { app: ClientApplication; offer: Offe
         <div className="sign">
           <h3>Подписание договора</h3>
           <p>
-            Проверьте сумму, срок и ставку предложения перед подтверждением. После подписания заявка перейдёт к выдаче.
+            {offer.credit_terms?.financing_mode === "NON_REVOLVING_LINE"
+              ? "Проверьте лимит линии, срок выборки и ставку. После открытия линии вы сможете запрашивать транши отдельно."
+              : "Проверьте сумму, срок и ставку предложения перед подтверждением. После подписания заявка перейдёт к выдаче."}
           </p>
           <label className="check">
             <input type="checkbox" checked={simulated} onChange={(e) => setSimulated(e.target.checked)} />

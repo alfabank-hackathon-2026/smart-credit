@@ -1066,6 +1066,21 @@ legend {
   justify-self: start;
 }
 
+#tranches {
+  scroll-margin-block-start: var(--anchor-offset, 6rem);
+}
+
+.loan-tranche-row {
+  display: grid;
+  gap: 8px;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--line);
+}
+
+.loan-tranche-row :is(h4, p) {
+  margin: 0;
+}
+
 .loan-filters {
   display: flex;
   align-items: end;

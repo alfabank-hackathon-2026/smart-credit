@@ -58,14 +58,14 @@ const clientTone: Record<ClientStatus, Tone> = {
   CLOSED: "muted",
 };
 
-export function ClientPipeline({ status, waiting }: { status: ClientStatus; waiting: boolean }) {
+export function ClientPipeline({ status, waiting, creditLine, lineOpened }: { status: ClientStatus; waiting: boolean; creditLine?: boolean; lineOpened?: boolean }) {
   return (
     <Pipeline
-      stations={clientStations}
-      current={clientIndex[status]}
-      currentLabel={clientStatusLabel[status]}
+      stations={creditLine ? [...clientStations.slice(0, -1), "Открытие линии"] : clientStations}
+      current={lineOpened ? clientIndex.DISBURSED : clientIndex[status]}
+      currentLabel={lineOpened ? "Линия открыта" : clientStatusLabel[status]}
       tone={clientTone[status]}
-      waiting={waiting}
+      waiting={waiting && !lineOpened}
       stopped={status === "REJECTED" || status === "CLOSED"}
     />
   );
@@ -111,14 +111,14 @@ const bankTone: Record<BankStatus, Tone> = {
 
 const automatic: BankStatus[] = ["SUBMITTED", "VALIDATION", "ENRICHMENT", "SCORING", "DECISION", "SIGNING"];
 
-export function BankPipeline({ status }: { status: BankStatus }) {
+export function BankPipeline({ status, lineOpened }: { status: BankStatus; lineOpened?: boolean }) {
   return (
     <Pipeline
       stations={bankStations}
-      current={bankIndex[status]}
-      currentLabel={bankStatusLabel[status]}
+      current={lineOpened ? bankIndex.DISBURSED : bankIndex[status]}
+      currentLabel={lineOpened ? "Линия открыта" : bankStatusLabel[status]}
       tone={bankTone[status]}
-      waiting={automatic.includes(status)}
+      waiting={!lineOpened && automatic.includes(status)}
       stopped={status === "REJECTED" || status === "CANCELLED" || status === "EXPIRED"}
     />
   );
