@@ -1,0 +1,8 @@
+package: partner
+generate:
+  models: true
+output-options:
+  skip-prune: true
+import-mapping:
+  ./common.yaml: github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common
+output: pkg/api/partner/types.gen.go

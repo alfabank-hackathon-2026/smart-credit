@@ -6,6 +6,7 @@ option go_package = "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/g
 
 import "google/protobuf/timestamp.proto";
 import "proto/common/common.proto";
+import "proto/partner/partner.proto";
 
 message Event {
   string event_id = 1;
@@ -43,6 +44,9 @@ message ApplicationSubmitted {
   smartcredit.common.AssistanceContext assistance_context = 10;
   // Set when the client service verified the absence of an active assistance grant.
   bool direct_submission = 11;
+  // Set only for a confirmed agency-originated case, including when the client
+  // later submits without an active assistance grant. Older events omit it.
+  smartcredit.partner.v1.Attribution partner_attribution = 12;
 }
 
 message InfoProvided {

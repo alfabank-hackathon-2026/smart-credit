@@ -12,8 +12,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Скачать оригинал документа отправленной заявки
-         * @description PDF выдаётся с application/pdf и безопасным Content-Disposition inline; download=true переключает на attachment. Исторические форматы сохранены. Требует Bearer JWT с ролью ANALYST или ADMIN. Документ должен принадлежать указанной заявке; заявка должна иметь submitted_at и не быть DRAFT. Возвращает исходные байты с Content-Type формата файла, без storage_key. Отсутствующий документ, несовпадающая заявка, черновик или отсутствующий файл в хранилище возвращают 404 DOCUMENT_NOT_FOUND.
+         * Скачать оригинал документа, переданного в банк
+         * @description PDF выдаётся с application/pdf и безопасным Content-Disposition inline; download=true переключает на attachment. Исторические форматы сохранены. Требует Bearer JWT с ролью ANALYST или ADMIN. Документ должен принадлежать указанной заявке. До подачи доступ открывается только для конкретного файла из подтверждённой передачи PartnerIntakeSubmitted или ответа CollectionAnswered этой организации и заявки. Иначе требуется submitted_at и статус после DRAFT. Возвращает исходные байты с Content-Type формата файла, без storage_key. Отсутствующий документ, несовпадающая заявка, файл вне разрешённого пакета или отсутствующий объект возвращают 404 DOCUMENT_NOT_FOUND.
          */
         get: operations["getInternalApplicationDocumentContent"];
         put?: never;

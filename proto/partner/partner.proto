@@ -1,0 +1,204 @@
+syntax = "proto3";
+
+package smartcredit.partner.v1;
+option go_package = "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/partner;partnerpb";
+
+import "google/protobuf/timestamp.proto";
+import "proto/assistance/assistance.proto";
+import "proto/common/common.proto";
+
+// New streams only. Current bank.events and client.events consumers continue to
+// receive their original envelopes. Contract and access rules are in api/README.md.
+message PartnerEvent {
+  string event_id = 1;
+  string aggregate_id = 2;
+  int64 aggregate_version = 3;
+  google.protobuf.Timestamp occurred_at = 4;
+  string correlation_id = 5;
+  oneof payload {
+    InvitationConfirmed invitation_confirmed = 10;
+    PartnerCaseLinked case_linked = 11;
+    DisbursementPosted disbursement_posted = 12;
+    DisbursementReversed disbursement_reversed = 13;
+    PartnerPayoutRequested payout_requested = 14;
+    PartnerPayoutResult payout_result = 15;
+    PartnerPayoutLookupRequested payout_lookup_requested = 16;
+    PartnerCaseLinkFailed case_link_failed = 17;
+    PartnerIntakeSubmitted intake_submitted = 18;
+    CollectionRequested collection_requested = 19;
+    CollectionAnswered collection_answered = 20;
+    AcquisitionQualified acquisition_qualified = 21;
+    CollectionRouted collection_routed = 22;
+  }
+}
+
+// Immutable commercial origin of one application. Independent of current grant.
+message Attribution {
+  enum Channel {
+    CHANNEL_UNSPECIFIED = 0;
+    AGENT = 1;
+  }
+  string case_id = 1;
+  string application_id = 2;
+  string partner_id = 3;
+  string originating_agent_id = 4;
+  google.protobuf.Timestamp fixed_at = 5;
+  Channel channel = 6;
+}
+
+// agent-service -> client-service. Import the sealed dossier via the internal
+// contract. Never send invitation secrets, documents or contact details to Kafka.
+message InvitationConfirmed {
+  string invitation_id = 1;
+  string case_id = 2;
+  string partner_id = 3;
+  string originating_agent_id = 4;
+  string assigned_agent_id = 5;
+  string org_id = 6;
+  string confirmed_by_user_id = 7;
+  int64 dossier_version = 8;
+  int64 consent_version = 9;
+  google.protobuf.Timestamp confirmed_at = 10;
+  string assignment_id = 11; // Reserved by agent-service for the assigned employee.
+  repeated string agent_allowed_requirement_ids = 12; // Explicit borrower permissions; default empty.
+}
+
+// client-service -> agent-service. The borrower draft and the scoped grant now
+// exist. Replays for an invitation must return the same identifiers.
+message PartnerCaseLinked {
+  string invitation_id = 1;
+  Attribution attribution = 2;
+  smartcredit.assistance.v1.AssistanceSnapshot assistance = 3;
+  smartcredit.assistance.v1.GrantSnapshot grant = 4;
+}
+
+// client-service -> agent-service, only for a permanent validation failure.
+// No borrower application or grant was committed. Transient failures are retried.
+message PartnerCaseLinkFailed {
+  string invitation_id = 1;
+  string case_id = 2;
+  int64 dossier_version = 3;
+  string issue_code = 4;
+  string public_reason = 5;
+}
+
+// bank-service -> agent-service on the settlement stream. Only partner-originated
+// loans qualify. posting_id identifies the economic fact, including across replays.
+message DisbursementPosted {
+  string application_id = 1;
+  string loan_id = 2;
+  string posting_id = 3;
+  smartcredit.common.Money amount = 4;
+  string business_date = 5; // YYYY-MM-DD
+}
+
+// Technical correction only. Ordinary repayments never produce this event.
+message DisbursementReversed {
+  string application_id = 1;
+  string loan_id = 2;
+  string posting_id = 3; // New, unique reversal posting.
+  string original_posting_id = 4;
+  smartcredit.common.Money amount = 5; // Positive amount to reverse.
+  string business_date = 6;
+  string reason = 7;
+}
+
+// agent-service -> bank-service. Resolve the partner settlement account inside
+// the bank. payout_id is the bank's durable transfer idempotency key.
+message PartnerPayoutRequested {
+  string payout_id = 1;
+  string attempt_id = 2;
+  string statement_id = 3;
+  string partner_id = 4;
+  smartcredit.common.Money amount = 5;
+}
+
+// Look up the recorded bank outcome; never initiate a transfer on reconciliation.
+message PartnerPayoutLookupRequested {
+  string payout_id = 1;
+  string attempt_id = 2;
+}
+
+// bank-service -> agent-service. A timeout remains UNKNOWN until reconciled.
+message PartnerPayoutResult {
+  string payout_id = 1;
+  string attempt_id = 2;
+  oneof result {
+    ConfirmedTransfer paid = 3;
+    string failure_reason = 4;  // Definitively failed before settlement.
+    string unknown_reason = 5;
+  }
+}
+
+message ConfirmedTransfer {
+  string mock_transfer_id = 1;
+  google.protobuf.Timestamp confirmed_at = 2;
+}
+
+// Same canonical requirement ID, document/field selector and coverage as CollectionItemSpec.
+message CollectionSelector {
+  string requirement_id = 1;
+  oneof kind {
+    smartcredit.common.DocumentType document_type = 2;
+    string field_path = 3;
+  }
+  smartcredit.common.DatePeriod period = 4;
+}
+
+// Private client -> bank stream, before formal submission. Files remain in scoped
+// storage. ApplicationSubmitted later promotes the same application_id to review.
+message PartnerIntakeSubmitted {
+  Attribution attribution = 1;
+  string org_id = 2;
+  string product_id = 3;
+  int64 product_version = 4;
+  int64 dossier_version = 5;
+  repeated smartcredit.common.DocumentMetadata supplied_documents = 6;
+  repeated CollectionSelector request_from_client = 7; // Empty is a valid handoff.
+  smartcredit.common.ApplicationForm supplied_form = 8;
+  smartcredit.common.CompanySnapshot company = 9;
+}
+
+// Private bank -> client stream. Client-service is the sole authority for live
+// item permissions. Replays of a revision never reopen an answered task.
+message CollectionRequested {
+  string application_id = 1;
+  CollectionSelector item = 2;
+  int64 request_revision = 3;
+}
+
+// Private client -> bank acknowledgment after resolution or withdrawal of access.
+// Monotonic task_version prevents a stale acknowledgment from restoring access.
+message CollectionRouted {
+  enum Recipient {
+    RECIPIENT_UNSPECIFIED = 0;
+    BORROWER_DIRECT = 1;
+    ASSIGNED_AGENT = 2;
+  }
+  string application_id = 1;
+  string requirement_id = 2;
+  int64 request_revision = 3;
+  int64 task_version = 4;
+  Recipient recipient = 5;
+}
+
+// Private client -> bank stream. A document ID resolves only through the scoped
+// bank file API. Text and metadata must never be forwarded to an agency stream.
+message CollectionAnswered {
+  string application_id = 1;
+  string requirement_id = 2;
+  int64 request_revision = 3;
+  oneof answer {
+    smartcredit.common.DocumentMetadata document = 4;
+    string text = 5;
+  }
+}
+
+// Bank -> settlement engine. Opaque stable legal-entity key for internal
+// deduplication and tier counts. No bank product history is disclosed to agents.
+message AcquisitionQualified {
+  string application_id = 1;
+  string borrower_key = 2;
+  bool eligible_for_new_customer_bonus = 3;
+  google.protobuf.Timestamp fixed_at = 4;
+}

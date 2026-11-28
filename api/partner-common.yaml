@@ -1,0 +1,776 @@
+openapi: 3.1.0
+info:
+  title: Smart Credit partner-channel types
+  version: 1.1.0
+paths: {}
+components:
+  schemas:
+    PartnerRole:
+      type: string
+      enum:
+        - MEMBER
+        - MANAGER
+    PartnerMember:
+      type: object
+      additionalProperties: false
+      required:
+        - agent_id
+        - display_name
+        - role
+        - active
+      properties:
+        agent_id: {$ref: ./common.yaml#/components/schemas/Id}
+        display_name: {type: string, minLength: 1, maxLength: 256}
+        role: {$ref: '#/components/schemas/PartnerRole'}
+        active: {type: boolean}
+    PartnerMemberPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/PartnerMember'}}
+        next_cursor: {type: string, minLength: 1, maxLength: 2048}
+    PartnerAccount:
+      type: object
+      additionalProperties: false
+      required:
+        - partner_id
+        - legal_name
+        - membership
+      properties:
+        partner_id: {$ref: ./common.yaml#/components/schemas/Id}
+        legal_name: {type: string, minLength: 1, maxLength: 256}
+        membership: {$ref: '#/components/schemas/PartnerMember'}
+    ProspectInput:
+      type: object
+      additionalProperties: false
+      required:
+        - inn
+        - company_name
+      properties:
+        inn: {type: string, pattern: '^[0-9]{10}([0-9]{2})?$'}
+        company_name: {type: string, minLength: 1, maxLength: 256}
+        contact_name: {type: string, minLength: 1, maxLength: 256}
+        contact_email: {type: string, format: email}
+        contact_phone: {type: string, minLength: 1, maxLength: 32}
+    Prospect:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - version
+        - partner_id
+        - details
+        - created_at
+      properties:
+        id: {$ref: ./common.yaml#/components/schemas/Id}
+        version: {type: integer, format: int64, minimum: 1}
+        partner_id: {$ref: ./common.yaml#/components/schemas/Id}
+        details: {$ref: '#/components/schemas/ProspectInput'}
+        created_at: {$ref: ./common.yaml#/components/schemas/Timestamp}
+    ProspectPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Prospect'}}
+        next_cursor: {type: string, minLength: 1, maxLength: 2048}
+    OpenCase:
+      type: object
+      additionalProperties: false
+      required:
+        - prospect_id
+      properties:
+        prospect_id: {$ref: ./common.yaml#/components/schemas/Id}
+    AssignCase:
+      type: object
+      additionalProperties: false
+      required:
+        - agent_id
+      properties:
+        agent_id: {$ref: ./common.yaml#/components/schemas/Id}
+    CaseStatus:
+      type: string
+      enum:
+        - AVAILABLE
+        - IN_PROGRESS
+        - AWAITING_CLIENT
+        - LINKING
+        - LINKED
+        - CLOSED
+    CaseLink:
+      type: object
+      additionalProperties: false
+      required:
+        - application_id
+        - org_id
+        - assistance_id
+        - assignment_id
+      properties:
+        application_id: {$ref: ./common.yaml#/components/schemas/Id}
+        org_id: {$ref: ./common.yaml#/components/schemas/Id}
+        assistance_id: {$ref: ./common.yaml#/components/schemas/Id}
+        assignment_id: {$ref: ./common.yaml#/components/schemas/Id}
+    PartnerCase:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - version
+        - partner_id
+        - prospect_id
+        - company_name
+        - originating_agent_id
+        - status
+        - created_at
+        - updated_at
+      properties:
+        id: {$ref: ./common.yaml#/components/schemas/Id}
+        version: {type: integer, format: int64, minimum: 1}
+        partner_id: {$ref: ./common.yaml#/components/schemas/Id}
+        prospect_id: {$ref: ./common.yaml#/components/schemas/Id}
+        company_name: {type: string, minLength: 1, maxLength: 256}
+        originating_agent_id: {$ref: ./common.yaml#/components/schemas/Id}
+        assigned_agent_id: {$ref: ./common.yaml#/components/schemas/Id}
+        status: {$ref: '#/components/schemas/CaseStatus'}
+        invitation_id: {$ref: ./common.yaml#/components/schemas/Id}
+        link: {$ref: '#/components/schemas/CaseLink'}
+        created_at: {$ref: ./common.yaml#/components/schemas/Timestamp}
+        updated_at: {$ref: ./common.yaml#/components/schemas/Timestamp}
+    CasePage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/PartnerCase'}}
+        next_cursor: {type: string, minLength: 1, maxLength: 2048}
+    DossierIssue:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - severity
+        - message
+      properties:
+        code: {type: string, minLength: 1, maxLength: 100}
+        field: {type: string, minLength: 1, maxLength: 200}
+        document_id: {$ref: ./common.yaml#/components/schemas/Id}
+        severity: {type: string, enum: [BLOCKING, WARNING]}
+        message: {type: string, minLength: 1, maxLength: 1000}
+    FieldSource:
+      type: object
+      additionalProperties: false
+      required:
+        - field
+        - kind
+        - observed_at
+      properties:
+        field: {type: string, minLength: 1, maxLength: 200}
+        kind: {type: string, enum: [AGENT_DECLARATION, MOCK_REGISTRY, MOCK_EXTERNAL_STATEMENT, UPLOADED_DOCUMENT]}
+        document_id: {$ref: ./common.yaml#/components/schemas/Id}
+        observed_at: {$ref: ./common.yaml#/components/schemas/Timestamp}
+      description: Field is a JSON pointer into the draft; a document source requires its case-scoped document_id.
+    CollectionItemKey:
+      type: string
+      pattern: '^[a-z0-9][a-z0-9._:-]{0,159}$'
+      description: Canonical application requirement ID from the product checklist, including coverage period when applicable.
+    CollectionItemSpec:
+      type: object
+      additionalProperties: false
+      required: [requirement_id, kind]
+      properties:
+        requirement_id: {$ref: '#/components/schemas/CollectionItemKey'}
+        kind: {type: string, enum: [DOCUMENT, FIELD]}
+        document_type: {$ref: ./common.yaml#/components/schemas/DocumentType}
+        field_path: {type: string, minLength: 1, maxLength: 200}
+        period: {$ref: ./common.yaml#/components/schemas/DatePeriod}
+      if: {properties: {kind: {const: DOCUMENT}}}
+      then: {required: [document_type], not: {required: [field_path]}}
+      else: {required: [field_path], not: {required: [document_type]}}
+      description: Selector only. Resolve against the same product version and validate type, field and period. Contains no answer or filename.
+    CollectionOption:
+      type: object
+      additionalProperties: false
+      required: [item, label]
+      properties:
+        item: {$ref: '#/components/schemas/CollectionItemSpec'}
+        label: {type: string, minLength: 1, maxLength: 256}
+    DossierDraft:
+      type: object
+      additionalProperties: false
+      properties:
+        product_id: {$ref: ./common.yaml#/components/schemas/Id}
+        product_version: {type: integer, format: int64, minimum: 1}
+        fields: {$ref: ./common.yaml#/components/schemas/ApplicationFormPatch}
+        request_from_client:
+          type: array
+          default: []
+          maxItems: 100
+          uniqueItems: true
+          items: {$ref: '#/components/schemas/CollectionItemSpec'}
+          description: Missing items the borrower wants to deliver directly to the bank. Omitted and empty are equivalent on full replacement. Each requirement_id occurs once.
+        sources: {type: array, items: {$ref: '#/components/schemas/FieldSource'}}
+      description: >-
+        Full replacement. Invitation needs a matching company and product/version. Missing credit inputs can
+        be collected after the handoff. Reject items whose value or covering file is already in this shared
+        dossier and conflicting selectors for the same requirement. A private answer never updates this draft.
+    Dossier:
+      type: object
+      additionalProperties: false
+      required:
+        - case_id
+        - version
+        - draft
+        - documents
+        - issues
+        - collection_options
+      properties:
+        case_id: {$ref: ./common.yaml#/components/schemas/Id}
+        version: {type: integer, format: int64, minimum: 1}
+        draft: {$ref: '#/components/schemas/DossierDraft'}
+        documents: {type: array, items: {$ref: ./common.yaml#/components/schemas/DocumentMetadata}}
+        collection_options:
+          type: array
+          items: {$ref: '#/components/schemas/CollectionOption'}
+          description: Safe checklist choices for both agent editing and borrower consent. Derived from the staged product, period and declared facts only. Empty before product selection. Frozen on invitation.
+        issues: {type: array, items: {$ref: '#/components/schemas/DossierIssue'}}
+    UploadDocument:
+      type: object
+      additionalProperties: false
+      required:
+        - document_type
+        - file
+      properties:
+        document_type: {$ref: ./common.yaml#/components/schemas/DocumentType}
+        file: {type: string, format: binary}
+        coverage_from: {type: string, format: date}
+        coverage_to: {type: string, format: date}
+    InvitationStatus:
+      type: string
+      enum:
+        - PENDING
+        - EXPIRED
+        - REVOKED
+        - CHANGES_REQUESTED
+        - DECLINED
+        - LINKING
+        - LINKED
+    Invitation:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - case_id
+        - version
+        - dossier_version
+        - status
+        - expires_at
+      properties:
+        id: {$ref: ./common.yaml#/components/schemas/Id}
+        case_id: {$ref: ./common.yaml#/components/schemas/Id}
+        version: {type: integer, format: int64, minimum: 1}
+        dossier_version: {type: integer, format: int64, minimum: 1}
+        status: {$ref: '#/components/schemas/InvitationStatus'}
+        expires_at: {$ref: ./common.yaml#/components/schemas/Timestamp}
+        comment: {type: string, minLength: 1, maxLength: 1000}
+        link: {$ref: '#/components/schemas/CaseLink'}
+    IssuedInvitation:
+      type: object
+      additionalProperties: false
+      required:
+        - invitation
+        - invitation_token
+      properties:
+        invitation: {$ref: '#/components/schemas/Invitation'}
+        invitation_token: {type: string, minLength: 32, maxLength: 256, description: Opaque secret returned only on issuance or an authorised replay of that command. Transfer in a URL fragment; never put it in logs or query strings.}
+    ResolveInvitation:
+      type: object
+      additionalProperties: false
+      required:
+        - invitation_token
+      properties:
+        invitation_token: {type: string, minLength: 32, maxLength: 256, writeOnly: true}
+    BorrowerReview:
+      type: object
+      additionalProperties: false
+      required:
+        - invitation
+        - partner_name
+        - originator_name
+        - company_name
+        - inn
+        - consent_version
+        - consent_text
+        - dossier
+      properties:
+        invitation: {$ref: '#/components/schemas/Invitation'}
+        partner_name: {type: string, minLength: 1, maxLength: 256}
+        originator_name: {type: string, minLength: 1, maxLength: 256}
+        company_name: {type: string, minLength: 1, maxLength: 256}
+        inn: {type: string, pattern: '^[0-9]{10}([0-9]{2})?$'}
+        consent_version: {type: integer, format: int64, minimum: 1}
+        consent_text: {type: string, minLength: 1, maxLength: 8192}
+        dossier: {$ref: '#/components/schemas/Dossier'}
+    ReviewDecision:
+      type: object
+      additionalProperties: false
+      required:
+        - action
+        - dossier_version
+      properties:
+        action: {type: string, enum: [CONFIRM, REQUEST_CHANGES, DECLINE]}
+        agent_allowed_items:
+          type: array
+          default: []
+          maxItems: 100
+          uniqueItems: true
+          items: {$ref: '#/components/schemas/CollectionItemKey'}
+          description: Explicit consent on CONFIRM for listed product requirements only. Empty or omitted means direct. Reject overlaps with request_from_client and unknown keys.
+        dossier_version: {type: integer, format: int64, minimum: 1}
+        consent_version: {type: integer, format: int64, minimum: 1}
+        comment: {type: string, minLength: 1, maxLength: 1000}
+      description: >-
+        CONFIRM requires consent_version; REQUEST_CHANGES requires a comment. A decision applies to exactly
+        one immutable dossier version.
+    CollectionAccess:
+      type: object
+      additionalProperties: false
+      required: [recipient]
+      properties:
+        recipient: {type: string, enum: [BORROWER_DIRECT, ASSIGNED_AGENT]}
+      description: Borrower controls this requirement only. Direct by default. A sealed request_from_client item stays direct; revoke agent access even after upload.
+    CollectionTask:
+      type: object
+      additionalProperties: false
+      required: [item, version, recipient, status]
+      properties:
+        item: {$ref: '#/components/schemas/CollectionItemSpec'}
+        version: {type: integer, format: int64, minimum: 1}
+        recipient: {type: string, enum: [BORROWER_DIRECT, ASSIGNED_AGENT]}
+        status: {type: string, enum: [OPEN, ANSWERED]}
+      description: OPEN again on a subsequent bank request for correction. Versions increase for requests, permission changes and answers.
+    CollectionTaskList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/CollectionTask'}}
+    AgentCollectionTask:
+      type: object
+      additionalProperties: false
+      required: [item, version, status]
+      properties:
+        item: {$ref: '#/components/schemas/CollectionItemSpec'}
+        version: {type: integer, format: int64, minimum: 1}
+        status: {type: string, enum: [OPEN, ANSWERED]}
+      description: Granted requirement only. No answer payload or attachment metadata.
+    AgentCollection:
+      type: object
+      additionalProperties: false
+      required: [tasks, bank_status]
+      properties:
+        tasks: {type: array, items: {$ref: '#/components/schemas/AgentCollectionTask'}}
+        bank_status: {type: string, enum: [WAITING, COMPLETE]}
+      description: Only explicitly delegated tasks of the currently authorised agent. Other items contribute at most to aggregate status. No private names, IDs, answers or files.
+    CollectionText:
+      type: object
+      additionalProperties: false
+      required: [value]
+      properties:
+        value: {type: string, minLength: 1, maxLength: 8192}
+    CollectionFile:
+      type: object
+      additionalProperties: false
+      required: [file]
+      properties:
+        file: {type: string, format: binary}
+    BankCollectionTask:
+      type: object
+      additionalProperties: false
+      required: [item, request_revision, status]
+      properties:
+        item: {$ref: '#/components/schemas/CollectionItemSpec'}
+        request_revision: {type: integer, format: int64, minimum: 1}
+        recipient: {type: string, enum: [BORROWER_DIRECT, ASSIGNED_AGENT]}
+        routing_version: {type: integer, format: int64, minimum: 1}
+        status: {type: string, enum: [OPEN, ANSWERED]}
+        document: {$ref: ./common.yaml#/components/schemas/DocumentMetadata}
+        text: {$ref: '#/components/schemas/CollectionText'}
+      description: Recipient and routing_version appear together after the client service confirms routing. OPEN has no answer. ANSWERED carries exactly the document or text matching item.kind.
+    BankCollection:
+      type: object
+      additionalProperties: false
+      required: [application_id, dossier_version, supplied_documents, request_from_client, tasks]
+      properties:
+        application_id: {$ref: ./common.yaml#/components/schemas/Id}
+        dossier_version: {type: integer, format: int64, minimum: 1}
+        supplied_fields: {$ref: ./common.yaml#/components/schemas/ApplicationFormPatch}
+        supplied_documents: {type: array, items: {$ref: ./common.yaml#/components/schemas/DocumentMetadata}}
+        request_from_client: {type: array, items: {$ref: '#/components/schemas/CollectionItemSpec'}}
+        tasks: {type: array, items: {$ref: '#/components/schemas/BankCollectionTask'}}
+      description: Available before formal credit submission. Original files and private answers can be retrieved by an authorised analyst via the scoped client document-content endpoint.
+    VerifiedBorrower:
+      type: object
+      additionalProperties: false
+      required:
+        - org_id
+        - user_id
+        - verified_inn
+      properties:
+        org_id: {$ref: ./common.yaml#/components/schemas/Id}
+        user_id: {$ref: ./common.yaml#/components/schemas/Id}
+        verified_inn: {type: string, pattern: '^[0-9]{10}([0-9]{2})?$'}
+      description: Established by client-service from an authenticated representative and verified company profile.
+    InternalResolve:
+      type: object
+      additionalProperties: false
+      required:
+        - borrower
+        - invitation_token
+      properties:
+        borrower: {$ref: '#/components/schemas/VerifiedBorrower'}
+        invitation_token: {type: string, minLength: 32, maxLength: 256, writeOnly: true}
+    InternalDecision:
+      type: object
+      additionalProperties: false
+      required:
+        - borrower
+        - decision
+      properties:
+        borrower: {$ref: '#/components/schemas/VerifiedBorrower'}
+        decision: {$ref: '#/components/schemas/ReviewDecision'}
+    InternalReviewRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - borrower
+      properties:
+        borrower: {$ref: '#/components/schemas/VerifiedBorrower'}
+    InternalFileRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - borrower
+        - dossier_version
+      properties:
+        borrower: {$ref: '#/components/schemas/VerifiedBorrower'}
+        dossier_version: {type: integer, format: int64, minimum: 1}
+    Attribution:
+      type: object
+      additionalProperties: false
+      required:
+        - case_id
+        - application_id
+        - partner_id
+        - originating_agent_id
+        - fixed_at
+        - channel
+      properties:
+        case_id: {$ref: ./common.yaml#/components/schemas/Id}
+        application_id: {$ref: ./common.yaml#/components/schemas/Id}
+        partner_id: {$ref: ./common.yaml#/components/schemas/Id}
+        originating_agent_id: {$ref: ./common.yaml#/components/schemas/Id}
+        fixed_at: {$ref: ./common.yaml#/components/schemas/Timestamp}
+        channel: {type: string, enum: [AGENT]}
+      description: >-
+        Commercial origin for one confirmed partner application. Independent of the current assignment or
+        grant.
+    Tariff:
+      type: object
+      additionalProperties: false
+      required:
+        - rule_version
+        - rate_bps
+        - basis
+        - currency
+      properties:
+        rule_version: {type: integer, format: int64, minimum: 1}
+        rate_bps: {type: integer, minimum: 1, maximum: 10000}
+        basis: {type: string, enum: [POSTED_DISBURSEMENT]}
+        currency: {type: string, enum: [RUB]}
+        incentive: {$ref: '#/components/schemas/AcquisitionIncentive'}
+      if: {properties: {rule_version: {const: 2}}}
+      then: {required: [incentive]}
+      description: Rate locked at confirmation. Legacy v1 pays 100 bps. Demo v2 pays 100 or 110 bps according to the previous month and a separate one-time acquisition bonus.
+    PartnerTierProgress:
+      type: object
+      additionalProperties: false
+      required: [period, financed_companies, target_companies, next_rate_bps]
+      properties:
+        period: {$ref: '#/components/schemas/Month'}
+        financed_companies: {type: integer, minimum: 0}
+        target_companies: {type: integer, minimum: 1}
+        next_rate_bps: {type: integer, minimum: 1, maximum: 10000}
+      description: Distinct qualifying companies this calendar month. Their count sets the tier for newly confirmed deals next month.
+    AcquisitionIncentive:
+      type: object
+      additionalProperties: false
+      required: [qualifying_period, financed_companies, tier_threshold, bonus, minimum_funded]
+      properties:
+        qualifying_period: {$ref: '#/components/schemas/Month'}
+        financed_companies: {type: integer, minimum: 0}
+        tier_threshold: {type: integer, minimum: 1}
+        bonus: {$ref: ./common.yaml#/components/schemas/Money}
+        minimum_funded: {$ref: ./common.yaml#/components/schemas/Money}
+    WalletSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - partner_id
+        - forecast
+        - unsettled
+        - payable
+        - in_transfer
+        - paid
+        - as_of
+      properties:
+        partner_id: {$ref: ./common.yaml#/components/schemas/Id}
+        forecast: {$ref: ./common.yaml#/components/schemas/Money}
+        unsettled: {$ref: ./common.yaml#/components/schemas/SignedMoney}
+        payable: {$ref: ./common.yaml#/components/schemas/Money}
+        in_transfer: {$ref: ./common.yaml#/components/schemas/Money}
+        paid: {$ref: ./common.yaml#/components/schemas/Money}
+        tier_progress: {$ref: '#/components/schemas/PartnerTierProgress'}
+        as_of: {$ref: ./common.yaml#/components/schemas/Timestamp}
+      description: >-
+        Forecast is indicative remaining commission on open cases. Unsettled includes adjustments. Payable
+        excludes pending transfers; paid is cumulative confirmed net transfers.
+    EntryKind:
+      type: string
+      enum:
+        - ACCRUAL
+        - NEW_CUSTOMER_BONUS
+        - REVERSAL
+        - ADJUSTMENT
+    WalletEntry:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - case_id
+        - application_id
+        - kind
+        - amount
+        - recorded_at
+      properties:
+        id: {$ref: ./common.yaml#/components/schemas/Id}
+        case_id: {$ref: ./common.yaml#/components/schemas/Id}
+        application_id: {$ref: ./common.yaml#/components/schemas/Id}
+        loan_id: {$ref: ./common.yaml#/components/schemas/Id}
+        posting_id: {$ref: ./common.yaml#/components/schemas/Id}
+        original_entry_id: {$ref: ./common.yaml#/components/schemas/Id}
+        kind: {$ref: '#/components/schemas/EntryKind'}
+        basis_amount: {$ref: ./common.yaml#/components/schemas/Money}
+        tariff: {$ref: '#/components/schemas/Tariff'}
+        amount: {$ref: ./common.yaml#/components/schemas/SignedMoney}
+        posted_on: {type: string, format: date}
+        recorded_at: {$ref: ./common.yaml#/components/schemas/Timestamp}
+        statement_id: {$ref: ./common.yaml#/components/schemas/Id}
+        reason: {type: string, minLength: 1, maxLength: 1000}
+      description: >-
+        ACCRUAL and NEW_CUSTOMER_BONUS require loan, bank posting, business date, basis and tariff. A posting can trigger both components. REVERSAL and ADJUSTMENT require
+        original_entry_id and reason. Amount is a signed delta in kopecks.
+    EntryPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/WalletEntry'}}
+        next_cursor: {type: string, minLength: 1, maxLength: 2048}
+    Month:
+      type: string
+      pattern: ^[0-9]{4}-(0[1-9]|1[0-2])$
+    StatementStatus:
+      type: string
+      enum:
+        - REVIEW
+        - DISPUTED
+        - APPROVED
+        - PAYING
+        - PAID
+        - CARRIED_FORWARD
+    Statement:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - version
+        - partner_id
+        - period
+        - status
+        - total
+        - opened_at
+        - opening_carry
+      properties:
+        id: {$ref: ./common.yaml#/components/schemas/Id}
+        version: {type: integer, format: int64, minimum: 1}
+        partner_id: {$ref: ./common.yaml#/components/schemas/Id}
+        period: {$ref: '#/components/schemas/Month'}
+        status: {$ref: '#/components/schemas/StatementStatus'}
+        total: {$ref: ./common.yaml#/components/schemas/SignedMoney}
+        opened_at: {$ref: ./common.yaml#/components/schemas/Timestamp}
+        approved_at: {$ref: ./common.yaml#/components/schemas/Timestamp}
+        disputed_entry_id: {$ref: ./common.yaml#/components/schemas/Id}
+        dispute_reason: {type: string, minLength: 1, maxLength: 1000}
+        resolution: {type: string, minLength: 1, maxLength: 1000}
+        payout_id: {$ref: ./common.yaml#/components/schemas/Id}
+        opening_carry: {$ref: ./common.yaml#/components/schemas/SignedMoney}
+        previous_statement_id: {$ref: ./common.yaml#/components/schemas/Id}
+      description: >-
+        total is opening_carry plus included entries. A negative approved period carries its balance once into
+        the next chronological statement.
+    StatementPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Statement'}}
+        next_cursor: {type: string, minLength: 1, maxLength: 2048}
+    ClosePeriod:
+      type: object
+      additionalProperties: false
+      required:
+        - partner_id
+        - period
+      properties:
+        partner_id: {$ref: ./common.yaml#/components/schemas/Id}
+        period: {$ref: '#/components/schemas/Month'}
+    UnsettledPartner:
+      type: object
+      additionalProperties: false
+      required: [partner_id, legal_name, period, entry_count, balance]
+      properties:
+        partner_id: {$ref: ./common.yaml#/components/schemas/Id}
+        legal_name: {type: string, minLength: 1, maxLength: 256}
+        period: {$ref: '#/components/schemas/Month'}
+        entry_count: {type: integer, minimum: 0}
+        balance: {$ref: ./common.yaml#/components/schemas/SignedMoney}
+    UnsettledPartnerPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/UnsettledPartner'}}
+        next_cursor: {type: string}
+    Dispute:
+      type: object
+      additionalProperties: false
+      required:
+        - entry_id
+        - reason
+      properties:
+        entry_id: {$ref: ./common.yaml#/components/schemas/Id}
+        reason: {type: string, minLength: 1, maxLength: 1000}
+    ResolveDispute:
+      type: object
+      additionalProperties: false
+      required:
+        - reason
+      properties:
+        reason: {type: string, minLength: 1, maxLength: 1000}
+        adjustment: {$ref: ./common.yaml#/components/schemas/SignedMoney}
+      description: >-
+        Optional signed adjustment against the disputed entry; even after resolution the partner reviews the
+        resulting statement.
+    PayoutStatus:
+      type: string
+      enum:
+        - PENDING
+        - UNKNOWN
+        - FAILED
+        - PAID
+    Payout:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - version
+        - statement_id
+        - partner_id
+        - amount
+        - status
+        - attempt_id
+        - requested_at
+      properties:
+        id: {$ref: ./common.yaml#/components/schemas/Id}
+        version: {type: integer, format: int64, minimum: 1}
+        statement_id: {$ref: ./common.yaml#/components/schemas/Id}
+        partner_id: {$ref: ./common.yaml#/components/schemas/Id}
+        amount: {$ref: ./common.yaml#/components/schemas/Money}
+        status: {$ref: '#/components/schemas/PayoutStatus'}
+        attempt_id: {$ref: ./common.yaml#/components/schemas/Id}
+        requested_at: {$ref: ./common.yaml#/components/schemas/Timestamp}
+        confirmed_at: {$ref: ./common.yaml#/components/schemas/Timestamp}
+        mock_transfer_id: {$ref: ./common.yaml#/components/schemas/Id}
+        reason: {type: string, minLength: 1, maxLength: 1000}
+    CaseCommission:
+      type: object
+      additionalProperties: false
+      required:
+        - case_id
+        - forecast
+        - earned
+        - paid
+      properties:
+        case_id: {$ref: ./common.yaml#/components/schemas/Id}
+        forecast: {$ref: ./common.yaml#/components/schemas/Money}
+        earned: {$ref: ./common.yaml#/components/schemas/SignedMoney}
+        tariff: {$ref: '#/components/schemas/Tariff'}
+        new_customer_bonus_status: {type: string, enum: [PENDING_BANK, INELIGIBLE, BELOW_THRESHOLD, EARNED, REVERSED]}
+        attribution: {$ref: '#/components/schemas/Attribution'}
+        paid: {$ref: ./common.yaml#/components/schemas/Money}
+      description: Forecast is the remaining expected commission; tariff becomes fixed on confirmation.
+    PartnerCatalog:
+      type: object
+      additionalProperties: false
+      properties:
+        catalog_version: {type: integer, format: int64, minimum: 1}
+        items: {type: array, items: {$ref: ./common.yaml#/components/schemas/Product}}
+      required:
+        - items
+        - catalog_version
+    CaseAccessUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        partner_id: {$ref: ./common.yaml#/components/schemas/Id}
+        access_revision: {type: integer, format: int64, minimum: 1}
+        action: {type: string, enum: [REASSIGN, CLOSE]}
+        assigned_agent_id: {$ref: ./common.yaml#/components/schemas/Id}
+        assignment_id: {$ref: ./common.yaml#/components/schemas/Id}
+      required:
+        - partner_id
+        - access_revision
+        - action
+      description: >-
+        REASSIGN requires both new IDs. CLOSE forbids both. The borrower mandate must still be active for a
+        reassignment.
+    CaseAccessState:
+      type: object
+      additionalProperties: false
+      properties:
+        case_id: {$ref: ./common.yaml#/components/schemas/Id}
+        access_revision: {type: integer, format: int64, minimum: 1}
+        active: {type: boolean}
+        assigned_agent_id: {$ref: ./common.yaml#/components/schemas/Id}
+        assignment_id: {$ref: ./common.yaml#/components/schemas/Id}
+        grant_id: {$ref: ./common.yaml#/components/schemas/Id}
+      required:
+        - case_id
+        - access_revision
+        - active
+    EntryAdjustment:
+      type: object
+      additionalProperties: false
+      properties:
+        delta: {$ref: ./common.yaml#/components/schemas/SignedMoney}
+        reason: {type: string, minLength: 1, maxLength: 1000}
+      required:
+        - delta
+        - reason
+      description: Nonzero signed correction. The original item and paid report remain immutable.

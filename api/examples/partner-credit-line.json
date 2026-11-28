@@ -1,0 +1,257 @@
+{
+  "attribution": {
+    "channel": "AGENT",
+    "application_id": "00000000-0000-4000-8000-000000000001",
+    "case_id": "00000000-0000-4000-8000-000000000002",
+    "partner_id": "00000000-0000-4000-8000-000000000003",
+    "originating_agent_id": "00000000-0000-4000-8000-000000000004",
+    "fixed_at": "2026-10-01T08:00:00Z"
+  },
+  "bank_postings": [
+    {
+      "application_id": "00000000-0000-4000-8000-000000000001",
+      "loan_id": "00000000-0000-4000-8000-000000000005",
+      "posting_id": "00000000-0000-4000-8000-000000000006",
+      "amount": {
+        "amount_kopecks": "30000000",
+        "currency": "RUB"
+      },
+      "business_date": "2026-10-05"
+    },
+    {
+      "application_id": "00000000-0000-4000-8000-000000000001",
+      "loan_id": "00000000-0000-4000-8000-000000000005",
+      "posting_id": "00000000-0000-4000-8000-000000000007",
+      "amount": {
+        "amount_kopecks": "20000000",
+        "currency": "RUB"
+      },
+      "business_date": "2026-10-09"
+    }
+  ],
+  "borrower_after_principal_repayment": {
+    "limit_kopecks": 100000000,
+    "repaid_principal_kopecks": 10000000,
+    "principal_outstanding_kopecks": 40000000,
+    "available_limit_kopecks": 50000000
+  },
+  "tariff": {
+    "rule_version": 1,
+    "rate_bps": 100,
+    "currency": "RUB",
+    "basis": "POSTED_DISBURSEMENT"
+  },
+  "expected_accruals_kopecks": [
+    300000,
+    200000
+  ],
+  "paid_statement": {
+    "id": "00000000-0000-4000-8000-000000000008",
+    "version": 4,
+    "partner_id": "00000000-0000-4000-8000-000000000003",
+    "period": "2026-10",
+    "status": "PAID",
+    "opening_carry": {
+      "amount_kopecks": 0,
+      "currency": "RUB"
+    },
+    "total": {
+      "amount_kopecks": 500000,
+      "currency": "RUB"
+    },
+    "opened_at": "2026-11-01T09:00:00Z",
+    "approved_at": "2026-11-01T10:00:00Z",
+    "payout_id": "00000000-0000-4000-8000-000000000009"
+  },
+  "confirmed_payout": {
+    "id": "00000000-0000-4000-8000-000000000009",
+    "version": 2,
+    "statement_id": "00000000-0000-4000-8000-000000000008",
+    "partner_id": "00000000-0000-4000-8000-000000000003",
+    "amount": {
+      "amount_kopecks": 500000,
+      "currency": "RUB"
+    },
+    "status": "PAID",
+    "attempt_id": "00000000-0000-4000-8000-000000000010",
+    "requested_at": "2026-11-01T10:01:00Z",
+    "confirmed_at": "2026-11-01T10:01:02Z",
+    "mock_transfer_id": "00000000-0000-4000-8000-000000000011"
+  },
+  "v2_alternative": {
+    "acquisition_qualified": {
+      "application_id": "00000000-0000-4000-8000-000000000001",
+      "borrower_key": "mock-company-23",
+      "eligible_for_new_customer_bonus": true,
+      "fixed_at": "2026-10-01T08:00:00Z"
+    },
+    "tariff": {
+      "rule_version": 2,
+      "rate_bps": 110,
+      "currency": "RUB",
+      "basis": "POSTED_DISBURSEMENT",
+      "incentive": {
+        "qualifying_period": "2026-09",
+        "financed_companies": 5,
+        "tier_threshold": 5,
+        "bonus": {
+          "amount_kopecks": 200000,
+          "currency": "RUB"
+        },
+        "minimum_funded": {
+          "amount_kopecks": 10000000,
+          "currency": "RUB"
+        }
+      }
+    },
+    "entries": [
+      {
+        "id": "00000000-0000-4000-8000-000000000024",
+        "case_id": "00000000-0000-4000-8000-000000000002",
+        "application_id": "00000000-0000-4000-8000-000000000001",
+        "loan_id": "00000000-0000-4000-8000-000000000005",
+        "posting_id": "00000000-0000-4000-8000-000000000006",
+        "kind": "ACCRUAL",
+        "basis_amount": {
+          "amount_kopecks": 30000000,
+          "currency": "RUB"
+        },
+        "tariff": {
+          "rule_version": 2,
+          "rate_bps": 110,
+          "currency": "RUB",
+          "basis": "POSTED_DISBURSEMENT",
+          "incentive": {
+            "qualifying_period": "2026-09",
+            "financed_companies": 5,
+            "tier_threshold": 5,
+            "bonus": {
+              "amount_kopecks": 200000,
+              "currency": "RUB"
+            },
+            "minimum_funded": {
+              "amount_kopecks": 10000000,
+              "currency": "RUB"
+            }
+          }
+        },
+        "amount": {
+          "amount_kopecks": 330000,
+          "currency": "RUB"
+        },
+        "posted_on": "2026-10-05",
+        "recorded_at": "2026-10-05T09:00:00Z",
+        "statement_id": "00000000-0000-4000-8000-000000000008"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000025",
+        "case_id": "00000000-0000-4000-8000-000000000002",
+        "application_id": "00000000-0000-4000-8000-000000000001",
+        "loan_id": "00000000-0000-4000-8000-000000000005",
+        "posting_id": "00000000-0000-4000-8000-000000000006",
+        "kind": "NEW_CUSTOMER_BONUS",
+        "basis_amount": {
+          "amount_kopecks": 30000000,
+          "currency": "RUB"
+        },
+        "tariff": {
+          "rule_version": 2,
+          "rate_bps": 110,
+          "currency": "RUB",
+          "basis": "POSTED_DISBURSEMENT",
+          "incentive": {
+            "qualifying_period": "2026-09",
+            "financed_companies": 5,
+            "tier_threshold": 5,
+            "bonus": {
+              "amount_kopecks": 200000,
+              "currency": "RUB"
+            },
+            "minimum_funded": {
+              "amount_kopecks": 10000000,
+              "currency": "RUB"
+            }
+          }
+        },
+        "amount": {
+          "amount_kopecks": 200000,
+          "currency": "RUB"
+        },
+        "posted_on": "2026-10-05",
+        "recorded_at": "2026-10-05T09:00:00Z",
+        "statement_id": "00000000-0000-4000-8000-000000000008"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000026",
+        "case_id": "00000000-0000-4000-8000-000000000002",
+        "application_id": "00000000-0000-4000-8000-000000000001",
+        "loan_id": "00000000-0000-4000-8000-000000000005",
+        "posting_id": "00000000-0000-4000-8000-000000000007",
+        "kind": "ACCRUAL",
+        "basis_amount": {
+          "amount_kopecks": 20000000,
+          "currency": "RUB"
+        },
+        "tariff": {
+          "rule_version": 2,
+          "rate_bps": 110,
+          "currency": "RUB",
+          "basis": "POSTED_DISBURSEMENT",
+          "incentive": {
+            "qualifying_period": "2026-09",
+            "financed_companies": 5,
+            "tier_threshold": 5,
+            "bonus": {
+              "amount_kopecks": 200000,
+              "currency": "RUB"
+            },
+            "minimum_funded": {
+              "amount_kopecks": 10000000,
+              "currency": "RUB"
+            }
+          }
+        },
+        "amount": {
+          "amount_kopecks": 220000,
+          "currency": "RUB"
+        },
+        "posted_on": "2026-10-09",
+        "recorded_at": "2026-10-09T09:00:00Z",
+        "statement_id": "00000000-0000-4000-8000-000000000008"
+      }
+    ],
+    "paid_statement": {
+      "id": "00000000-0000-4000-8000-000000000008",
+      "version": 4,
+      "partner_id": "00000000-0000-4000-8000-000000000003",
+      "period": "2026-10",
+      "status": "PAID",
+      "opening_carry": {
+        "amount_kopecks": 0,
+        "currency": "RUB"
+      },
+      "total": {
+        "amount_kopecks": 750000,
+        "currency": "RUB"
+      },
+      "opened_at": "2026-11-01T09:00:00Z",
+      "approved_at": "2026-11-01T10:00:00Z",
+      "payout_id": "00000000-0000-4000-8000-000000000009"
+    },
+    "confirmed_payout": {
+      "id": "00000000-0000-4000-8000-000000000009",
+      "version": 2,
+      "statement_id": "00000000-0000-4000-8000-000000000008",
+      "partner_id": "00000000-0000-4000-8000-000000000003",
+      "amount": {
+        "amount_kopecks": 750000,
+        "currency": "RUB"
+      },
+      "status": "PAID",
+      "attempt_id": "00000000-0000-4000-8000-000000000010",
+      "requested_at": "2026-11-01T10:01:00Z",
+      "confirmed_at": "2026-11-01T10:01:02Z",
+      "mock_transfer_id": "00000000-0000-4000-8000-000000000011"
+    }
+  }
+}
