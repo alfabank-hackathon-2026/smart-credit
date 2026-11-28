@@ -468,13 +468,16 @@ test("assistant guides the assigned analyst to the next missing decision field",
   expect(state.commands).toHaveLength(0);
 });
 
-test("analyst compares two saved statements and transfers a draft only after verifying the current revision", async ({ page }) => {
+test("partner case keeps the collection and compares two saved statements before transferring a draft", async ({ page }) => {
   const docs = [
     { id: document, sha256: "a".repeat(64), file_name: "Январь.txt" },
     { id: "00000000-0000-4000-8000-000000000025", sha256: "b".repeat(64), file_name: "Февраль.txt" },
   ].map(doc => ({ ...doc, uploaded_at: date, is_mock: false, document_type: "BANK_STATEMENT" as const }));
-  const state = await dossier(page, { documents: docs });
+  const state = await dossier(page, { documents: docs, submissionChannel: "AGENT" });
   let revision = 1, contentReads = 0;
+  await page.route(url => url.pathname.endsWith("/partner-collection"), route => route.fulfill({ json: {
+    dossier_version: 3, supplied_documents: [], request_from_client: [], tasks: [],
+  } }));
   await page.route(url => url.pathname.endsWith("/content"), route => { contentReads++; return route.abort(); });
   await page.route(url => url.pathname.endsWith("/analysis"), route => {
     const index = docs.findIndex(doc => route.request().url().includes(doc.id));
@@ -490,6 +493,8 @@ test("analyst compares two saved statements and transfers a draft only after ver
     } });
   });
   await page.reload();
+  await expect(page.getByRole("heading", { name: "Папка заёмщика · версия 3" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Проверка документов" })).toBeVisible();
   await page.getByRole("button", { name: "Помощник", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Помощник" });
   await dialog.getByRole("button", { name: "Проверить документы" }).click();

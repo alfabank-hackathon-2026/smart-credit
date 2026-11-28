@@ -33,6 +33,11 @@ test.describe("сценарий банк ↔ клиент: запрос данн
     await expect(page.locator("#info-COMPANY_REVENUE_12M")).toBeHidden({ timeout: 15_000 });
     await expect(page.getByRole("heading", { name: "На рассмотрении" })).toBeVisible();
 
+    await page.getByText("Данные заявки", { exact: true }).click();
+    const companyCards = page.locator(".summary .company-snapshot-cards");
+    await expect(companyCards.getByText("Компания", { exact: true })).toBeVisible();
+    await expect(companyCards.getByText("Выручка за 12 мес.", { exact: true })).toBeVisible();
+
     // Заявка вернулась аналитику на ручной разбор.
     await page.getByRole("button", { name: "Выйти" }).click();
     await expect(page).toHaveURL(/\/login/);

@@ -20,7 +20,21 @@ import (
 func main() {
 	scenario := flag.String("scenario", "", "historical servicing profile ID")
 	application := flag.String("application", "", "signed application UUID")
+	partner := flag.String("partner-id", "", "confirmed contracting partner UUID")
+	partnerCase := flag.String("case-id", "", "confirmed originating partner case UUID")
+	originator := flag.String("originating-agent-id", "", "originating employee UUID")
+	org := flag.String("org-id", "", "prepared borrower organization UUID")
+	user := flag.String("client-user-id", "", "prepared borrower director UUID")
+	inn := flag.String("inn", "7701234560", "prepared borrower INN")
+	fixed := flag.String("fixed-at", "", "RFC3339 confirmation time (default now)")
 	flag.Parse()
+	if *scenario == "partner-empty" {
+		if err := runPartner(*application, *partner, *partnerCase, *originator, *org, *user, *inn, *fixed); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(*scenario, *application); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

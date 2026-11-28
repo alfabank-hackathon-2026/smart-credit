@@ -171,6 +171,17 @@ func (r *Repository) lock(ctx context.Context, tx pgx.Tx, c model.WorkflowComman
 	} else if err != nil {
 		return s, err
 	}
+	if c.Agent && app != nil {
+		var partnerCase bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM partner_applications WHERE application_id=$1)`, *app).Scan(&partnerCase); err != nil {
+			return s, err
+		}
+		// This legacy response contains full borrower history and financial details.
+		// A linked agent reads their sealed dossier and explicitly delegated tasks.
+		if partnerCase {
+			return s, domain.ErrAssistanceNotFound
+		}
+	}
 	if !c.Agent && c.Actor.OrgID != org {
 		return s, domain.ErrAssistanceNotFound
 	}

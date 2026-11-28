@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/creditcalc"
@@ -450,6 +452,15 @@ func TestBANK01SignedReplacementOfUnfundedLoan(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
+	assertLimitLocked := func(amount int64) {
+		t.Helper()
+		_, err := f.db.Exec(ctx, "UPDATE loans SET limit_amount=$2,version=version+1 WHERE id=$1", f.loan, amount)
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.Code != "P0001" || pgErr.Message != "loan limit change requires an unfunded signed replacement" {
+			t.Fatalf("expected protected limit, got %v", err)
+		}
+	}
+	assertLimitLocked(110_000_000)
 	err = f.tx.WithinTransaction(ctx, func(ctx context.Context) error {
 		if _, err := transaction.QueryerFromContext(ctx, f.db).Exec(ctx, `UPDATE offers SET status='EXPIRED' WHERE case_id=$1 AND status='SIGNED'`, f.app); err != nil {
 			return err
@@ -468,6 +479,15 @@ func TestBANK01SignedReplacementOfUnfundedLoan(t *testing.T) {
 	if next.Loan.ID != old.Loan.ID || next.Loan.Limit.Amount != 80_000_000 || len(next.Tranches) != 2 || next.Tranches[0].Status != domain.StatusRejected || next.Tranches[1].Status != domain.StatusPending {
 		t.Fatalf("replacement lost audit state or did not update terms: %+v", next)
 	}
+	if err = f.tx.WithinTransaction(ctx, func(ctx context.Context) error {
+		_, err := servicing.OpenSigned(ctx, f.r, f.app, now, "replacement-signed-by-client")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if replay := f.state(t); replay.Loan.Version != next.Loan.Version || len(replay.Tranches) != len(next.Tranches) {
+		t.Fatal("replayed signature changed the loan")
+	}
 	if err = f.u.Tick(ctx, f.loan); err != nil {
 		t.Fatal(err)
 	}
@@ -480,6 +500,7 @@ func TestBANK01SignedReplacementOfUnfundedLoan(t *testing.T) {
 			t.Fatal(p)
 		}
 	}
+	assertLimitLocked(100_000_000)
 	// Once money was disbursed this path cannot rewrite the financial agreement.
 	if _, err = f.r.ReopenUnfunded(ctx, f.app, servicing.SignedOffer{LoanID: &f.loan, OrgID: f.org, Amount: 50_000_000, Months: 12, Rate: 1800, Terms: terms}, now, "must-not-rewrite-funded-loan"); err != nil {
 		t.Fatal(err)

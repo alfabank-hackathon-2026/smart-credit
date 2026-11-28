@@ -21,8 +21,8 @@ func (r *Repository) GetDocumentAnalysis(ctx context.Context, params model.GetDo
  ) SELECT d.id,d.sha256,COALESCE(j.state,'not_analyzed'),COALESCE(j.revision,0),j.completed_at,
           COALESCE(j.error_code,''),j.report
  FROM allowed d LEFT JOIN current_document_analysis_jobs j
- ON j.application_document_id=d.id AND j.sha256=d.sha256 AND j.profile_version=$4 AND $5`,
-			params.ApplicationID, params.DocumentID, params.OrgID, documentanalysis.ProfileVersion, r.analysisMode == "on").Scan(
+ ON j.application_document_id=d.id AND j.sha256=d.sha256 AND j.profile_version=$5 AND $6`,
+			params.ApplicationID, params.DocumentID, params.OrgID, params.AllowPartnerIntake, documentanalysis.ProfileVersion, r.analysisMode == "on").Scan(
 			&result.DocumentID, &result.SHA256, &result.State, &result.Revision, &result.CompletedAt, &result.ErrorCode, &result.Report)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {

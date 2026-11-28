@@ -14,8 +14,12 @@ import (
 )
 
 const accessibleDocument = ` FROM application_documents d JOIN applications a ON a.id=d.application_id
- WHERE d.id=$2 AND d.application_id=$1 AND (($3::uuid<>'00000000-0000-0000-0000-000000000000' AND a.org_id=$3) OR ($3::uuid='00000000-0000-0000-0000-000000000000' AND a.submitted_at IS NOT NULL AND a.status<>'DRAFT'
- AND d.bank_transferred_sha256=d.sha256))`
+ WHERE d.id=$2 AND d.application_id=$1 AND (
+   ($3::uuid<>'00000000-0000-0000-0000-000000000000' AND a.org_id=$3)
+   OR ($3::uuid='00000000-0000-0000-0000-000000000000' AND d.bank_transferred_sha256=d.sha256
+       AND CASE WHEN EXISTS (SELECT 1 FROM partner_delivered_documents p WHERE p.application_id=a.id AND p.document_id=d.id)
+                THEN $4::boolean ELSE a.submitted_at IS NOT NULL AND a.status<>'DRAFT' END)
+ )`
 
 func (r *Repository) GetDocumentContent(ctx context.Context, params model.GetDocumentContentParams) (model.DocumentContent, error) {
 	var document model.DocumentContent
@@ -23,7 +27,7 @@ func (r *Repository) GetDocumentContent(ctx context.Context, params model.GetDoc
 	var size int64
 	err := r.readTransferredDocument(ctx, params, func() error {
 		return r.db.QueryRow(ctx, `SELECT d.file_name,d.storage_bucket,d.storage_key,d.size_bytes,d.sha256`+accessibleDocument,
-			params.ApplicationID, params.DocumentID, params.OrgID).Scan(&document.FileName, &bucket, &key, &size, &expectedHash)
+			params.ApplicationID, params.DocumentID, params.OrgID, params.AllowPartnerIntake).Scan(&document.FileName, &bucket, &key, &size, &expectedHash)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return model.DocumentContent{}, domain.ErrDocumentNotFound

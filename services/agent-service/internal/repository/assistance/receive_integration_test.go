@@ -28,7 +28,7 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/usecase/assistance/receive"
 )
 
-func database(t *testing.T) *pgxpool.Pool {
+func database(t *testing.T, historical ...bool) *pgxpool.Pool {
 	t.Helper()
 	dsn := os.Getenv("AGENT_TEST_DATABASE_URL")
 
@@ -62,6 +62,10 @@ func database(t *testing.T) *pgxpool.Pool {
 		t.Fatal(err)
 	}
 	for _, file := range files {
+		// Legacy programme tests exercise its original migrations before retirement.
+		if len(historical) > 0 && historical[0] && file.Name() >= "00007" {
+			continue
+		}
 		if !strings.HasSuffix(file.Name(), ".sql") {
 			continue
 		}

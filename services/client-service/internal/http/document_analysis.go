@@ -55,10 +55,13 @@ func (s *server) GetApplicationDocumentAnalysis(ctx context.Context, req generat
 }
 
 func (s *server) GetInternalApplicationDocumentAnalysis(ctx context.Context, req generated.GetInternalApplicationDocumentAnalysisRequestObject) (generated.GetInternalApplicationDocumentAnalysisResponseObject, error) {
-	if _, ok := middleware.Staff(ctx); !ok {
+	staff, ok := middleware.Staff(ctx)
+	if !ok {
 		return analysisProblem{domainerror.Problem(ctx, 401, "UNAUTHORIZED", "Нужна сессия сотрудника.")}, nil
 	}
-	a, p := s.readAnalysis(ctx, model.GetDocumentContentParams{ApplicationID: req.ApplicationId, DocumentID: req.DocumentId})
+	a, p := s.readAnalysis(ctx, model.GetDocumentContentParams{
+		ApplicationID: req.ApplicationId, DocumentID: req.DocumentId, AllowPartnerIntake: staff.Role == "ANALYST",
+	})
 	if p != nil {
 		return p, nil
 	}

@@ -21,6 +21,18 @@ import (
 	getcase "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/get"
 )
 
+type intakeDocument struct {
+	app uuid.UUID
+	doc common.DocumentMetadata
+}
+
+func (d intakeDocument) Document(_ context.Context, app, id uuid.UUID) (*common.DocumentMetadata, error) {
+	if app == d.app && id == d.doc.Id {
+		return &d.doc, nil
+	}
+	return nil, nil
+}
+
 func TestAnalysisRequiresMembershipAndCurrentSource(t *testing.T) {
 	app, doc := uuid.New(), uuid.New()
 	hash := strings.Repeat("a", 64)
@@ -29,6 +41,8 @@ func TestAnalysisRequiresMembershipAndCurrentSource(t *testing.T) {
 		upstream, want int
 	}{
 		{"ready", 200, 200},
+		{"intake analyst", 200, 200},
+		{"intake admin", 200, 403},
 		{"case without document", 200, 404},
 		{"replaced source", 200, 502},
 		{"wrong document", 200, 502},
@@ -66,6 +80,14 @@ func TestAnalysisRequiresMembershipAndCurrentSource(t *testing.T) {
 				return out, nil
 			})
 			h := New(reader, origin.URL, time.Second)
+			role := staffVerifier("ANALYST")
+			if tc.name == "intake analyst" || tc.name == "intake admin" {
+				intake := intakeDocument{app: app, doc: common.DocumentMetadata{Id: doc, Sha256: hash}}
+				h = New(nil, origin.URL, time.Second, intake)
+				if tc.name == "intake admin" {
+					role = "ADMIN"
+				}
+			}
 			endpoint := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				answer, err := h.HandleAnalysis(r.Context(), generated.GetCaseDocumentAnalysisRequestObject{ApplicationId: app, DocumentId: doc})
 				if err != nil {
@@ -83,8 +105,9 @@ func TestAnalysisRequiresMembershipAndCurrentSource(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "/analysis", nil)
 			req.Header.Set("Authorization", "Bearer staff")
 			rec := httptest.NewRecorder()
-			auth.RequireEmployee(staffVerifier{}, endpoint).ServeHTTP(rec, req)
-			if rec.Code != tc.want || (calls.Load() == 0) != (tc.name == "case without document") {
+			auth.RequireEmployee(role, endpoint).ServeHTTP(rec, req)
+			skipsUpstream := tc.name == "case without document" || tc.name == "intake admin"
+			if rec.Code != tc.want || (calls.Load() == 0) != skipsUpstream {
 				t.Fatalf("status %d, upstream calls %d", rec.Code, calls.Load())
 			}
 			if rec.Code == 200 && rec.Header().Get("Cache-Control") != "no-store" {

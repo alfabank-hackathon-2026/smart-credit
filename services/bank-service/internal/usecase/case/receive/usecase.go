@@ -18,6 +18,7 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assessment"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
+	partnerpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/partner"
 	loandomain "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/domain/loan"
 )
 
@@ -30,6 +31,7 @@ var ErrEventSkipped = errors.New("client event skipped")
 var innPattern = regexp.MustCompile(`^[0-9]{10}([0-9]{2})?$`)
 
 type Input struct {
+	PartnerAttribution        *partnerpb.Attribution
 	SubmissionChannel         string
 	AgentParticipation        string
 	CorrelationID             string
@@ -179,9 +181,13 @@ func parseApplicationSnapshots(event *eventspb.Event, input Input) (Input, error
 		if orgErr != nil || userErr != nil || productErr != nil || submitted.GetProductVersion() <= 0 {
 			return Input{}, fmt.Errorf("%w: identifiers", ErrInvalidEvent)
 		}
+		if err := validatePartnerAttribution(submitted.GetPartnerAttribution(), input.ApplicationID, event.GetOccurredAt().AsTime()); err != nil {
+			return Input{}, err
+		}
+		input.PartnerAttribution = submitted.GetPartnerAttribution()
 		input.AgentParticipation = agentParticipation(submitted.GetAssistanceContext())
 		switch {
-		case input.AgentParticipation != "":
+		case input.PartnerAttribution != nil || input.AgentParticipation != "":
 			input.SubmissionChannel = "AGENT"
 		case submitted.GetAssistanceContext() == nil && submitted.GetDirectSubmission():
 			input.SubmissionChannel = "DIRECT"
@@ -248,6 +254,21 @@ func parseApplicationSnapshots(event *eventspb.Event, input Input) (Input, error
 	}
 	input.AmountKopecks, input.TermMonths, input.PurposeTag = form.GetAmount().GetAmountKopecks(), form.GetTermMonths(), purpose
 	return input, nil
+}
+
+func validatePartnerAttribution(a *partnerpb.Attribution, application uuid.UUID, occurred time.Time) error {
+	if a == nil {
+		return nil
+	}
+	if a.GetApplicationId() != application.String() || a.GetChannel() != partnerpb.Attribution_AGENT || a.GetFixedAt() == nil || a.GetFixedAt().CheckValid() != nil || a.GetFixedAt().AsTime().IsZero() || a.GetFixedAt().AsTime().After(occurred) {
+		return fmt.Errorf("%w: partner attribution", ErrInvalidEvent)
+	}
+	for _, id := range []string{a.GetCaseId(), a.GetPartnerId(), a.GetOriginatingAgentId()} {
+		if _, err := nonzeroUUID(id); err != nil {
+			return fmt.Errorf("%w: partner attribution identifier", ErrInvalidEvent)
+		}
+	}
+	return nil
 }
 
 func agentParticipation(assistance *commonpb.AssistanceContext) string {

@@ -1,8 +1,7 @@
-import { useOutletContext } from "react-router-dom";
+import { Link, useOutletContext } from "react-router-dom";
 import { isMock } from "../../api/http";
 import { useAssistanceCases } from "../../assistance/useDemo";
 import { Layout } from "../../components/Layout";
-import { AgentCoinLedger, DemoAgentCoinLedger } from "./AgentCoinLedger";
 
 export function useDemoAgentCases() {
   return useOutletContext<ReturnType<typeof useAssistanceCases>>();
@@ -10,9 +9,13 @@ export function useDemoAgentCases() {
 
 function DemoAgentLayout() {
   const assistance = useAssistanceCases();
-  return <Layout accountAction={<DemoAgentCoinLedger {...assistance} />} outletContext={assistance} />;
+  return <Layout accountAction={<WalletLink />} outletContext={assistance} />;
+}
+
+function WalletLink() {
+  return <Link className="btn btn-secondary btn-sm" to="/agent/wallet">Кошелёк · ₽</Link>;
 }
 
 export function AgentLayout() {
-  return isMock ? <DemoAgentLayout /> : <Layout accountAction={<AgentCoinLedger />} />;
+  return isMock ? <DemoAgentLayout /> : <Layout accountAction={<WalletLink />} />;
 }

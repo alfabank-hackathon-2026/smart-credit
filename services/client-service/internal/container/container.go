@@ -9,6 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/partneridentity"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/partnerstream"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/config"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/consumer/agentevents"
@@ -39,6 +41,7 @@ import (
 	workflowhandler "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/workflow"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/infra/jwt"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/infra/postgres"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/origination"
 	applicationrepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/application"
 	assistancerepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/assistance"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/company"
@@ -74,6 +77,7 @@ import (
 )
 
 type Container struct {
+	Partner          *partnerstream.Worker
 	DB               *pgxpool.Pool
 	HTTPHandler      http.Handler
 	DocumentAnalysis *documentanalysis.Worker
@@ -87,6 +91,14 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 	serviceIdentity, err := jwt.NewServiceVerifier(cfg.AgentServiceJWT)
 	if err != nil {
 		return nil, fmt.Errorf("create agent service JWT verifier: %w", err)
+	}
+	signer, err := partneridentity.NewSigner(cfg.PartnerKeyPath, cfg.PartnerKeyID, "client-service", "agent-service", "partner-invitations")
+	if err != nil {
+		return nil, err
+	}
+	agency, err := partneridentity.NewVerifier(cfg.AgentServiceJWT.PublicKeyPath, cfg.AgentServiceJWT.KeyID, cfg.AgentServiceJWT.Issuer, "client-service", "linked-case-access")
+	if err != nil {
+		return nil, err
 	}
 	userIdentity := jwt.New(cfg.JWT)
 	db, err := postgres.New(ctx, cfg.Database)
@@ -137,7 +149,23 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 	if documentjobs.Enabled(cfg.DocumentAnalysisMode) {
 		analysisWorker = documentanalysis.New(db, documentStorage)
 	}
+	var partnerRoutes httpapi.PartnerRoutes
+	var partnerWorker *partnerstream.Worker
+	if signer != nil {
+		partnerService := origination.New(db, documentStorage, userIdentity, signer, agency, cfg.PartnerAgentURL).WithDocumentAnalysis(cfg.DocumentAnalysisMode)
+		partnerRoutes = partnerService
+		assistanceRepository.RequirePartnerOrigin()
+		partnerWorker, err = partnerstream.New(db, brokers, cfg.KafkaConsumerGroup+"-partner", []string{origination.OriginAgent, origination.IntakeBank}, partnerService.HandleEvent)
+		if err != nil {
+			agentEvents.Close()
+			bankEvents.Close()
+			outbox.Close()
+			db.Close()
+			return nil, err
+		}
+	}
 	return &Container{
+		Partner:          partnerWorker,
 		DocumentAnalysis: analysisWorker,
 		AgentEvents:      agentEvents,
 		DB:               db,
@@ -146,6 +174,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 		BankEvents:       bankEvents,
 		HTTPHandler: telemetry.HTTP(httpapi.New(httpapi.Params{
 			DB:                      db,
+			Partner:                 partnerRoutes,
 			Workflow:                workflowhandler.New(workflowcase.New(workflowRepository), serviceIdentity, userIdentity),
 			Loans:                   loanhandler.New(loanusecase.New(loanRepository), loanusecase.NewWriter(loanRepository)),
 			Assessment:              assessmenthandler.New(db, cfg.AssistantTarget, applicationRepository.GetHelp),
@@ -178,6 +207,9 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 }
 
 func (c *Container) Close() {
+	if c.Partner != nil {
+		c.Partner.Close()
+	}
 	if c.Outbox != nil {
 		c.Outbox.Close()
 	}

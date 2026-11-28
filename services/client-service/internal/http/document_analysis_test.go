@@ -29,6 +29,7 @@ func TestAnalysisHTTPReadsOnlyCurrentAuthorizedReport(t *testing.T) {
 	}{
 		{"client queued", "CLIENT", "/client", "queued", true, 200},
 		{"analyst ready", "ANALYST", "/internal/client", "ready", true, 200},
+		{"admin queued", "ADMIN", "/internal/client", "queued", true, 200},
 		{"disabled", "CLIENT", "/client", "not_analyzed", false, 404},
 		{"hidden while disabled", "CLIENT", "/client", "not_analyzed", false, 404},
 		{"missing terminal report", "CLIENT", "/client", "partial", true, 500},
@@ -39,6 +40,9 @@ func TestAnalysisHTTPReadsOnlyCurrentAuthorizedReport(t *testing.T) {
 			called := false
 			repo := analysisReaderFunc(func(_ context.Context, p model.GetDocumentContentParams) (model.DocumentAnalysis, error) {
 				called = true
+				if p.AllowPartnerIntake != (tc.role == "ANALYST") {
+					t.Fatal("incorrect partner intake permissions")
+				}
 				if p.ApplicationID != app || p.DocumentID != document || (tc.role == "CLIENT" && p.OrgID != org) || (tc.role == "ANALYST" && p.OrgID != uuid.Nil) {
 					t.Fatal("incorrect scope")
 				}

@@ -1,8 +1,12 @@
 package application
 
 import (
+	"context"
 	"math"
 	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
@@ -51,4 +55,17 @@ func buildPlan(c model.Company, p productSnapshotJSON, f *model.ApplicationForm,
 		}
 	}
 	return requirements.Build(requirements.Input{Company: profile.ToProto(c), Product: product, Form: form, Documents: documentMetadataProto(docs), ReferenceDate: *ref})
+}
+
+// Check sealed requirements even before the bank-to-client request event arrives.
+func collectionReadiness(ctx context.Context, db interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, app uuid.UUID,
+) (linked, pending bool, err error) {
+	err = db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM partner_applications WHERE application_id=$1),
+	 EXISTS(SELECT 1 FROM partner_collection_tasks WHERE application_id=$1 AND NOT answered)
+	 OR EXISTS(SELECT 1 FROM partner_applications p CROSS JOIN LATERAL unnest(p.direct_items) AS item(id)
+	      WHERE p.application_id=$1 AND NOT EXISTS(SELECT 1 FROM partner_collection_tasks t
+	        WHERE t.application_id=p.application_id AND t.requirement_id=item.id AND t.answered))`, app).Scan(&linked, &pending)
+	return linked, pending, err
 }

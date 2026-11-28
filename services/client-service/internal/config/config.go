@@ -15,6 +15,9 @@ import (
 )
 
 type Config struct {
+	PartnerAgentURL      string `env:"CLIENT_PARTNER_AGENT_URL" env-default:"http://127.0.0.1:8084" validate:"required,http_url"`
+	PartnerKeyPath       string `env:"CLIENT_PARTNER_JWT_PRIVATE_KEY_PATH"`
+	PartnerKeyID         string `env:"CLIENT_PARTNER_JWT_KEY_ID"`
 	S3                   storage.Config
 	AssistantTarget      string `env:"CLIENT_ASSISTANT_TARGET" env-default:""`
 	JWT                  JWTConfig

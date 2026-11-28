@@ -43,7 +43,8 @@ func RequireEmployee(verifier Verifier, next http.Handler) http.Handler {
 			domainerror.Write(w, r, domainerror.Forbidden("FORBIDDEN", errors.New("требуется роль ANALYST или ADMIN")))
 			return
 		}
-		ctx := withAccessToken(WithAnalystID(r.Context(), principal.UserID), authorization[1])
+		ctx := context.WithValue(r.Context(), employeeRoleContextKey{}, principal.Role)
+		ctx = withAccessToken(WithAnalystID(ctx, principal.UserID), authorization[1])
 		ctx = assistantauth.WithCheck(ctx, principal.UserID.String()+"/"+principal.Role, func(ctx context.Context) error {
 			checker, ok := verifier.(interface {
 				CheckCurrent(context.Context, string, jwt.Principal) error

@@ -65,9 +65,16 @@ type server struct {
 
 var _ generated.StrictServerInterface = (*server)(nil)
 
+type PartnerRoutes interface {
+	http.Handler
+	IsRoute(string) bool
+	WrapBorrowerCommands(http.Handler) http.Handler
+}
+
 type Params struct {
 	DocumentAnalysis        analysisReader
 	ShowDocumentAnalysis    bool
+	Partner                 PartnerRoutes
 	Workflow                *workflowhandler.Handler
 	Loans                   *loanhandler.Handler
 	Assessment              *assessmenthandler.Handler
@@ -139,6 +146,9 @@ func New(params Params) http.Handler {
 	if params.Assessment != nil {
 		clientHandler = params.Assessment.Wrap(handler)
 	}
+	if params.Partner != nil {
+		clientHandler = params.Partner.WrapBorrowerCommands(clientHandler)
+	}
 	protected := middleware.RequireClient(params.Verifier, middleware.ProfileJSON(clientHandler))
 	staffOnly := middleware.RequireStaff(params.Verifier, handler)
 	assistanceInternal := chi.NewRouter()
@@ -150,6 +160,10 @@ func New(params Params) http.Handler {
 		params.Workflow.RegisterInternal(assistanceInternal)
 	}
 	return domainerror.Trace(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if params.Partner != nil && params.Partner.IsRoute(r.URL.Path) {
+			params.Partner.ServeHTTP(w, r)
+			return
+		}
 		if r.URL.Path == "/healthz" || r.URL.Path == "/readyz" {
 			handler.ServeHTTP(w, r)
 			return

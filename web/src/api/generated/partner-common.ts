@@ -195,6 +195,8 @@ export interface components {
         };
         /** @description OPEN again on a subsequent bank request for correction. Versions increase for requests, permission changes and answers. */
         CollectionTask: {
+            /** @description The current representative may delegate this open item to the currently assigned agent. Sealed direct items remain private. */
+            can_delegate?: boolean;
             item: components["schemas"]["CollectionItemSpec"];
             /** Format: int64 */
             version: number;
@@ -246,6 +248,8 @@ export interface components {
             application_id: components["schemas"]["Id"];
             /** Format: int64 */
             dossier_version: number;
+            /** @description Allowed follow-up selectors frozen with the confirmed dossier. Older handoffs can omit this field. */
+            collection_options?: components["schemas"]["CollectionItemSpec"][];
             supplied_fields?: components["schemas"]["ApplicationFormPatch"];
             supplied_documents: components["schemas"]["DocumentMetadata"][];
             request_from_client: components["schemas"]["CollectionItemSpec"][];

@@ -38,6 +38,8 @@ const seedStaff = [
 const quickAccounts = [{ role: "Клиент", email: "client@smart-credit.test" }, ...seedStaff];
 const seedAccounts = [
   ...seedStaff,
+  { email: "colleague@smart-credit.test", who: "Коллега агента", outcome: "Приём переданного дела" },
+  { email: "other-agency@smart-credit.test", who: "Сотрудник другого агентства", outcome: "Портфель второй компании" },
   ...demoCompanies.map((c) => ({ email: c.email, who: c.name, outcome: "Кабинет компании" })),
 ];
 

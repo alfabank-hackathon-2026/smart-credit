@@ -21,6 +21,7 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
+	partnerpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/partner"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
@@ -89,6 +90,11 @@ func (r *Repository) Submit(ctx context.Context, params model.SubmitApplicationP
 	if snapshot.application.Status != statusDraft {
 		return model.Application{}, domain.ErrApplicationNotDraft
 	}
+	if _, pending, err := collectionReadiness(ctx, tx, params.ApplicationID); err != nil {
+		return model.Application{}, err
+	} else if pending {
+		return model.Application{}, domain.InvalidFields(domain.ErrInvalidApplication, "Сначала ответьте на запросы банка по переданной папке.")
+	}
 	if err := validateSubmitSnapshot(snapshot); err != nil {
 		return model.Application{}, err
 	}
@@ -142,6 +148,16 @@ func (r *Repository) Submit(ctx context.Context, params model.SubmitApplicationP
 			Form:                      formProto(*snapshot.application.Form),
 			Documents:                 documentMetadataProto(snapshot.documents),
 		}},
+	}
+	var attribution partnerpb.Attribution
+	var fixed time.Time
+	err = tx.QueryRow(ctx, `SELECT case_id::text,application_id::text,partner_id::text,originator_id::text,fixed_at FROM partner_applications WHERE application_id=$1`, params.ApplicationID).Scan(&attribution.CaseId, &attribution.ApplicationId, &attribution.PartnerId, &attribution.OriginatingAgentId, &fixed)
+	if err == nil {
+		attribution.Channel = partnerpb.Attribution_AGENT
+		attribution.FixedAt = timestamppb.New(fixed)
+		event.GetApplicationSubmitted().PartnerAttribution = &attribution
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return model.Application{}, err
 	}
 	var assessmentInput []byte
 	if err := tx.QueryRow(ctx, `SELECT assessment_input FROM applications WHERE id=$1`, params.ApplicationID).Scan(&assessmentInput); err != nil {
@@ -338,7 +354,7 @@ func formProto(value model.ApplicationForm) *commonpb.ApplicationForm {
 	return &commonpb.ApplicationForm{
 		Amount:             moneyProto(moneySnapshot{AmountKopecks: value.AmountKopecks, Currency: currencyRUB}),
 		PurposeDescription: value.PurposeDescription,
-		CreditRequest:      creditRequestProto(value.CreditRequest),
+		CreditRequest:      CreditRequestProto(value.CreditRequest),
 		TermMonths:         term, Purpose: commonpb.PurposeTag(commonpb.PurposeTag_value["PURPOSE_TAG_"+value.Purpose]),
 	}
 }

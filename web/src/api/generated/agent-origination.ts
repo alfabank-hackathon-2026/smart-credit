@@ -636,6 +636,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/backoffice/partner-intakes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List handed-off folders awaiting formal application submission */
+        get: operations["listBankPartnerIntakes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/backoffice/applications/{application_id}/partner-collection": {
         parameters: {
             query?: never;
@@ -684,6 +701,15 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        BankPartnerIntakeItem: {
+            application_id: components["schemas"]["Id"];
+            /** Format: int64 */
+            dossier_version: number;
+        };
+        BankPartnerIntakePage: {
+            items: components["schemas"]["BankPartnerIntakeItem"][];
+            next_cursor?: string;
+        };
         Problem: {
             /**
              * Format: uri-reference
@@ -1056,6 +1082,8 @@ export interface components {
         };
         /** @description OPEN again on a subsequent bank request for correction. Versions increase for requests, permission changes and answers. */
         CollectionTask: {
+            /** @description The current representative may delegate this open item to the currently assigned agent. Sealed direct items remain private. */
+            can_delegate?: boolean;
             item: components["schemas"]["CollectionItemSpec"];
             /** Format: int64 */
             version: number;
@@ -2153,6 +2181,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentCollectionTask"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listBankPartnerIntakes: {
+        parameters: {
+            query?: {
+                /** @description Непрозрачный курсор из предыдущего ответа. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Early intake folders visible to the analyst. */
+            200: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankPartnerIntakePage"];
                 };
             };
             default: components["responses"]["Error"];

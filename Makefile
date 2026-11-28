@@ -88,6 +88,10 @@ help:
 	@echo 'make docs-logs        Показать логи Swagger UI'
 	@echo 'make gateway-up       Запустить Gateway клиента/банка и Swagger UI'
 	@echo 'make demo-up          Запустить полный демо-стенд: web, API, Swagger и сиды'
+	@echo 'make demo-partner-up      Поднять стенд для передачи папки в банк'
+	@echo 'make demo-partner-check   Пройти передачу папки и проверку доступа через три шлюза'
+	@echo 'make demo-partner-loan    Оформить разовый кредит и платёж для APPLICATION_ID'
+	@echo 'make demo-partner-browser Проверить кабинеты трёх ролей в Chrome'
 	@echo 'make demo-servicing   Подготовить подписанные демодоговоры для показа'
 	@echo 'make demo-servicing-verify   Сверить договоры, остатки и стартовые состояния'
 	@echo 'make gateway-down     Остановить Gateway клиента/банка'
@@ -372,9 +376,9 @@ observability-config:
 observability-up:
 	docker compose --env-file $(ENV_FILE) -f deploy/docker-compose.yml $(OBSERVABILITY_COMPOSE) up -d $(OBSERVABILITY_SERVICES)
 
-.PHONY: demo-agent-identity demo-agent-up
+.PHONY: demo-agent-identity demo-agent-up demo-partner-up demo-partner-check demo-partner-loan demo-partner-commission demo-partner-browser
 .PHONY: demo-servicing demo-servicing-verify
-demo-up demo-agent-up: AGENT_COMPOSE := -f deploy/compose.agent-demo.yml
+demo-up demo-agent-up demo-partner-up: AGENT_COMPOSE := -f deploy/compose.agent-demo.yml
 demo-agent-identity:
 	@python3 -m scripts.demo_agent_identity "$(AGENT_DEMO_DIR)"
 
@@ -383,7 +387,7 @@ demo-agent-up: demo-agent-identity agent-db-up
 	@$(COMPOSE) exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d auth_db < services/agent-service/seeds/demo.sql
 	$(COMPOSE) up -d --build --wait agent-service
 
-demo-up: require-env demo-agent-identity
+demo-up demo-partner-up: require-env demo-agent-identity
 	$(if $(filter 1,$(WITH_OBSERVABILITY)),@$(MAKE) observability-up)
 	@$(MAKE) infra-up
 	@$(MAKE) client-up
@@ -396,8 +400,20 @@ demo-up: require-env demo-agent-identity
 	@$(MAKE) bank-demo-seed
 	@$(MAKE) gateway-up
 	@$(MAKE) web-up
-	@$(MAKE) demo-servicing
+	$(if $(filter demo-up,$@),@$(MAKE) demo-servicing)
 	@echo 'Swagger: http://localhost:$(SWAGGER_PORT)'
+
+demo-partner-check: require-env
+	@AUTH_DEV_AGENT_PASSWORD="$${AUTH_DEV_AGENT_PASSWORD:-$$(cat "$(AGENT_DEMO_DIR)/password")}" python3 -m scripts.partner_origination_journey
+
+demo-partner-commission: require-env
+	@AUTH_DEV_AGENT_PASSWORD="$${AUTH_DEV_AGENT_PASSWORD:-$$(cat "$(AGENT_DEMO_DIR)/password")}" python3 -m scripts.partner_commission_journey
+
+demo-partner-loan: require-env
+	@python3 -m scripts.partner_loan_journey "$${APPLICATION_ID:?Set APPLICATION_ID to the confirmed mixed application}" --state-dir .data/partner-loan-check
+
+demo-partner-browser: require-env
+	@AUTH_DEV_AGENT_PASSWORD="$${AUTH_DEV_AGENT_PASSWORD:-$$(cat "$(AGENT_DEMO_DIR)/password")}" E2E_PARTNER_LIVE=1 npm --prefix web run e2e -- --project=api live-partner-origination.spec.ts
 
 demo-servicing: require-env
 	@AUTH_DEV_SERVICING_PROFILES=1 go run ./services/auth/cmd/dev-seed
@@ -414,6 +430,9 @@ infra-up: require-env
 	$(COMPOSE) exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic bank.events --partitions 1 --replication-factor 1
 	$(COMPOSE) exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic client.assistance.events --partitions 1 --replication-factor 1
 	$(COMPOSE) exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic agent.events --partitions 1 --replication-factor 1
+	@for topic in partner.origination.agent partner.origination.client partner.intake.bank partner.intake.client partner.settlements.bank partner.settlements.agent; do \
+		$(COMPOSE) exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic $$topic --partitions 1 --replication-factor 1 || exit 1; \
+	done
 
 infra-down: require-env
 	$(COMPOSE) down

@@ -28,10 +28,10 @@ func (f caseReaderFunc) Execute(ctx context.Context, in getcase.Input) (getcase.
 	return f(ctx, in)
 }
 
-type staffVerifier struct{}
+type staffVerifier string
 
-func (staffVerifier) Verify(context.Context, string) (jwt.Principal, error) {
-	return jwt.Principal{UserID: uuid.New(), Role: "ANALYST"}, nil
+func (role staffVerifier) Verify(context.Context, string) (jwt.Principal, error) {
+	return jwt.Principal{UserID: uuid.New(), Role: string(role)}, nil
 }
 
 func TestBankPDFRequiresCaseAndDocumentAndPreservesOriginal(t *testing.T) {
@@ -81,7 +81,7 @@ func TestBankPDFRequiresCaseAndDocumentAndPreservesOriginal(t *testing.T) {
 			request := httptest.NewRequest("GET", "/content"+query, nil)
 			request.Header.Set("Authorization", "Bearer staff")
 			recorder := httptest.NewRecorder()
-			auth.RequireEmployee(staffVerifier{}, documentdelivery.Preference(endpoint)).ServeHTTP(recorder, request)
+			auth.RequireEmployee(staffVerifier("ANALYST"), documentdelivery.Preference(endpoint)).ServeHTTP(recorder, request)
 			if scenario == "missing document" || scenario == "missing case" {
 				if failure == nil || upstreamCalls.Load() != 0 {
 					t.Fatal("document read without case membership")
