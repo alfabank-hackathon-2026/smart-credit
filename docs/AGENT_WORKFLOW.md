@@ -195,4 +195,4 @@ ledger запрещает UPDATE/DELETE. Баланс `/agent/coins` — сум�
 - [README auth](../services/auth/README.md) — AGENT JWT и сессии.
 - [README client-service](../services/client-service/README.md) — клиентский контур и хранение документов.
 - [Контракты](../api/README.md), [Protobuf](../proto/assistance/assistance.proto).
-- [Журнал интеграции и приёмка](AGENT_ASSIGNMENT_INTEGRATION_PLAN.md).
+- [Сценарии проверки сопровождения](TEST_SCENARIOS.md#8-агент-согласие-доступ-и-документы).

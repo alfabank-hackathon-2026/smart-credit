@@ -186,11 +186,10 @@ protobuf-события, идемпотентность, tenant isolation и п�
 публичные снимки банка, принятие оферты, права доступа к скачиванию документов
 и чтение исходных файлов.
 
-CI `.github/workflows/client.yml` выполняет `make client-test` при push и PR
-с изменениями client-service или его зависимостей, а также по ручному запуску.
-Для каждого задания поднимается отдельная PostgreSQL 16.15 и задаётся
-`CLIENT_TEST_DATABASE_URL`. Все существующие тесты client-service запускаются
-с `-race -count=1 -timeout=5m`, затем выполняются lint и проверка Compose.
+Проверки client-service входят в локальный `make all-test`
+([runner](../../scripts/all_test.py)): отдельные PostgreSQL/Kafka, `go test -race`,
+линтеры, генерация контрактов и Docker smoke. Отдельный GitHub workflow
+client-service удалён; на `main` работает workflow развёртывания.
 
 ### Цели финансирования
 

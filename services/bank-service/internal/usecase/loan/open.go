@@ -21,6 +21,7 @@ type OpeningRepository interface {
 	LoadSigned(context.Context, uuid.UUID) (SignedOffer, error)
 	Securities(context.Context, uuid.UUID) ([]domain.Security, error)
 	Create(context.Context, *domain.State, string) error
+	ReopenUnfunded(context.Context, uuid.UUID, SignedOffer, time.Time, string) (uuid.UUID, error)
 }
 
 // OpenSigned participates in the surrounding contract-signing transaction.
@@ -30,7 +31,7 @@ func OpenSigned(ctx context.Context, r OpeningRepository, app uuid.UUID, now tim
 		return uuid.Nil, e
 	}
 	if offer.LoanID != nil {
-		return *offer.LoanID, nil
+		return r.ReopenUnfunded(ctx, app, offer, now, correlation)
 	}
 	s, e := domain.New(app, offer.OrgID, offer.Borrower, offer.Amount, offer.Months, offer.Rate, offer.Terms, now)
 	if e != nil {

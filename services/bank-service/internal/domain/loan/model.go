@@ -2,10 +2,12 @@ package loan
 
 import (
 	"fmt"
-	"math/big"
+	"reflect"
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/creditcalc"
 )
 
 const (
@@ -46,14 +48,13 @@ func DailyInterest(principal int64, rate int) (int64, error) {
 	if principal < 0 || principal > MaxMoney || rate < 0 || int64(rate) > 2147483647 {
 		return 0, Invalid("INVALID_AMOUNT", "Некорректный остаток или ставка")
 	}
-	n := new(big.Int).Mul(big.NewInt(principal), big.NewInt(int64(rate)))
-	n.Add(n, big.NewInt(1825000))
-	n.Quo(n, big.NewInt(3650000))
-	if !n.IsInt64() || n.Int64() > MaxMoney {
+	v, err := creditcalc.DailyInterest(principal, rate)
+	if err != nil {
 		return 0, Invalid("AMOUNT_OVERFLOW", "Переполнение процентов")
 	}
-	return n.Int64(), nil
+	return v, nil
 }
+
 func Day(t time.Time) string { return t.UTC().Format(DateLayout) }
 func ParseDay(s string) (time.Time, error) {
 	t, e := time.Parse(DateLayout, s)
@@ -64,14 +65,7 @@ func ParseDay(s string) (time.Time, error) {
 }
 
 func MonthDate(open time.Time, months int) time.Time {
-	y, m, _ := open.Date()
-	first := time.Date(y, m+time.Month(months), 1, 0, 0, 0, 0, time.UTC)
-	last := first.AddDate(0, 1, -1).Day()
-	d := open.Day()
-	if d > last {
-		d = last
-	}
-	return first.AddDate(0, 0, d-1)
+	return creditcalc.MonthDate(open, months)
 }
 
 type SecurityRequirement struct {
@@ -91,6 +85,10 @@ type Security struct {
 	PublicReason *string     `json:"public_reason,omitempty"`
 }
 type Terms struct {
+	ScheduleDate    string               `json:"schedule_date,omitempty"`
+	PaymentLimit    *int64               `json:"payment_limit_kopecks,omitempty"`
+	PaymentSchedule []creditcalc.Payment `json:"payment_schedule,omitempty"`
+
 	Mode                 string                `json:"financing_mode"`
 	Deadline             *string               `json:"drawdown_deadline,omitempty"`
 	Method               string                `json:"repayment_method"`
@@ -200,16 +198,34 @@ func New(application, org uuid.UUID, borrower string, amount int64, months, rate
 	if e := terms.Validate(now, months); e != nil {
 		return nil, e
 	}
+	anchor := now
+	if terms.ScheduleDate != "" {
+		var err error
+		anchor, err = ParseDay(terms.ScheduleDate)
+		if err != nil {
+			return nil, err
+		}
+		if terms.Mode != ModeSingle || now.Before(anchor) || !now.Before(MonthDate(anchor, 1)) {
+			return nil, Invalid("SCHEDULE_REOFFER_REQUIRED", "Нужны новый график и согласие клиента")
+		}
+		schedule, err := creditcalc.BuildSchedule(creditcalc.Terms{AmountKopecks: amount, TermMonths: months, RateBPS: rate}, anchor)
+		if err != nil || !reflect.DeepEqual(schedule.Payments, terms.PaymentSchedule) {
+			return nil, Invalid("INVALID_TERMS", "График не соответствует условиям")
+		}
+		if terms.PaymentLimit != nil && schedule.PaymentKopecks > *terms.PaymentLimit {
+			return nil, Invalid("PREFERRED_PAYMENT_EXCEEDED", "Платёж превышает максимум клиента")
+		}
+	}
 	s := &State{Loan: Loan{
 		ID: uuid.New(), ApplicationID: application, OrgID: org, BorrowerName: borrower, Status: StatusActive, Terms: terms,
 		Limit: RUB(amount), Rate: rate, Available: RUB(amount),
 		TotalDisbursed: RUB(0), Principal: RUB(0), Interest: RUB(0),
 		OverduePrincipal: RUB(0), OverdueInterest: RUB(0),
 		Securities: []Security{}, OpenedAt: now.UTC(),
-		Maturity: Day(MonthDate(now, months)), AsOf: Day(now), Version: 1,
+		Maturity: Day(MonthDate(anchor, months)), AsOf: Day(now), Version: 1,
 	}, Schedule: []Schedule{}, Tranches: []Request{}, Repayments: []Request{}, Transactions: []Posting{}}
 	for m := 1; m <= months; m++ {
-		s.Schedule = append(s.Schedule, Schedule{ID: uuid.New(), Due: Day(MonthDate(now, m)), PrincipalDue: RUB(0), InterestDue: RUB(0), PrincipalPaid: RUB(0), InterestPaid: RUB(0), Status: StatusPlanned})
+		s.Schedule = append(s.Schedule, Schedule{ID: uuid.New(), Due: Day(MonthDate(anchor, m)), PrincipalDue: RUB(0), InterestDue: RUB(0), PrincipalPaid: RUB(0), InterestPaid: RUB(0), Status: StatusPlanned})
 	}
 	if terms.Mode == ModeSingle {
 		s.Tranches = append(s.Tranches, Request{ID: uuid.New(), LoanID: s.Loan.ID, Amount: RUB(amount), Status: StatusPending, RequestedAt: now.UTC()})

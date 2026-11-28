@@ -1,0 +1,21 @@
+from pathlib import Path
+import os,subprocess,secrets,socket,sys,json,uuid
+def port():
+ with socket.socket() as s:
+  s.bind(('127.0.0.1',0));return s.getsockname()[1]
+target=Path.cwd()
+assert target.name=='demo' and target.parent.name=='review-runtime-72f6854'
+c=dict(line.split('=',1) for line in Path('.env.example').read_text().splitlines() if line and not line.startswith('#') and '=' in line)
+c.update(COMPOSE_PROJECT_NAME='sc-jury-audit-'+uuid.uuid4().hex[:8],OLLAMA_URL='http://127.0.0.1:1')
+for k in c:
+ if k.endswith('_PORT'):c[k]=str(port())
+ if 'PASSWORD' in k and k not in ['AUTH_DEV_AGENT_PASSWORD'] and c[k]:c[k]=secrets.token_hex(20)
+for role in ['AUTH','CLIENT','BANK','AGENT']:
+ c[role+'_DATABASE_URL']=f"postgres://{role.lower()}_user:{c[role+'_DB_PASSWORD']}@127.0.0.1:{c['POSTGRES_PORT']}/{role.lower()}_db?sslmode=disable"
+Path('.env').write_text(''.join(k+'='+v+'\n' for k,v in c.items()));Path('.env').chmod(0o600)
+Path('review-ports.yml').write_text('services:\n'+''.join('  '+n+':\n    ports: !override ["127.0.0.1::8080"]\n' for n in ['auth','client-service','bank-service']))
+compose=['docker','compose','--env-file','.env','-p',c['COMPOSE_PROJECT_NAME'],'-f','deploy/docker-compose.yml','-f','deploy/compose.agent-demo.yml','-f','review-ports.yml']
+print('audit demo',c['COMPOSE_PROJECT_NAME'], 'web http://127.0.0.1:'+c['WEB_PORT'],flush=True)
+r=subprocess.run(['make','COMPOSE='+' '.join(compose),'demo-up'])
+if r.returncode:subprocess.run(compose+['down','-v','--remove-orphans'])
+sys.exit(r.returncode)

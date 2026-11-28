@@ -5,6 +5,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"google.golang.org/protobuf/proto"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/demodata"
 )
 
 func TestSeedScenarios(t *testing.T) {
@@ -23,6 +27,17 @@ func TestSeedScenarios(t *testing.T) {
 	}
 	if _, ok := catalog.Lookup("1234567809"); ok {
 		t.Fatal("unknown valid INN should not be synthesized")
+	}
+	template, ok := catalog.Lookup("9900000017")
+	if !ok {
+		t.Fatal("healthy servicing template is missing")
+	}
+	for _, p := range demodata.ServicingProfiles() {
+		scenario, ok := catalog.Lookup(p.INN)
+		if !ValidINN(p.INN) || !ok || !proto.Equal(scenario.Profile, template.Profile) ||
+			!proto.Equal(scenario.Credit, template.Credit) || scenario.ProfileError || scenario.CreditError {
+			t.Fatalf("servicing profile %s has invalid bureau data", p.ID)
+		}
 	}
 	zero, _ := catalog.Lookup("9876543210")
 	if zero.Credit.TotalDebt == nil || zero.Credit.OverdueCount_12M == nil || zero.Credit.MaxOverdueDays == nil ||

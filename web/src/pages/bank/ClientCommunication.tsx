@@ -1,22 +1,21 @@
 import type { BankCase } from "../../api/types";
 import { CompareBars, offerRows } from "../../components/Compare";
-import { clientCommunication } from "../../lib/clientCommunication";
+import type { clientCommunication } from "../../lib/clientCommunication";
 import { date, dateTime, money, months, rate } from "../../lib/format";
-import { clientStatusLabel, documentLabel, infoFieldLabel } from "../../lib/labels";
+import { documentLabel, infoFieldLabel } from "../../lib/labels";
 
 import { CreditTermsView } from "../client/CreditTerms";
 import { productName } from "../../lib/presentation";
 
-export function ClientCommunication({ kase }: { kase: BankCase }) {
-  const content = clientCommunication(kase);
-  const status = <p className="field-hint">Статус у клиента: <strong>{clientStatusLabel[content.status]}</strong></p>;
-
-  if (content.kind === "status") return status;
+export function ClientCommunication({ application, content }: {
+  application: BankCase["application"];
+  content: ReturnType<typeof clientCommunication>;
+}) {
+  if (content.kind === "status") return null;
 
   return (
     <section className="panel" id="bank-client-communication">
       <h2>Сообщение клиенту</h2>
-      {status}
       {content.kind === "request" && (
         <div className="sub" id="requirements" tabIndex={-1}>
           <h3>Запрос данных</h3>
@@ -44,8 +43,8 @@ export function ClientCommunication({ kase }: { kase: BankCase }) {
           <h3>{content.offer.kind === "COUNTER_OFFER" ? "Другие условия кредита" : "Предложение банка"}</h3>
           <p>{productName(content.offer.product_name)}: {money(content.offer.amount)} на {months(content.offer.term_months)} под {rate(content.offer.rate_bps)}.</p>
           <p className="field-hint">Предложение действует до {dateTime(content.offer.expires_at)}</p>
-          {(content.offer.kind === "COUNTER_OFFER" || kase.application.amount.amount_kopecks !== content.offer.amount.amount_kopecks || kase.application.term_months !== content.offer.term_months) && (
-            <CompareBars rows={offerRows(kase.application, content.offer)} />
+          {(content.offer.kind === "COUNTER_OFFER" || application.amount.amount_kopecks !== content.offer.amount.amount_kopecks || application.term_months !== content.offer.term_months) && (
+            <CompareBars rows={offerRows(application, content.offer)} />
           )}
           <CreditTermsView terms={content.offer.credit_terms} />
           {content.offer.explanation && <p>{content.offer.explanation}</p>}

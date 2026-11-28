@@ -1,0 +1,16 @@
+UTC 2026-11-28T09:05:14+00:00
+cwd /private/tmp/sc-review-codegen-72f6854
+HEAD 72f6854a125ab7389b3fcddd651ba613fdc3719a
+argv ['make', 'gen-openapi']
+GOTOOLCHAIN=go1.27.1 go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.8.0 -config api/codegen/common.yaml api/common.yaml
+GOTOOLCHAIN=go1.27.1 go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.8.0 -config api/codegen/auth.yaml api/auth.yaml
+GOTOOLCHAIN=go1.27.1 go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.8.0 -config api/codegen/client.yaml api/client.yaml
+GOTOOLCHAIN=go1.27.1 go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.8.0 -config api/codegen/bank.yaml api/bank.yaml
+GOTOOLCHAIN=go1.27.1 go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.8.0 -config api/codegen/client-credit.yaml api/client-credit.yaml
+GOTOOLCHAIN=go1.27.1 go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.8.0 -config api/codegen/bank-credit.yaml api/bank-credit.yaml
+GOTOOLCHAIN=go1.27.1 go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.8.0 -config api/codegen/assistance-common.yaml api/assistance-common.yaml
+GOTOOLCHAIN=go1.27.1 go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.8.0 -config api/codegen/agent.yaml api/agent.yaml
+GOTOOLCHAIN=go1.27.1 go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.8.0 -config api/codegen/client-assistance.yaml api/client-assistance.yaml
+GOTOOLCHAIN=go1.27.1 go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.8.0 -config api/codegen/client-assistance-internal.yaml api/client-assistance-internal.yaml
+GOTOOLCHAIN=go1.27.1 go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.8.0 -config api/codegen/assistance-workflow.yaml api/assistance-workflow.yaml
+END UTC 2026-11-28T09:05:23+00:00 | exit 0 | elapsed 8.67s

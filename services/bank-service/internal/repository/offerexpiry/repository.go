@@ -12,6 +12,7 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/events/publicstate"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
+	assessmentrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/assessment"
 )
 
 type Repository struct {
@@ -31,7 +32,19 @@ func (r *Repository) RunOnce(ctx context.Context) (bool, error) {
 		var version int64
 		var now time.Time
 		var traceparent, tracestate string
-		err := q.QueryRow(ctx, claimExpiredOfferQuery).Scan(&caseID, &version, &offerID, &now, &traceparent, &tracestate)
+		err := q.QueryRow(ctx, `SELECT c.id,c.version,o.id,clock_timestamp() FROM cases c JOIN offers o ON o.case_id=c.id
+ WHERE c.status='OFFER_ACCEPTED' AND c.loan_id IS NULL AND o.status='ACCEPTED'
+ AND o.credit_terms->>'schedule_date' IS NOT NULL
+ AND o.credit_terms->'payment_schedule'->0->>'due_date' <= to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD')
+ ORDER BY c.id LIMIT 1 FOR UPDATE OF c SKIP LOCKED`).Scan(&caseID, &version, &offerID, &now)
+		if err == nil {
+			expired = true
+			return assessmentrepository.RequireScheduleReview(ctx, q, caseID, offerID, version, now)
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		err = q.QueryRow(ctx, claimExpiredOfferQuery).Scan(&caseID, &version, &offerID, &now, &traceparent, &tracestate)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}

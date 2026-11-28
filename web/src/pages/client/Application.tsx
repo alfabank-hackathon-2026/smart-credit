@@ -9,7 +9,7 @@ import { CompareBars, offerRows } from "../../components/Compare";
 import { HelpPanel, clientModes } from "../../components/HelpPanel";
 import { ClientPipeline } from "../../components/Pipeline";
 import { Select, Badge, Dl, ErrorNote, Field, Loading, useAction, useNow, useTitle } from "../../components/ui";
-import { date, dateTime, money, moneyShort, monthlyPayment, months, rate, rub, timeLeft, moneyInputIssueMessage, type MoneyInputIssue } from "../../lib/format";
+import { date, dateTime, money, moneyShort, months, rate, rub, timeLeft, moneyInputIssueMessage, type MoneyInputIssue } from "../../lib/format";
 import { financialBasisLabel, vatStatusLabel, clientStatusLabel, clientStatusTone, documentLabel, infoFieldLabel, legalFormLabel, purposeLabel, purposeOrder, taxRegimeLabel } from "../../lib/labels";
 import { CANCEL_REASON_MAX, PURPOSE_DESCRIPTION_MAX, isBoundedText, latestDocuments, limitCodePoints, validateInfoValue, validatePurposeDescription } from "../../lib/applicationValidation";
 import { usePolling, useIntent } from "../../lib/util";
@@ -114,6 +114,8 @@ function ApplicationDetails({ id }: { id: string }) {
   const isDraft = app.status === "DRAFT";
   const amount = app.form?.amount;
   const issued = app.status === "FORMALIZING" || app.status === "DISBURSED" ? (app.offer ?? recallOffer(app.id)) : null;
+  const hasCreditLine = (app.offer ?? issued)?.credit_terms?.financing_mode === "NON_REVOLVING_LINE";
+  const lineOpened = hasCreditLine && !!app.loan_id;
   return (
     <div className="application-page" id={isDraft ? undefined : "help-target-application"}>
       <Link to="/cabinet" className="back">
@@ -131,10 +133,10 @@ function ApplicationDetails({ id }: { id: string }) {
             </p>
           )}
         </div>
-        <Badge tone={clientStatusTone[app.status]}>{clientStatusLabel[app.status]}</Badge>
+        <Badge tone={clientStatusTone[app.status]}>{lineOpened ? "Линия открыта" : clientStatusLabel[app.status]}</Badge>
       </header>
 
-      {!isDraft && <ClientPipeline status={app.status} waiting={waiting} />}
+      {!isDraft && <ClientPipeline status={app.status} waiting={waiting} creditLine={hasCreditLine} lineOpened={lineOpened} />}
       <ErrorNote error={error} onRetry={load} />
       {app.status === "DISBURSED" && !app.loan_id && <p role="status">Ожидаем синхронизацию данных обслуживания кредита.</p>}
       {!!app.securities?.length && <section className="panel"><h2>Проверка обеспечения</h2><SecuritiesView securities={app.securities} /></section>}
@@ -147,10 +149,13 @@ function ApplicationDetails({ id }: { id: string }) {
         <>
           <section className="next panel">
             <div aria-live="polite">
-              <h2>{systemMessage(app.stage_label)}</h2>
-              {!app.pending_action && app.next_action && <p className="next-action">{systemMessage(app.next_action)}</p>}
+              <h2>{lineOpened ? "Кредитная линия открыта" : systemMessage(app.stage_label)}</h2>
+              {lineOpened && <p className="next-action">Доступный лимит, история траншей и график платежей — в карточке линии.</p>}
+              {!lineOpened && !app.pending_action && app.next_action && <p className="next-action">{systemMessage(app.next_action)}</p>}
             </div>
-            {app.loan_id && <p className="form-actions"><Link className="btn btn-primary" to={`/cabinet/loans/${app.loan_id}`}>Перейти к обслуживанию кредита</Link></p>}
+            {app.loan_id && <p className="form-actions"><Link className="btn btn-primary" to={`/cabinet/loans/${app.loan_id}${hasCreditLine ? "#tranches" : ""}`}>
+              {hasCreditLine ? "Перейти к траншам" : "Перейти к обслуживанию кредита"}
+            </Link></p>}
             <NextStep app={app} product={product} reload={load} onChange={apply} />
           </section>
           <ApplicationAssistanceLink applicationId={app.id} />
@@ -647,8 +652,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
         )}
         {formReady && product?.indicative_rate_bps !== undefined && (
           <p className="estimate">
-            Примерный платёж — <strong>{money(monthlyPayment(rub(form.amount!), form.term!, product.indicative_rate_bps))}</strong> в месяц при ставке{" "}
-            {rate(product.indicative_rate_bps)} годовых.
+            Ориентировочная ставка — {rate(product.indicative_rate_bps)} годовых. Дифференцированный график и максимальный платёж банк рассчитает после проверки.
           </p>
         )}
         <HintsPanel
@@ -670,19 +674,24 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
 
       <details className="draft-disclosure" open={companyInitiallyOpen}>
         <summary>Данные компании</summary>
-        <CompanySnapshot company={app.company} />
-        <p className="field-hint">
-          Если вы изменили <Link to="/cabinet/company">профиль компании</Link>, обновите данные в черновике.
-        </p>
-        {app.allowed_actions.includes("EDIT_DRAFT") && (
-          <div className="form-actions">
-            <button type="button" className="btn btn-secondary btn-sm" disabled={companyUpdate.busy || submit.busy} onClick={() => void updateCompany()}>
-              {companyUpdate.busy ? "Обновляем…" : "Обновить данные из профиля"}
-            </button>
-            {companyUpdated && <span className="field-hint" role="status">Данные компании обновлены.</span>}
+        <div className="draft-company">
+          <CompanySnapshot company={app.company} layout="cards" />
+          <div className="draft-company-footer">
+            <p className="field-hint">
+              Если вы изменили <Link to="/cabinet/company">профиль компании</Link>, обновите данные в черновике.
+            </p>
+            {app.allowed_actions.includes("EDIT_DRAFT") && (
+              <button type="button" className="btn draft-company-refresh" disabled={companyUpdate.busy || submit.busy} onClick={() => void updateCompany()}>
+                <CompanySnapshotIcon icon="refresh" />
+                {companyUpdate.busy ? "Обновляем…" : "Обновить данные из профиля"}
+              </button>
+            )}
           </div>
-        )}
-        <ErrorNote error={companyUpdate.error} />
+          {app.allowed_actions.includes("EDIT_DRAFT") && companyUpdated && (
+            <p className="field-hint draft-company-status" role="status">Данные компании обновлены.</p>
+          )}
+          <ErrorNote error={companyUpdate.error} />
+        </div>
       </details>
 
       <fieldset className="draft-step">
@@ -826,25 +835,82 @@ function DraftToolbar({ canDelete, saveState, savedAt, saveError, onRetry, onDis
   );
 }
 
-function CompanySnapshot({ company }: { company: CompanyProfile }) {
+type CompanySnapshotField = [label: string, value: string | undefined];
+
+function CompanySnapshot({ company, layout }: { company: CompanyProfile; layout?: "cards" }) {
+  const fields = {
+    name: ["Компания", company.name],
+    legalForm: company.legal_form ? ["Форма", legalFormLabel[company.legal_form]] : undefined,
+    inn: ["ИНН", company.inn],
+    taxes: company.tax_periods?.length ? ["Налоговые периоды", company.tax_periods.map(period =>
+      `${date(period.from)} — ${period.to ? date(period.to) : "по настоящее время"} · ${period.regimes.map(r => taxRegimeLabel[r]).join(", ")} · НДС: ${vatStatusLabel[period.vat_status]}`).join(" / ")] : undefined,
+    financialPeriod: company.financial_period ? ["Отчётный период", `${date(company.financial_period.from)} — ${date(company.financial_period.to)}`] : undefined,
+    financialBasis: company.financial_basis ? ["Основание финансовых данных", financialBasisLabel[company.financial_basis]] : undefined,
+    obligationsDate: company.obligations_as_of ? ["Обязательства на дату", date(company.obligations_as_of)] : undefined,
+    okved: ["Код деятельности (ОКВЭД)", company.okved],
+    registered: ["Зарегистрирована", date(company.registered_at)],
+    revenue: ["Выручка за 12 мес.", money(company.revenue_12m)],
+    profit: ["Прибыль за 12 мес.", money(company.profit_12m)],
+    obligations: ["Кредиты и займы", money(company.obligations)],
+  } satisfies Record<string, CompanySnapshotField | undefined>;
+
+  if (layout === "cards") {
+    return (
+      <div className="company-snapshot-cards">
+        <dl className="draft-company-grid">
+          <CompanySnapshotCard field={fields.name} detail={fields.legalForm} icon="company" />
+          <CompanySnapshotCard field={fields.inn} detail={fields.okved} icon="document" />
+          {fields.taxes && <CompanySnapshotCard field={fields.taxes} icon="calendar" compact />}
+          {fields.financialPeriod && <CompanySnapshotCard field={fields.financialPeriod} icon="calendar" />}
+          {fields.financialBasis && <CompanySnapshotCard field={fields.financialBasis} icon="database" />}
+          {fields.obligationsDate && <CompanySnapshotCard field={fields.obligationsDate} icon="calendarCheck" />}
+        </dl>
+        <dl className="draft-company-grid draft-company-metrics">
+          <CompanySnapshotCard field={fields.registered} icon="flag" />
+          <CompanySnapshotCard field={fields.revenue} icon="chart" />
+          <CompanySnapshotCard field={fields.profit} icon="database" />
+          <CompanySnapshotCard field={fields.obligations} icon="bank" />
+        </dl>
+      </div>
+    );
+  }
+
+  return <Dl items={Object.values(fields).filter(field => field !== undefined)} />;
+}
+
+const companySnapshotIconPaths = {
+  company: "M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 12h7m4 0h7M5 7h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Zm5 4h4v2a2 2 0 0 1-4 0v-2Z",
+  document: "M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6Zm0 0v6h6M8 13h8m-8 4h5",
+  calendar: "M7 2v5m10-5v5M3 10h18M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z",
+  calendarCheck: "M7 2v5m10-5v5M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm4 9 2 2 4-4",
+  database: "M21 5c0 1.7-4 3-9 3S3 6.7 3 5s4-3 9-3 9 1.3 9 3ZM3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5M3 12c0 1.7 4 3 9 3s9-1.3 9-3",
+  flag: "M5 21V3m0 1c7-4 7 4 14 0v10c-7 4-7-4-14 0",
+  chart: "M3 20h3v-6H3Zm7 0h3V9h-3Zm7 0h3V4h-3Z",
+  bank: "M3 9h18L12 3 3 9Zm2 12V9m5 12V9m4 12V9m5 12V9M3 21h18",
+  refresh: "M20 4v5h-5M4 20v-5h5M4.5 9A8 8 0 0 1 18 6l2 3M4 15l2 3a8 8 0 0 0 13.5-3",
+};
+
+function CompanySnapshotIcon({ icon }: { icon: keyof typeof companySnapshotIconPaths }) {
   return (
-    <Dl
-      items={[
-        ["Компания", company.name],
-        ...(company.legal_form ? ([["Форма", legalFormLabel[company.legal_form]]] as [string, string][]) : []),
-        ["ИНН", company.inn],
-        ...(company.tax_periods?.length ? [["Налоговые периоды", company.tax_periods.map(period =>
-          `${date(period.from)} — ${period.to ? date(period.to) : "по настоящее время"} · ${period.regimes.map(r => taxRegimeLabel[r]).join(", ")} · НДС: ${vatStatusLabel[period.vat_status]}`).join(" / ")]] as [string, string][] : []),
-        ...(company.financial_period ? [["Отчётный период", `${date(company.financial_period.from)} — ${date(company.financial_period.to)}`]] as [string, string][] : []),
-        ...(company.financial_basis ? [["Основание финансовых данных", financialBasisLabel[company.financial_basis]]] as [string, string][] : []),
-        ...(company.obligations_as_of ? [["Обязательства на дату", date(company.obligations_as_of)]] as [string, string][] : []),
-        ["Код деятельности (ОКВЭД)", company.okved],
-        ["Зарегистрирована", date(company.registered_at)],
-        ["Выручка за 12 мес.", money(company.revenue_12m)],
-        ["Прибыль за 12 мес.", money(company.profit_12m)],
-        ["Кредиты и займы", money(company.obligations)],
-      ]}
-    />
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d={companySnapshotIconPaths[icon]} />
+    </svg>
+  );
+}
+
+function CompanySnapshotCard({ field: [label, value], detail, icon, compact }: {
+  field: CompanySnapshotField;
+  detail?: CompanySnapshotField;
+  icon: keyof typeof companySnapshotIconPaths;
+  compact?: boolean;
+}) {
+  return (
+    <div className="draft-company-card">
+      <dt><span className="draft-company-icon"><CompanySnapshotIcon icon={icon} /></span>{label}</dt>
+      <dd className={compact ? "draft-company-value-compact" : undefined}>{value}</dd>
+      {detail && <dd className="draft-company-detail">{detail[0]} <strong>{detail[1]}</strong></dd>}
+    </div>
   );
 }
 
@@ -1113,8 +1179,9 @@ function OfferView({ app, offer, reload }: { app: ClientApplication; offer: Offe
   const [confirmDecline, setConfirmDecline] = useState(false);
   const [simulated, setSimulated] = useState(false);
   const expired = Date.parse(offer.expires_at) <= now;
-  const canAccept = !expired && app.allowed_actions.includes("ACCEPT_OFFER");
-  const canSign = app.allowed_actions.includes("SIGN");
+  const scheduleExpired = !!offer.credit_terms?.payment_schedule?.[0] && Date.parse(offer.credit_terms.payment_schedule[0].due_date + "T00:00:00Z") <= now;
+  const canAccept = !expired && !scheduleExpired && app.allowed_actions.includes("ACCEPT_OFFER");
+  const canSign = !scheduleExpired && app.allowed_actions.includes("SIGN");
   const accepted = !canAccept && canSign;
   const counter = offer.kind === "COUNTER_OFFER";
   const differentProduct = offer.product_id !== app.product_id;
@@ -1153,7 +1220,6 @@ function OfferView({ app, offer, reload }: { app: ClientApplication; offer: Offe
         </div>
         <Dl
           items={[
-            ...(!offer.credit_terms ? [["Предварительный платёж в месяц", `≈ ${money(monthlyPayment(offer.amount, offer.term_months, offer.rate_bps))}`] as [string, string]] : []),
             ...(app.status !== "OFFER_AVAILABLE" ? [] : ([["Предложение действует", `до ${dateTime(offer.expires_at)}, ${timeLeft(offer.expires_at)}`]] as [string, string][])),
           ]}
         />
@@ -1163,6 +1229,7 @@ function OfferView({ app, offer, reload }: { app: ClientApplication; offer: Offe
       )}
       <CreditTermsView terms={offer.credit_terms} />
       {offer.explanation && <p className="offer-explanation">{offer.explanation}</p>}
+      {scheduleExpired && <p className="note note-attention">Даты графика устарели. Банк пересчитает условия и направит новое предложение для вашего согласия.</p>}
       {expired && app.status === "OFFER_AVAILABLE" && <p className="note note-attention">Срок предложения истёк.</p>}
       {canAccept && !isMock && (!offer.credit_terms || offer.credit_terms.financing_mode === "SINGLE") && (
         <PurchaseGuidance key={offer.id + ":" + app.version} applicationId={app.id} version={app.version} offer_id={offer.id} />
@@ -1195,7 +1262,9 @@ function OfferView({ app, offer, reload }: { app: ClientApplication; offer: Offe
         <div className="sign">
           <h3>Подписание договора</h3>
           <p>
-            Проверьте сумму, срок и ставку предложения перед подтверждением. После подписания заявка перейдёт к выдаче.
+            {offer.credit_terms?.financing_mode === "NON_REVOLVING_LINE"
+              ? "Проверьте лимит линии, срок выборки и ставку. После открытия линии вы сможете запрашивать транши отдельно."
+              : "Проверьте сумму, срок и ставку предложения перед подтверждением. После подписания заявка перейдёт к выдаче."}
           </p>
           <label className="check">
             <input type="checkbox" checked={simulated} onChange={(e) => setSimulated(e.target.checked)} />
@@ -1274,7 +1343,7 @@ function Summary({ app }: { app: ClientApplication }) {
           ["Создана", dateTime(app.created_at)],
         ]}
       />
-      <CompanySnapshot company={app.company} />
+      <CompanySnapshot company={app.company} layout={app.status === "UNDER_REVIEW" ? "cards" : undefined} />
     </details>
   );
 }

@@ -1,0 +1,3 @@
+Start 2026-11-28T09:02:28.143457+00:00 cwd /private/tmp/smart-web-review.HKye8y/web command node review-preview.mjs 
+Chrome 158.0.8127.38 {"violations":[{"directive":"frame-src","blocked":"blob"}],"frameHasSource":true}
+Finish 2026-11-28T09:02:33.327615+00:00 exit 0 elapsed_seconds 5.18

@@ -53,6 +53,56 @@ test("an application disappears when a refresh reports loss of access", async ({
   await expect(page.locator("h1")).toHaveCount(0);
 });
 
+test.describe("offer terms in a western time zone", () => {
+  test.use({ timezoneId: "America/Los_Angeles" });
+
+  test("the counter-offer retains kopecks and its drawdown date through signing", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-11-28T12:00:00Z"));
+    const app = fixture("application-needs-info") as ClientApplication;
+    app.status = "OFFER_AVAILABLE";
+    app.allowed_actions = ["ACCEPT_OFFER"];
+    app.form!.amount = { amount_kopecks: 125000050, currency: "RUB" };
+    const offer = app.offer = {
+      id: "40000000-0000-4000-8000-000000000021", kind: "COUNTER_OFFER", product_id: app.product_id,
+      product_version: 1, product_name: product.name, amount: { amount_kopecks: 125000049, currency: "RUB" },
+      term_months: app.form!.term_months, rate_bps: 1800, expires_at: "2026-12-01T00:00:00Z", explanation: "",
+      credit_terms: { financing_mode: "NON_REVOLVING_LINE", drawdown_deadline: "2027-11-28",
+        repayment_method: "DIFFERENTIATED", interest_day_count: "ACT_365_FIXED", security_requirements: [] },
+    };
+    await serveApplication(page, app, { schema_version: 1, preferences: {} });
+    const offerPanel = page.locator("#offer");
+    await expect(offerPanel.locator(".offer-main .amount")).toHaveText("1 250 000,49 ₽");
+    await expect(offerPanel.getByText("запрошено 1 250 000,5 ₽, предложено 1 250 000,49 ₽")).toBeAttached();
+    await expect(offerPanel.getByText("меньше", { exact: true })).toBeVisible();
+    await expect(offerPanel.getByText(/28 ноября 2027/)).toBeVisible();
+
+    const endpoint = `/api/client/applications/${app.id}`;
+    await page.route(url => url.pathname === endpoint + "/offer/accept", route => {
+      expect(route.request().postDataJSON()).toEqual({ offer_id: offer.id });
+      app.status = "FORMALIZING";
+      app.allowed_actions = ["SIGN"];
+      app.version++;
+      return route.fulfill({ json: { application_id: app.id, pending_action: "ACCEPT_PENDING" } });
+    });
+    await offerPanel.getByRole("button", { name: "Принять предложение" }).click();
+    await expect(offerPanel.getByRole("heading", { name: "Подписание договора" })).toBeVisible();
+    await expect(offerPanel.locator(".offer-main .amount")).toHaveText("1 250 000,49 ₽");
+    await expect(offerPanel.getByText(/28 ноября 2027/)).toBeVisible();
+    await page.route(url => url.pathname === endpoint + "/sign", route => {
+      app.loan_id = "40000000-0000-4000-8000-000000000099";
+      app.allowed_actions = [];
+      app.version++;
+      return route.fulfill({ status: 202, json: { application_id: app.id, pending_action: "SIGN_PENDING" } });
+    });
+    const sign = page.waitForRequest(req => new URL(req.url()).pathname === endpoint + "/sign");
+    await offerPanel.getByRole("checkbox").check();
+    await offerPanel.getByRole("button", { name: "Подписать договор" }).click();
+    expect((await sign).postDataJSON()).toEqual({ offer_id: offer.id });
+    await expect(page.getByRole("heading", { name: "Кредитная линия открыта" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Перейти к траншам" })).toHaveAttribute("href", `/cabinet/loans/${app.loan_id}#tranches`);
+  });
+});
+
 test("a client supplies financial inputs to a bank request, including known zero and an unknown month", async ({ page }) => {
   const app = fixture("application-needs-info") as ClientApplication;
   app.info_request!.requirements = [{
@@ -215,4 +265,37 @@ test("a bank request for one monthly amount only asks for that amount", async ({
   expect(writes[0].financials?.months?.[0]).toMatchObject({ period: "2026-03", taxes_kopecks: 0 });
   await send.click();
   await expect.poll(answer).toMatchObject({ request_id: app.info_request!.id });
+});
+
+test("BANK-01: a client sees the agreed differentiated schedule before acceptance", async ({ page }) => {
+  const app = fixture("application-needs-info") as ClientApplication;
+  app.status = "OFFER_AVAILABLE";
+  app.info_request = undefined;
+  app.allowed_actions = ["ACCEPT_OFFER", "DECLINE_OFFER"];
+  const anchor = new Date("2026-01-01T00:00:00Z");
+  await page.clock.install({ time: anchor });
+  const due = "2026-02-01";
+  app.offer = {
+    id: "00000000-0000-4000-8000-000000000099", kind: "OFFER", product_id: app.product_id,
+    product_version: 1, product_name: "Кредит", amount: { amount_kopecks: 100_000_000, currency: "RUB" },
+    term_months: 12, rate_bps: 1800, explanation: "Проверьте график до принятия предложения.",
+    expires_at: "2026-01-02T00:00:00Z",
+    credit_terms: { financing_mode: "SINGLE", repayment_method: "DIFFERENTIATED", interest_day_count: "ACT_365_FIXED", security_requirements: [],
+      schedule_date: anchor.toISOString().slice(0, 10), payment_limit_kopecks: 9_900_000,
+      payment_schedule: [{ number: 1, period: due.slice(0, 7), due_date: due, payment_kopecks: 9_862_098, principal_kopecks: 8_333_333, interest_kopecks: 1_528_765, balance_kopecks: 91_666_667 }],
+    },
+  };
+  await serveApplication(page, app, { schema_version: 1, preferences: {} });
+  const offer = page.locator("#offer");
+  await expect(offer.getByText("Дифференцированные платежи", { exact: true })).toBeVisible();
+  await expect(offer.getByText(/Максимальный платёж:.*98.*620,98/)).toBeVisible();
+  await expect(offer.getByRole("table")).toContainText(/83.*333,33/);
+  await expect(offer.getByRole("table")).toContainText(/15.*287,65/);
+  await expect(offer.getByRole("button", { name: "Принять предложение", exact: true })).toBeVisible();
+
+  // Once those dates have passed the UI asks for new terms instead of signing blindly.
+  app.offer.credit_terms!.payment_schedule![0].due_date = "2020-02-01";
+  await page.reload();
+  await expect(page.getByText(/Даты графика устарели/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Принять предложение", exact: true })).toHaveCount(0);
 });

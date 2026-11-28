@@ -1,0 +1,33 @@
+UTC 2026-11-28T09:05:09+00:00
+cwd /private/tmp/smart-credit-audit.F31iN91p
+HEAD 72f6854a125ab7389b3fcddd651ba613fdc3719a
+argv ['/Users/maksim/.local/share/uv/python/cpython-3.12.12-macos-aarch64-none/bin/python3', '/private/tmp/sc-audit-72f6854-config.py']
+BASE
+15 services: agent-gateway,assistant,auth,backoffice-gateway,bank-service,bureau-mocks,client-gateway,client-service,document-storage-init,kafka,minio,postgres,scoring,swagger-ui,web
+  client-service {'CLIENT_LOAN_EVENTS_ENABLED': 'false', 'CLIENT_AGENT_SERVICE_JWT_KEY_ID': '', 'CLIENT_S3_ENDPOINT': 'http://minio:9000'}
+  bank-service {'BANK_LOAN_EVENTS_ENABLED': 'false'}
+  kafka {'KAFKA_LISTENER_SECURITY_PROTOCOL_MAP': 'CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT', 'KAFKA_AUTHORIZER_CLASS_NAME': None}
+LOCAL_AGENT
+16 services: agent-gateway,agent-service,assistant,auth,backoffice-gateway,bank-service,bureau-mocks,client-gateway,client-service,document-storage-init,kafka,minio,postgres,scoring,swagger-ui,web
+  agent-service {'AGENT_SERVICE_JWT_KEY_ID': 'demo-agent'}
+  client-service {'CLIENT_LOAN_EVENTS_ENABLED': 'true', 'CLIENT_AGENT_SERVICE_JWT_KEY_ID': 'demo-agent', 'CLIENT_S3_ENDPOINT': 'http://minio:9000'}
+  bank-service {'BANK_LOAN_EVENTS_ENABLED': 'true'}
+  kafka {'KAFKA_LISTENER_SECURITY_PROTOCOL_MAP': 'CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT', 'KAFKA_AUTHORIZER_CLASS_NAME': None}
+OBS
+21 services: agent-gateway,alertmanager,assistant,auth,backoffice-gateway,bank-service,bureau-mocks,client-gateway,client-service,document-storage-init,grafana,jaeger,kafka,loki,minio,otel-collector,postgres,prometheus,scoring,swagger-ui,web
+  client-service {'CLIENT_LOAN_EVENTS_ENABLED': 'false', 'CLIENT_AGENT_SERVICE_JWT_KEY_ID': '', 'CLIENT_S3_ENDPOINT': 'http://minio:9000'}
+  bank-service {'BANK_LOAN_EVENTS_ENABLED': 'false'}
+  kafka {'KAFKA_LISTENER_SECURITY_PROTOCOL_MAP': 'CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT', 'KAFKA_AUTHORIZER_CLASS_NAME': None}
+  otel-collector {}
+FINAL (repository versions of installed templates)
+26 services: agent-gateway,agent-service,alertmanager,assistant,auth,backoffice-gateway,bank-service,bureau-mocks,certbot,client-gateway,client-service,document-storage-init,edge,grafana,jaeger,kafka,loki,minio,ollama,ops,otel-collector,postgres,prometheus,scoring,swagger-ui,web
+  agent-service {'AGENT_SERVICE_JWT_KEY_ID': 'agent-final'}
+  client-service {'CLIENT_LOAN_EVENTS_ENABLED': 'false', 'CLIENT_AGENT_SERVICE_JWT_KEY_ID': 'agent-final', 'CLIENT_S3_ENDPOINT': 'http://minio:9000'}
+  bank-service {'BANK_LOAN_EVENTS_ENABLED': 'false'}
+  kafka {'KAFKA_LISTENER_SECURITY_PROTOCOL_MAP': 'CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT', 'KAFKA_AUTHORIZER_CLASS_NAME': None}
+  ops {'AUTH_DEV_AGENT_PASSWORD': False}
+  otel-collector {}
+final edge published: [('127.0.0.1', '8443')]
+final client and minio data mounts: [('client-service', [('client_documents', '/var/lib/smart-credit/documents')]), ('minio', [('client_s3', '/data')])]
+Final bootstrap seed commands: [('run --rm --no-deps -T ops dev-seed', None), ('exec -T postgres sh -ec PGPASSWORD="$BANK_DB_PASSWORD" exec psql -h 127.0.0.1 -U bank_user -d bank_db -v ON_ERROR_STOP=1', '/private/tmp/smart-credit-audit.F31iN91p/services/bank-service/seeds/demo.sql')]
+END UTC 2026-11-28T09:05:10+00:00 | exit 0 | elapsed 1.57s

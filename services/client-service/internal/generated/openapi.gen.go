@@ -318,7 +318,7 @@ type ServerInterface interface {
 	// ClientHealth Liveness процесса
 	// (GET /healthz)
 	ClientHealth(w http.ResponseWriter, r *http.Request)
-	// GetInternalApplicationDocumentContent Скачать оригинал документа отправленной заявки
+	// GetInternalApplicationDocumentContent Скачать оригинал документа, переданного в банк
 	// (GET /internal/client/applications/{application_id}/documents/{document_id}/content)
 	GetInternalApplicationDocumentContent(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id, params GetInternalApplicationDocumentContentParams)
 	// ClientReady Готовность обслуживать запросы, включая client_db
@@ -444,7 +444,7 @@ func (_ Unimplemented) ClientHealth(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// GetInternalApplicationDocumentContent Скачать оригинал документа отправленной заявки
+// GetInternalApplicationDocumentContent Скачать оригинал документа, переданного в банк
 // (GET /internal/client/applications/{application_id}/documents/{document_id}/content)
 func (_ Unimplemented) GetInternalApplicationDocumentContent(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id, params GetInternalApplicationDocumentContentParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -3252,7 +3252,7 @@ type StrictServerInterface interface {
 	// ClientHealth Liveness процесса
 	// (GET /healthz)
 	ClientHealth(ctx context.Context, request ClientHealthRequestObject) (ClientHealthResponseObject, error)
-	// GetInternalApplicationDocumentContent Скачать оригинал документа отправленной заявки
+	// GetInternalApplicationDocumentContent Скачать оригинал документа, переданного в банк
 	// (GET /internal/client/applications/{application_id}/documents/{document_id}/content)
 	GetInternalApplicationDocumentContent(ctx context.Context, request GetInternalApplicationDocumentContentRequestObject) (GetInternalApplicationDocumentContentResponseObject, error)
 	// ClientReady Готовность обслуживать запросы, включая client_db

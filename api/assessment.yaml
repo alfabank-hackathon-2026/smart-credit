@@ -1984,6 +1984,10 @@
           },
           "submission": {
             "$ref": "#/components/schemas/Submission"
+          },
+          "financing_mode": {
+            "type": "string",
+            "description": "SINGLE or NON_REVOLVING_LINE. Unknown drawdowns do not produce an assumed SINGLE schedule."
           }
         },
         "required": [
@@ -2124,6 +2128,11 @@
           "principal_kopecks": {
             "format": "int64",
             "type": "integer"
+          },
+          "due_date": {
+            "type": "string",
+            "format": "date",
+            "description": "Present in new differentiated schedules; absent in historical calculations."
           }
         },
         "required": [
@@ -2535,11 +2544,13 @@
             "type": "string"
           },
           "method": {
-            "type": "string"
+            "type": "string",
+            "description": "differentiated-act365-daily-half-up-v1 for new calculations. Historic schedules retain their original method."
           },
           "payment_kopecks": {
             "format": "int64",
-            "type": "integer"
+            "type": "integer",
+            "description": "Maximum of all payments in this schedule, in kopecks."
           },
           "payments": {
             "items": {
@@ -2563,6 +2574,11 @@
           "total_payment_kopecks": {
             "format": "int64",
             "type": "integer"
+          },
+          "schedule_date": {
+            "type": "string",
+            "format": "date",
+            "description": "Present in new differentiated schedules; absent in historical calculations."
           }
         },
         "required": [

@@ -1,0 +1,9 @@
+2026-11-28T09:00:40.505744+00:00 cwd=/private/tmp/scredit-finance-review.CFgp3H/src
+cmd=make scoring-lint
+UV_CACHE_DIR=/private/tmp/scredit-finance-review.CFgp3H/uv-cache PYTHONPATH=proto/gen/python:ml/scoring/src:ml/telemetry PYTHONDONTWRITEBYTECODE=1 uv=/private/tmp/smart-credit-protogen.soxaxC/bin/uv
+uv run --project ml/scoring --locked ruff check --config ml/scoring/pyproject.toml ml/scoring/src ml/scoring/tests scripts/generate_proto.py scripts/scoring_smoke.py scripts/evaluate_scoring.py
+All checks passed!
+uv run --project ml/scoring --locked ruff format --check --config ml/scoring/pyproject.toml ml/scoring/src ml/scoring/tests scripts/generate_proto.py scripts/scoring_smoke.py scripts/evaluate_scoring.py
+14 files already formatted
+
+exit=0 duration=1.267s

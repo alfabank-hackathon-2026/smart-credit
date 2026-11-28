@@ -3,8 +3,13 @@ import { expect, test, type Page } from "@playwright/test";
 const loanId = "01010101-0000-4000-8000-000000000001";
 const requestId = "01010101-0000-4000-8000-000000000002";
 const rub = (amount_kopecks: number) => ({ currency: "RUB", amount_kopecks });
-async function servicing(page: Page, role: "CLIENT" | "ANALYST" = "CLIENT") {
-  const state = { gets: 0, histories: 0, forbidden: false, loseReply: false, pending: role === "ANALYST", paginated: false, cursorReads: [] as (string | null)[], version: 1, commands: [] as { key: string; etag: string; body: string }[] };
+async function servicing(page: Page, role: "CLIENT" | "ANALYST" = "CLIENT", line = false) {
+  if (line) await page.clock.setFixedTime(new Date("2026-11-01T12:00:00Z"));
+  const state = { gets: 0, histories: 0, forbidden: false, loseReply: false, pending: role === "ANALYST", paginated: false, cursorReads: [] as (string | null)[], version: 1,
+    status: "ACTIVE", drawdown: "2027-11-01", available: 500000, lineDebt: 0, requiresSecurity: false,
+    portfolioSize: 0, listReads: [] as { cursor: string | null; limit: number; status: string | null }[],
+    trancheStatus: "" as "" | "PENDING" | "DISBURSED" | "REJECTED", reason: "",
+    commands: [] as { path: string; key: string; etag: string; body: string }[] };
   const prefix = role === "CLIENT" ? "/api/client/loans" : "/api/backoffice/loans";
   await page.route(url => url.pathname.startsWith("/api/"), async route => {
     const req = route.request();
@@ -15,19 +20,40 @@ async function servicing(page: Page, role: "CLIENT" | "ANALYST" = "CLIENT") {
     if (!path.startsWith(prefix)) return route.fulfill({ status: 404 });
     if (state.forbidden) return route.fulfill({ status: 403, json: {} });
     const loan = {
-      id: loanId, application_id: loanId, org_id: "loan-org", borrower_name: "Тестовая компания", version: state.version, status: "ACTIVE",
-      terms: { financing_mode: "SINGLE", security_requirements: [] }, securities: [], as_of_date: "2026-11-01", rate_bps: 1000,
-      limit_amount: rub(500000), total_disbursed: rub(500000), principal_outstanding: rub(400000), accrued_interest: rub(200),
-      available_limit: rub(0), overdue_interest: rub(0), overdue_principal: rub(0), maturity_date: "2027-11-01",
+      id: loanId, application_id: loanId, org_id: "loan-org", borrower_name: "Тестовая компания", version: state.version, status: state.status,
+      terms: { financing_mode: line ? "NON_REVOLVING_LINE" : "SINGLE", drawdown_deadline: line ? state.drawdown : undefined,
+        security_requirements: state.requiresSecurity ? [{ kind: "COLLATERAL", description: "Оборудование" }] : [] }, securities: [], as_of_date: "2026-11-01", rate_bps: 1000,
+      limit_amount: rub(500000), total_disbursed: rub(line ? state.lineDebt : 500000), principal_outstanding: rub(line ? state.lineDebt : 400000), accrued_interest: rub(line ? 0 : 200),
+      available_limit: rub(line ? state.available : 0), overdue_interest: rub(0), overdue_principal: rub(0), maturity_date: "2027-11-01",
     };
     if (req.method() === "POST") {
-      state.commands.push({ key: req.headers()["idempotency-key"], etag: req.headers()["if-match"], body: req.postData()! });
+      state.commands.push({ path, key: req.headers()["idempotency-key"], etag: req.headers()["if-match"], body: req.postData()! });
       if (state.loseReply) return route.abort();
-      state.pending = role === "CLIENT";
+      if (path.endsWith("/tranche-requests")) state.trancheStatus = "PENDING";
+      else if (path.includes("/tranche-requests/") && path.endsWith("/decision")) {
+        state.trancheStatus = req.postDataJSON().outcome === "APPROVE" ? "DISBURSED" : "REJECTED";
+        state.reason = req.postDataJSON().public_reason ?? "";
+      } else state.pending = role === "CLIENT";
       state.version++;
       return route.fulfill({ headers, status: role === "CLIENT" ? 202 : 200, json: { id: requestId } });
     }
-    if (path === prefix) return route.fulfill({ headers, json: { items: [loan] } });
+    if (path === prefix) {
+      if (!state.portfolioSize) return route.fulfill({ headers, json: { items: [loan] } });
+      const query = new URL(req.url()).searchParams;
+      const cursor = query.get("cursor");
+      const limit = Number(query.get("limit"));
+      const status = query.get("status");
+      state.listReads.push({ cursor, limit, status });
+      const portfolio = Array.from({ length: state.portfolioSize }, (_, index) => ({
+        ...loan,
+        id: `01010101-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+        borrower_name: `Компания ${index + 1}`,
+        status: index === state.portfolioSize - 1 ? "CLOSED" : "ACTIVE",
+      })).filter(item => !status || item.status === status);
+      const offset = Number(cursor ?? 0);
+      const end = offset + limit;
+      return route.fulfill({ headers, json: { items: portfolio.slice(offset, end), next_cursor: end < portfolio.length ? String(end) : undefined } });
+    }
     if (path === prefix + "/" + loanId) {
       state.gets++;
       return route.fulfill({ headers, json: loan });
@@ -37,6 +63,10 @@ async function servicing(page: Page, role: "CLIENT" | "ANALYST" = "CLIENT") {
       state.cursorReads.push(new URL(req.url()).searchParams.get("cursor"));
       return route.fulfill({ headers, json: { items: [], next_cursor: "repeat" } });
     }
+    if (path.endsWith("/tranche-requests")) return route.fulfill({ headers, json: { items: state.trancheStatus ? [{
+      id: requestId, loan_id: loanId, amount: rub(500000), status: state.trancheStatus, requested_at: "2026-11-01T00:00:00Z",
+      public_reason: state.reason || undefined,
+    }] : [] } });
     const items = path.endsWith("/repayments") && state.pending ? [{
       id: requestId, loan_id: loanId, kind: "SCHEDULED", amount: rub(12345), status: "PENDING", requested_at: "2026-11-01T00:00:00Z",
     }] : [];
@@ -87,7 +117,8 @@ test("unchanged loan version reuses history and loss of access removes financial
 test("bank analyst opens a credit and confirms the requested repayment", async ({ page }) => {
   const state = await servicing(page, "ANALYST");
   await page.goto("/bank/loans");
-  await expect(page.getByText("Просроченный основной долг", { exact: true })).toBeVisible({ timeout: 2000 });
+  const registry = page.getByRole("table", { name: "Реестр кредитов" });
+  await expect(registry.getByRole("columnheader", { name: "Просрочка" })).toBeVisible();
   await page.getByRole("link", { name: /Разовый кредит на/ }).click();
   const section = page.locator("section").filter({ has: page.getByRole("heading", { name: "Погашения", exact: true }) });
   await section.getByRole("button", { name: "Подтвердить платёж" }).click();
@@ -96,6 +127,52 @@ test("bank analyst opens a credit and confirms the requested repayment", async (
   expect(state.commands[0].etag).toBe('"1"');
   expect(state.commands[0].key).toBeTruthy();
   await expect(section.getByRole("button", { name: "Подтвердить платёж" })).toHaveCount(0);
+});
+
+test("bank loan registry replaces rows when paging and resets the cursor after filtering", async ({ page }) => {
+  const state = await servicing(page, "ANALYST");
+  state.portfolioSize = 43;
+  await page.goto("/bank/loans");
+  const registry = page.getByRole("table", { name: "Реестр кредитов" });
+  const rows = registry.locator("tbody tr");
+  const pager = page.getByRole("navigation", { name: "Страницы реестра кредитов" });
+  const previous = pager.getByRole("button", { name: "Назад" });
+  const next = pager.getByRole("button", { name: "Дальше" });
+
+  await expect(rows).toHaveCount(20);
+  await expect(previous).toBeDisabled();
+  await next.click();
+  await expect(pager.getByRole("status")).toHaveText("Страница 2");
+  await expect(rows).toHaveCount(20);
+  await expect(rows.first()).toContainText("Компания 21");
+
+  await next.click();
+  await expect(rows).toHaveCount(3);
+  await expect(next).toBeDisabled();
+  await previous.click();
+  await expect(rows.first()).toContainText("Компания 21");
+  await page.getByRole("button", { name: "Обновить" }).click();
+  await expect.poll(() => state.listReads.slice(-2).map(read => read.cursor)).toEqual(["20", "20"]);
+  await expect(pager.getByRole("status")).toHaveText("Страница 2");
+  await expect(next).toBeEnabled();
+
+  await page.getByLabel("Статус", { exact: true }).selectOption("CLOSED");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Компания 43");
+  await expect(pager).toHaveCount(0);
+  expect(state.listReads.slice(-6)).toEqual([
+    { cursor: null, limit: 20, status: null },
+    { cursor: "20", limit: 20, status: null },
+    { cursor: "40", limit: 20, status: null },
+    { cursor: "20", limit: 20, status: null },
+    { cursor: "20", limit: 20, status: null },
+    { cursor: null, limit: 20, status: "CLOSED" },
+  ]);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect((await rows.first().getByRole("cell").first().boundingBox())?.width).toBeGreaterThanOrEqual(160);
+  expect(await registry.evaluate(table => table.parentElement!.scrollWidth > table.parentElement!.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
 test("additional history is loaded on demand and a repeated cursor stops pagination", async ({ page }) => {
@@ -159,23 +236,91 @@ test("bank verifies collateral only after its supporting document is attached", 
 });
 
 test("a newly opened credit line offers a tranche up to the bank's available limit", async ({ page }) => {
-  const state = await servicing(page);
-  const path = "/api/client/loans/" + loanId;
-  await page.route(url => url.pathname === path, route => route.fulfill({ headers: { ETag: '"1"' }, json: {
-    id: loanId, application_id: loanId, org_id: "loan-org", borrower_name: "Компания", version: 1, status: "ACTIVE",
-    terms: { financing_mode: "NON_REVOLVING_LINE", drawdown_deadline: "2099-01-01", security_requirements: [] }, securities: [],
-    as_of_date: "2026-11-01", rate_bps: 1000, limit_amount: rub(500000), total_disbursed: rub(0), principal_outstanding: rub(0),
-    accrued_interest: rub(0), available_limit: rub(500000), overdue_interest: rub(0), overdue_principal: rub(0), maturity_date: "2099-02-01",
-  } }));
+  const state = await servicing(page, "CLIENT", true);
   await page.goto("/cabinet/loans/" + loanId);
-  const submit = page.getByRole("button", { name: "Отправить запрос в банк" });
-  await expect(page.getByLabel("Операция", { exact: true })).toHaveValue("TRANCHE", { timeout: 2000 });
-  await page.locator("#loan-command-amount").fill("5000,01");
+  const section = page.getByRole("region", { name: "Транши", exact: true });
+  const submit = section.getByRole("button", { name: "Запросить транш" });
+  const amount = section.getByLabel("Сумма транша, ₽");
+  await amount.fill("5000,01");
   await expect(submit).toBeDisabled();
-  await page.locator("#loan-command-amount").fill("5000");
+  await amount.fill("5000");
   await submit.click();
   await expect.poll(() => state.commands.length).toBe(1);
+  expect(state.commands[0]).toMatchObject({ path: `/api/client/loans/${loanId}/tranche-requests`, etag: '"1"' });
+  expect(state.commands[0].key).toBeTruthy();
   expect(JSON.parse(state.commands[0].body)).toEqual({ amount: rub(500000) });
+  await expect(section.getByRole("heading", { name: /Ожидает решения банка/ })).toBeVisible();
+});
+
+test("a repaid credit line with available funds stays visible and a lost tranche is retried once with its original key", async ({ page }) => {
+  const state = await servicing(page, "CLIENT", true);
+  state.status = "REPAID";
+  await page.goto("/cabinet/loans");
+  await page.getByRole("link", { name: "Перейти к траншам" }).click();
+  await expect(page.getByRole("heading", { name: "Транши", exact: true })).toBeFocused();
+  const amount = page.getByLabel("Сумма транша, ₽");
+  await amount.fill("42,37");
+  state.loseReply = true;
+  await page.getByRole("button", { name: "Запросить транш" }).click();
+  const retry = page.getByRole("button", { name: "Повторить запрос" });
+  await expect(retry).toBeVisible();
+  state.version++;
+  state.status = "ACTIVE";
+  state.lineDebt = 500;
+  await page.reload();
+  await expect(amount).toHaveValue("42,37");
+  await expect(page.getByLabel("Операция", { exact: true })).toBeDisabled();
+  state.loseReply = false;
+  await retry.click();
+  await expect(page.getByRole("heading", { name: /Ожидает решения банка/ })).toBeVisible();
+  expect(state.commands).toHaveLength(2);
+  expect(state.commands[1]).toEqual(state.commands[0]);
+  expect(JSON.parse(state.commands[0].body)).toEqual({ amount: rub(4237) });
+});
+
+test("the bank can approve a fully reserved tranche and reject an unsecured one with a public reason", async ({ page }) => {
+  const state = await servicing(page, "ANALYST", true);
+  state.available = 0;
+  state.trancheStatus = "PENDING";
+  await page.goto(`/bank/loans/${loanId}#tranches`);
+  const section = page.getByRole("region", { name: "Транши", exact: true });
+  const approve = section.getByRole("button", { name: "Выдать транш" });
+  await approve.click();
+  await expect(section.getByRole("heading", { name: /Выдан$/ })).toBeVisible();
+  expect(state.commands[0]).toMatchObject({ path: `/api/backoffice/loans/${loanId}/tranche-requests/${requestId}/decision`, etag: '"1"' });
+  expect(JSON.parse(state.commands[0].body)).toEqual({ outcome: "APPROVE" });
+  state.trancheStatus = "PENDING";
+  state.requiresSecurity = true;
+  state.version++;
+  await page.reload();
+  await expect(approve).toBeDisabled();
+  await section.getByRole("button", { name: "Отклонить", exact: true }).click();
+  await section.getByLabel("Причина для клиента").fill("Обеспечение не подтверждено");
+  await section.getByRole("button", { name: "Подтвердить отказ" }).click();
+  await expect(section.getByText("Причина: Обеспечение не подтверждено")).toBeVisible();
+  expect(JSON.parse(state.commands[1].body)).toEqual({ outcome: "REJECT", public_reason: "Обеспечение не подтверждено" });
+});
+
+test("the deadline is inclusive and an overdue or expired line cannot request a new tranche", async ({ page }) => {
+  const state = await servicing(page, "CLIENT", true);
+  await page.clock.setFixedTime(new Date("2026-11-01T23:59:00Z"));
+  state.drawdown = "2026-11-01";
+  await page.goto(`/cabinet/loans/${loanId}`);
+  const submit = page.getByRole("button", { name: "Запросить транш" });
+  await page.getByLabel("Сумма транша, ₽").fill("1");
+  await expect(submit).toBeEnabled();
+  state.status = "OVERDUE";
+  state.version++;
+  await page.getByRole("button", { name: "Обновить данные" }).click();
+  await expect(submit).toBeDisabled();
+  await expect(page.getByText("Выдача возможна после погашения просрочки.")).toBeVisible();
+  state.status = "ACTIVE";
+  await page.clock.setFixedTime(new Date("2026-11-02T00:01:00Z"));
+  state.version++;
+  await page.reload();
+  await expect(page.getByText("Срок получения траншей закончился.")).toBeVisible();
+  await expect(submit).toBeDisabled();
+  expect(state.commands).toHaveLength(0);
 });
 
 test("loan pagination restarts at the first page when the portfolio version changes", async ({ page }) => {

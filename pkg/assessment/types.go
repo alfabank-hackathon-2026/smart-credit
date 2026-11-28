@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	PolicyVersion = "sme-cashflow-policy-v2"
+	PolicyVersion = "sme-cashflow-policy-v3"
 	ModelVersion  = "expert-cashflow-scorecard-v2"
 	SchemaVersion = 1
 )
@@ -118,6 +118,7 @@ type Product struct {
 	RateBBPS  int      `json:"rate_b_bps"`
 }
 type Input struct {
+	FinancingMode      string     `json:"financing_mode,omitempty"`
 	ApplicationID      string     `json:"application_id"`
 	InputRevision      int64      `json:"input_revision"`
 	Generation         int64      `json:"assessment_generation"`

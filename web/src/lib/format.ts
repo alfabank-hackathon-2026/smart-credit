@@ -2,7 +2,7 @@ import type { Money, SignedMoney } from "../api/types";
 
 const rubFmt = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
 
-export function money(value: Money | SignedMoney | undefined, exact = false): string {
+export function money(value: Money | SignedMoney | undefined, exact = true): string {
   if (!value) return "—";
   const amount = exact ? rublesInput(value.amount_kopecks).replace(/(,\d)0$/, "$1") : rubFmt.format(value.amount_kopecks / 100);
   return `${amount} ₽`;
@@ -70,11 +70,15 @@ export function months(n: number | undefined): string {
   return `${n} ${word}`;
 }
 
-const dateFmt = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", year: "numeric" });
+const dateOptions = { day: "numeric", month: "long", year: "numeric" } as const;
+const dateFmt = new Intl.DateTimeFormat("ru-RU", dateOptions);
+const businessDateFmt = new Intl.DateTimeFormat("ru-RU", { ...dateOptions, timeZone: "UTC" });
 const dateTimeFmt = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 export function date(value: string | undefined): string {
-  return value ? dateFmt.format(new Date(value)) : "—";
+  if (!value) return "—";
+  const formatter = /^\d{4}-\d{2}-\d{2}$/.test(value) ? businessDateFmt : dateFmt;
+  return formatter.format(new Date(value));
 }
 
 export function dateTime(value: string | undefined): string {
@@ -95,11 +99,4 @@ export function timeLeft(value: string): string {
   const hours = Math.floor(ms / 3_600_000);
   if (hours >= 24) return `ещё ${Math.floor(hours / 24)} дн ${hours % 24} ч`;
   return `ещё ${hours} ч ${Math.floor((ms % 3_600_000) / 60000)} мин`;
-}
-
-export function monthlyPayment(amount: Money, termMonths: number, rateBps: number): Money {
-  const principal = amount.amount_kopecks;
-  const r = rateBps / 10000 / 12;
-  const payment = r === 0 ? principal / termMonths : (principal * r) / (1 - Math.pow(1 + r, -termMonths));
-  return rub(Math.round(payment));
 }

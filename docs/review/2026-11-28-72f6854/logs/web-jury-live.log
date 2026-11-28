@@ -1,0 +1,44 @@
+Start 2026-11-28T09:10:19.762384+00:00 cwd /private/tmp/smart-web-review.HKye8y/web command node jury-live.mjs 
+2026-11-28T09:10:20.909Z client POST /api/auth/refresh 401
+2026-11-28T09:10:21.126Z client POST /api/local-demo/auth/login 200
+2026-11-28T09:10:21.132Z CLIENT открыт из штатного demo login
+2026-11-28T09:10:21.255Z agent POST /api/auth/refresh 401
+2026-11-28T09:10:21.430Z agent POST /api/local-demo/auth/login 200
+2026-11-28T09:10:21.434Z AGENT открыт отдельно
+2026-11-28T09:10:21.552Z bank POST /api/auth/refresh 401
+2026-11-28T09:10:21.667Z bank POST /api/local-demo/auth/login 200
+2026-11-28T09:10:21.672Z ANALYST открыт отдельно
+2026-11-28T09:10:21.695Z client POST /api/auth/refresh 200
+2026-11-28T09:10:22.006Z client GET /api/client/company 404
+2026-11-28T09:10:22.584Z client PUT /api/client/company 200
+2026-11-28T09:10:22.585Z Профиль действующего синтетического клиента прочитан или заполнен штатной формой
+2026-11-28T09:10:22.601Z client POST /api/auth/refresh 200
+2026-11-28T09:10:24.285Z client POST /api/client/needs 201
+2026-11-28T09:10:24.291Z client POST /api/client/assistance-requests 201
+2026-11-28T09:10:24.294Z Клиент создал потребность, дал согласие и запросил помощь
+2026-11-28T09:10:24.317Z agent POST /api/auth/refresh 200
+2026-11-28T09:10:34.705Z agent POST /api/agent/assignments/{id}/accept 202
+2026-11-28T09:10:39.014Z Агент принял входящее назначение и открыл рабочее место
+2026-11-28T09:10:39.911Z agent POST /api/agent/assignments/{id}/workspace/recommendations 200
+2026-11-28T09:10:39.911Z Агент сравнил каталог и передал клиенту рекомендацию
+2026-11-28T09:10:39.937Z client POST /api/auth/refresh 200
+2026-11-28T09:10:40.756Z client POST /api/client/assistances/{id}/workspace/recommendation-review 200
+2026-11-28T09:10:40.817Z Клиент подтвердил продукт и получил черновик
+2026-11-28T09:10:40.837Z agent POST /api/auth/refresh 200
+2026-11-28T09:10:41.683Z agent POST /api/agent/assignments/{id}/workspace/documents 200
+2026-11-28T09:10:41.683Z Агент приложил синтетическую выписку к пакету
+2026-11-28T09:10:41.787Z agent POST /api/agent/assignments/{id}/workspace/packages 200
+2026-11-28T09:10:41.787Z Агент передал пакет с выпиской и согласованной суммой
+2026-11-28T09:10:41.808Z client POST /api/auth/refresh 200
+2026-11-28T09:10:42.592Z Сравнение: Данные	Было	Станет Сумма кредита	1 200 000 ₽	1 250 000 ₽
+2026-11-28T09:10:42.635Z client POST /api/client/assistances/{id}/workspace/package-review 200
+2026-11-28T09:10:42.635Z Клиент проверил разницу суммы и файл, подтвердил отправку
+2026-11-28T09:10:42.657Z bank POST /api/auth/refresh 200
+2026-11-28T09:10:43.475Z Аналитик открыл именно новое дело через банковскую очередь
+2026-11-28T09:10:43.500Z client POST /api/auth/refresh 200
+2026-11-28T09:10:50.452Z client POST /api/auth/refresh 200
+2026-11-28T09:10:50.463Z bank POST /api/auth/refresh 200
+2026-11-28T09:10:51.804Z agent GET /api/agent/assignments/{id}/workspace 404
+2026-11-28T09:10:52.787Z Обе роли показывают отказ
+2026-11-28T09:10:52.787Z Совпадение банковского результата и кабинета клиента
+Finish 2026-11-28T09:10:52.884730+00:00 exit 0 elapsed_seconds 33.12

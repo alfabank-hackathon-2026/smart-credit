@@ -1,0 +1,13 @@
+package: origination
+generate:
+  models: true
+  chi-server: true
+  strict-server: true
+output-options:
+  include-tags:
+    - Agency
+    - InvitationInternal
+import-mapping:
+  ./common.yaml: github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common
+  ./partner-common.yaml: github.com/alfabank-hackathon-2026/smart-credit/pkg/api/partner
+output: services/agent-service/internal/generated/origination/openapi.gen.go

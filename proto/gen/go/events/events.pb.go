@@ -8,6 +8,7 @@ package eventspb
 
 import (
 	common "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
+	partner "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/partner"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -378,8 +379,11 @@ type ApplicationSubmitted struct {
 	AssistanceContext         *common.AssistanceContext  `protobuf:"bytes,10,opt,name=assistance_context,json=assistanceContext,proto3" json:"assistance_context,omitempty"`
 	// Set when the client service verified the absence of an active assistance grant.
 	DirectSubmission bool `protobuf:"varint,11,opt,name=direct_submission,json=directSubmission,proto3" json:"direct_submission,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Set only for a confirmed agency-originated case, including when the client
+	// later submits without an active assistance grant. Older events omit it.
+	PartnerAttribution *partner.Attribution `protobuf:"bytes,12,opt,name=partner_attribution,json=partnerAttribution,proto3" json:"partner_attribution,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *ApplicationSubmitted) Reset() {
@@ -487,6 +491,13 @@ func (x *ApplicationSubmitted) GetDirectSubmission() bool {
 		return x.DirectSubmission
 	}
 	return false
+}
+
+func (x *ApplicationSubmitted) GetPartnerAttribution() *partner.Attribution {
+	if x != nil {
+		return x.PartnerAttribution
+	}
+	return nil
 }
 
 type InfoProvided struct {
@@ -1177,7 +1188,7 @@ var File_proto_events_events_proto protoreflect.FileDescriptor
 
 const file_proto_events_events_proto_rawDesc = "" +
 	"\n" +
-	"\x19proto/events/events.proto\x12\x12smartcredit.events\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19proto/common/common.proto\"\x89\n" +
+	"\x19proto/events/events.proto\x12\x12smartcredit.events\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19proto/common/common.proto\x1a\x1bproto/partner/partner.proto\"\x89\n" +
 	"\n" +
 	"\x05Event\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12%\n" +
@@ -1199,7 +1210,7 @@ const file_proto_events_events_proto_rawDesc = "" +
 	"\x11tranche_requested\x18\x12 \x01(\v2$.smartcredit.events.TrancheRequestedH\x00R\x10trancheRequested\x12Y\n" +
 	"\x13repayment_requested\x18\x13 \x01(\v2&.smartcredit.events.RepaymentRequestedH\x00R\x12repaymentRequested\x12m\n" +
 	"\x1bloan_public_state_published\x18\x14 \x01(\v2,.smartcredit.events.LoanPublicStatePublishedH\x00R\x18loanPublicStatePublishedB\t\n" +
-	"\apayload\"\xce\x04\n" +
+	"\apayload\"\xa4\x05\n" +
 	"\x14ApplicationSubmitted\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12$\n" +
 	"\x0eclient_user_id\x18\x02 \x01(\tR\fclientUserId\x12\x1d\n" +
@@ -1213,7 +1224,8 @@ const file_proto_events_events_proto_rawDesc = "" +
 	"\x1brequirements_reference_date\x18\b \x01(\tR\x19requirementsReferenceDate\x12T\n" +
 	"\x12assistance_context\x18\n" +
 	" \x01(\v2%.smartcredit.common.AssistanceContextR\x11assistanceContext\x12+\n" +
-	"\x11direct_submission\x18\v \x01(\bR\x10directSubmission\"\xad\x03\n" +
+	"\x11direct_submission\x18\v \x01(\bR\x10directSubmission\x12T\n" +
+	"\x13partner_attribution\x18\f \x01(\v2#.smartcredit.partner.v1.AttributionR\x12partnerAttribution\"\xad\x03\n" +
 	"\fInfoProvided\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x127\n" +
@@ -1320,18 +1332,19 @@ var file_proto_events_events_proto_goTypes = []any{
 	(*common.ApplicationForm)(nil),          // 15: smartcredit.common.ApplicationForm
 	(*common.DocumentMetadata)(nil),         // 16: smartcredit.common.DocumentMetadata
 	(*common.AssistanceContext)(nil),        // 17: smartcredit.common.AssistanceContext
-	(*common.InfoRequest)(nil),              // 18: smartcredit.common.InfoRequest
-	(*common.Offer)(nil),                    // 19: smartcredit.common.Offer
-	(*common.RequirementsPlan)(nil),         // 20: smartcredit.common.RequirementsPlan
-	(*common.SecurityItem)(nil),             // 21: smartcredit.common.SecurityItem
-	(*common.Product)(nil),                  // 22: smartcredit.common.Product
-	(*common.Money)(nil),                    // 23: smartcredit.common.Money
-	(common.RepaymentKind)(0),               // 24: smartcredit.common.RepaymentKind
-	(*common.Loan)(nil),                     // 25: smartcredit.common.Loan
-	(*common.ScheduleEntry)(nil),            // 26: smartcredit.common.ScheduleEntry
-	(*common.TrancheRequest)(nil),           // 27: smartcredit.common.TrancheRequest
-	(*common.Repayment)(nil),                // 28: smartcredit.common.Repayment
-	(*common.LoanTransaction)(nil),          // 29: smartcredit.common.LoanTransaction
+	(*partner.Attribution)(nil),             // 18: smartcredit.partner.v1.Attribution
+	(*common.InfoRequest)(nil),              // 19: smartcredit.common.InfoRequest
+	(*common.Offer)(nil),                    // 20: smartcredit.common.Offer
+	(*common.RequirementsPlan)(nil),         // 21: smartcredit.common.RequirementsPlan
+	(*common.SecurityItem)(nil),             // 22: smartcredit.common.SecurityItem
+	(*common.Product)(nil),                  // 23: smartcredit.common.Product
+	(*common.Money)(nil),                    // 24: smartcredit.common.Money
+	(common.RepaymentKind)(0),               // 25: smartcredit.common.RepaymentKind
+	(*common.Loan)(nil),                     // 26: smartcredit.common.Loan
+	(*common.ScheduleEntry)(nil),            // 27: smartcredit.common.ScheduleEntry
+	(*common.TrancheRequest)(nil),           // 28: smartcredit.common.TrancheRequest
+	(*common.Repayment)(nil),                // 29: smartcredit.common.Repayment
+	(*common.LoanTransaction)(nil),          // 30: smartcredit.common.LoanTransaction
 }
 var file_proto_events_events_proto_depIdxs = []int32{
 	13, // 0: smartcredit.events.Event.occurred_at:type_name -> google.protobuf.Timestamp
@@ -1350,30 +1363,31 @@ var file_proto_events_events_proto_depIdxs = []int32{
 	15, // 13: smartcredit.events.ApplicationSubmitted.form:type_name -> smartcredit.common.ApplicationForm
 	16, // 14: smartcredit.events.ApplicationSubmitted.documents:type_name -> smartcredit.common.DocumentMetadata
 	17, // 15: smartcredit.events.ApplicationSubmitted.assistance_context:type_name -> smartcredit.common.AssistanceContext
-	15, // 16: smartcredit.events.InfoProvided.form:type_name -> smartcredit.common.ApplicationForm
-	16, // 17: smartcredit.events.InfoProvided.documents:type_name -> smartcredit.common.DocumentMetadata
-	14, // 18: smartcredit.events.InfoProvided.company:type_name -> smartcredit.common.CompanySnapshot
-	17, // 19: smartcredit.events.InfoProvided.assistance_context:type_name -> smartcredit.common.AssistanceContext
-	13, // 20: smartcredit.events.ContractSigned.signed_at:type_name -> google.protobuf.Timestamp
-	0,  // 21: smartcredit.events.ApplicationPublicStatePublished.status:type_name -> smartcredit.events.ClientStatus
-	18, // 22: smartcredit.events.ApplicationPublicStatePublished.active_info_request:type_name -> smartcredit.common.InfoRequest
-	19, // 23: smartcredit.events.ApplicationPublicStatePublished.active_offer:type_name -> smartcredit.common.Offer
-	20, // 24: smartcredit.events.ApplicationPublicStatePublished.requirements_plan:type_name -> smartcredit.common.RequirementsPlan
-	21, // 25: smartcredit.events.ApplicationPublicStatePublished.securities:type_name -> smartcredit.common.SecurityItem
-	22, // 26: smartcredit.events.ProductCatalogPublished.products:type_name -> smartcredit.common.Product
-	23, // 27: smartcredit.events.TrancheRequested.amount:type_name -> smartcredit.common.Money
-	23, // 28: smartcredit.events.RepaymentRequested.amount:type_name -> smartcredit.common.Money
-	24, // 29: smartcredit.events.RepaymentRequested.kind:type_name -> smartcredit.common.RepaymentKind
-	25, // 30: smartcredit.events.LoanPublicStatePublished.loan:type_name -> smartcredit.common.Loan
-	26, // 31: smartcredit.events.LoanPublicStatePublished.schedule:type_name -> smartcredit.common.ScheduleEntry
-	27, // 32: smartcredit.events.LoanPublicStatePublished.tranche_requests:type_name -> smartcredit.common.TrancheRequest
-	28, // 33: smartcredit.events.LoanPublicStatePublished.repayments:type_name -> smartcredit.common.Repayment
-	29, // 34: smartcredit.events.LoanPublicStatePublished.transactions:type_name -> smartcredit.common.LoanTransaction
-	35, // [35:35] is the sub-list for method output_type
-	35, // [35:35] is the sub-list for method input_type
-	35, // [35:35] is the sub-list for extension type_name
-	35, // [35:35] is the sub-list for extension extendee
-	0,  // [0:35] is the sub-list for field type_name
+	18, // 16: smartcredit.events.ApplicationSubmitted.partner_attribution:type_name -> smartcredit.partner.v1.Attribution
+	15, // 17: smartcredit.events.InfoProvided.form:type_name -> smartcredit.common.ApplicationForm
+	16, // 18: smartcredit.events.InfoProvided.documents:type_name -> smartcredit.common.DocumentMetadata
+	14, // 19: smartcredit.events.InfoProvided.company:type_name -> smartcredit.common.CompanySnapshot
+	17, // 20: smartcredit.events.InfoProvided.assistance_context:type_name -> smartcredit.common.AssistanceContext
+	13, // 21: smartcredit.events.ContractSigned.signed_at:type_name -> google.protobuf.Timestamp
+	0,  // 22: smartcredit.events.ApplicationPublicStatePublished.status:type_name -> smartcredit.events.ClientStatus
+	19, // 23: smartcredit.events.ApplicationPublicStatePublished.active_info_request:type_name -> smartcredit.common.InfoRequest
+	20, // 24: smartcredit.events.ApplicationPublicStatePublished.active_offer:type_name -> smartcredit.common.Offer
+	21, // 25: smartcredit.events.ApplicationPublicStatePublished.requirements_plan:type_name -> smartcredit.common.RequirementsPlan
+	22, // 26: smartcredit.events.ApplicationPublicStatePublished.securities:type_name -> smartcredit.common.SecurityItem
+	23, // 27: smartcredit.events.ProductCatalogPublished.products:type_name -> smartcredit.common.Product
+	24, // 28: smartcredit.events.TrancheRequested.amount:type_name -> smartcredit.common.Money
+	24, // 29: smartcredit.events.RepaymentRequested.amount:type_name -> smartcredit.common.Money
+	25, // 30: smartcredit.events.RepaymentRequested.kind:type_name -> smartcredit.common.RepaymentKind
+	26, // 31: smartcredit.events.LoanPublicStatePublished.loan:type_name -> smartcredit.common.Loan
+	27, // 32: smartcredit.events.LoanPublicStatePublished.schedule:type_name -> smartcredit.common.ScheduleEntry
+	28, // 33: smartcredit.events.LoanPublicStatePublished.tranche_requests:type_name -> smartcredit.common.TrancheRequest
+	29, // 34: smartcredit.events.LoanPublicStatePublished.repayments:type_name -> smartcredit.common.Repayment
+	30, // 35: smartcredit.events.LoanPublicStatePublished.transactions:type_name -> smartcredit.common.LoanTransaction
+	36, // [36:36] is the sub-list for method output_type
+	36, // [36:36] is the sub-list for method input_type
+	36, // [36:36] is the sub-list for extension type_name
+	36, // [36:36] is the sub-list for extension extendee
+	0,  // [0:36] is the sub-list for field type_name
 }
 
 func init() { file_proto_events_events_proto_init() }

@@ -1,0 +1,3 @@
+Start 2026-11-28T09:02:20.507891+00:00 cwd /private/tmp/smart-web-review.HKye8y/web command env TZ=America/Los_Angeles node --experimental-strip-types --input-type=module -e 'import {date} from "./src/lib/format.ts"; console.log("schedule due input 2026-11-28 =>",date("2026-11-28"));' 
+schedule due input 2026-11-28 => 27 ноября 2026 г.
+Finish 2026-11-28T09:02:20.598079+00:00 exit 0 elapsed_seconds 0.09

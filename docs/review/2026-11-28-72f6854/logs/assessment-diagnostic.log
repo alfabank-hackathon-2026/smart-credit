@@ -1,0 +1,47 @@
+UTC 2026-11-28T09:08:13+00:00
+cwd /Users/maksim/Documents/smart-credit/.data/review-runtime-72f6854/diagnostic
+HEAD 72f6854a125ab7389b3fcddd651ba613fdc3719a
+argv ['python3', 'scripts/assessment_docker_smoke.py', '--check-recovery']
+Building isolated services
+Starting PostgreSQL and Kafka
+Applying migrations and isolated fixtures
+Starting auth, client, and bank
+LLC: external facts before repeated documents; alternatives and Help fallback
+Recheck: unchanged input revision, new generation, idempotent replay
+3c-8a4c8cd80750/help HTTP/1.1" 409 111 "-" "Python-urllib/3.9"
+client-gateway-1      | 172.20.0.1 - - [28/Nov/2026:09:09:02 +0000] "GET /api/client/applications/bb97d038-be3a-461a-963c-8a4c8cd80750 HTTP/1.1" 200 1863 "-" "Python-urllib/3.9"
+client-gateway-1      | 172.20.0.1 - - [28/Nov/2026:09:09:03 +0000] "GET /api/client/applications/bb97d038-be3a-461a-963c-8a4c8cd80750 HTTP/1.1" 200 1863 "-" "Python-urllib/3.9"
+client-gateway-1      | 172.20.0.1 - - [28/Nov/2026:09:09:04 +0000] "GET /api/client/applications/bb97d038-be3a-461a-963c-8a4c8cd80750 HTTP/1.1" 200 3167 "-" "Python-urllib/3.9"
+client-gateway-1      | 172.20.0.1 - - [28/Nov/2026:09:09:04 +0000] "GET /api/client/applications/bb97d038-be3a-461a-963c-8a4c8cd80750/assessment HTTP/1.1" 200 101052 "-" "Python-urllib/3.9"
+client-gateway-1      | 172.20.0.1 - - [28/Nov/2026:09:09:04 +0000] "POST /api/client/applications/bb97d038-be3a-461a-963c-8a4c8cd80750/help HTTP/1.1" 409 83 "-" "Python-urllib/3.9"
+client-gateway-1      | 172.20.0.1 - - [28/Nov/2026:09:09:04 +0000] "POST /api/client/applications/bb97d038-be3a-461a-963c-8a4c8cd80750/offer/accept HTTP/1.1" 202 92 "-" "Python-urllib/3.9"
+client-gateway-1      | 172.20.0.1 - - [28/Nov/2026:09:09:04 +0000] "GET /api/client/applications/bb97d038-be3a-461a-963c-8a4c8cd80750 HTTP/1.1" 200 3162 "-" "Python-urllib/3.9"
+client-gateway-1      | 172.20.0.1 - - [28/Nov/2026:09:09:05 +0000] "GET /api/client/applications/bb97d038-be3a-461a-963c-8a4c8cd80750 HTTP/1.1" 200 3162 "-" "Python-urllib/3.9"
+client-gateway-1      | 172.20.0.1 - - [28/Nov/2026:09:09:06 +0000] "GET /api/client/applications/bb97d038-be3a-461a-963c-8a4c8cd80750 HTTP/1.1" 200 2658 "-" "Python-urllib/3.9"
+client-gateway-1      | 172.20.0.1 - - [28/Nov/2026:09:09:06 +0000] "POST /api/client/applications/bb97d038-be3a-461a-963c-8a4c8cd80750/sign HTTP/1.1" 202 90 "-" "Python-urllib/3.9"
+client-gateway-1      | 172.20.0.1 - - [28/Nov/2026:09:09:06 +0000] "POST /api/client/applications/bb97d038-be3a-461a-963c-8a4c8cd80750/sign HTTP/1.1" 202 90 "-" "Python-urllib/3.9"
+backoffice-gateway-1  | 172.20.0.1 - - [28/Nov/2026:09:08:54 +0000] "GET /api/backoffice/applications/bb97d038-be3a-461a-963c-8a4c8cd80750 HTTP/1.1" 200 7482 "-" "Python-urllib/3.9"
+backoffice-gateway-1  | 172.20.0.1 - - [28/Nov/2026:09:08:55 +0000] "GET /api/backoffice/applications/bb97d038-be3a-461a-963c-8a4c8cd80750 HTTP/1.1" 200 7482 "-" "Python-urllib/3.9"
+client-gateway-1      | 172.20.0.1 - - [28/Nov/2026:09:09:06 +0000] "GET /api/client/applications/bb97d038-be3a-461a-963c-8a4c8cd80750 HTTP/1.1" 200 2674 "-" "Python-urllib/3.9"
+client-gateway-1      | 172.20.0.1 - - [28/Nov/2026:09:09:07 +0000] "GET /api/client/applications/bb97d038-be3a-461a-963c-8a4c8cd80750 HTTP/1.1" 200 2674 "-" "Python-urllib/3.9"
+client-gateway-1      | 172.20.0.1 - - [28/Nov/2026:09:09:08 +0000] "GET /api/client/applications/bb97d038-be3a-461a-963c-8a4c8cd80750 HTTP/1.1" 200 2658 "-" "Python-urllib/3.9"
+client-gateway-1      | 172.20.0.1 - - [28/Nov/2026:09:09:08 +0000] "GET /api/client/applications/bb97d038-be3a-461a-963c-8a4c8cd80750/assessment HTTP/1.1" 200 101046 "-" "Python-urllib/3.9"
+backoffice-gateway-1  | 172.20.0.1 - - [28/Nov/2026:09:08:56 +0000] "GET /api/backoffice/applications/bb97d038-be3a-461a-963c-8a4c8cd80750 HTTP/1.1" 200 7483 "-" "Python-urllib/3.9"
+backoffice-gateway-1  | 172.20.0.1 - - [28/Nov/2026:09:08:57 +0000] "GET /api/backoffice/applications/bb97d038-be3a-461a-963c-8a4c8cd80750 HTTP/1.1" 200 7477 "-" "Python-urllib/3.9"
+backoffice-gateway-1  | 172.20.0.1 - - [28/Nov/2026:09:08:58 +0000] "GET /api/backoffice/applications/bb97d038-be3a-461a-963c-8a4c8cd80750 HTTP/1.1" 200 7480 "-" "Python-urllib/3.9"
+backoffice-gateway-1  | 172.20.0.1 - - [28/Nov/2026:09:08:59 +0000] "GET /api/backoffice/applications/bb97d038-be3a-461a-963c-8a4c8cd80750 HTTP/1.1" 200 7474 "-" "Python-urllib/3.9"
+backoffice-gateway-1  | 172.20.0.1 - - [28/Nov/2026:09:09:00 +0000] "GET /api/backoffice/applications/bb97d038-be3a-461a-963c-8a4c8cd80750 HTTP/1.1" 200 9323 "-" "Python-urllib/3.9"
+backoffice-gateway-1  | 172.20.0.1 - - [28/Nov/2026:09:09:01 +0000] "GET /api/backoffice/applications/bb97d038-be3a-461a-963c-8a4c8cd80750 HTTP/1.1" 200 9330 "-" "Python-urllib/3.9"
+backoffice-gateway-1  | 172.20.0.1 - - [28/Nov/2026:09:09:02 +0000] "GET /api/backoffice/applications/bb97d038-be3a-461a-963c-8a4c8cd80750 HTTP/1.1" 200 9526 "-" "Python-urllib/3.9"
+backoffice-gateway-1  | 172.20.0.1 - - [28/Nov/2026:09:09:02 +0000] "GET /api/backoffice/applications/bb97d038-be3a-461a-963c-8a4c8cd80750/assessment HTTP/1.1" 200 107580 "-" "Python-urllib/3.9"
+backoffice-gateway-1  | 172.20.0.1 - - [28/Nov/2026:09:09:02 +0000] "POST /api/backoffice/applications/bb97d038-be3a-461a-963c-8a4c8cd80750/decision HTTP/1.1" 422 205 "-" "Python-urllib/3.9"
+backoffice-gateway-1  | 172.20.0.1 - - [28/Nov/2026:09:09:02 +0000] "POST /api/backoffice/applications/bb97d038-be3a-461a-963c-8a4c8cd80750/decision HTTP/1.1" 200 10718 "-" "Python-urllib/3.9"
+
+Removing isolated Compose project
+Traceback (most recent call last):
+  File "/Users/maksim/Documents/smart-credit/.data/review-runtime-72f6854/diagnostic/scripts/assessment_docker_smoke.py", line 397, in <module>
+    main()
+  File "/Users/maksim/Documents/smart-credit/.data/review-runtime-72f6854/diagnostic/scripts/assessment_docker_smoke.py", line 275, in main
+    assert count == "1", count
+AssertionError: 0
+END UTC 2026-11-28T09:09:10+00:00 | exit 1 | elapsed 56.96s

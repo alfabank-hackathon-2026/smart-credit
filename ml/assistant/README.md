@@ -110,7 +110,7 @@ make assistant-up  # восстановить обычный адрес Ollama
 
 Если выключен сам контейнер assistant, шаблон резюме формирует bank-service.
 
-CI `.github/workflows/assistant.yml` запускает unit-тесты и проверяет оба метода контейнера при недоступной Ollama. Для проверки реальных ответов модели запустите `make assistant-smoke` на компьютере с установленной Ollama.
+Локальный `make all-test` запускает unit-тесты assistant и проверяет оба legacy-метода контейнера при недоступной Ollama; прежний GitHub workflow assistant удалён. Для проверки реальных ответов модели запустите `make assistant-smoke` на компьютере с установленной Ollama.
 
 ### Прогрев и быстрый следующий шаг
 

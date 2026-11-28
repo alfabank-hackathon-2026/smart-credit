@@ -24,15 +24,23 @@ bash deploy/server/publish-final.sh root@212.113.117.16 /путь/к/ssh-клю�
 
 ## Автодеплой из GitHub
 
-Workflow [Deploy final server](../../.github/workflows/deploy-final.yml) работает на self-hosted runner с меткой `smart-credit-ci` на VPS. Он запускается вручную из `main` или после успешного push CI при `FINAL_DEPLOY_ENABLED=true`. `workflow_run` отслеживает Agent service CI, Assistant, Auth service, Bank service CI, Client service, Scoring и Web. Параллельные деплои сериализованы (`cancel-in-progress=false`), лимит job — 65 минут.
+Workflow [Deploy final server](../../.github/workflows/deploy-final.yml) работает на self-hosted runner с меткой `smart-credit-ci` на VPS. Он запускается при push в `main`, если `FINAL_DEPLOY_ENABLED=true`, или вручную из `main`. Параллельные деплои сериализованы (`cancel-in-progress=false`), лимит job — 65 минут. Прежние семь workflow проверок удалены: полный локальный прогон перед push выполняется командой `make all-test` ([scripts/all_test.py](../../scripts/all_test.py)).
 
 Workflow передаёт SHA и короткоживущий `github.token` через stdin команде `sudo -n /usr/local/sbin/smart-credit-deploy-main`. SSH secret `FINAL_DEPLOY_SSH_KEY`, known_hosts-переменная и GitHub environment не используются текущим workflow. Ручная публикация по SSH остаётся отдельной процедурой первого запуска и обновления установленных файлов.
 
-На сервере необходимо отдельно установить [deploy-main.py](deploy-main.py) как root-owned исполняемый `/usr/local/sbin/smart-credit-deploy-main`, [receive.py](receive.py) как `/opt/smart-credit-final/deployer/receive.py` и настроить право пользователя runner запускать через sudo только этот entrypoint без пароля. `publish-final.sh` эти два файла и runner/sudoers не устанавливает. Пользователь runner не должен иметь права менять root-owned entrypoint и каталог deployer. CI проверяет rootless Docker; привилегированный deploy entrypoint работает с серверным окружением отдельно.
+На сервере отдельно установите [deploy-main.py](deploy-main.py) как root-owned исполняемый `/usr/local/sbin/smart-credit-deploy-main`, [receive.py](receive.py) как `/opt/smart-credit-final/deployer/receive.py` и настройте право пользователя runner запускать через sudo только этот entrypoint без пароля. `publish-final.sh` эти два файла и runner/sudoers не устанавливает. Пользователь runner не должен иметь права менять root-owned entrypoint и каталог deployer.
 
-`deploy-main.py` проверяет SHA текущего `main`, смотрит последние push-запуски семи известных CI workflow на этом SHA и требует хотя бы один найденный запуск и успех каждого найденного workflow. Из-за path filters не требуется, чтобы все семь присутствовали для каждого коммита. При незавершённых/неуспешных проверках или более 100 запусках скрипт заканчивает работу без деплоя. Успех самого deploy job поэтому нужно сопоставлять с `deploy-state.json` и `active_sha`.
+При переходе с прежнего CI обновите установленный entrypoint до слияния изменений в `main`: старая версия ожидает результаты удалённых workflow и пропустит новый релиз. Для установки используйте административное SSH-соединение с проверенным ключом хоста:
 
-После проверок скрипт скачивает только текущий `main`, повторно сверяет SHA, создаёт Git-архив и вызывает локальный приёмник `receive.py --final`. Токен не сохраняется в runtime.env. Уже активный healthy SHA пропускается. Автодеплой разрешается переменной репозитория `FINAL_DEPLOY_ENABLED=true` после успешного ручного запуска workflow и проверки фактического статуса.
+```sh
+ssh -i /путь/к/административному-ключу -o StrictHostKeyChecking=yes root@212.113.117.16 \
+  'umask 077; tmp=$(mktemp /usr/local/sbin/.smart-credit-deploy-main.XXXXXXXX) && cat > "$tmp" && chmod 0755 "$tmp" && mv -f "$tmp" /usr/local/sbin/smart-credit-deploy-main' \
+  < deploy/server/deploy-main.py
+```
+
+`deploy-main.py` сверяет SHA с текущим `main`, скачивает только этот коммит, повторно сверяет SHA и передаёт Git-архив установленному `receive.py --final`. Он больше не запрашивает статусы CI workflow. Уже активный healthy SHA пропускается; более новый `main` отменяет устаревшую выкладку. Токен не сохраняется в runtime.env. Успех job сопоставляйте с `deploy-state.json` и `active_sha`.
+
+Для автодеплоя задайте `FINAL_DEPLOY_ENABLED=true`. Если правила `main` требуют статусы удалённых workflow, обновите эти требования согласно принятому процессу локальных проверок. Для ручной проверки запустите workflow из `main` и сверьте `Deployment status: healthy` и `Active revision`.
 
 Установленные `deployer/deploy.py`, `smoke.py`, `compose.server.yml`, `compose.final.yml`, `ops.Dockerfile` обновляйте через `publish-final.sh`, а `receive.py`/`deploy-main.py` — отдельно административно. Исходники приложения и конфиги наблюдаемости берутся из архива релиза, серверные overlays — из `deployer`. Одного изменения `compose.final.yml` в Git недостаточно.
 

@@ -27,6 +27,9 @@ const fallback: Record<number, string> = {
 };
 
 const codeMessages: Record<string, string> = {
+  SCHEDULE_REOFFER_REQUIRED: "Даты графика устарели. Банк пересчитает условия и направит новое предложение для вашего согласия.",
+  PREFERRED_PAYMENT_EXCEEDED: "Платёж превышает максимум клиента. Выберите другой рассчитанный вариант.",
+  LINE_SCHEDULE_UNDEFINED: "Без графика траншей нельзя подтвердить максимальный платёж линии.",
   INVALID_GUIDANCE_REQUEST: "Проверьте введённые данные и повторите запрос.",
   INVALID_PURCHASE_BUDGET: "Расходы на первый этап и собственные средства должны укладываться в общий бюджет закупки.",
   OFFER_NOT_AVAILABLE: "Это предложение недоступно для расчёта. Обновите карточку заявки.",

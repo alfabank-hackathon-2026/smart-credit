@@ -2,14 +2,44 @@ import io
 import json
 import os
 from pathlib import Path
+import runpy
 import stat
 import tarfile
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import deploy
+
+
+class DeployMainTests(unittest.TestCase):
+    def test_current_main_is_deployed_without_workflow_results(self):
+        deploy_main = runpy.run_path(str(Path(__file__).with_name("deploy-main.py")))["deploy"]
+        sha = "a" * 40
+        ref = json.dumps({"object": {"sha": sha}}).encode()
+        client = Mock()
+        client.open.side_effect = [io.BytesIO(ref), io.BytesIO(ref)]
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            state = root / "deploy-state.json"
+            state.write_text("{}")
+
+            def run(args, **kwargs):
+                if "--final" in args:
+                    state.write_text(json.dumps({"status": "healthy", "active_sha": sha}))
+
+            with patch.dict(deploy_main.__globals__, ROOT=root), \
+                    patch("urllib.request.build_opener", return_value=client), \
+                    patch("subprocess.check_output", return_value=sha), \
+                    patch("subprocess.run", side_effect=run) as commands:
+                deploy_main(sha, "test-token")
+
+        self.assertEqual([call.args[0].full_url.rsplit("/", 4)[-4:] for call in client.open.call_args_list],
+                         [["git", "ref", "heads", "main"]] * 2)
+        self.assertEqual(commands.call_args.args[0][-1], "--final")
+        self.assertEqual(commands.call_args.kwargs["env"]["SSH_ORIGINAL_COMMAND"], f"deploy {sha}")
 
 
 class ArchiveTests(unittest.TestCase):

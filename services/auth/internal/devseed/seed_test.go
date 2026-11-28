@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/demodata"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/infra/password"
 )
 
@@ -107,6 +108,34 @@ func TestRunIntegration(t *testing.T) {
 	}
 	if ok, err := password.New().Verify(passwordHash, changed.AgentPassword); role != "AGENT" || !ok || err != nil {
 		t.Fatal("invalid demo agent role or password")
+	}
+}
+
+func TestRunServicingIntegration(t *testing.T) {
+	db := isolatedDatabase(t)
+	credentials := Credentials{
+		AnalystPassword: uuid.NewString(), AdminPassword: uuid.NewString(), ClientPassword: uuid.NewString(),
+		ServicingProfiles: true,
+	}
+	profiles := demodata.ServicingProfiles()
+	for range 2 {
+		accounts, err := Run(t.Context(), db, credentials)
+		if err != nil || len(accounts) != 3+len(personaClients)+len(profiles) {
+			t.Fatalf("seed with servicing profiles: count=%d err=%v", len(accounts), err)
+		}
+	}
+	for _, profile := range profiles {
+		var hash string
+		err := db.QueryRow(t.Context(), `SELECT u.password_hash FROM users u JOIN organizations o ON o.id = u.org_id
+			WHERE u.id = $1 AND u.email = $2 AND u.role = 'CLIENT' AND u.is_active AND u.can_submit
+			  AND o.id = $3 AND o.inn = $4 AND o.name = $5`,
+			profile.UserID(), profile.Email, profile.OrganizationID(), profile.INN, profile.Name).Scan(&hash)
+		if err != nil {
+			t.Fatalf("servicing account %s: %v", profile.ID, err)
+		}
+		if ok, err := password.New().Verify(hash, credentials.ClientPassword); err != nil || !ok {
+			t.Fatalf("servicing account %s has invalid password hash", profile.ID)
+		}
 	}
 }
 

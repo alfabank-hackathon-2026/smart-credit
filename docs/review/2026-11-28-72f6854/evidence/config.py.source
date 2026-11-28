@@ -1,0 +1,25 @@
+from pathlib import Path
+import json,tempfile,shutil,subprocess,sys,secrets
+sys.path.insert(0,'deploy/server')
+import deploy
+root=Path.cwd()
+def compose(args):
+ res=subprocess.check_output(args+['--profile','*','config','--format','json'])
+ data=json.loads(res); services=data['services'];print(len(services),'services:',','.join(sorted(services)))
+ for name,keys in [('agent-service',['AGENT_SERVICE_JWT_KEY_ID']),('client-service',['CLIENT_LOAN_EVENTS_ENABLED','CLIENT_AGENT_SERVICE_JWT_KEY_ID','CLIENT_S3_ENDPOINT']),('bank-service',['BANK_LOAN_EVENTS_ENABLED']),('kafka',['KAFKA_LISTENER_SECURITY_PROTOCOL_MAP','KAFKA_AUTHORIZER_CLASS_NAME']),('ops',['AUTH_DEV_AGENT_PASSWORD']),('otel-collector',[])]:
+  if name in services: print(' ',name, {k:(bool(services[name].get('environment',{}).get(k)) if 'PASSWORD' in k else services[name].get('environment',{}).get(k)) for k in keys})
+ return services
+base=['docker','compose','--env-file','.env.example','-p','sc-config-audit','-f','deploy/docker-compose.yml']
+for title,files in [('BASE',[]),('LOCAL_AGENT',['deploy/compose.agent-demo.yml']),('OBS',['deploy/compose.observability.yml'])]:
+ print(title); compose(base+[v for f in files for v in ['-f',f]])
+with tempfile.TemporaryDirectory() as t:
+ d=Path(t); deploy.ROOT=d;deploy.SHARED=d/'shared';deploy.INSTALL=root/'deploy/server';deploy.SHARED.mkdir();stage=d/'release';stage.mkdir()
+ for p in ('deploy','.env.example'):
+  (stage/p).symlink_to(root/p)
+ f=(deploy.SHARED/'runtime.env'); f.write_text(''.join(k+'='+secrets.token_hex(20)+'\n' for k in ['POSTGRES_SUPERUSER_PASSWORD','AUTH_DB_PASSWORD','CLIENT_DB_PASSWORD','BANK_DB_PASSWORD','AGENT_DB_PASSWORD','AUTH_DEV_CLIENT_PASSWORD','AUTH_DEV_ANALYST_PASSWORD','AUTH_DEV_ADMIN_PASSWORD','OBS_GRAFANA_PASSWORD'])+'AUTH_REFRESH_COOKIE_SECURE=true\n')
+ cmd=deploy.prepare(stage,'72f6854',True);print('FINAL (repository versions of installed templates)');s=compose([str(cmd)])
+ print('final edge published:',[(v.get('host_ip'),v.get('published')) for v in s['edge'].get('ports',[])])
+ print('final client and minio data mounts:',[(n,[(v.get('source'),v.get('target')) for v in s[n].get('volumes',[]) if v['type']=='volume']) for n in ['client-service','minio']])
+ calls=[]
+ deploy.run=lambda args,**kwargs:calls.append((' '.join(map(str,args[1:])),getattr(kwargs.get('stdin'),'name',None)))
+ deploy.seed_final_demo('isolated-spy',root);print('Final bootstrap seed commands:',calls)

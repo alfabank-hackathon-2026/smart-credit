@@ -26,27 +26,11 @@ export type HintInput = {
 };
 
 export const COVERAGE_MIN = 1.3;
-const ROUND_TO = 100_000_00;
-
-export function annuity(amountKopecks: number, termMonths: number, rateBps: number): number {
-  const r = rateBps / 120000;
-  if (r === 0) return amountKopecks / termMonths;
-  return (amountKopecks * r) / (1 - Math.pow(1 + r, -termMonths));
-}
-
-export function principalFor(paymentKopecks: number, termMonths: number, rateBps: number): number {
-  const r = rateBps / 120000;
-  if (r === 0) return paymentKopecks * termMonths;
-  return (paymentKopecks * (1 - Math.pow(1 + r, -termMonths))) / r;
-}
 
 export function monthsBetween(from: string, to: Date): number {
   const d = new Date(from);
   return (to.getUTCFullYear() - d.getUTCFullYear()) * 12 + (to.getUTCMonth() - d.getUTCMonth()) - (to.getUTCDate() < d.getUTCDate() ? 1 : 0);
 }
-
-const rubles = (k: number) => `${Math.round(k / 100).toLocaleString("ru-RU")} ₽`;
-const roundDown = (k: number) => Math.floor(k / ROUND_TO) * ROUND_TO;
 
 export function loanHints(i: HintInput): Hint[] {
   const hints: Hint[] = [];
@@ -84,55 +68,13 @@ export function loanHints(i: HintInput): Hint[] {
     });
   }
 
-  const ready = i.amountKopecks && i.termMonths && i.rateBps !== undefined;
-  if (ready && i.profitKopecks !== undefined && i.profitKopecks > 0) {
-    const payment = annuity(i.amountKopecks!, i.termMonths!, i.rateBps!);
-    const monthlyFlow = i.profitKopecks / Math.max(i.periodMonths, 1);
-    const coverage = monthlyFlow / payment;
-    const level: Level = coverage >= COVERAGE_MIN ? "good" : coverage >= 1 ? "warn" : "bad";
-    if (level === "good") {
-      hints.push({
-        id: "coverage",
-        level,
-        title: "Платёж ниже заявленной прибыли",
-        text: `Ежемесячная прибыль ≈ ${rubles(monthlyFlow)} покрывает платёж ≈ ${rubles(payment)} по вашим данным. Банк отдельно проверит доходы, расходы и долги.`,
-      });
-    } else {
-      const comfortable = roundDown(principalFor(monthlyFlow / COVERAGE_MIN, i.termMonths!, i.rateBps!));
-      let longer: number | undefined;
-      for (let n = i.termMonths! + 1; n <= (i.maxTerm ?? 60); n++) {
-        if (monthlyFlow / annuity(i.amountKopecks!, n, i.rateBps!) >= COVERAGE_MIN) {
-          longer = n;
-          break;
-        }
-      }
-      const options = [
-        comfortable >= (i.minAmountKopecks ?? 0) && comfortable > 0 ? `сумма до ${rubles(comfortable)}` : null,
-        longer ? `срок ${longer} мес.` : null,
-      ].filter(Boolean);
-      hints.push({
-        id: "coverage",
-        level,
-        title: level === "bad" ? "Платёж больше прибыли" : "Платёж почти без запаса",
-        text:
-          `Платёж ≈ ${rubles(payment)} в месяц, а прибыль ≈ ${rubles(monthlyFlow)}. Чтобы снизить платёж, можно уменьшить сумму или увеличить срок.` +
-          (options.length ? ` Можно попробовать: ${options.join(" или ")}.` : ""),
-        fix:
-          comfortable > 0 && comfortable >= (i.minAmountKopecks ?? 0)
-            ? { label: `Указать ${rubles(comfortable)}`, amountKopecks: comfortable }
-            : longer
-              ? { label: `Срок ${longer} мес.`, termMonths: longer }
-              : undefined,
-      });
-    }
-    if (i.maxPaymentKopecks && payment > i.maxPaymentKopecks) {
-      hints.push({
-        id: "preferred-payment",
-        level: "warn",
-        title: "Платёж выше желаемого",
-        text: `Вы указали комфортный платёж до ${rubles(i.maxPaymentKopecks)}, а при этих условиях он ≈ ${rubles(payment)}. Увеличьте срок или уменьшите сумму.`,
-      });
-    }
+  if (i.amountKopecks && i.termMonths) {
+    hints.push({
+      id: "schedule",
+      level: "info",
+      title: "Платежи рассчитает банк",
+      text: "Дифференцированный график зависит от дат выдачи и погашения. Максимальный платёж и доступные сумму и срок банк проверит по всему графику с учётом ваших ограничений.",
+    });
   }
 
   if (i.amountKopecks && i.revenueKopecks && i.revenueKopecks > 0) {

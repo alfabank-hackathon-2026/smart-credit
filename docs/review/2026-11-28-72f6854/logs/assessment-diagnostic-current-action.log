@@ -1,0 +1,28 @@
+UTC 2026-11-28T09:10:33+00:00
+cwd /Users/maksim/Documents/smart-credit/.data/review-runtime-72f6854/diagnostic
+HEAD 72f6854a125ab7389b3fcddd651ba613fdc3719a
+argv ['python3', 'scripts/audit_assessment_probe.py', '--check-recovery']
+Building isolated services
+Starting PostgreSQL and Kafka
+Applying migrations and isolated fixtures
+Starting auth, client, and bank
+LLC: external facts before repeated documents; alternatives and Help fallback
+Recheck: unchanged input revision, new generation, idempotent replay
+Confirmation → acceptance → repeated signing → exactly one demo disbursement passed
+IP PSN: request only missing patent after source collection
+LLC liquidation: explicit admission rejection
+Distinct companies: grade B, counteroffer, cash gap, score rejection, manual review, source outage
+warehouse@smart-credit.test: 750/B, READY_FOR_CONFIRMATION
+workshop@smart-credit.test: 950/A, READY_FOR_CONFIRMATION
+cashgap@smart-credit.test: 930/A, NO_AFFORDABLE_OPTION
+loss@smart-credit.test: 0/E, REJECT
+review@smart-credit.test: 605/C, MANUAL_REVIEW
+service@smart-credit.test: source unavailable -> MANUAL_REVIEW
+Bank CI: seeded enrichment and assessment routing
+Bank integration passed: assessment review and bureau timeout cases
+Updated catalog with OTHER reached client without blocking bank events
+Recovery: accept a submission while Kafka and bank are stopped
+Recovery passed: queued submission delivered once, state and single disbursement preserved after restart
+All assessment E2E scenarios passed
+Removing isolated Compose project
+END UTC 2026-11-28T09:13:12+00:00 | exit 0 | elapsed 158.45s

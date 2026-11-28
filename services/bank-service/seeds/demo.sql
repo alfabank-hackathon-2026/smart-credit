@@ -19,13 +19,14 @@ ON CONFLICT (id, version) DO NOTHING;
 INSERT INTO products (
  id, version, code, name, description, purpose_tags, required_document_types,
  min_amount_kopecks, max_amount_kopecks, min_term_months, max_term_months,
- indicative_rate_bps, is_active, requirements_policy_version
+ indicative_rate_bps, is_active, requirements_policy_version, financing_modes, security_kinds
 ) VALUES (
  '10000000-0000-4000-8000-000000000021', 1, 'SME_PROFILE_V2',
  'Демо: профиль ИП/ООО', 'Тестовый продукт для v2 матрицы',
  ARRAY['WORKING_CAPITAL'], ARRAY[]::text[], 10000000, 500000000, 6, 36, 1800,
- true, 'sme-profile-v1'
-) ON CONFLICT (id, version) DO UPDATE SET is_active = true
+ true, 'sme-profile-v1', ARRAY['SINGLE','NON_REVOLVING_LINE'], ARRAY['GUARANTEE','COLLATERAL']
+) ON CONFLICT (id, version) DO UPDATE SET is_active = true,
+    financing_modes = EXCLUDED.financing_modes, security_kinds = EXCLUDED.security_kinds
   WHERE products.requirements_policy_version = 'sme-profile-v1';
 
 INSERT INTO product_rules (

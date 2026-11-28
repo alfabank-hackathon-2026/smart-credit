@@ -1,0 +1,6 @@
+2026-11-28T09:00:01.261284+00:00 cwd=/private/tmp/scredit-finance-review.CFgp3H/src
+cmd=uv --version
+UV_CACHE_DIR=/private/tmp/scredit-finance-review.CFgp3H/uv-cache PYTHONPATH=proto/gen/python:ml/scoring/src:ml/telemetry PYTHONDONTWRITEBYTECODE=1 uv=/private/tmp/smart-credit-protogen.soxaxC/bin/uv
+uv 0.13.10 (e3e7c1eac 2026-11-24 aarch64-apple-darwin)
+
+exit=0 duration=0.075s

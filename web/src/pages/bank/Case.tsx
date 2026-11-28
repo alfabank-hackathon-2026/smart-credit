@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { bankApi, isMock } from "../../api/http";
 import { ApiError, assertPage, call } from "../../api/problem";
@@ -17,6 +17,8 @@ import {
   auditActionLabel,
   bankStatusLabel,
   bankStatusTone,
+  clientStatusLabel,
+  clientStatusTone,
   companyStatusLabel,
   documentLabel,
   infoFieldLabel,
@@ -31,6 +33,7 @@ import { productName, systemMessage } from "../../lib/presentation";
 import { BankCaseServicing } from "./LoanDecision";
 import { useBankPages } from "./useBankPages";
 import { CaseRequest } from "./CaseRequest";
+import { clientCommunication } from "../../lib/clientCommunication";
 import "./bank.css";
 
 const automatic = new Set(["SUBMITTED", "VALIDATION", "ENRICHMENT", "SCORING", "DECISION", "OFFER_ACCEPTED", "SIGNING"]);
@@ -72,12 +75,12 @@ function CaseWorkspace({ id }: { id: string }) {
 
   if (error && !kase) return <ErrorNote error={error} onRetry={load} />;
   if (!kase) return <Loading />;
+  const communication = clientCommunication(kase);
 
+  const lineOpened = !!kase.loan_id && kase.offer?.credit_terms?.financing_mode === "NON_REVOLVING_LINE";
   return (
-    <>
-      <Link to="/bank" className="back">
-        Очередь
-      </Link>
+    <div className="case-workspace">
+      <Link to="/bank" className="back">Очередь</Link>
       <section className="case-head">
         <div>
           <h1>{kase.company.name}</h1>
@@ -86,16 +89,22 @@ function CaseWorkspace({ id }: { id: string }) {
           </p>
         </div>
         <span aria-live="polite">
-          <Badge tone={bankStatusTone[kase.status]}>{bankStatusLabel[kase.status]}</Badge>
+          <Badge tone={bankStatusTone[kase.status]}>{lineOpened ? "Линия открыта" : bankStatusLabel[kase.status]}</Badge>
         </span>
       </section>
-      <BankPipeline status={kase.status} />
+      <BankPipeline status={kase.status} lineOpened={lineOpened} />
       <ErrorNote error={error} />
 
       <div className="case-grid">
         <CaseRequest key={kase.id} kase={kase} />
 
         <aside className="case-side">
+          <section className="panel side-panel" aria-labelledby="case-client-status">
+            <h2 id="case-client-status">Статус у клиента</h2>
+            <p aria-live="polite">
+              <Badge tone={clientStatusTone[communication.status]}>{clientStatusLabel[communication.status]}</Badge>
+            </p>
+          </section>
           <Actions kase={kase} onUpdated={apply} reload={load} prefill={prefill} basis={basis} />
         </aside>
 
@@ -103,7 +112,6 @@ function CaseWorkspace({ id }: { id: string }) {
           <BankAssessmentPanel kase={kase} onUse={(c) => setPrefill({ candidate: c, nonce: Date.now() })} onChanged={() => void load()} onBasis={setBasis} />
 
           {!isMock && <BankCaseServicing kase={kase} reload={load} />}
-          {isMock && <AssistantSummary key={kase.version} id={kase.id} />}
           {!isMock && ((user && kase.assignee_id === user.id) || kase.status === "NEEDS_INFO") && (
             <CreditRecommendation
               key={kase.id + ":" + kase.version}
@@ -112,8 +120,6 @@ function CaseWorkspace({ id }: { id: string }) {
               onCandidate={(candidate) => setPrefill({ candidate, nonce: Date.now() })}
             />
           )}
-          {!isMock && <HelpPanel applicationId={kase.id} audience="analyst" modes={analystModes} />}
-
           <section className="panel">
             <h2>Оценка риска</h2>
             <ScorePanel score={kase.score} />
@@ -143,7 +149,7 @@ function CaseWorkspace({ id }: { id: string }) {
               <h2>Проверки</h2>
               {kase.checks ? (
                 <>
-                  {kase.checks.bureau_error && <p className="note note-danger">Источник вернул ошибку: {kase.checks.bureau_error}</p>}
+                  {kase.checks.bureau_error && <p className="note note-danger">Не удалось получить данные БКИ.</p>}
                   <Dl
                     items={[
                       ["Статус компании (ЕГРЮЛ)", <StatusValue key="s" value={kase.checks.company_status} />],
@@ -182,18 +188,106 @@ function CaseWorkspace({ id }: { id: string }) {
             </div>
           </section>
 
-          <ClientCommunication kase={kase} />
+          <ClientCommunication application={kase.application} content={communication} />
 
           <Audit id={kase.id} refreshKey={kase.audit_version} />
         </div>
       </div>
-    </>
+      <CaseAssistant id={kase.id} version={kase.version} />
+    </div>
   );
 }
 
 function StatusValue({ value }: { value: string }) {
   const bad = value === "LIQUIDATING" || value === "LIQUIDATED";
   return <span className={bad ? "text-danger" : undefined}>{companyStatusLabel[value] ?? "Требует проверки"}</span>;
+}
+
+function isHelpBackdrop(event: MouseEvent<HTMLDialogElement>) {
+  if (event.target !== event.currentTarget) return false;
+  const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect();
+  return event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom;
+}
+
+function CaseAssistant({ id, version }: { id: string; version: number }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(false);
+  const [size, setSize] = useState<{ width: number; height: number }>();
+  const drag = useRef<{ pointerId: number; x: number; y: number; width: number; height: number } | null>(null);
+  const pressedBackdrop = useRef(false);
+  const close = () => dialog.current?.close();
+
+  function startResize(event: PointerEvent<HTMLButtonElement>) {
+    if (!event.isPrimary || event.button !== 0 || !dialog.current) return;
+    const { width, height } = dialog.current.getBoundingClientRect();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, width, height };
+  }
+
+  function resize(event: PointerEvent<HTMLButtonElement>) {
+    if (drag.current?.pointerId !== event.pointerId) return;
+    const { x, y, width, height } = drag.current;
+    setSize({
+      width: Math.max(0, width + x - event.clientX),
+      height: Math.max(0, height + y - event.clientY),
+    });
+  }
+
+  function resizeWithKeyboard(event: KeyboardEvent<HTMLButtonElement>) {
+    if (!dialog.current) return;
+    const { width, height } = dialog.current.getBoundingClientRect();
+    const step = 24;
+    switch (event.key) {
+      case "ArrowLeft": setSize({ width: width + step, height }); break;
+      case "ArrowRight": setSize({ width: Math.max(0, width - step), height }); break;
+      case "ArrowUp": setSize({ width, height: height + step }); break;
+      case "ArrowDown": setSize({ width, height: Math.max(0, height - step) }); break;
+      default: return;
+    }
+    event.preventDefault();
+  }
+
+  return (
+    <>
+      <button type="button" className="btn btn-secondary case-help-trigger" aria-haspopup="dialog" aria-controls="case-help"
+        onClick={event => {
+          event.currentTarget.focus({ preventScroll: true });
+          dialog.current?.showModal();
+          setOpen(true);
+        }}>
+        Помощник
+      </button>
+      <dialog ref={dialog} id="case-help" className="case-help-dialog" aria-label="Помощник" data-resized={size ? "" : undefined}
+        style={size ? { "--case-help-width": `${size.width}px`, "--case-help-height": `${size.height}px` } as CSSProperties : undefined}
+        onPointerDown={event => { pressedBackdrop.current = event.isPrimary && event.button === 0 && isHelpBackdrop(event); }}
+        onClick={event => {
+          if (pressedBackdrop.current && isHelpBackdrop(event)) close();
+          pressedBackdrop.current = false;
+        }}
+        onClose={() => { drag.current = null; pressedBackdrop.current = false; setOpen(false); }}>
+        <div className="case-help-content">
+          {isMock ? (
+            <div className="case-help-demo">
+              <div className="case-help-header">
+                <h2>Помощник</h2>
+                <button type="button" className="btn btn-quiet case-help-close" aria-label="Закрыть" onClick={close}>×</button>
+              </div>
+              <AssistantSummary key={version} id={id} />
+            </div>
+          ) : (
+            <HelpPanel applicationId={id} audience="analyst" modes={analystModes} dialog={{ open, onClose: close }} />
+          )}
+        </div>
+        <button type="button" className="case-help-resize" aria-label="Изменить размер окна" aria-describedby="case-help-resize-hint"
+          title="Изменить размер окна" onPointerDown={startResize} onPointerMove={resize}
+          onLostPointerCapture={event => { if (drag.current?.pointerId === event.pointerId) drag.current = null; }}
+          onKeyDown={resizeWithKeyboard} />
+        <span id="case-help-resize-hint" className="visually-hidden">
+          Стрелки влево и вправо меняют ширину, вверх и вниз — высоту.
+        </span>
+      </dialog>
+    </>
+  );
 }
 
 function AssistantSummary({ id }: { id: string }) {
@@ -247,7 +341,7 @@ function Audit({ id, refreshKey }: { id: string; refreshKey: number }) {
                 <strong>
                   {e.from_status && e.to_status
                     ? `${bankStatusLabel[e.from_status]} → ${bankStatusLabel[e.to_status]}`
-                    : (auditActionLabel[e.action] ?? (e.to_status ? bankStatusLabel[e.to_status] : e.action === "SECURITY_REVIEWED" ? "Проверено обеспечение" : e.action))}
+                    : (auditActionLabel[e.action] ?? (e.to_status ? bankStatusLabel[e.to_status] : e.action === "SECURITY_REVIEWED" ? "Проверено обеспечение" : "Событие по заявке"))}
                 </strong>
                 <p>{e.actor_type === "ANALYST" ? e.reason : systemMessage(e.reason)}</p>
                 {e.agent_participation === "CONFIRMED_PACKAGE" && (
@@ -257,7 +351,6 @@ function Audit({ id, refreshKey }: { id: string; refreshKey: number }) {
                 <small>
                   {actorLabel[e.actor_type]}
                 </small>
-                {e.actor_id && <details><summary>Идентификатор участника</summary><code>{e.actor_id}</code></details>}
               </div>
             </li>
           ))}
@@ -546,7 +639,7 @@ function DecisionForm({ kase, onUpdated, reload, prefill, basis }: FormProps) {
                 options={candidates.map((c) => ({
                   value: c.candidate_id,
                   label: money(rub(c.schedule.amount_kopecks)),
-                  hint: `${months(c.schedule.term_months)}, ${rate(c.schedule.rate_bps)}, платёж ${money(rub(c.schedule.payment_kopecks))}. ${productName(c.product_name)}`,
+                  hint: `${months(c.schedule.term_months)}, ${rate(c.schedule.rate_bps)}, максимальный платёж ${money(rub(c.schedule.payment_kopecks), true)}. ${productName(c.product_name)}`,
                 }))}
                 value={picked?.candidate_id ?? null}
                 optionClassName={(_, on) => `candidate-pick${on ? " on" : ""}`}

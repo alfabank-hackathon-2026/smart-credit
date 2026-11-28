@@ -1,0 +1,28 @@
+import { chromium } from 'playwright';
+import { readFileSync,existsSync } from 'node:fs';
+import { extname } from 'node:path';
+const uuid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const agent=uuid(1), orgs=[uuid(11),uuid(12)];
+const rows=orgs.map((org_id,i)=>({assignment_id:uuid(30+i),assignment_version:2,assistance_id:uuid(40+i),assistance_request_id:uuid(50+i),request_version:2,org_id,scope:{need_id:uuid(60+i),application_id:uuid(70+i)},agent_id:agent,status:'ACTIVE',offered_at:'2026-11-28T09:00:00Z',expires_at:'2026-11-28T10:00:00Z',grant_id:uuid(80+i),grant_version:1}));
+const browser=await chromium.launch({channel:'chrome'});
+try{
+ const page=await browser.newPage({viewport:{width:1280,height:800}});
+ await page.route('**/*', route=>{
+  const p=new URL(route.request().url()).pathname;
+  switch(p){
+   case '/api/auth/refresh':return route.fulfill({json:{access_token:'fixture'}});
+   case '/api/auth/me':return route.fulfill({json:{id:agent,email:'review@example.test',full_name:'Агент проверки',role:'AGENT',can_submit:false}});
+   case '/api/agent/assignments':return route.fulfill({json:{items:rows}});
+   case '/api/agent/coins':return route.fulfill({json:{items:[],balance:0}});
+  }
+  const file=p.startsWith('/assets/') || p==='/favicon.svg'?'dist'+p:'dist/index.html';
+  if(!existsSync(file))return route.fulfill({status:404});
+  const ct={'.html':'text/html','.css':'text/css','.js':'text/javascript','.svg':'image/svg+xml','.woff2':'font/woff2','.png':'image/png','.woff':'font/woff'}[extname(file)]||'application/octet-stream';
+  return route.fulfill({body:readFileSync(file),contentType:ct});
+ });
+ await page.goto('http://ui-review.invalid/agent');
+ const links=page.getByRole('link',{name:'Открыть сопровождение'});
+ await links.nth(1).waitFor();
+ const cards=await page.locator('article.agent-incoming').allInnerTexts();
+ console.log('Chrome',browser.version(),'distinct organizations',new Set(orgs).size,'distinct links',new Set(await links.evaluateAll(nodes=>nodes.map(n=>n.pathname))).size,'cards',cards.length,'different visible texts',new Set(cards).size,JSON.stringify(cards[0]));
+}finally{await browser.close();}

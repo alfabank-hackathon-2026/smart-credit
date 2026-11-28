@@ -1,6 +1,6 @@
 # Архитектура
 
-Срез кода: `54ced16`, 28 ноября 2026 года. Документ описывает топологию из `deploy/docker-compose.yml`, `deploy/compose.agent-demo.yml`, `deploy/compose.observability.yml`, `deploy/server/compose.final.yml`, nginx и кода сервисов. Контракты: [OpenAPI](../api/README.md), gRPC и события в `proto/*/*.proto`. Локальная база Compose и `make demo-up` различаются: demo-overlay добавляет agent-service и включает обмен событиями кредитов. Схемы БД — в [DATA_MODEL.md](DATA_MODEL.md), проверки — в [TEST_SCENARIOS.md](TEST_SCENARIOS.md).
+Срез кода: `5df6895`, 28 ноября 2026 года. Документ описывает топологию из `deploy/docker-compose.yml`, `deploy/compose.agent-demo.yml`, `deploy/compose.observability.yml`, `deploy/server/compose.final.yml`, nginx и кода сервисов. Контракты: [OpenAPI](../api/README.md), gRPC и события в `proto/*/*.proto`. Локальная база Compose и `make demo-up` различаются: demo-overlay добавляет agent-service и включает обмен событиями кредитов. Схемы БД — в [DATA_MODEL.md](DATA_MODEL.md), проверки — в [TEST_SCENARIOS.md](TEST_SCENARIOS.md).
 
 ## Компоненты
 
@@ -186,7 +186,7 @@ sequenceDiagram
 
 Клиент отправляет `TrancheRequested`/`RepaymentRequested` в `client.events`; банк фиксирует результат, график, проводки и публикует полный `LoanPublicStatePublished` в `bank.events` через `loan_outbox`. У кредита свои версия и порядок команд. Клиент показывает pending отдельно, пока банк не подтвердил результат. Команды защищены `If-Match` и `Idempotency-Key`; повтор не создаёт новую проводку.
 
-Фактический график — `DIFFERENTIATED`, проценты — `ACT_365_FIXED`, начисление по дням с округлением half-up и catch-up перед операцией. Аннуитетный расчёт assessment описывает варианты оценки и не заменяет график обслуживания. Pending-транш резервирует лимит; погашение уменьшает долг, но не возвращает использованный лимит невозобновляемой линии. Неизменяемые проводки и deferred SQL constraints связывают остатки с историей. Это демонстрационный учёт без реальных переводов. [API и ограничения обслуживания](../services/bank-service/README.md).
+Фактический график — `DIFFERENTIATED`, проценты — `ACT_365_FIXED`, начисление по дням с округлением half-up и catch-up перед операцией. Assessment и обслуживание используют общее ядро `pkg/creditcalc.Project`; согласованный календарный график сохраняется в `credit_terms.payment_schedule`. `payment_kopecks` — максимальный платёж графика. Версия финансовой политики — `sme-cashflow-policy-v3`. Pending-транш резервирует лимит; погашение уменьшает долг, но не возвращает использованный лимит невозобновляемой линии. Неизменяемые проводки и deferred SQL constraints связывают остатки с историей. Это демонстрационный учёт без реальных переводов. [API и ограничения обслуживания](../services/bank-service/README.md).
 
 ## Документы и S3
 
@@ -203,3 +203,15 @@ Go `pkg/telemetry` и Python `ml/telemetry/smart_credit_telemetry` связыв�
 Стек включается `make demo-up WITH_OBSERVABILITY=1`. Агент инструментирован, но локальный `compose.agent-demo.yml` пока не добавляет ему OTLP environment и отдельную readiness-проверку Collector; финальный overlay это делает. Инструкция и воспроизводимый вариант — [observability README](../deploy/observability/README.md).
 
 Нагрузочные сценарии покрывают HTTP, gRPC, Kafka и кредитный путь; есть smoke и recovery-проверки. Профили, k6 thresholds, выбор отдельного стенда и файлы отчётов — [Q1 README](../scripts/quality/README.md). Старые make-цели с upstream `gateway:8080` требуют описанного там обхода через текущий web/gateway. Этот аудит не запускал нагрузку и не заявляет измеренную пропускную способность.
+
+
+## Контракты партнёрского привлечения и расчётов
+
+В `main` добавлены `api/agent-origination.yaml`, `api/partner-common.yaml`,
+`api/partner-settlements.yaml` и `proto/partner/partner.proto`. Это контракты
+следующего этапа: агентства, досье/приглашения, атрибуция привлечения,
+рублёвые начисления, реестры и подтверждение выплат. Генерация типов уже
+подключена; HTTP-обработчики, новые подписки и выплаты ещё не реализованы.
+Существующие сопровождения, grants и монеты продолжают работать по текущему
+workflow. Проектные потоки не добавлены на C4 как запущенные контейнеры.
+Подробный статус и примеры — [реестр API](../api/README.md#агентский-канал-и-рублёвые-выплаты).

@@ -250,25 +250,7 @@ func validateProseClaims(text, source string) error {
 	if err := validateProseQuantities(text, source); err != nil {
 		return err
 	}
-	for index, pattern := range compositionGrounded {
-		if index == 2 || index == 6 || index == 3 && !strings.Contains(text, "документ") && !strings.Contains(text, "выписк") && !strings.Contains(text, "справк") {
-			continue
-		}
-		candidate := text
-		if index == 7 {
-			candidate = proseAdvice.ReplaceAllString(candidate, "")
-		}
-		supported := map[string]bool{}
-		for _, value := range pattern.FindAllString(source, -1) {
-			supported[proseAssertionKey(value)] = true
-		}
-		for _, value := range pattern.FindAllString(candidate, -1) {
-			if !supported[proseAssertionKey(value)] {
-				return errors.New("UNGROUNDED_COMPOSITION_ASSERTION")
-			}
-		}
-	}
-	return nil
+	return validateGroundedAssertions(text, source)
 }
 
 func proseDocumentPurpose(text string) bool {
@@ -324,4 +306,26 @@ func proseRoleIn(text, unit string) string {
 		}
 	}
 	return role
+}
+
+func validateGroundedAssertions(text, source string) error {
+	for index, pattern := range compositionGrounded {
+		if index == 2 || index == 6 || index == 3 && !strings.Contains(text, "документ") && !strings.Contains(text, "выписк") && !strings.Contains(text, "справк") {
+			continue
+		}
+		candidate := text
+		if index == 7 {
+			candidate = proseAdvice.ReplaceAllString(candidate, "")
+		}
+		supported := map[string]bool{}
+		for _, value := range pattern.FindAllString(source, -1) {
+			supported[proseAssertionKey(value)] = true
+		}
+		for _, value := range pattern.FindAllString(candidate, -1) {
+			if !supported[proseAssertionKey(value)] {
+				return errors.New("UNGROUNDED_COMPOSITION_ASSERTION")
+			}
+		}
+	}
+	return nil
 }

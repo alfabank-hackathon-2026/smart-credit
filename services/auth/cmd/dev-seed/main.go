@@ -23,12 +23,17 @@ func run() error {
 	if reset != "" && reset != "1" {
 		return fmt.Errorf("AUTH_DEV_SEED_RESET_PASSWORDS must be 1 when set")
 	}
+	servicing := os.Getenv("AUTH_DEV_SERVICING_PROFILES")
+	if servicing != "" && servicing != "1" {
+		return fmt.Errorf("AUTH_DEV_SERVICING_PROFILES must be 1 when set")
+	}
 	credentials := devseed.Credentials{
-		AnalystPassword: os.Getenv("AUTH_DEV_ANALYST_PASSWORD"),
-		AdminPassword:   os.Getenv("AUTH_DEV_ADMIN_PASSWORD"),
-		ClientPassword:  os.Getenv("AUTH_DEV_CLIENT_PASSWORD"),
-		AgentPassword:   os.Getenv("AUTH_DEV_AGENT_PASSWORD"),
-		ResetPasswords:  reset == "1",
+		AnalystPassword:   os.Getenv("AUTH_DEV_ANALYST_PASSWORD"),
+		AdminPassword:     os.Getenv("AUTH_DEV_ADMIN_PASSWORD"),
+		ClientPassword:    os.Getenv("AUTH_DEV_CLIENT_PASSWORD"),
+		AgentPassword:     os.Getenv("AUTH_DEV_AGENT_PASSWORD"),
+		ResetPasswords:    reset == "1",
+		ServicingProfiles: servicing == "1",
 	}
 	if err := credentials.Validate(); err != nil {
 		return err

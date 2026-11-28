@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/creditcalc"
 )
 
 // CatchUp processes each UTC date before any operation can change today's principal.
@@ -46,6 +48,13 @@ func (s *State) CatchUp(now time.Time) error {
 		for k := range s.Tranches {
 			if s.Tranches[k].Status == StatusPending {
 				s.Tranches[k].Reject("Срок выборки завершён", now)
+			}
+		}
+	}
+	if s.Loan.Terms.ScheduleDate != "" && len(s.Schedule) > 0 && today >= s.Schedule[0].Due && s.Loan.TotalDisbursed.Amount == 0 {
+		for k := range s.Tranches {
+			if s.Tranches[k].Status == StatusPending {
+				s.Tranches[k].Reject("Даты согласованного графика прошли. Кредит не выдан; обратитесь в банк за новым предложением.", now)
 			}
 		}
 	}
@@ -91,37 +100,25 @@ func (s *State) rebuild(today string) error {
 	if len(future) == 0 {
 		return nil
 	}
-	part := remaining / int64(len(future))
-	rest := remaining % int64(len(future))
-	forecastPrincipal := s.Loan.Principal.Amount
 	previous, e := ParseDay(today)
 	if e != nil {
 		return e
 	}
-	unbilled := s.Unbilled
+	dates := make([]time.Time, len(future))
 	for n, k := range future {
-		row := &s.Schedule[k]
-		row.PrincipalDue = RUB(row.PrincipalPaid.Amount + part)
-		if n == len(future)-1 {
-			row.PrincipalDue.Amount += rest
-		}
-		due, err := ParseDay(row.Due)
+		due, err := ParseDay(s.Schedule[k].Due)
 		if err != nil {
 			return err
 		}
-		daily, err := DailyInterest(forecastPrincipal, s.Loan.Rate)
-		if err != nil {
-			return err
-		}
-		days := int64(due.Sub(previous) / (24 * time.Hour))
-		// Bound multiplication before using int64.
-		if daily > 0 && days > (MaxMoney-unbilled)/daily {
-			return Invalid("AMOUNT_OVERFLOW", "Прогноз процентов превышает допустимый предел")
-		}
-		row.InterestDue = RUB(unbilled + daily*days)
-		unbilled = 0
-		forecastPrincipal -= row.PrincipalDue.Amount - row.PrincipalPaid.Amount
-		previous = due
+		dates[n] = due
+	}
+	rows, err := creditcalc.Project(s.Loan.Principal.Amount, remaining, s.Loan.Rate, s.Unbilled, previous, dates)
+	if err != nil {
+		return Invalid("AMOUNT_OVERFLOW", "Не удалось построить график")
+	}
+	for n, k := range future {
+		s.Schedule[k].PrincipalDue = RUB(s.Schedule[k].PrincipalPaid.Amount + rows[n].PrincipalKopecks)
+		s.Schedule[k].InterestDue = RUB(rows[n].InterestKopecks)
 	}
 	return nil
 }
@@ -224,6 +221,15 @@ func (s *State) disburse(id uuid.UUID, now time.Time) error {
 	if r.Amount.Amount > s.Loan.Limit.Amount-s.Loan.TotalDisbursed.Amount || s.Reserved() > s.Loan.Limit.Amount-s.Loan.TotalDisbursed.Amount {
 		return Invalid("LIMIT_EXCEEDED", "Превышен лимит выдач")
 	}
+	if s.Loan.Terms.ScheduleDate != "" {
+		anchor, err := ParseDay(s.Loan.Terms.ScheduleDate)
+		if err != nil {
+			return err
+		}
+		if Day(now) < Day(anchor) || !now.Before(MonthDate(anchor, 1)) {
+			return Invalid("SCHEDULE_REOFFER_REQUIRED", "Срок выдачи по согласованному графику прошёл; нужны новый график и согласие клиента")
+		}
+	}
 	p, e := Add(s.Loan.Principal.Amount, r.Amount.Amount)
 	if e != nil {
 		return e
@@ -245,6 +251,13 @@ func (s *State) disburse(id uuid.UUID, now time.Time) error {
 	}
 	if e = s.Rebuild(Day(now)); e != nil {
 		return e
+	}
+	if s.Loan.Terms.PaymentLimit != nil {
+		for _, row := range s.Schedule {
+			if row.PrincipalDue.Amount+row.InterestDue.Amount > *s.Loan.Terms.PaymentLimit {
+				return Invalid("PREFERRED_PAYMENT_EXCEEDED", "Платёж превышает максимум клиента")
+			}
+		}
 	}
 	s.Refresh(Day(now))
 	return nil

@@ -1,6 +1,6 @@
 # Модель данных
 
-Срез `54ced16` от 28 ноября 2026 года. Схемы построены по goose-миграциям: auth `00001–00003`, client-service `00001–00018`, bank-service `00001–00013`, agent-service `00001–00006`. Показаны ключи, статусы, версии, деньги и связи; полный список колонок и `CHECK` — в миграциях.
+Срез `5df6895` от 28 ноября 2026 года. Схемы построены по goose-миграциям: auth `00001–00003`, client-service `00001–00019`, bank-service `00001–00013`, agent-service `00001–00006`. Показаны ключи, статусы, версии, деньги и связи; полный список колонок и `CHECK` — в миграциях.
 
 Общие правила:
 
@@ -53,6 +53,7 @@ erDiagram
     applications ||--o{ info_requests : "application_id"
     applications ||--o{ offers : "application_id"
     applications ||--o{ timeline_entries : "application_id"
+    offers |o--o{ timeline_entries : "offer_id подписи"
     applications |o--o{ outbox : "generated application_id"
     applications |o--o{ idempotency_keys : "application_id"
 
@@ -152,6 +153,7 @@ erDiagram
         uuid application_id FK
         text status
         text actor_type "SYSTEM, CLIENT"
+        uuid offer_id FK "nullable, подписанная оферта"
         uuid event_id
     }
     outbox {
@@ -531,3 +533,5 @@ SQL view `agent_coin_milestones` разворачивает накопленны
 ## Миграции и эксплуатация схем
 
 Миграции применяются в своей БД командами `make auth-db-up client-db-up bank-db-up agent-db-up`. Для старых demo volumes client migration 00017 восстанавливает кредитные колонки, которые могли отсутствовать из-за исторического совпадения номеров миграций; 00014 сохраняет legacy MIME, 00018 разрешает документы до создания заявки. Не заменяйте эти миграции ручной правкой goose history. Комментарии таблиц добавлены во все четыре схемы; [проверка](../scripts/quality/check_table_comments.sql) проверяет их наличие. Down-миграции S3/запросов документов могут отказать, если откат потеряет уже сохранённые данные.
+
+Client migration `00019_signature_offer.sql` добавляет `timeline_entries.offer_id` (FK на `offers`): новая оферта требует новой подписи клиента, исторические записи сохраняют NULL. Календарный согласованный график хранится в JSON `offers.credit_terms.payment_schedule`; отдельная SQL-миграция банка для его полей не требуется.

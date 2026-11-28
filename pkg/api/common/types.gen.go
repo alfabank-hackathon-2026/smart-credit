@@ -973,6 +973,17 @@ type CompanyProfileFinancialBasis string
 // CompanyProfileProfileSchemaVersion defines model for CompanyProfile.ProfileSchemaVersion.
 type CompanyProfileProfileSchemaVersion int
 
+// CreditPayment defines model for CreditPayment.
+type CreditPayment struct {
+	BalanceKopecks   int64              `json:"balance_kopecks"`
+	DueDate          openapi_types.Date `json:"due_date"`
+	InterestKopecks  int64              `json:"interest_kopecks"`
+	Number           int                `json:"number"`
+	PaymentKopecks   int64              `json:"payment_kopecks"`
+	Period           string             `json:"period"`
+	PrincipalKopecks int64              `json:"principal_kopecks"`
+}
+
 // CreditRequest Пожелания клиента; окончательные условия фиксирует банк в оферте.
 type CreditRequest struct {
 	FinancingMode FinancingMode        `json:"financing_mode"`
@@ -981,11 +992,20 @@ type CreditRequest struct {
 
 // CreditTerms Для NON_REVOLVING_LINE обязателен drawdown_deadline не позже срока договора. Amount оферты — совокупный лимит выдач. Погашение лимит не восстанавливает. SINGLE выдаётся целиком один раз. Проценты ежемесячно на фактический остаток; без комиссий и капитализации.
 type CreditTerms struct {
-	DrawdownDeadline     *openapi_types.Date         `json:"drawdown_deadline,omitempty"`
-	FinancingMode        FinancingMode               `json:"financing_mode"`
-	InterestDayCount     CreditTermsInterestDayCount `json:"interest_day_count"`
-	RepaymentMethod      CreditTermsRepaymentMethod  `json:"repayment_method"`
-	SecurityRequirements []SecurityRequirement       `json:"security_requirements"`
+	DrawdownDeadline *openapi_types.Date         `json:"drawdown_deadline,omitempty"`
+	FinancingMode    FinancingMode               `json:"financing_mode"`
+	InterestDayCount CreditTermsInterestDayCount `json:"interest_day_count"`
+
+	// PaymentLimitKopecks Customer ceiling checked against every scheduled payment.
+	PaymentLimitKopecks *int64 `json:"payment_limit_kopecks,omitempty"`
+
+	// PaymentSchedule Agreed SINGLE schedule with maximum interest assuming disbursement on schedule_date and punctual repayments. Absent for historical terms and lines with unknown drawdowns.
+	PaymentSchedule *[]CreditPayment           `json:"payment_schedule,omitempty"`
+	RepaymentMethod CreditTermsRepaymentMethod `json:"repayment_method"`
+
+	// ScheduleDate Fixed UTC schedule anchor. Disbursement must precede the first due date; later disbursement reduces actual interest without moving payment dates.
+	ScheduleDate         *openapi_types.Date   `json:"schedule_date,omitempty"`
+	SecurityRequirements []SecurityRequirement `json:"security_requirements"`
 }
 
 // CreditTermsInterestDayCount defines model for CreditTerms.InterestDayCount.

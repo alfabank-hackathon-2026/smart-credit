@@ -1,6 +1,15 @@
 # Сценарии проверки
 
-Срез `54ced16` от 28 ноября 2026 года. Сводный перечень автоматических и ручных проверок; наличие сценария ниже не означает, что он выполнялся при обновлении документации. Команды выполняются из корня репозитория после `cp .env.example .env` (если `.env` ещё нет). Подробности оценки v2 и Help — в [ASSESSMENT_RUNBOOK.md](ASSESSMENT_RUNBOOK.md), статусы и поток событий — в [ARCHITECTURE.md](ARCHITECTURE.md).
+Срез `5df6895` от 28 ноября 2026 года. Сводный перечень автоматических и ручных проверок; наличие сценария ниже не означает, что он выполнялся при обновлении документации. Команды выполняются из корня репозитория после `cp .env.example .env` (если `.env` ещё нет). Подробности оценки v2 и Help — в [ASSESSMENT_RUNBOOK.md](ASSESSMENT_RUNBOOK.md), статусы и поток событий — в [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Проверки перед push
+
+`make all-test` объединяет локальные линтеры, генерацию контрактов, Go/Python/web
+и интеграционные проверки в отдельных Compose-проектах. Нужны работающий Docker
+и доступ к зависимостям. [Полный runner](../scripts/all_test.py).
+GitHub Actions теперь выполняет деплой на push в `main`; прежние сервисные
+workflow тестов удалены. Комплект подписанных договоров для ручной приёмки —
+[SERVICING_DEMO.md](SERVICING_DEMO.md).
 
 ## 1. Статические проверки и контракты
 
@@ -45,7 +54,7 @@ go test -race ./services/bank-service/...
 | `make auth-dev-seed-test` | Seed учёток ANALYST/ADMIN/CLIENT и опционально AGENT | Учётки создаются идемпотентно. |
 | `make bank-scoring-smoke` | Go-adapter к запущенному scoring (`TestLiveScoringAdapter`) | Ответ проходит проверку контракта v1. |
 
-Ключевые unit-пакеты без БД: `pkg/assessment` (скоркарта v2, кандидаты, стресс, допуск), `pkg/creditcalc` (аннуитет), `pkg/requirements`, `pkg/assistanthelp` (рендер Help и паритет с Python по `pkg/assistanthelp/testdata/parity.json`), `services/bank-service/internal/document/statement` (парсер демо-выписки).
+Ключевые unit-пакеты без БД: `pkg/assessment` (скоркарта v2, кандидаты, стресс, допуск), `pkg/creditcalc` (дифференцированный ACT/365, BANK-01), `pkg/requirements`, `pkg/assistanthelp` (рендер Help и паритет с Python по `pkg/assistanthelp/testdata/parity.json`), `services/bank-service/internal/document/statement` (парсер демо-выписки).
 
 ## 3. Python
 

@@ -12,8 +12,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Скачать оригинал документа отправленной заявки
-         * @description PDF выдаётся с application/pdf и безопасным Content-Disposition inline; download=true переключает на attachment. Исторические форматы сохранены. Требует Bearer JWT с ролью ANALYST или ADMIN. Документ должен принадлежать указанной заявке; заявка должна иметь submitted_at и не быть DRAFT. Возвращает исходные байты с Content-Type формата файла, без storage_key. Отсутствующий документ, несовпадающая заявка, черновик или отсутствующий файл в хранилище возвращают 404 DOCUMENT_NOT_FOUND.
+         * Скачать оригинал документа, переданного в банк
+         * @description PDF выдаётся с application/pdf и безопасным Content-Disposition inline; download=true переключает на attachment. Исторические форматы сохранены. Требует Bearer JWT с ролью ANALYST или ADMIN. Документ должен принадлежать указанной заявке. До подачи доступ открывается только для конкретного файла из подтверждённой передачи PartnerIntakeSubmitted или ответа CollectionAnswered этой организации и заявки. Иначе требуется submitted_at и статус после DRAFT. Возвращает исходные байты с Content-Type формата файла, без storage_key. Отсутствующий документ, несовпадающая заявка, файл вне разрешённого пакета или отсутствующий объект возвращают 404 DOCUMENT_NOT_FOUND.
          */
         get: operations["getInternalApplicationDocumentContent"];
         put?: never;
@@ -585,6 +585,20 @@ export interface components {
             created_at: components["schemas"]["Timestamp"];
             requirements?: components["schemas"]["Requirement"][];
         };
+        CreditPayment: {
+            number: number;
+            period: string;
+            /** Format: date */
+            due_date: string;
+            /** Format: int64 */
+            payment_kopecks: number;
+            /** Format: int64 */
+            principal_kopecks: number;
+            /** Format: int64 */
+            interest_kopecks: number;
+            /** Format: int64 */
+            balance_kopecks: number;
+        };
         SecurityRequirement: {
             kind: components["schemas"]["SecurityKind"];
             description: string;
@@ -592,6 +606,18 @@ export interface components {
         };
         /** @description Для NON_REVOLVING_LINE обязателен drawdown_deadline не позже срока договора. Amount оферты — совокупный лимит выдач. Погашение лимит не восстанавливает. SINGLE выдаётся целиком один раз. Проценты ежемесячно на фактический остаток; без комиссий и капитализации. */
         CreditTerms: {
+            /**
+             * Format: date
+             * @description Fixed UTC schedule anchor. Disbursement must precede the first due date; later disbursement reduces actual interest without moving payment dates.
+             */
+            schedule_date?: string;
+            /**
+             * Format: int64
+             * @description Customer ceiling checked against every scheduled payment.
+             */
+            payment_limit_kopecks?: number;
+            /** @description Agreed SINGLE schedule with maximum interest assuming disbursement on schedule_date and punctual repayments. Absent for historical terms and lines with unknown drawdowns. */
+            payment_schedule?: components["schemas"]["CreditPayment"][];
             financing_mode: components["schemas"]["FinancingMode"];
             /** Format: date */
             drawdown_deadline?: string;

@@ -63,11 +63,12 @@ func demoClients() []personaClient {
 }
 
 type Credentials struct {
-	AnalystPassword string
-	AdminPassword   string
-	ClientPassword  string
-	AgentPassword   string
-	ResetPasswords  bool
+	AnalystPassword   string
+	AdminPassword     string
+	ClientPassword    string
+	AgentPassword     string
+	ResetPasswords    bool
+	ServicingProfiles bool
 }
 
 type Account struct {
@@ -129,7 +130,16 @@ func Run(ctx context.Context, db *pgxpool.Pool, credentials Credentials) ([]Acco
 			name:    "Демо агент", secret: credentials.AgentPassword,
 		})
 	}
-	for _, persona := range personaClients {
+	clients := append([]personaClient(nil), personaClients...)
+	if credentials.ServicingProfiles {
+		for _, profile := range demodata.ServicingProfiles() {
+			clients = append(clients, personaClient{
+				userID: profile.UserID().String(), email: profile.Email, name: profile.Name,
+				org: organization{profile.OrganizationID(), profile.INN, profile.Name},
+			})
+		}
+	}
+	for _, persona := range clients {
 		organizations = append(organizations, persona.org)
 		identities = append(identities, identity{
 			Account: Account{ID: uuid.MustParse(persona.userID), Email: persona.email, Role: "CLIENT"},

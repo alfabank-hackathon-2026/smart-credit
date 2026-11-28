@@ -67,6 +67,7 @@ entity timeline_entries {
   --
   * application_id : UUID <<FK>>
   * status : TEXT
+  offer_id : UUID <<FK, nullable>>
 }
 entity client_loans {
   * id : UUID <<PK, external bank_db>>
@@ -94,6 +95,7 @@ applications ||--o{ application_documents
 applications ||--o{ info_requests
 applications ||--o{ offers
 applications ||--o{ timeline_entries
+offers |o--o{ timeline_entries : signed offer_id
 applications |o--o{ outbox : application_id
 products .. applications : product snapshot, no FK
 applications .. client_loans : application_id, no FK

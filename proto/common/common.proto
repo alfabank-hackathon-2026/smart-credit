@@ -270,12 +270,24 @@ enum InterestDayCount {
   INTEREST_DAY_COUNT_UNSPECIFIED = 0;
   INTEREST_DAY_COUNT_ACT_365_FIXED = 1;
 }
+message CreditPayment {
+ int32 number = 1;
+ string period = 2;
+ string due_date = 3;
+ int64 payment_kopecks = 4;
+ int64 principal_kopecks = 5;
+ int64 interest_kopecks = 6;
+ int64 balance_kopecks = 7;
+}
 message CreditTerms {
   FinancingMode financing_mode = 1;
   optional string drawdown_deadline = 2;
   RepaymentMethod repayment_method = 3;
   InterestDayCount interest_day_count = 4;
   repeated SecurityRequirement security_requirements = 5;
+  optional string schedule_date = 6;
+  optional int64 payment_limit_kopecks = 7;
+  repeated CreditPayment payment_schedule = 8;
 }
 enum LoanStatus {
   LOAN_STATUS_UNSPECIFIED = 0;

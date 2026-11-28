@@ -1,0 +1,993 @@
+openapi: 3.1.0
+info:
+  title: Smart Credit partner origination
+  version: 1.1.0
+  description: >-
+    Prospects, agency-owned cases and invitation handoff to an authenticated borrower. Agency identity and
+    membership are resolved server-side. Lists use stable opaque cursors. Single-resource mutations scope
+    idempotency to actor and route and replay the original authorised result before evaluating the current
+    version.
+servers:
+  - url: /api
+security:
+  - BearerAuth: []
+paths:
+  /agent/partner:
+    get:
+      tags:
+        - Agency
+      operationId: getPartnerAccount
+      summary: Read the active agency membership of the signed-in agent
+      x-required-role: AGENT
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/PartnerAccount}}
+        default:
+          $ref: '#/components/responses/Error'
+  /agent/partner/members:
+    get:
+      tags:
+        - Agency
+      operationId: listPartnerMembers
+      summary: List colleagues eligible for case transfer within this agency
+      x-required-role: AGENT
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/Cursor
+        - $ref: ./common.yaml#/components/parameters/Limit
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/PartnerMemberPage}}
+        default:
+          $ref: '#/components/responses/Error'
+  /agent/prospects:
+    get:
+      tags:
+        - Agency
+      operationId: listProspects
+      summary: Search this agency’s portfolio by company name or INN
+      description: Search this agency’s portfolio by company name or INN. Never reveal matches outside it.
+      x-required-role: AGENT
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/Cursor
+        - $ref: ./common.yaml#/components/parameters/Limit
+        - name: search
+          in: query
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 256
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/ProspectPage}}
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags:
+        - Agency
+      operationId: createProspect
+      summary: Create an agency-local prospect
+      description: >-
+        Create an agency-local prospect. A duplicate INN within the same agency is a conflict; different
+        agencies keep independent contacts.
+      x-required-role: AGENT
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: ./partner-common.yaml#/components/schemas/ProspectInput}
+      responses:
+        '201':
+          description: Created.
+          headers:
+            ETag: {description: Quoted version of the resource being changed., schema: {type: string, pattern: '^"[0-9]+"$'}, required: true}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/Prospect}}
+        default:
+          $ref: '#/components/responses/Error'
+  /agent/prospects/{prospect_id}:
+    parameters:
+      - name: prospect_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    get:
+      tags:
+        - Agency
+      operationId: getProspect
+      summary: Read an agency prospect
+      x-required-role: AGENT
+      responses:
+        '200':
+          description: Success.
+          headers:
+            ETag: {description: Quoted version of the resource being changed., schema: {type: string, pattern: '^"[0-9]+"$'}, required: true}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/Prospect}}
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      tags:
+        - Agency
+      operationId: updateProspect
+      summary: Replace prospect details
+      description: Replace prospect details. Existing invitations use their frozen snapshot.
+      x-required-role: AGENT
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+        - $ref: ./common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: ./partner-common.yaml#/components/schemas/ProspectInput}
+      responses:
+        '200':
+          description: Success.
+          headers:
+            ETag: {description: Quoted version of the resource being changed., schema: {type: string, pattern: '^"[0-9]+"$'}, required: true}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/Prospect}}
+        default:
+          $ref: '#/components/responses/Error'
+  /agent/partner-cases:
+    get:
+      tags:
+        - Agency
+      operationId: listPartnerCases
+      summary: List available cases and cases visible to this employee; managers see their agency portfolio
+      x-required-role: AGENT
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/Cursor
+        - $ref: ./common.yaml#/components/parameters/Limit
+        - name: status
+          in: query
+          schema:
+            $ref: ./partner-common.yaml#/components/schemas/CaseStatus
+        - name: prospect_id
+          in: query
+          schema:
+            $ref: ./common.yaml#/components/schemas/Id
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/CasePage}}
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags:
+        - Agency
+      operationId: openPartnerCase
+      summary: Open an available case for a prospect and record the authenticated originator
+      description: >-
+        Open an available case for a prospect and record the authenticated originator. A prospect can have
+        multiple financing needs.
+      x-required-role: AGENT
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: ./partner-common.yaml#/components/schemas/OpenCase}
+      responses:
+        '201':
+          description: Created.
+          headers:
+            ETag: {description: Quoted version of the resource being changed., schema: {type: string, pattern: '^"[0-9]+"$'}, required: true}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/PartnerCase}}
+        default:
+          $ref: '#/components/responses/Error'
+  /agent/partner-cases/{case_id}:
+    parameters:
+      - name: case_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    get:
+      tags:
+        - Agency
+      operationId: getPartnerCase
+      summary: Read case ownership, current assignee and the linked workspace identifiers
+      x-required-role: AGENT
+      responses:
+        '200':
+          description: Success.
+          headers:
+            ETag: {description: Quoted version of the resource being changed., schema: {type: string, pattern: '^"[0-9]+"$'}, required: true}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/PartnerCase}}
+        default:
+          $ref: '#/components/responses/Error'
+  /agent/partner-cases/{case_id}/claim:
+    parameters:
+      - name: case_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    post:
+      tags:
+        - Agency
+      operationId: claimPartnerCase
+      summary: Atomically claim an available case for the signed-in employee
+      description: Atomically claim an available case for the signed-in employee. A competing claim receives 409.
+      x-required-role: AGENT
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+        - $ref: ./common.yaml#/components/parameters/IfMatch
+      responses:
+        '200':
+          description: Success.
+          headers:
+            ETag: {description: Quoted version of the resource being changed., schema: {type: string, pattern: '^"[0-9]+"$'}, required: true}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/PartnerCase}}
+        default:
+          $ref: '#/components/responses/Error'
+  /agent/partner-cases/{case_id}/assign:
+    parameters:
+      - name: case_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    post:
+      tags:
+        - Agency
+      operationId: assignPartnerCase
+      summary: Manager assigns a colleague in the same agency
+      description: >-
+        Manager assigns a colleague in the same agency. Revoke previous workspace access before enabling the
+        replacement; preserve commercial origin.
+      x-required-role: AGENT
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+        - $ref: ./common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: ./partner-common.yaml#/components/schemas/AssignCase}
+      responses:
+        '200':
+          description: Success.
+          headers:
+            ETag: {description: Quoted version of the resource being changed., schema: {type: string, pattern: '^"[0-9]+"$'}, required: true}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/PartnerCase}}
+        default:
+          $ref: '#/components/responses/Error'
+      x-partner-role: MANAGER
+  /agent/partner-cases/{case_id}/close:
+    parameters:
+      - name: case_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    post:
+      tags:
+        - Agency
+      operationId: closePartnerCase
+      summary: Close the case, invalidate pending invitations and revoke agent access
+      description: >-
+        Close the case, invalidate pending invitations and revoke agent access. Existing borrower contract and
+        attribution survive. LINKING must finish before closing.
+      x-required-role: AGENT
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+        - $ref: ./common.yaml#/components/parameters/IfMatch
+      responses:
+        '200':
+          description: Success.
+          headers:
+            ETag: {description: Quoted version of the resource being changed., schema: {type: string, pattern: '^"[0-9]+"$'}, required: true}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/PartnerCase}}
+        default:
+          $ref: '#/components/responses/Error'
+  /agent/partner-cases/{case_id}/dossier:
+    parameters:
+      - name: case_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    get:
+      tags:
+        - Agency
+      operationId: getPartnerDossier
+      summary: Read the draft, document versions and consolidated readiness issues
+      description: >-
+        Read the draft, document versions and consolidated readiness issues. Available to the assignee or an
+        agency manager.
+      x-required-role: AGENT
+      responses:
+        '200':
+          description: Success.
+          headers:
+            ETag: {description: Quoted version of the resource being changed., schema: {type: string, pattern: '^"[0-9]+"$'}, required: true}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/Dossier}}
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      tags:
+        - Agency
+      operationId: replacePartnerDossier
+      summary: Replace draft fields with If-Match of the dossier
+      description: >-
+        Replace draft fields with If-Match of the dossier. Supersede pending invitations atomically. A linking
+        or linked snapshot cannot be edited here.
+      x-required-role: AGENT
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+        - $ref: ./common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: ./partner-common.yaml#/components/schemas/DossierDraft}
+      responses:
+        '200':
+          description: Success.
+          headers:
+            ETag: {description: Quoted version of the resource being changed., schema: {type: string, pattern: '^"[0-9]+"$'}, required: true}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/Dossier}}
+        default:
+          $ref: '#/components/responses/Error'
+  /agent/partner-cases/{case_id}/dossier/documents:
+    parameters:
+      - name: case_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    post:
+      tags:
+        - Agency
+      operationId: uploadPartnerDocument
+      summary: Attach one case-scoped file; a folder is multiple uploads
+      description: >-
+        Attach one case-scoped file; a folder is multiple uploads. Use the dossier ETag and return the updated
+        dossier.
+      x-required-role: AGENT
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+        - $ref: ./common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: {$ref: ./partner-common.yaml#/components/schemas/UploadDocument}
+      responses:
+        '200':
+          description: Success.
+          headers:
+            ETag: {description: Quoted version of the resource being changed., schema: {type: string, pattern: '^"[0-9]+"$'}, required: true}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/Dossier}}
+        default:
+          $ref: '#/components/responses/Error'
+  /agent/partner-cases/{case_id}/dossier/documents/{document_id}:
+    parameters:
+      - name: case_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+      - name: document_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    get:
+      tags:
+        - Agency
+      operationId: downloadPartnerDocument
+      summary: Download a file from the assigned case
+      x-required-role: AGENT
+      responses:
+        '200':
+          description: Success.
+          headers:
+            Cache-Control: {schema: {type: string, const: no-store}}
+          content:
+            application/octet-stream: {schema: {type: string, format: binary}}
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      tags:
+        - Agency
+      operationId: removePartnerDocument
+      summary: Detach the file using the dossier version
+      description: >-
+        Detach the file using the dossier version. Supersede outstanding invitations and retain any sealed
+        evidence.
+      x-required-role: AGENT
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+        - $ref: ./common.yaml#/components/parameters/IfMatch
+      responses:
+        '200':
+          description: Success.
+          headers:
+            ETag: {description: Quoted version of the resource being changed., schema: {type: string, pattern: '^"[0-9]+"$'}, required: true}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/Dossier}}
+        default:
+          $ref: '#/components/responses/Error'
+  /agent/partner-cases/{case_id}/invitations:
+    parameters:
+      - name: case_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    post:
+      tags:
+        - Agency
+      operationId: issuePartnerInvitation
+      summary: Invite the borrower to confirm the partial dossier
+      description: >-
+        Seal supplied documents and request_from_client together, including an empty list. Missing credit documents do not block invitation. If-Match refers to the dossier; response ETag is
+        the invitation version. Replace any earlier pending invitation.
+      x-required-role: AGENT
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+        - $ref: ./common.yaml#/components/parameters/IfMatch
+      responses:
+        '201':
+          description: Created.
+          headers:
+            ETag: {description: Quoted version of the resource being changed., schema: {type: string, pattern: '^"[0-9]+"$'}, required: true}
+            Cache-Control: {required: true, schema: {type: string, const: no-store}}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/IssuedInvitation}}
+        default:
+          $ref: '#/components/responses/Error'
+  /agent/partner-cases/{case_id}/invitations/{invitation_id}:
+    parameters:
+      - name: case_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+      - name: invitation_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    get:
+      tags:
+        - Agency
+      operationId: getPartnerInvitation
+      summary: Read invitation status, expiry and borrower feedback without the token
+      x-required-role: AGENT
+      responses:
+        '200':
+          description: Success.
+          headers:
+            ETag: {description: Quoted version of the resource being changed., schema: {type: string, pattern: '^"[0-9]+"$'}, required: true}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/Invitation}}
+        default:
+          $ref: '#/components/responses/Error'
+  /agent/partner-cases/{case_id}/invitations/{invitation_id}/revoke:
+    parameters:
+      - name: case_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+      - name: invitation_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    post:
+      tags:
+        - Agency
+      operationId: revokePartnerInvitation
+      summary: Revoke an outstanding invitation atomically with respect to confirmation
+      x-required-role: AGENT
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+        - $ref: ./common.yaml#/components/parameters/IfMatch
+      responses:
+        '200':
+          description: Success.
+          headers:
+            ETag: {description: Quoted version of the resource being changed., schema: {type: string, pattern: '^"[0-9]+"$'}, required: true}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/Invitation}}
+        default:
+          $ref: '#/components/responses/Error'
+  /client/partner-invitations/resolve:
+    post:
+      tags:
+        - Borrower
+      operationId: resolveBorrowerInvitation
+      summary: >-
+        Resolve the token after borrower login and bind the review to a verified representative of the invited
+        company
+      x-required-role: CLIENT
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: ./partner-common.yaml#/components/schemas/ResolveInvitation}
+      responses:
+        '200':
+          description: Success.
+          headers:
+            ETag: {description: Quoted version of the resource being changed., schema: {type: string, pattern: '^"[0-9]+"$'}, required: true}
+            Cache-Control: {required: true, schema: {type: string, const: no-store}}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/BorrowerReview}}
+        default:
+          $ref: '#/components/responses/Error'
+  /client/partner-invitations/{invitation_id}:
+    parameters:
+      - name: invitation_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    get:
+      tags:
+        - Borrower
+      operationId: getBorrowerInvitation
+      summary: Read the sealed proposal and poll the linking result as the bound representative
+      x-required-role: CLIENT
+      responses:
+        '200':
+          description: Success.
+          headers:
+            ETag: {description: Quoted version of the resource being changed., schema: {type: string, pattern: '^"[0-9]+"$'}, required: true}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/BorrowerReview}}
+        default:
+          $ref: '#/components/responses/Error'
+  /client/partner-invitations/{invitation_id}/decision:
+    parameters:
+      - name: invitation_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    post:
+      tags:
+        - Borrower
+      operationId: decideBorrowerInvitation
+      summary: Confirm preparation, return for corrections or decline
+      description: >-
+        Confirm preparation, return for corrections or decline. Confirmation starts linking; poll until
+        application_id is available. Signing the credit contract is a separate action.
+      x-required-role: CLIENT
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+        - $ref: ./common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: ./partner-common.yaml#/components/schemas/ReviewDecision}
+      responses:
+        '202':
+          description: Accepted for asynchronous processing; poll the returned resource.
+          headers:
+            ETag: {description: Quoted version of the resource being changed., schema: {type: string, pattern: '^"[0-9]+"$'}, required: true}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/Invitation}}
+        default:
+          $ref: '#/components/responses/Error'
+  /client/partner-invitations/{invitation_id}/documents/{document_id}:
+    parameters:
+      - name: invitation_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+      - name: document_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    get:
+      tags:
+        - Borrower
+      operationId: downloadBorrowerInvitationFile
+      summary: Read a file from the authorised, version-bound proposal
+      x-required-role: CLIENT
+      responses:
+        '200':
+          description: Success.
+          headers:
+            Cache-Control: {schema: {type: string, const: no-store}}
+          content:
+            application/octet-stream: {schema: {type: string, format: binary}}
+        default:
+          $ref: '#/components/responses/Error'
+  /internal/agent/partner-invitations/resolve:
+    post:
+      tags:
+        - InvitationInternal
+      operationId: resolveInternalInvitation
+      summary: Verify the token and trusted representative identity, then bind the review
+      x-required-role: client-service
+      security:
+        - ServiceAuth: []
+      servers:
+        - url: /
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: ./partner-common.yaml#/components/schemas/InternalResolve}
+      responses:
+        '200':
+          description: Success.
+          headers:
+            ETag: {description: Quoted version of the resource being changed., schema: {type: string, pattern: '^"[0-9]+"$'}, required: true}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/BorrowerReview}}
+        default:
+          $ref: '#/components/responses/Error'
+  /internal/agent/partner-invitations/{invitation_id}/review:
+    parameters:
+      - name: invitation_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    post:
+      tags:
+        - InvitationInternal
+      operationId: readInternalInvitation
+      summary: >-
+        Read the authorised frozen review for the verified representative, including during linked-case
+        recovery
+      x-required-role: client-service
+      security:
+        - ServiceAuth: []
+      servers:
+        - url: /
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: ./partner-common.yaml#/components/schemas/InternalReviewRequest}
+      responses:
+        '200':
+          description: Success.
+          headers:
+            ETag: {description: Quoted version of the resource being changed., schema: {type: string, pattern: '^"[0-9]+"$'}, required: true}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/BorrowerReview}}
+        default:
+          $ref: '#/components/responses/Error'
+  /internal/agent/partner-invitations/{invitation_id}/decision:
+    parameters:
+      - name: invitation_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    post:
+      tags:
+        - InvitationInternal
+      operationId: decideInternalInvitation
+      summary: Atomically compare invitation and dossier versions, verify consent and reserve this claim
+      description: >-
+        Atomically compare invitation and dossier versions, verify consent and reserve this claim. A
+        confirmation emits InvitationConfirmed from the same transaction.
+      x-required-role: client-service
+      security:
+        - ServiceAuth: []
+      servers:
+        - url: /
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+        - $ref: ./common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: ./partner-common.yaml#/components/schemas/InternalDecision}
+      responses:
+        '202':
+          description: Accepted for asynchronous processing; poll the returned resource.
+          headers:
+            ETag: {description: Quoted version of the resource being changed., schema: {type: string, pattern: '^"[0-9]+"$'}, required: true}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/Invitation}}
+        default:
+          $ref: '#/components/responses/Error'
+  /internal/agent/partner-invitations/{invitation_id}/documents/{document_id}/content:
+    parameters:
+      - name: invitation_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+      - name: document_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    post:
+      tags:
+        - InvitationInternal
+      operationId: readInternalInvitationFile
+      summary: Stream only this sealed document version to client-service for the verified borrower
+      x-required-role: client-service
+      security:
+        - ServiceAuth: []
+      servers:
+        - url: /
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: ./partner-common.yaml#/components/schemas/InternalFileRequest}
+      responses:
+        '200':
+          description: Success.
+          headers:
+            Cache-Control: {schema: {type: string, const: no-store}}
+          content:
+            application/octet-stream: {schema: {type: string, format: binary}}
+        default:
+          $ref: '#/components/responses/Error'
+  /agent/partner-products:
+    get:
+      tags:
+        - Agency
+      operationId: listPartnerProducts
+      summary: Read the published product catalogue before borrower onboarding
+      description: Use the published product id and version when preparing the dossier.
+      x-required-role: AGENT
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/PartnerCatalog}}
+        default:
+          $ref: '#/components/responses/Error'
+  /internal/client/partner-cases/{case_id}/access:
+    parameters:
+      - name: case_id
+        in: path
+        required: true
+        schema:
+          $ref: ./common.yaml#/components/schemas/Id
+    post:
+      tags:
+        - BorrowerInternal
+      operationId: setLinkedCaseAccess
+      summary: Replace or revoke linked case access
+      description: >-
+        Atomically revoke the previous grant and apply the higher access_revision. Reject stale revisions and
+        replay identical commands. Borrower revocation overrides reassignment.
+      x-required-role: agent-service
+      security:
+        - AgencyServiceAuth: []
+      servers:
+        - url: /
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: ./partner-common.yaml#/components/schemas/CaseAccessUpdate}
+      responses:
+        '200':
+          description: Authoritative grant update.
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/CaseAccessState}}
+        default:
+          $ref: '#/components/responses/Error'
+  /client/applications/{application_id}/partner-collection:
+    parameters:
+      - {name: application_id, in: path, required: true, schema: {$ref: ./common.yaml#/components/schemas/Id}}
+    get:
+      tags: [Borrower]
+      operationId: getBorrowerCollection
+      summary: Read the borrower collection view
+      description: >-
+        Verified company representative for this partner application. Direct applications keep the existing borrower-only information request flow.
+      x-required-role: CLIENT
+      responses:
+        '200':
+          description: Current scoped result.
+          headers:
+            Cache-Control: {required: true, schema: {type: string, const: no-store}}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/CollectionTaskList}}
+        default: {$ref: '#/components/responses/Error'}
+  /client/applications/{application_id}/partner-collection/{requirement_id}/access:
+    parameters:
+      - {name: application_id, in: path, required: true, schema: {$ref: ./common.yaml#/components/schemas/Id}}
+      - {name: requirement_id, in: path, required: true, schema: {$ref: ./partner-common.yaml#/components/schemas/CollectionItemKey}}
+    put:
+      tags: [Borrower]
+      operationId: setCollectionItemAccess
+      summary: Change permission for one requirement
+      description: >-
+        If-Match is the current task version. Check borrower identity and partner link. Grant only for OPEN tasks, allow revocation at any time. Sealed direct items cannot be delegated. Revocation immediately hides the task from the agent.
+      x-required-role: CLIENT
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+        - $ref: ./common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/CollectionAccess}}
+      responses:
+        '200':
+          description: Current scoped result.
+          headers:
+            Cache-Control: {required: true, schema: {type: string, const: no-store}}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/CollectionTask}}
+        default: {$ref: '#/components/responses/Error'}
+  /client/applications/{application_id}/partner-collection/{requirement_id}/answer:
+    parameters:
+      - {name: application_id, in: path, required: true, schema: {$ref: ./common.yaml#/components/schemas/Id}}
+      - {name: requirement_id, in: path, required: true, schema: {$ref: ./partner-common.yaml#/components/schemas/CollectionItemKey}}
+    post:
+      tags: [Borrower]
+      operationId: answerBorrowerCollectionItem
+      summary: Supply one requested document or field
+      description: >-
+        If-Match is the task version. Require OPEN. Match FIELD to JSON text or DOCUMENT to one validated PDF up to 5 MiB. Scope both lookup and replay to the authenticated actor. The verified borrower can always answer directly. Doing so atomically withdraws delegation for this item and keeps the answer private.
+      x-required-role: CLIENT
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+        - $ref: ./common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/CollectionText}}
+          multipart/form-data: {schema: {$ref: ./partner-common.yaml#/components/schemas/CollectionFile}}
+      responses:
+        '200':
+          description: Current scoped result.
+          headers:
+            Cache-Control: {required: true, schema: {type: string, const: no-store}}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/CollectionTask}}
+        default: {$ref: '#/components/responses/Error'}
+  /agent/partner-cases/{case_id}/collection:
+    parameters:
+      - {name: case_id, in: path, required: true, schema: {$ref: ./common.yaml#/components/schemas/Id}}
+    get:
+      tags: [CollectionAgent]
+      operationId: getAgentCollection
+      summary: Read the agent collection view
+      description: >-
+        Check the current assignment and grant. Include only explicitly shared tasks. Out-of-scope cases return 404.
+      x-required-role: AGENT
+      responses:
+        '200':
+          description: Current scoped result.
+          headers:
+            Cache-Control: {required: true, schema: {type: string, const: no-store}}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/AgentCollection}}
+        default: {$ref: '#/components/responses/Error'}
+  /agent/partner-cases/{case_id}/collection/{requirement_id}/answer:
+    parameters:
+      - {name: case_id, in: path, required: true, schema: {$ref: ./common.yaml#/components/schemas/Id}}
+      - {name: requirement_id, in: path, required: true, schema: {$ref: ./partner-common.yaml#/components/schemas/CollectionItemKey}}
+    post:
+      tags: [CollectionAgent]
+      operationId: answerAgentCollectionItem
+      summary: Supply one requested document or field
+      description: >-
+        If-Match is the task version. Require OPEN. Match FIELD to JSON text or DOCUMENT to one validated PDF up to 5 MiB. Scope both lookup and replay to the authenticated actor. Recheck current assignment, item consent and grant inside the write. Hidden and unknown tasks return the same 404.
+      x-required-role: AGENT
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+        - $ref: ./common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/CollectionText}}
+          multipart/form-data: {schema: {$ref: ./partner-common.yaml#/components/schemas/CollectionFile}}
+      responses:
+        '200':
+          description: Current scoped result.
+          headers:
+            Cache-Control: {required: true, schema: {type: string, const: no-store}}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/AgentCollectionTask}}
+        default: {$ref: '#/components/responses/Error'}
+  /backoffice/applications/{application_id}/partner-collection:
+    parameters:
+      - {name: application_id, in: path, required: true, schema: {$ref: ./common.yaml#/components/schemas/Id}}
+    get:
+      tags: [BankCollection]
+      operationId: getBankPartnerCollection
+      summary: Read handed-off documents and current collection answers
+      description: >-
+        Scope to an authorised bank analyst and linked borrower application. Available as soon as the intake arrives.
+      x-required-role: ANALYST
+      responses:
+        '200':
+          description: Current scoped result.
+          headers:
+            Cache-Control: {required: true, schema: {type: string, const: no-store}}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/BankCollection}}
+        default: {$ref: '#/components/responses/Error'}
+  /backoffice/applications/{application_id}/partner-collection/requests:
+    parameters:
+      - {name: application_id, in: path, required: true, schema: {$ref: ./common.yaml#/components/schemas/Id}}
+    post:
+      tags: [BankCollection]
+      operationId: requestPartnerCollectionItem
+      summary: Open or reissue one concrete bank requirement
+      description: >-
+        Match the canonical selector and period against the checklist. Reuse an already open task. An explicit new request for an answered item advances its revision for correction. The server resolves the recipient from borrower preferences and grant.
+      x-required-role: ANALYST
+      parameters:
+        - $ref: ./common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/CollectionItemSpec}}
+      responses:
+        '200':
+          description: Current scoped result.
+          headers:
+            Cache-Control: {required: true, schema: {type: string, const: no-store}}
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/BankCollectionTask}}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    BearerAuth:
+      $ref: ./common.yaml#/components/securitySchemes/BearerAuth
+    ServiceAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        Short-lived client-service credential with audience agent-service and partner-invitations scope, on
+        internal transport only.
+    AgencyServiceAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Short-lived agent-service credential with client-service audience and linked-case access scope.
+  responses:
+    Error:
+      description: >-
+        Invalid input (400), missing identity (401), insufficient role (403), unknown or out-of-scope object
+        (404), stale version, state or idempotency mismatch (409), expired invitation (410), unsupported
+        document (413/415), business rule (422) or temporarily unavailable (503). Structured code identifies
+        the cause.
+      content:
+        application/problem+json:
+          schema:
+            $ref: ./common.yaml#/components/schemas/Problem

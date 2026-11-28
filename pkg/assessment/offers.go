@@ -9,7 +9,7 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/creditcalc"
 )
 
-const policyConfig = `{"version":"sme-cashflow-policy-v2","min_activity_months":12,"historical_dpd_reject":90,"base_coverage_bps":13000,"stress_coverage_bps":11000,"stress_receipts_bps":8000,"stress_variable_costs_bps":9000,"stress_receipt_delay_bps":2000,"cash_floor_kopecks":0,"amount_step_kopecks":100000,"max_candidates":3,"manager_confirmation":true}`
+const policyConfig = `{"version":"sme-cashflow-policy-v3","schedule_method":"differentiated-act365-daily-half-up-v1","schedule_dates":"fixed-assessment-utc","min_activity_months":12,"historical_dpd_reject":90,"base_coverage_bps":13000,"stress_coverage_bps":11000,"stress_receipts_bps":8000,"stress_variable_costs_bps":9000,"stress_receipt_delay_bps":2000,"cash_floor_kopecks":0,"amount_step_kopecks":100000,"max_candidates":3,"manager_confirmation":true}`
 
 func validUntil(in Input) time.Time {
 	t := in.AsOf.Add(24 * time.Hour)
@@ -44,6 +44,9 @@ func CheckOffer(in Input, productID string, t creditcalc.Terms) (Candidate, erro
 }
 
 func checkTerms(in Input, f FinancialSnapshot, risk RiskResult, productID string, t creditcalc.Terms) (Candidate, error) {
+	if in.FinancingMode != "" && in.FinancingMode != "SINGLE" && in.FinancingMode != "FINANCING_MODE_SINGLE" {
+		return Candidate{}, errors.New("LINE_SCHEDULE_UNDEFINED")
+	}
 	var p Product
 	found := false
 	for _, v := range in.Products {
@@ -56,7 +59,7 @@ func checkTerms(in Input, f FinancialSnapshot, risk RiskResult, productID string
 	if !found || !slices.Contains(p.Purposes, in.Purpose) {
 		return Candidate{}, errors.New("PRODUCT_UNAVAILABLE")
 	}
-	if t.AmountKopecks > in.RequestedAmount || t.AmountKopecks < p.MinAmount || t.AmountKopecks > p.MaxAmount || t.TermMonths < p.MinTerm || t.TermMonths > p.MaxTerm {
+	if t.AmountKopecks > in.RequestedAmount || t.AmountKopecks < p.MinAmount || t.AmountKopecks > p.MaxAmount || t.TermMonths < p.MinTerm || t.TermMonths > p.MaxTerm || t.TermMonths > 60 {
 		return Candidate{}, errors.New("PRODUCT_RANGE")
 	}
 	pref := in.Submission.Preferences
@@ -143,7 +146,7 @@ func Generate(in Input, f FinancialSnapshot, risk RiskResult) []Candidate {
 		if !validOptionProduct(p) {
 			continue
 		}
-		maxTerm := p.MaxTerm
+		maxTerm := min(p.MaxTerm, 60)
 		if in.Submission.Preferences.MaxTermMonths != nil {
 			maxTerm = min(maxTerm, *in.Submission.Preferences.MaxTermMonths)
 		}

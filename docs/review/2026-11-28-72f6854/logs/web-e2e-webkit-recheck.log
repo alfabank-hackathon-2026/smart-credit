@@ -1,0 +1,170 @@
+Start 2026-11-28T09:05:45.679175+00:00 cwd /private/tmp/smart-web-review.HKye8y/web command env CI=1 E2E_BROWSER=webkit PLAYWRIGHT_BROWSERS_PATH=/private/tmp/credit-catalog-browser-cache npm run e2e -- --config=playwright.webkit-audit.ts --workers=1 --repeat-each=2 live-bank-case.spec.ts:223 live-workspace.spec.ts:369 
+
+> smart-credit-web@0.1.0 e2e
+> playwright test --config=playwright.webkit-audit.ts --workers=1 --repeat-each=2 live-bank-case.spec.ts:223 live-workspace.spec.ts:369
+
+[WebServer] (node:16611) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:16629) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 4 tests using 1 worker
+
+(node:16632) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 [api] › e2e/live-bank-case.spec.ts:223:1 › help keeps the conversation, the reader's scroll position and the question behind a clarification (11.3s)
+(node:16719) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  2 [api] › e2e/live-workspace.spec.ts:369:1 › an agent stages a v2 document and includes financing, an existing guarantee and the bank request in a package (1.5s)
+(node:16731) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  3 [api] › e2e/live-bank-case.spec.ts:223:1 › help keeps the conversation, the reader's scroll position and the question behind a clarification (11.3s)
+(node:16777) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  4 [api] › e2e/live-workspace.spec.ts:369:1 › an agent stages a v2 document and includes financing, an existing guarantee and the bank request in a package (934ms)
+
+
+  1) [api] › e2e/live-bank-case.spec.ts:223:1 › help keeps the conversation, the reader's scroll position and the question behind a clarification 
+
+    Error: expect(locator).toBeInViewport() failed
+
+    Locator:  getByRole('log', { name: 'Переписка с помощником' }).getByText('Пояснение 1, пункт 24.', { exact: true })
+    Expected: in viewport
+    Received: viewport ratio 0
+    Timeout:  10000ms
+
+    Call log:
+      - Expect "toBeInViewport" getByRole('log', { name: 'Переписка с помощником' }).getByText('Пояснение 1, пункт 24.', { exact: true }) with timeout 10000ms
+      - waiting for getByRole('log', { name: 'Переписка с помощником' }).getByText('Пояснение 1, пункт 24.', { exact: true })
+        24 × locator resolved to <p>Пояснение 1, пункт 24.</p>
+           - unexpected value "viewport ratio 0"
+
+
+      240 |   await input.fill("Что влияет на сумму?");
+      241 |   await input.press("Enter");
+    > 242 |   await expect(log.getByText("Пояснение 1, пункт 24.", { exact: true })).toBeInViewport();
+          |                                                                          ^
+      243 |   await input.fill("Какие сроки?");
+      244 |   await input.press("Enter");
+      245 |   await expect(log.getByText("Готовлю ответ…")).toBeInViewport();
+        at /private/tmp/smart-web-review.HKye8y/web/e2e/live-bank-case.spec.ts:242:74
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    webkit-only-results/live-bank-case-help-keeps--27d96-tion-behind-a-clarification-api/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: webkit-only-results/live-bank-case-help-keeps--27d96-tion-behind-a-clarification-api/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    webkit-only-results/live-bank-case-help-keeps--27d96-tion-behind-a-clarification-api/trace.zip
+    Usage:
+
+        npx playwright show-trace webkit-only-results/live-bank-case-help-keeps--27d96-tion-behind-a-clarification-api/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [api] › e2e/live-bank-case.spec.ts:223:1 › help keeps the conversation, the reader's scroll position and the question behind a clarification 
+
+    Error: expect(locator).toBeInViewport() failed
+
+    Locator:  getByRole('log', { name: 'Переписка с помощником' }).getByText('Пояснение 1, пункт 24.', { exact: true })
+    Expected: in viewport
+    Received: viewport ratio 0
+    Timeout:  10000ms
+
+    Call log:
+      - Expect "toBeInViewport" getByRole('log', { name: 'Переписка с помощником' }).getByText('Пояснение 1, пункт 24.', { exact: true }) with timeout 10000ms
+      - waiting for getByRole('log', { name: 'Переписка с помощником' }).getByText('Пояснение 1, пункт 24.', { exact: true })
+        23 × locator resolved to <p>Пояснение 1, пункт 24.</p>
+           - unexpected value "viewport ratio 0"
+
+
+      240 |   await input.fill("Что влияет на сумму?");
+      241 |   await input.press("Enter");
+    > 242 |   await expect(log.getByText("Пояснение 1, пункт 24.", { exact: true })).toBeInViewport();
+          |                                                                          ^
+      243 |   await input.fill("Какие сроки?");
+      244 |   await input.press("Enter");
+      245 |   await expect(log.getByText("Готовлю ответ…")).toBeInViewport();
+        at /private/tmp/smart-web-review.HKye8y/web/e2e/live-bank-case.spec.ts:242:74
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    webkit-only-results/live-bank-case-help-keeps--27d96-tion-behind-a-clarification-api-repeat1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: webkit-only-results/live-bank-case-help-keeps--27d96-tion-behind-a-clarification-api-repeat1/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    webkit-only-results/live-bank-case-help-keeps--27d96-tion-behind-a-clarification-api-repeat1/trace.zip
+    Usage:
+
+        npx playwright show-trace webkit-only-results/live-bank-case-help-keeps--27d96-tion-behind-a-clarification-api-repeat1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) [api] › e2e/live-workspace.spec.ts:369:1 › an agent stages a v2 document and includes financing, an existing guarantee and the bank request in a package 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "Записи книги"
+    Received: ""
+
+      401 |   expect(multipart?.get("requirement_id")).toBe(req.id);
+      402 |   expect(multipart?.get("coverage_to")).toBe(req.period.to);
+    > 403 |   expect(await (multipart?.get("file") as File).text()).toBe("Записи книги");
+          |                                                         ^
+      404 |   await page.getByLabel("Режим", { exact: true }).selectOption("NON_REVOLVING_LINE");
+      405 |   await page.getByRole("button", { name: "Добавить: Поручительство" }).click();
+      406 |   await page.getByLabel("Обеспечивающая сторона").fill("Поручитель");
+        at /private/tmp/smart-web-review.HKye8y/web/e2e/live-workspace.spec.ts:403:57
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    webkit-only-results/live-workspace-an-agent-st-02b8d-e-bank-request-in-a-package-api/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: webkit-only-results/live-workspace-an-agent-st-02b8d-e-bank-request-in-a-package-api/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    webkit-only-results/live-workspace-an-agent-st-02b8d-e-bank-request-in-a-package-api/trace.zip
+    Usage:
+
+        npx playwright show-trace webkit-only-results/live-workspace-an-agent-st-02b8d-e-bank-request-in-a-package-api/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4) [api] › e2e/live-workspace.spec.ts:369:1 › an agent stages a v2 document and includes financing, an existing guarantee and the bank request in a package 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "Записи книги"
+    Received: ""
+
+      401 |   expect(multipart?.get("requirement_id")).toBe(req.id);
+      402 |   expect(multipart?.get("coverage_to")).toBe(req.period.to);
+    > 403 |   expect(await (multipart?.get("file") as File).text()).toBe("Записи книги");
+          |                                                         ^
+      404 |   await page.getByLabel("Режим", { exact: true }).selectOption("NON_REVOLVING_LINE");
+      405 |   await page.getByRole("button", { name: "Добавить: Поручительство" }).click();
+      406 |   await page.getByLabel("Обеспечивающая сторона").fill("Поручитель");
+        at /private/tmp/smart-web-review.HKye8y/web/e2e/live-workspace.spec.ts:403:57
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    webkit-only-results/live-workspace-an-agent-st-02b8d-e-bank-request-in-a-package-api-repeat1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: webkit-only-results/live-workspace-an-agent-st-02b8d-e-bank-request-in-a-package-api-repeat1/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    webkit-only-results/live-workspace-an-agent-st-02b8d-e-bank-request-in-a-package-api-repeat1/trace.zip
+    Usage:
+
+        npx playwright show-trace webkit-only-results/live-workspace-an-agent-st-02b8d-e-bank-request-in-a-package-api-repeat1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4 failed
+    [api] › e2e/live-bank-case.spec.ts:223:1 › help keeps the conversation, the reader's scroll position and the question behind a clarification 
+    [api] › e2e/live-bank-case.spec.ts:223:1 › help keeps the conversation, the reader's scroll position and the question behind a clarification 
+    [api] › e2e/live-workspace.spec.ts:369:1 › an agent stages a v2 document and includes financing, an existing guarantee and the bank request in a package 
+    [api] › e2e/live-workspace.spec.ts:369:1 › an agent stages a v2 document and includes financing, an existing guarantee and the bank request in a package 
+Finish 2026-11-28T09:06:13.317921+00:00 exit 1 elapsed_seconds 27.64

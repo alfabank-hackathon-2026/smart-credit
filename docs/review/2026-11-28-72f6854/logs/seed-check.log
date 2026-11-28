@@ -1,0 +1,9 @@
+UTC 2026-11-28T09:13:29+00:00
+cwd /private/tmp/smart-credit-audit.F31iN91p
+HEAD 72f6854a125ab7389b3fcddd651ba613fdc3719a
+argv ['make', 'profile-seed-check']
+go test ./seed/profile-requirements ./services/bureau-mocks/internal/persona ./services/bureau-mocks/internal/grpcserver
+ok  	github.com/alfabank-hackathon-2026/smart-credit/seed/profile-requirements	0.450s
+ok  	github.com/alfabank-hackathon-2026/smart-credit/services/bureau-mocks/internal/persona	0.538s
+ok  	github.com/alfabank-hackathon-2026/smart-credit/services/bureau-mocks/internal/grpcserver	0.764s
+END UTC 2026-11-28T09:13:31+00:00 | exit 0 | elapsed 1.98s

@@ -175,33 +175,12 @@ func combinedFinancials(in Input) (*FinancialInput, bool) {
 			}
 		}
 	}
-	if reply.DebtScheduleKnown != nil || reply.DebtScheduleThrough != "" || len(reply.DebtPayments) > 0 {
-		if source.DebtScheduleKnown != nil && *source.DebtScheduleKnown && reply.DebtScheduleKnown != nil && !*reply.DebtScheduleKnown {
-			return nil, false
-		}
-		if reply.DebtScheduleKnown != nil {
-			out.DebtScheduleKnown = reply.DebtScheduleKnown
-		}
-		out.DebtScheduleThrough = max(source.DebtScheduleThrough, reply.DebtScheduleThrough)
-		out.DebtPayments = append([]DebtPayment(nil), source.DebtPayments...)
-		known := map[[2]string]int64{}
-		for _, p := range source.DebtPayments {
-			known[[2]string{p.ObligationID, p.Period}] = p.AmountKopecks
-		}
-		for _, p := range reply.DebtPayments {
-			if amount, ok := known[[2]string{p.ObligationID, p.Period}]; ok {
-				if amount != p.AmountKopecks {
-					return nil, false
-				}
-				continue
-			}
-			if source.DebtScheduleKnown != nil && *source.DebtScheduleKnown && p.Period <= source.DebtScheduleThrough {
-				return nil, false
-			}
-			out.DebtPayments = append(out.DebtPayments, p)
-		}
-		changed = changed || !reflect.DeepEqual(out.DebtScheduleKnown, source.DebtScheduleKnown) || out.DebtScheduleThrough != source.DebtScheduleThrough || len(out.DebtPayments) != len(source.DebtPayments)
+	debtChanged, ok := supplementDebtSchedule(&out, source, reply)
+	if !ok {
+		return nil, false
 	}
+	changed = changed || debtChanged
+
 	if reply.BalanceSheet != nil {
 		if out.BalanceSheet != nil {
 			a, b := *out.BalanceSheet, *reply.BalanceSheet
@@ -219,4 +198,36 @@ func combinedFinancials(in Input) (*FinancialInput, bool) {
 		out.Provenance.IsMock = source.Provenance.IsMock || reply.Provenance.IsMock
 	}
 	return &out, true
+}
+
+func supplementDebtSchedule(out, source, reply *FinancialInput) (bool, bool) {
+	if reply.DebtScheduleKnown != nil || reply.DebtScheduleThrough != "" || len(reply.DebtPayments) > 0 {
+		if source.DebtScheduleKnown != nil && *source.DebtScheduleKnown && reply.DebtScheduleKnown != nil && !*reply.DebtScheduleKnown {
+			return false, false
+		}
+		if reply.DebtScheduleKnown != nil {
+			out.DebtScheduleKnown = reply.DebtScheduleKnown
+		}
+		out.DebtScheduleThrough = max(source.DebtScheduleThrough, reply.DebtScheduleThrough)
+		out.DebtPayments = append([]DebtPayment(nil), source.DebtPayments...)
+		known := map[[2]string]int64{}
+		for _, p := range source.DebtPayments {
+			known[[2]string{p.ObligationID, p.Period}] = p.AmountKopecks
+		}
+		for _, p := range reply.DebtPayments {
+			if amount, ok := known[[2]string{p.ObligationID, p.Period}]; ok {
+				if amount != p.AmountKopecks {
+					return false, false
+				}
+				continue
+			}
+			if source.DebtScheduleKnown != nil && *source.DebtScheduleKnown && p.Period <= source.DebtScheduleThrough {
+				return false, false
+			}
+			out.DebtPayments = append(out.DebtPayments, p)
+		}
+		changed := !reflect.DeepEqual(out.DebtScheduleKnown, source.DebtScheduleKnown) || out.DebtScheduleThrough != source.DebtScheduleThrough || len(out.DebtPayments) != len(source.DebtPayments)
+		return changed, true
+	}
+	return false, true
 }

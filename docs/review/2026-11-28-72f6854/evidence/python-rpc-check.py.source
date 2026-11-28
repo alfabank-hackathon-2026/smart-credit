@@ -1,0 +1,46 @@
+"""Run the repository's evaluators against disposable, loopback-only gRPC servers."""
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import subprocess
+import sys
+
+import grpc
+
+
+def main():
+    mode = sys.argv[1]
+    if mode == "scoring":
+        from smart_credit_scoring.grpc_service import create_server
+        from smart_credit_scoring.model import load_model
+
+        server, _, port = create_server(
+            load_model(Path("ml/scoring/models/scorecard-v1.json")), "127.0.0.1:0"
+        )
+        script = "scripts/evaluate_scoring.py"
+        args = ["--iterations", "100", "--concurrency", "2"]
+    else:
+        sys.path.insert(0, str(Path("ml/assistant").resolve()))
+        from help.catalog import load_catalog
+        from help.service import HelpService
+        from proto.assistant import help_pb2_grpc
+
+        def no_provider(*args, **kwargs):
+            raise AssertionError("the unavailable model must never be invoked")
+
+        server = grpc.server(ThreadPoolExecutor(max_workers=4))
+        service = HelpService(no_provider, load_catalog(Path("pkg/assistanthelp/catalog.json")),
+                              generation=True, ready=lambda: False)
+        help_pb2_grpc.add_AssistantHelpServiceServicer_to_server(service, server)
+        port = server.add_insecure_port("127.0.0.1:0")
+        script = "scripts/assistant_help_eval.py"
+        args = ["--concurrency", "1", "--timeout", "3"]
+    server.start()
+    try:
+        subprocess.run([sys.executable, script, "--target", f"127.0.0.1:{port}", *args], check=True)
+    finally:
+        server.stop(0).wait()
+
+
+if __name__ == "__main__":
+    main()
+

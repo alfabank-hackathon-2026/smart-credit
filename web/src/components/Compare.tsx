@@ -14,7 +14,9 @@ export function CompareBars({ rows }: { rows: Row[] }) {
       </figcaption>
       {rows.map((r) => {
         const max = Math.max(r.requested, r.offered, 1);
-        const delta = r.requested ? Math.round(((r.offered - r.requested) / r.requested) * 100) : 0;
+        const difference = r.offered - r.requested;
+        const percent = r.requested ? Math.round(Math.abs(difference) / r.requested * 100) : 0;
+        const change = difference > 0 ? "больше" : "меньше";
         return (
           <div key={r.label} className="compare-row">
             <span className="compare-label">{r.label}</span>
@@ -31,8 +33,8 @@ export function CompareBars({ rows }: { rows: Row[] }) {
                 <span className="cbar-value">{r.format(r.offered)}</span>
               </span>
             </div>
-            <span className={`compare-delta${delta < 0 ? " down" : delta > 0 ? " up" : ""}`}>
-              {delta === 0 ? "как в заявке" : `${delta > 0 ? "+" : "−"}${Math.abs(delta)}%`}
+            <span className={`compare-delta${difference < 0 ? " down" : difference > 0 ? " up" : ""}`}>
+              {difference === 0 ? "как в заявке" : percent ? `${difference > 0 ? "+" : "−"}${percent}%` : change}
             </span>
           </div>
         );

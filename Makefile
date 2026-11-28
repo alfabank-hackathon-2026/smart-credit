@@ -47,6 +47,7 @@ OPENAPI_OUTPUT_DIRS := \
 	services/client-service/internal/generated/assistanceinternal
 
 .PHONY: help require-env gen gen-openapi lint docs-up docs-down docs-logs gateway-up gateway-down gateway-reload gateway-logs demo-up demo-reset infra-up infra-down infra-ps infra-logs bank-run bank-up bank-down bank-logs bank-db-up bank-db-down bank-db-status bank-demo-seed bank-submitted-smoke bank-info-smoke bank-outbox-test bank-decision-test bank-audit-test bank-catalog-test bank-offer-test bank-cancel-test bank-signing-test bank-offer-expiry-test
+.PHONY: all-test
 .PHONY: web-install web-gen web-dev web-mock web-build web-up web-down web-logs
 .PHONY: client-up client-down client-logs client-test assistant-up assistant-down assistant-logs assistant-smoke bureau-up bureau-down bureau-logs bureau-smoke
 
@@ -61,6 +62,7 @@ Q1_RECOVERY_DEPENDENCY ?= postgres
 
 help:
 	@echo 'Сначала: cp .env.example .env'
+	@echo 'make all-test         Прогнать локальные тесты, линтеры и smoke-проверки перед push'
 	@echo 'make WITH_OBSERVABILITY=1 demo-up  Запустить демо с наблюдаемостью'
 	@echo 'make agent-db-up     Применить миграции agent-service'
 	@echo 'make agent-db-test   Проверить схему на отдельной AGENT_TEST_DATABASE_URL'
@@ -89,6 +91,8 @@ help:
 	@echo 'make docs-logs        Показать логи Swagger UI'
 	@echo 'make gateway-up       Запустить Gateway клиента/банка и Swagger UI'
 	@echo 'make demo-up          Запустить полный демо-стенд: web, API, Swagger и сиды'
+	@echo 'make demo-servicing   Подготовить подписанные демодоговоры для показа'
+	@echo 'make demo-servicing-verify   Сверить договоры, остатки и стартовые состояния'
 	@echo 'make gateway-down     Остановить Gateway клиента/банка'
 	@echo 'make gateway-smoke-test Проверить nginx и границы Gateway в отдельном стенде'
 	@echo 'make gateway-reload   Проверить и перечитать конфигурацию nginx'
@@ -256,6 +260,8 @@ scoring-evaluate:
 	PYTHONPATH=proto/gen/python $(SCORING_PY) python scripts/evaluate_scoring.py --target $(SCORING_TARGET) --output /tmp/smart-credit-scoring-evaluation.json
 
 gen-openapi:
+	@mkdir -p pkg/api/partner services/agent-service/internal/generated/origination \
+		services/client-service/internal/generated/origination services/bank-service/internal/generated/origination services/agent-service/internal/generated/settlements
 	@mkdir -p pkg/api/workflow
 	@mkdir -p services/client-service/internal/generated/credit services/bank-service/internal/generated/credit
 	@mkdir -p $(OPENAPI_OUTPUT_DIRS)
@@ -270,9 +276,17 @@ gen-openapi:
 	$(OAPI_CODEGEN) -config api/codegen/client-assistance.yaml api/client-assistance.yaml
 	$(OAPI_CODEGEN) -config api/codegen/client-assistance-internal.yaml api/client-assistance-internal.yaml
 	$(OAPI_CODEGEN) -config api/codegen/assistance-workflow.yaml api/assistance-workflow.yaml
+	$(OAPI_CODEGEN) -config api/codegen/partner-common.yaml api/partner-common.yaml
+	$(OAPI_CODEGEN) -config api/codegen/agent-origination.yaml api/agent-origination.yaml
+	$(OAPI_CODEGEN) -config api/codegen/client-origination.yaml api/agent-origination.yaml
+	$(OAPI_CODEGEN) -config api/codegen/bank-origination.yaml api/agent-origination.yaml
+	$(OAPI_CODEGEN) -config api/codegen/partner-settlements.yaml api/partner-settlements.yaml
 
 lint:
 	$(GOLANGCI_LINT) run ./...
+
+all-test:
+	python3 scripts/all_test.py
 
 q1-smoke:
 	python3 scripts/profile_v2_docker_smoke.py --quality --k6-smoke $(Q1_SMOKE_ARGS)
@@ -358,6 +372,7 @@ observability-up:
 	docker compose --env-file $(ENV_FILE) -f deploy/docker-compose.yml $(OBSERVABILITY_COMPOSE) up -d $(OBSERVABILITY_SERVICES)
 
 .PHONY: demo-agent-identity demo-agent-up
+.PHONY: demo-servicing demo-servicing-verify
 demo-up demo-agent-up: AGENT_COMPOSE := -f deploy/compose.agent-demo.yml
 demo-agent-identity:
 	@python3 -m scripts.demo_agent_identity "$(AGENT_DEMO_DIR)"
@@ -374,12 +389,23 @@ demo-up: require-env demo-agent-identity
 	@$(MAKE) demo-agent-up
 	@$(MAKE) scoring-up
 	@$(MAKE) bureau-up
-	@$(MAKE) assistant-up
+	@# Loan processing can start while the optional language model is warming up.
+	@$(COMPOSE) up -d --build assistant
 	@$(MAKE) bank-up
 	@$(MAKE) bank-demo-seed
 	@$(MAKE) gateway-up
 	@$(MAKE) web-up
+	@$(MAKE) demo-servicing
 	@echo 'Swagger: http://localhost:$(SWAGGER_PORT)'
+
+demo-servicing: require-env
+	@AUTH_DEV_SERVICING_PROFILES=1 go run ./services/auth/cmd/dev-seed
+	@mkdir -p .data/servicing-demo
+	@go build -o .data/servicing-demo/fixture ./services/bank-service/cmd/servicing-demo-fixture
+	@python3 -m scripts.servicing_demo
+
+demo-servicing-verify: require-env
+	@python3 -m scripts.servicing_demo --verify
 
 infra-up: require-env
 	$(COMPOSE) up -d --wait postgres kafka

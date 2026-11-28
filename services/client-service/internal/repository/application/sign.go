@@ -79,13 +79,14 @@ func (r *Repository) SignContract(ctx context.Context, params model.SignContract
 	}
 
 	var offerID uuid.UUID
+	var rawTerms []byte
 	err = tx.QueryRow(ctx, `
-		SELECT id
+		SELECT id,credit_terms
 		FROM offers
 		WHERE application_id = $1
 		ORDER BY received_at DESC, id DESC
 		LIMIT 1
-		FOR UPDATE`, params.ApplicationID).Scan(&offerID)
+		FOR UPDATE`, params.ApplicationID).Scan(&offerID, &rawTerms)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return model.ActionAccepted{}, domain.ErrApplicationSignConflict
 	}
@@ -97,6 +98,20 @@ func (r *Repository) SignContract(ctx context.Context, params model.SignContract
 	}
 
 	now := time.Now().UTC()
+	if len(rawTerms) > 0 {
+		var terms struct {
+			PaymentSchedule []struct {
+				Due string `json:"due_date"`
+			} `json:"payment_schedule"`
+		}
+		if err = json.Unmarshal(rawTerms, &terms); err != nil {
+			return model.ActionAccepted{}, err
+		}
+		if len(terms.PaymentSchedule) > 0 && terms.PaymentSchedule[0].Due <= now.Format(time.DateOnly) {
+			return model.ActionAccepted{}, domain.ErrScheduleReofferRequired
+		}
+	}
+
 	eventID := uuid.New()
 	clientEventVersion++
 	event := &eventspb.Event{
@@ -130,10 +145,10 @@ func (r *Repository) SignContract(ctx context.Context, params model.SignContract
 
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO timeline_entries (
-			id, application_id, status, action, actor_type, actor_id, message, event_id, occurred_at
+			id, application_id, status, action, actor_type, actor_id, message, event_id, occurred_at,offer_id
 		) VALUES ($1, $2, 'FORMALIZING', 'SIGN', 'CLIENT', $3,
-		          'Подписание договора отправлено в банк', $4, $5)`,
-		uuid.New(), params.ApplicationID, params.UserID, eventID, now); err != nil {
+		          'Подписание договора отправлено в банк', $4, $5,$6)`,
+		uuid.New(), params.ApplicationID, params.UserID, eventID, now, params.OfferID); err != nil {
 		return model.ActionAccepted{}, fmt.Errorf("create contract signing timeline: %w", err)
 	}
 	traceparent, tracestate := telemetry.TraceHeaders(ctx)

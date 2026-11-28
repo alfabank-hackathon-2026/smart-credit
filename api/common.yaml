@@ -859,6 +859,30 @@ components:
           items:
             $ref: '#/components/schemas/SecuritySubmission'
       description: Пожелания клиента; окончательные условия фиксирует банк в оферте.
+    CreditPayment:
+      type: object
+      additionalProperties: false
+      required: [number, period, due_date, payment_kopecks, principal_kopecks, interest_kopecks, balance_kopecks]
+      properties:
+        number:
+          type: integer
+        period:
+          type: string
+        due_date:
+          type: string
+          format: date
+        payment_kopecks:
+          type: integer
+          format: int64
+        principal_kopecks:
+          type: integer
+          format: int64
+        interest_kopecks:
+          type: integer
+          format: int64
+        balance_kopecks:
+          type: integer
+          format: int64
     CreditTerms:
       type: object
       additionalProperties: false
@@ -868,6 +892,21 @@ components:
         - interest_day_count
         - security_requirements
       properties:
+        schedule_date:
+          type: string
+          format: date
+          description: Fixed UTC schedule anchor. Disbursement must precede the first due date; later disbursement reduces actual interest without moving payment dates.
+        payment_limit_kopecks:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+          description: Customer ceiling checked against every scheduled payment.
+        payment_schedule:
+          type: array
+          description: Agreed SINGLE schedule with maximum interest assuming disbursement on schedule_date and punctual repayments. Absent for historical terms and lines with unknown drawdowns.
+          items:
+            $ref: '#/components/schemas/CreditPayment'
         financing_mode:
           $ref: '#/components/schemas/FinancingMode'
         drawdown_deadline:
