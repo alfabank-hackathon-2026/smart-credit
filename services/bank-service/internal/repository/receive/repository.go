@@ -136,7 +136,7 @@ func (r *Repository) Apply(ctx context.Context, input receive.Input) (bool, erro
 		return false, fmt.Errorf("create case: %w", err)
 	}
 
-	if err = settlement.Capture(ctx, q, input.PartnerAttribution, input.CompanyINN); err != nil {
+	if err = settlement.CaptureApplication(ctx, q, input.ApplicationID, input.OrgID, input.PartnerAttribution, input.CompanyINN); err != nil {
 		return false, err
 	}
 

@@ -86,10 +86,11 @@ func bad(code string) error     { return problem{409, code} }
 func missing() error            { return problem{404, "NOT_FOUND"} }
 
 type scope struct {
-	actor   jwt.Principal
-	partner uuid.UUID
-	role    string
-	legal   string
+	actor       jwt.Principal
+	partner     uuid.UUID
+	role        string
+	legal       string
+	displayName string
 }
 type result struct {
 	body   any
@@ -108,7 +109,7 @@ func (h *Handler) run(w http.ResponseWriter, r *http.Request, manager bool, fn a
 	defer func() { _ = tx.Rollback(ctx) }()
 	sc := scope{actor: ctx.Value(principalKey{}).(jwt.Principal)}
 	if sc.actor.Role == roleAgent {
-		err = tx.QueryRow(ctx, `SELECT m.partner_id,m.role,p.legal_name FROM settlement_members m JOIN settlement_partners p ON p.id=m.partner_id WHERE m.agent_id=$1 AND m.active`, sc.actor.UserID).Scan(&sc.partner, &sc.role, &sc.legal)
+		err = tx.QueryRow(ctx, `SELECT m.partner_id,m.role,p.legal_name,m.display_name FROM active_partner_members m JOIN settlement_partners p ON p.id=m.partner_id WHERE m.agent_id=$1 FOR SHARE OF m`, sc.actor.UserID).Scan(&sc.partner, &sc.role, &sc.legal, &sc.displayName)
 		if errors.Is(err, pgx.ErrNoRows) {
 			err = problem{403, "ACTIVE_PARTNER_MEMBERSHIP_REQUIRED"}
 		}
@@ -239,7 +240,7 @@ func savePayout(ctx context.Context, tx pgx.Tx, p partner.Payout) error {
 
 func (h *Handler) account(w http.ResponseWriter, r *http.Request) {
 	h.run(w, r, false, func(ctx context.Context, tx pgx.Tx, sc scope) (result, error) {
-		return result{body: partner.PartnerAccount{PartnerId: sc.partner, LegalName: sc.legal, Membership: partner.PartnerMember{AgentId: sc.actor.UserID, Active: true, Role: partner.PartnerRole(sc.role), DisplayName: sc.actor.UserID.String()}}}, nil
+		return result{body: partner.PartnerAccount{PartnerId: sc.partner, LegalName: sc.legal, Membership: partner.PartnerMember{AgentId: sc.actor.UserID, Active: true, Role: partner.PartnerRole(sc.role), DisplayName: sc.displayName}}}, nil
 	})
 }
 

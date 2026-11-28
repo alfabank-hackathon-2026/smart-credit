@@ -24,6 +24,58 @@ func BorrowerKey(inn string) string {
 	return hex.EncodeToString(h[:])
 }
 
+// CaptureApplication binds a formal submission to the same borrower as its early dossier.
+func CaptureApplication(ctx context.Context, q transaction.Queryer, app, org uuid.UUID, a *partnerpb.Attribution, inn string) error {
+	if err := lockApplication(ctx, q, app); err != nil {
+		return err
+	}
+	if a == nil {
+		var attributed bool
+		if err := q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM bank_partner_attributions WHERE application_id=$1)`, app).Scan(&attributed); err != nil {
+			return err
+		}
+		if attributed {
+			return errors.New("confirmed application lost partner attribution")
+		}
+		return nil
+	}
+	return captureScoped(ctx, q, app, org, a, inn)
+}
+
+// CaptureIntake allows both legitimate arrival orders without converting an existing direct case.
+func CaptureIntake(ctx context.Context, q transaction.Queryer, app, org uuid.UUID, a *partnerpb.Attribution, inn string) error {
+	if err := lockApplication(ctx, q, app); err != nil {
+		return err
+	}
+	var conflict bool
+	if err := q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM cases WHERE id=$1 AND (org_id<>$2 OR partner_attribution IS NULL))`, app, org).Scan(&conflict); err != nil {
+		return err
+	}
+	if conflict {
+		return errors.New("intake conflicts with submitted case")
+	}
+	return captureScoped(ctx, q, app, org, a, inn)
+}
+
+func lockApplication(ctx context.Context, q transaction.Queryer, app uuid.UUID) error {
+	_, err := q.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,43))`, app.String())
+	return err
+}
+
+func captureScoped(ctx context.Context, q transaction.Queryer, app, org uuid.UUID, a *partnerpb.Attribution, inn string) error {
+	if a.GetApplicationId() != app.String() || org == uuid.Nil {
+		return errors.New("invalid partner application scope")
+	}
+	if err := Capture(ctx, q, a, inn); err != nil {
+		return err
+	}
+	tag, err := q.Exec(ctx, `UPDATE bank_partner_attributions SET org_id=$2 WHERE application_id=$1 AND (org_id IS NULL OR org_id=$2)`, app, org)
+	if err == nil && tag.RowsAffected() != 1 {
+		return errors.New("immutable partner organization conflict")
+	}
+	return err
+}
+
 // Capture fixes the bank decision at commercial confirmation, independently of
 // subsequent assistance permissions. It must share the application transaction.
 func Capture(ctx context.Context, q transaction.Queryer, a *partnerpb.Attribution, inn string) error {
@@ -48,16 +100,20 @@ func Capture(ctx context.Context, q transaction.Queryer, a *partnerpb.Attributio
 		return err
 	}
 	var old []byte
-	err = q.QueryRow(ctx, `SELECT attribution FROM bank_partner_attributions WHERE application_id=$1`, a.ApplicationId).Scan(&old)
+	var storedKey string
+	err = q.QueryRow(ctx, `SELECT attribution,borrower_key FROM bank_partner_attributions WHERE application_id=$1`, a.ApplicationId).Scan(&old, &storedKey)
 	if err == nil {
 		var stored partnerpb.Attribution
 		if e := protojson.Unmarshal(old, &stored); e != nil {
 			return e
 		}
-		if !proto.Equal(&stored, a) {
+		if !proto.Equal(&stored, a) || storedKey != key {
 			return errors.New("immutable attribution conflict")
 		}
-		return nil
+		// Before submission the dossier exists only in the intake queue. Attach the same fact
+		// once the formal case becomes visible, without issuing a second qualification.
+		_, err = q.Exec(ctx, `UPDATE cases SET partner_attribution=$2::jsonb WHERE id=$1 AND partner_attribution IS NULL`, a.ApplicationId, string(old))
+		return err
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return err

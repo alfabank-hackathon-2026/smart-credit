@@ -36,6 +36,11 @@ func (r *Repository) Delete(ctx context.Context, params model.DeleteApplicationP
 	if version != params.ExpectedVersion {
 		return domain.ErrApplicationVersionConflict
 	}
+	if linked, _, err := collectionReadiness(ctx, tx, params.ApplicationID); err != nil {
+		return err
+	} else if linked {
+		return domain.ErrPartnerDraftHandedOff
+	}
 	if err = assistance.CloseDraft(ctx, tx, params.OrgID, params.ApplicationID); err != nil {
 		return fmt.Errorf("close draft assistance: %w", err)
 	}

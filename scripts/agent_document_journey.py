@@ -16,8 +16,12 @@ from urllib.parse import urlencode
 from urllib.request import HTTPSHandler, ProxyHandler, Request, build_opener
 from uuid import UUID, uuid4
 
-from agent_assignment_acceptance import NoRedirect
-from client_servicing_smoke import headers, wait
+if __package__:
+    from .agent_assignment_acceptance import NoRedirect
+    from .client_servicing_smoke import headers, wait
+else:
+    from agent_assignment_acceptance import NoRedirect
+    from client_servicing_smoke import headers, wait
 
 
 def run(api, client, agent, analyst, app_id, pdf):

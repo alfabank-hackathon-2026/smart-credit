@@ -153,8 +153,47 @@ func TestMigrationRoundTrip(t *testing.T) {
 
 	var views int
 	if err := db.QueryRow(t.Context(), `SELECT count(*) FILTER (WHERE table_type='BASE TABLE'), count(*) FILTER (WHERE table_type='VIEW')
-        FROM information_schema.tables WHERE table_schema = current_schema()`).Scan(&count, &views); err != nil || count != 23 || views != 1 {
+        FROM information_schema.tables WHERE table_schema = current_schema()`).Scan(&count, &views); err != nil || count != 30 || views != 2 {
 		t.Fatalf("reapply created %d tables and %d views: %v", count, views, err)
+	}
+}
+
+func TestUpgradeKeepsWalletIdentityAndLegacyTariff(t *testing.T) {
+	db := database(t)
+	migrationParts := func(path string) (up, down string) {
+		t.Helper()
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		up, down, ok := strings.Cut(string(b), "-- +goose Down")
+		if !ok {
+			t.Fatal("missing rollback", path)
+		}
+		return up, down
+	}
+	originUp, originDown := migrationParts("00008_partner_origination.sql")
+	transportUp, transportDown := migrationParts("00009_partner_transport.sql")
+	exec(t, db, transportDown)
+	exec(t, db, originDown)
+	agency, member, app, subject := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	exec(t, db, "INSERT INTO settlement_partners VALUES($1,'Existing agency')", agency)
+	exec(t, db, "INSERT INTO settlement_members(partner_id,agent_id,role) VALUES($1,$2,'MEMBER')", agency, member)
+	exec(t, db, `INSERT INTO settlement_attributions(application_id,case_id,partner_id,originating_agent_id,fixed_at,tariff)
+		VALUES ($1,$2,$3,$4,now(),'{"rule_version":1,"rate_bps":100,"currency":"RUB","basis":"POSTED_DISBURSEMENT"}')`, app, subject, agency, member)
+	exec(t, db, originUp)
+	exec(t, db, transportUp)
+	var displayName, role string
+	if err := db.QueryRow(t.Context(), "SELECT display_name,role FROM active_partner_members WHERE partner_id=$1 AND agent_id=$2", agency, member).Scan(&displayName, &role); err != nil || displayName != member.String() || role != "MEMBER" {
+		t.Fatal("preexisting wallet membership lost on upgrade", err)
+	}
+	exec(t, db, transportDown)
+	exec(t, db, originDown)
+	var version int
+	if err := db.QueryRow(t.Context(), `SELECT (a.tariff->>'rule_version')::int FROM settlement_attributions a
+		JOIN settlement_members m ON m.partner_id=a.partner_id AND m.agent_id=a.originating_agent_id
+		WHERE a.application_id=$1 AND m.active`, app).Scan(&version); err != nil || version != 1 {
+		t.Fatal("rollback changed an existing wallet attribution", err)
 	}
 }
 

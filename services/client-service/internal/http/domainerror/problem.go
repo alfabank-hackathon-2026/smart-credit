@@ -89,6 +89,8 @@ func mapDomainError(ctx context.Context, err error) common.Problem {
 		return Problem(ctx, http.StatusServiceUnavailable, "STORAGE_UNAVAILABLE", "Хранилище документов временно недоступно. Повторите попытку позже.")
 	case errors.Is(err, domain.ErrApplicationVersionConflict):
 		return Problem(ctx, http.StatusConflict, "APPLICATION_VERSION_CONFLICT", "Заявка уже изменена; обновите карточку и повторите запрос.")
+	case errors.Is(err, domain.ErrPartnerDraftHandedOff):
+		return Problem(ctx, http.StatusConflict, "PARTNER_DRAFT_HANDED_OFF", "Папка уже передана в банк.")
 	case errors.Is(err, domain.ErrApplicationNotDraft):
 		return Problem(ctx, http.StatusConflict, "APPLICATION_STATE_CONFLICT", "Редактировать и удалять можно только черновик заявки.")
 	case errors.Is(err, domain.ErrApplicationDocumentState):

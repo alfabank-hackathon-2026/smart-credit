@@ -5,6 +5,9 @@ CLIENT, ADMIN and partner MANAGER tokens. The origination fixture belongs to the
 parallel customer journey. This check never creates ledger rows or marks a payout
 paid directly. Closing the current month requires the agent service's opt-in demo
 clock to have reached the next month.
+
+For a fresh SINGLE from the agent's dossier through the first funded posting
+and commission, run python -m scripts.partner_commission_journey.
 """
 
 import argparse
@@ -14,7 +17,10 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from uuid import UUID
 
-from client_servicing_smoke import command, headers, wait
+if __package__:
+    from .client_servicing_smoke import command, headers, wait
+else:
+    from client_servicing_smoke import command, headers, wait
 
 
 def verify(api, client, admin, manager, loan_id, case_id, period):

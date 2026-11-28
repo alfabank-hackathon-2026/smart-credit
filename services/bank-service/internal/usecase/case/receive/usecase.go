@@ -187,7 +187,7 @@ func parseApplicationSnapshots(event *eventspb.Event, input Input) (Input, error
 		input.PartnerAttribution = submitted.GetPartnerAttribution()
 		input.AgentParticipation = agentParticipation(submitted.GetAssistanceContext())
 		switch {
-		case input.AgentParticipation != "":
+		case input.PartnerAttribution != nil || input.AgentParticipation != "":
 			input.SubmissionChannel = "AGENT"
 		case submitted.GetAssistanceContext() == nil && submitted.GetDirectSubmission():
 			input.SubmissionChannel = "DIRECT"

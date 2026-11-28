@@ -6,11 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/proto"
 
@@ -94,7 +97,7 @@ func TestDecidePersistsOfferAuditOutboxAndReplay(t *testing.T) {
 	assertDecisionPersistence(t, ctx, tx, in)
 }
 
-func seedDecisionAssessment(t *testing.T, ctx context.Context, tx pgx.Tx, caseID uuid.UUID) {
+func seedDecisionAssessment(t *testing.T, ctx context.Context, tx pgx.Tx, caseID uuid.UUID) assessment.Result {
 	t.Helper()
 	var asOf time.Time
 	if err := tx.QueryRow(ctx, `SELECT assessment_as_of FROM cases WHERE id=$1`, caseID).Scan(&asOf); err != nil {
@@ -120,15 +123,13 @@ func seedDecisionAssessment(t *testing.T, ctx context.Context, tx pgx.Tx, caseID
 		t.Fatal(err)
 	}
 	assessed := assessment.Evaluate(input)
-	if assessed.Status != "READY_FOR_CONFIRMATION" {
-		t.Fatalf("assessment fixture: %+v", assessed)
-	}
 	inputJSON, _ := json.Marshal(input)
 	resultJSON, _ := json.Marshal(assessed)
 	publicJSON, _ := json.Marshal(assessment.Public(assessed))
 	if _, err = tx.Exec(ctx, `INSERT INTO assessments(id,case_id,input_revision,assessment_generation,input,result,public_result,valid_until) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, assessed.ID, caseID, assessed.InputRevision, assessed.Generation, inputJSON, resultJSON, publicJSON, assessed.ValidUntil); err != nil {
 		t.Fatal(err)
 	}
+	return assessed
 }
 
 func assertDecisionPersistence(t *testing.T, ctx context.Context, tx pgx.Tx, in decide.Input) {
@@ -156,7 +157,8 @@ func assertDecisionPersistence(t *testing.T, ctx context.Context, tx pgx.Tx, in 
 	}
 }
 
-func TestLineCounterOfferCarriesTermsAndAcceptedTermsAreImmutable(t *testing.T) {
+func counterOfferFixture(t *testing.T) (pgx.Tx, decide.Input) {
+	t.Helper()
 	url := os.Getenv("BANK_DATABASE_URL")
 	if url == "" {
 		t.Skip("BANK_DATABASE_URL is not set")
@@ -166,12 +168,12 @@ func TestLineCounterOfferCarriesTermsAndAcceptedTermsAreImmutable(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer pool.Close()
+	t.Cleanup(pool.Close)
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
+	t.Cleanup(func() { _ = tx.Rollback(ctx) })
 	product, app, analyst := uuid.New(), uuid.New(), uuid.New()
 	if _, err = tx.Exec(ctx, testDecisionProduct, product, "LINE-"+product.String()); err != nil {
 		t.Fatal(err)
@@ -186,44 +188,62 @@ func TestLineCounterOfferCarriesTermsAndAcceptedTermsAreImmutable(t *testing.T) 
 	if _, err = tx.Exec(ctx, testDecisionCase, app, uuid.New(), uuid.New(), product, company, "[]", analyst); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = tx.Exec(ctx, `UPDATE cases SET application_snapshot='{"credit_request":{"financing_mode":"FINANCING_MODE_NON_REVOLVING_LINE"}}' WHERE id=$1`, app); err != nil {
+	terms := loandomain.SingleTerms()
+	terms.SecurityRequirements = []loandomain.SecurityRequirement{{Kind: "GUARANTEE", Description: "Guarantee"}}
+	return tx, decide.Input{CaseID: app, AnalystID: analyst, IdempotencyKey: uuid.New(), ExpectedVersion: 1, Outcome: "COUNTER", Comment: "Reviewed", PublicReason: "Secured offer", Offer: &decide.Offer{ProductID: product, AmountKopecks: 300000000, TermMonths: 18, RateBPS: 1500, CreditTerms: &terms}}
+}
+
+func TestLineCounterOfferWithoutDrawScheduleRequiresManualReview(t *testing.T) {
+	ctx := t.Context()
+	tx, in := counterOfferFixture(t)
+	if _, err := tx.Exec(ctx, `UPDATE cases SET application_snapshot='{"credit_request":{"financing_mode":"FINANCING_MODE_NON_REVOLVING_LINE"}}' WHERE id=$1`, in.CaseID); err != nil {
 		t.Fatal(err)
 	}
-	seedDecisionAssessment(t, ctx, tx, app)
 	deadline := time.Now().UTC().AddDate(0, 2, 0).Format(time.DateOnly)
-	terms := loandomain.SingleTerms()
-	terms.Mode = "NON_REVOLVING_LINE"
-	terms.Deadline = &deadline
-	terms.SecurityRequirements = []loandomain.SecurityRequirement{{Kind: "GUARANTEE", Description: "Договор поручительства"}}
-	in := decide.Input{CaseID: app, AnalystID: analyst, IdempotencyKey: uuid.New(), ExpectedVersion: 1, Outcome: "COUNTER", Comment: "Проверено", PublicReason: "Предлагаем линию", Offer: &decide.Offer{ProductID: product, AmountKopecks: 300000000, TermMonths: 18, RateBPS: 1500, CreditTerms: &terms}}
+	in.Offer.CreditTerms.Mode = loandomain.ModeLine
+	in.Offer.CreditTerms.Deadline = &deadline
+	result := seedDecisionAssessment(t, ctx, tx, in.CaseID)
+	if result.Status != "MANUAL_REVIEW" || len(result.Candidates) != 0 || !slices.ContainsFunc(result.Issues, func(issue assessment.Issue) bool { return issue.Code == "LINE_SCHEDULE_UNDEFINED" }) {
+		t.Fatalf("status=%s candidates=%d issues=%v", result.Status, len(result.Candidates), result.Issues)
+	}
+	if _, err := New(tx).Decide(ctx, in); !errors.Is(err, decide.ErrValidation) || !strings.Contains(err.Error(), "CANDIDATE_NOT_FOUND") {
+		t.Fatalf("expected decision to reject an uncalculated offer, got %v", err)
+	}
+	var offers int
+	if err := tx.QueryRow(ctx, "SELECT count(*) FROM offers WHERE case_id=$1", in.CaseID).Scan(&offers); err != nil || offers != 0 {
+		t.Fatalf("offers=%d err=%v", offers, err)
+	}
+}
+
+func TestSingleCounterOfferCarriesTermsAndAcceptedTermsAreImmutable(t *testing.T) {
+	ctx := t.Context()
+	tx, in := counterOfferFixture(t)
+	seedDecisionAssessment(t, ctx, tx, in.CaseID)
 	result, err := New(tx).Decide(ctx, in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Offer == nil || result.Offer.CreditTerms == nil || result.Offer.CreditTerms.Mode != "NON_REVOLVING_LINE" {
+	if result.Offer == nil || result.Offer.CreditTerms == nil || result.Offer.CreditTerms.Mode != loandomain.ModeSingle {
 		t.Fatalf("%+v", result.Offer)
 	}
 	var raw []byte
-	if err = tx.QueryRow(ctx, testDecisionPayload, app.String()).Scan(&raw); err != nil {
+	if err = tx.QueryRow(ctx, testDecisionPayload, in.CaseID.String()).Scan(&raw); err != nil {
 		t.Fatal(err)
 	}
 	var event eventspb.Event
 	if err = proto.Unmarshal(raw, &event); err != nil {
 		t.Fatal(err)
 	}
-	if event.GetApplicationPublicStatePublished().GetActiveOffer().GetCreditTerms().GetDrawdownDeadline() != deadline {
+	terms := event.GetApplicationPublicStatePublished().GetActiveOffer().GetCreditTerms()
+	if len(terms.GetPaymentSchedule()) != in.Offer.TermMonths || len(terms.GetSecurityRequirements()) != 1 {
 		t.Fatal("terms missing from public offer")
 	}
 	if _, err = tx.Exec(ctx, "UPDATE offers SET status='ACCEPTED',accepted_at=now() WHERE id=$1", result.Offer.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = tx.Exec(ctx, "SAVEPOINT immutable_offer"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = tx.Exec(ctx, "UPDATE offers SET amount_kopecks=amount_kopecks+1 WHERE id=$1", result.Offer.ID); err == nil {
-		t.Fatal("accepted terms mutable")
-	}
-	if _, err = tx.Exec(ctx, "ROLLBACK TO SAVEPOINT immutable_offer"); err != nil {
-		t.Fatal(err)
+	_, err = tx.Exec(ctx, "UPDATE offers SET amount_kopecks=amount_kopecks+1 WHERE id=$1", result.Offer.ID)
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "P0001" || pgErr.Message != "accepted offer terms are immutable" {
+		t.Fatalf("expected immutable accepted terms, got %v", err)
 	}
 }

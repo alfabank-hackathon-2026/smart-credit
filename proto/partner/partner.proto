@@ -157,6 +157,9 @@ message PartnerIntakeSubmitted {
   repeated CollectionSelector request_from_client = 7; // Empty is a valid handoff.
   smartcredit.common.ApplicationForm supplied_form = 8;
   smartcredit.common.CompanySnapshot company = 9;
+  // All permitted selectors from the frozen dossier, including when none were requested.
+  // Older producers omit this field. It never carries answers or routing preferences.
+  repeated CollectionSelector collection_options = 10;
 }
 
 // Private bank -> client stream. Client-service is the sole authority for live

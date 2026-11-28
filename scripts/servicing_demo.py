@@ -98,14 +98,14 @@ def wait(read, predicate, label, seconds=180):
 
 
 class Journey:
-    def __init__(self, profile, folder, analyst):
+    def __init__(self, profile, folder, analyst, *, client=None):
         self.profile = profile
         self.name = profile["id"]
         self.mode = "SINGLE" if self.name in SINGLES else "NON_REVOLVING_LINE"
         self.path = folder / (self.name + ".json")
         self.state = json.loads(self.path.read_text()) if self.path.exists() else {}
         self.analyst = analyst
-        self.client = login(profile["email"], "AUTH_DEV_CLIENT_PASSWORD")
+        self.client = client or login(profile["email"], "AUTH_DEV_CLIENT_PASSWORD")
         self.me = request("GET", "/api/auth/me", self.client)
         if self.me["organization"]["inn"] != profile["inn"] or self.me["email"] != profile["email"]:
             raise ValueError("Личность демопрофиля не совпадает с каталогом")
@@ -154,7 +154,7 @@ class Journey:
                 if error.status not in (409, 412) or attempt == 2:
                     raise
 
-    def originate(self):
+    def originate(self, *, stop_at_offer=False):
         app_id = self.state.get("application_id")
         if app_id and request("GET", f"/api/client/applications/{app_id}", self.client, missing=True) is None:
             self.state = {}  # The local stack's volumes may have been recreated.
@@ -194,6 +194,8 @@ class Journey:
             actions = current["allowed_actions"]
             if current["status"] in ("REJECTED", "CLOSED"):
                 raise RuntimeError(f"Заявка {app_id}: {current['status']}, {current.get('public_reason')}")
+            if stop_at_offer and ("ACCEPT_OFFER" in actions or "SIGN" in actions):
+                return current["offer"]["id"]
             if "SIGN" in actions and "sign" not in handled:
                 self.post("sign", app + "/sign", self.client, {"offer_id": current["offer"]["id"]}, 202)
                 handled.add("sign")

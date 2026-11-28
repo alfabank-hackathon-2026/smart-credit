@@ -22,8 +22,8 @@ func (r *Repository) GetDocumentContent(ctx context.Context, params model.GetDoc
 	var size int64
 	err := r.db.QueryRow(ctx, `SELECT d.file_name,d.storage_bucket,d.storage_key,d.size_bytes,d.sha256
  FROM application_documents d JOIN applications a ON a.id=d.application_id
- WHERE d.id=$2 AND d.application_id=$1 AND (($3::uuid<>'00000000-0000-0000-0000-000000000000' AND a.org_id=$3) OR ($3::uuid='00000000-0000-0000-0000-000000000000' AND a.submitted_at IS NOT NULL AND a.status<>'DRAFT'
- AND NOT EXISTS(SELECT 1 FROM assistance_prepared_documents p WHERE p.id=d.id AND p.request_id IS NOT NULL AND p.bank_transferred_at IS NULL)))`, params.ApplicationID, params.DocumentID, params.OrgID).Scan(&document.FileName, &bucket, &key, &size, &expectedHash)
+ WHERE d.id=$2 AND d.application_id=$1 AND (($3::uuid<>'00000000-0000-0000-0000-000000000000' AND a.org_id=$3) OR ($3::uuid='00000000-0000-0000-0000-000000000000' AND (EXISTS (SELECT 1 FROM partner_delivered_documents p WHERE p.document_id=d.id AND p.application_id=a.id) OR (a.submitted_at IS NOT NULL AND a.status<>'DRAFT'
+ AND NOT EXISTS(SELECT 1 FROM assistance_prepared_documents p WHERE p.id=d.id AND p.request_id IS NOT NULL AND p.bank_transferred_at IS NULL)))))`, params.ApplicationID, params.DocumentID, params.OrgID).Scan(&document.FileName, &bucket, &key, &size, &expectedHash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return model.DocumentContent{}, domain.ErrDocumentNotFound
 	}

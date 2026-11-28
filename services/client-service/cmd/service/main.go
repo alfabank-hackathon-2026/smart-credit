@@ -54,6 +54,10 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	workerCtx, stopWorkers := context.WithCancel(ctx)
 	defer stopWorkers()
 	var workers sync.WaitGroup
+	if dependencies.Partner != nil {
+		workers.Add(1)
+		go func() { defer workers.Done(); dependencies.Partner.Run(workerCtx, logger) }()
+	}
 	workers.Add(2)
 	go func() { defer workers.Done(); dependencies.Outbox.RunAssistance(workerCtx, logger) }()
 	go func() { defer workers.Done(); dependencies.AgentEvents.Run(workerCtx, logger) }()

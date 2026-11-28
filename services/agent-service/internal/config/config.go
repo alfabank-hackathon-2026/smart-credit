@@ -13,19 +13,21 @@ import (
 )
 
 type Config struct {
-	SettlementDemoNow  string `env:"AGENT_SETTLEMENT_DEMO_NOW"`
-	HTTP               HTTPConfig
-	JWT                JWTConfig
-	Database           DatabaseConfig
-	Outbox             OutboxConfig
-	Activation         ActivationConfig
-	Expiration         ExpirationConfig
-	Dispatch           DispatchConfig
-	ClientAccess       ClientAccessConfig
-	KafkaBrokers       string        `env:"AGENT_KAFKA_BROKERS" env-default:"127.0.0.1:9092" validate:"required"`
-	KafkaConsumerGroup string        `env:"AGENT_KAFKA_CONSUMER_GROUP" env-default:"agent-service" validate:"required"`
-	ReadinessTimeout   time.Duration `env:"AGENT_READINESS_TIMEOUT" env-default:"2s" validate:"gt=0,ltcsfield=HTTP.WriteTimeout"`
-	ShutdownTimeout    time.Duration `env:"AGENT_SHUTDOWN_TIMEOUT" env-default:"10s" validate:"gt=0"`
+	SettlementDemoNow          string `env:"AGENT_SETTLEMENT_DEMO_NOW"`
+	PartnerClientPublicKeyPath string `env:"AGENT_PARTNER_CLIENT_PUBLIC_KEY_PATH"`
+	PartnerClientKeyID         string `env:"AGENT_PARTNER_CLIENT_KEY_ID"`
+	HTTP                       HTTPConfig
+	JWT                        JWTConfig
+	Database                   DatabaseConfig
+	Outbox                     OutboxConfig
+	Activation                 ActivationConfig
+	Expiration                 ExpirationConfig
+	Dispatch                   DispatchConfig
+	ClientAccess               ClientAccessConfig
+	KafkaBrokers               string        `env:"AGENT_KAFKA_BROKERS" env-default:"127.0.0.1:9092" validate:"required"`
+	KafkaConsumerGroup         string        `env:"AGENT_KAFKA_CONSUMER_GROUP" env-default:"agent-service" validate:"required"`
+	ReadinessTimeout           time.Duration `env:"AGENT_READINESS_TIMEOUT" env-default:"2s" validate:"gt=0,ltcsfield=HTTP.WriteTimeout"`
+	ShutdownTimeout            time.Duration `env:"AGENT_SHUTDOWN_TIMEOUT" env-default:"10s" validate:"gt=0"`
 }
 
 type ClientAccessConfig struct {

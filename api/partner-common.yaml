@@ -347,6 +347,7 @@ components:
       additionalProperties: false
       required: [item, version, recipient, status]
       properties:
+        can_delegate: {type: boolean, description: The current representative may delegate this open item to the currently assigned agent. Sealed direct items remain private.}
         item: {$ref: '#/components/schemas/CollectionItemSpec'}
         version: {type: integer, format: int64, minimum: 1}
         recipient: {type: string, enum: [BORROWER_DIRECT, ASSIGNED_AGENT]}
@@ -407,6 +408,10 @@ components:
       properties:
         application_id: {$ref: ./common.yaml#/components/schemas/Id}
         dossier_version: {type: integer, format: int64, minimum: 1}
+        collection_options:
+          type: array
+          description: Allowed follow-up selectors frozen with the confirmed dossier. Older handoffs can omit this field.
+          items: {$ref: '#/components/schemas/CollectionItemSpec'}
         supplied_fields: {$ref: ./common.yaml#/components/schemas/ApplicationFormPatch}
         supplied_documents: {type: array, items: {$ref: ./common.yaml#/components/schemas/DocumentMetadata}}
         request_from_client: {type: array, items: {$ref: '#/components/schemas/CollectionItemSpec'}}

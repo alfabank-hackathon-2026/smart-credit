@@ -52,7 +52,7 @@ function withToken(request: Request): Request {
   return next;
 }
 
-async function authFetch(request: Request): Promise<Response> {
+export async function authFetch(request: Request): Promise<Response> {
   const epoch = getSessionEpoch();
   const retry = request.clone();
   const response = await transport(withToken(request));
