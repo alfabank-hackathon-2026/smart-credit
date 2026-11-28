@@ -8,7 +8,7 @@ export function PreferencesEditor({ id, amount, onSaved, onDirty }: {
   id: string; amount?: number; onSaved: () => Promise<void>; onDirty: (dirty: boolean) => void;
 }) {
   const input = useAssessmentInput(id, true);
-  return <section className="panel">
+  return <section className="panel" id="info-preferences" data-help-fields>
     <h3>Потребность бизнеса и ограничения</h3>
     <ErrorNote error={input.error} onRetry={input.retry} />
     {input.envelope ? <LoadedPreferences key={input.envelope.version} id={id} amount={amount} envelope={input.envelope} onDirty={onDirty}

@@ -943,6 +943,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Required authorization or data source unavailable, or assistant queue full. */
+            503: {
+                headers: {
+                    /** @description Delay in seconds before another request. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     analystCreditGuidance: {
@@ -1018,6 +1027,15 @@ export interface operations {
             /** @description Invalid purchase budget */
             422: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Required authorization or data source unavailable, or assistant queue full. */
+            503: {
+                headers: {
+                    /** @description Delay in seconds before another request. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -1547,7 +1565,10 @@ export interface operations {
     };
     getClientHelpContext: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Return the context binding. Select a target list by task or use metadata for a question without a picker. The legacy default lists available targets. */
+                projection?: "status" | "metadata" | "requirements" | "options" | "assessment" | "changes";
+            };
             header?: never;
             path: {
                 application_id: string;
@@ -1556,7 +1577,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Success */
+            /** @description Context metadata and the authorized target list for this task. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1627,12 +1648,24 @@ export interface operations {
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
+            };
+            /** @description Required authorization or data source unavailable, or assistant queue full. */
+            503: {
+                headers: {
+                    /** @description Delay in seconds before another request. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
     requestClientHelp: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Return the read-only status and latest event projection. Use the same projection for the GET and POST of a status or status-delay question. */
+                projection?: "status";
+            };
             header?: never;
             path: {
                 application_id: string;
@@ -1717,11 +1750,30 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description The generated answer failed verification. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Required authorization or data source unavailable, or assistant queue full. */
+            503: {
+                headers: {
+                    /** @description Delay in seconds before another request. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     getBankHelpContext: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Return the context binding. Select a target list by task or use metadata for a question without a picker. The legacy default lists available targets. */
+                projection?: "status" | "metadata" | "requirements" | "options" | "assessment" | "changes";
+            };
             header?: never;
             path: {
                 application_id: string;
@@ -1730,7 +1782,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Success */
+            /** @description Context metadata and the authorized target list for this task. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1802,11 +1854,23 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Required authorization or data source unavailable, or assistant queue full. */
+            503: {
+                headers: {
+                    /** @description Delay in seconds before another request. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     requestBankHelp: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Return the read-only status and latest event projection. Use the same projection for the GET and POST of a status or status-delay question. */
+                projection?: "status";
+            };
             header?: never;
             path: {
                 application_id: string;
@@ -1890,6 +1954,22 @@ export interface operations {
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
+            };
+            /** @description The generated answer failed verification. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Required authorization or data source unavailable, or assistant queue full. */
+            503: {
+                headers: {
+                    /** @description Delay in seconds before another request. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -21,6 +21,7 @@ message SummarizeCaseRequest {
   string purpose_description = 9;
   repeated SummaryFact reason_facts = 10;
   repeated SummaryFact triggered_rule_facts = 11;
+  repeated string focus_candidates = 12; // Ordered, bank-approved display fragments.
 }
 
 message SummaryFact {
@@ -47,4 +48,14 @@ message DecisionOffer {
 message TextResponse {
   string text = 1;
   string model_version = 2;
+  oneof selection {
+    uint32 focus_index = 3; // One-based position in the bank's ordered summary facts.
+    DecisionStyle style = 4;
+  }
+}
+
+enum DecisionStyle {
+  DECISION_STYLE_UNSPECIFIED = 0;
+  DECISION_STYLE_NEUTRAL = 1;
+  DECISION_STYLE_EMPATHETIC = 2;
 }

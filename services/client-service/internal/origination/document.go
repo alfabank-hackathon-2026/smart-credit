@@ -21,6 +21,7 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/documentdelivery"
 	cpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/documentjobs"
 )
 
 func matchesPDF(d common.DocumentMetadata, data []byte) bool {
@@ -62,7 +63,10 @@ func (s *Service) attach(ctx context.Context, tx pgx.Tx, app, user uuid.UUID, d 
 		return fmt.Errorf("staged file unavailable")
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO partner_delivered_documents(application_id,document_id,requirement_id,request_revision) VALUES($1,$2,$3,$4)`, app, d.Id, requirement, revision)
-	return err
+	if err != nil {
+		return err
+	}
+	return documentjobs.Enqueue(ctx, tx, d.Id, s.analysisMode)
 }
 
 func documentProto(d common.DocumentMetadata) *cpb.DocumentMetadata {

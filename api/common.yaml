@@ -99,6 +99,55 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
   schemas:
+    DocumentAnalysis:
+      type: object
+      required: [document_id, sha256, state, revision, profile_version, fields, checks]
+      properties:
+        document_id:
+          "$ref": "#/components/schemas/Id"
+        sha256:
+          type: string
+        state:
+          type: string
+          enum: [not_analyzed, queued, processing, ready, partial, needs_review, failed]
+        revision:
+          type: integer
+          format: int64
+        profile_version:
+          type: string
+        format:
+          type: string
+        completed_at:
+          type: string
+          format: date-time
+        error_code:
+          type: string
+        fields:
+          type: array
+          items:
+            "$ref": "#/components/schemas/DocumentAnalysisField"
+        checks:
+          type: array
+          items:
+            "$ref": "#/components/schemas/DocumentAnalysisCheck"
+    DocumentAnalysisField:
+      type: object
+      required: [key, label, value, source]
+      properties:
+        key: {type: string}
+        label: {type: string}
+        value: {type: string}
+        source: {type: string}
+        raw: {type: string}
+    DocumentAnalysisCheck:
+      type: object
+      required: [code, label, status, message]
+      properties:
+        code: {type: string}
+        label: {type: string}
+        status: {type: string, enum: [passed, issue, unknown]}
+        message: {type: string}
+        source: {type: string}
     PurposeDescription:
       type: string
       maxLength: 1000

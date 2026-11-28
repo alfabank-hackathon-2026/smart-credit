@@ -47,6 +47,7 @@ func TestIncompleteSubmissionStaysDraftIntegration(t *testing.T) {
 
 func TestInfoAfterUploadRetainsFullDocumentSnapshotIntegration(t *testing.T) {
 	f := newApplicationFixture(t)
+	f.repo.WithDocumentAnalysis("on")
 	f.submit(t)
 	requestID := uuid.New()
 	f.project(t, 1, &eventspb.ApplicationPublicStatePublished{
@@ -81,10 +82,40 @@ func TestInfoAfterUploadRetainsFullDocumentSnapshotIntegration(t *testing.T) {
 	if err != nil || len(current.Documents) != 3 {
 		t.Fatal("uploaded attachment was not persisted")
 	}
+	bank := model.GetDocumentContentParams{ApplicationID: f.draft.ID, DocumentID: attached.ID}
+	requireBankDocumentHidden(t, f.repo, bank)
+	// Reconstruct a historical submission from its exact protobuf document list.
+	if _, err := f.db.Exec(t.Context(), `UPDATE application_documents SET bank_transferred_sha256=NULL;
+		INSERT INTO document_transmission_backfill(event_id) SELECT event_id FROM outbox WHERE event_type='ApplicationSubmitted'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.repo.RestoreDocumentTransfers(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var restored int
+	if err := f.db.QueryRow(t.Context(), `SELECT count(*) FROM application_documents WHERE bank_transferred_sha256=sha256`).Scan(&restored); err != nil || restored != 2 {
+		t.Fatalf("restored submission documents=%d err=%v", restored, err)
+	}
+	if _, err := f.repo.GetDocumentAnalysis(t.Context(), bank); !errors.Is(err, domain.ErrDocumentNotFound) {
+		t.Fatal("historical submission authorized later upload")
+	}
 	term := 18
 	params.Company, params.Fields = &current.Company, &model.ApplicationPatch{TermMonths: &term}
 	if _, err := f.repo.ProvideInfo(t.Context(), params); err != nil {
 		t.Fatal(err)
+	}
+	if got, err := f.repo.GetDocumentAnalysis(t.Context(), bank); err != nil || got.SHA256 != attached.Sha256 {
+		t.Fatalf("sent analysis: %+v %v", got, err)
+	}
+	if _, err := f.db.Exec(t.Context(), `UPDATE application_documents SET bank_transferred_sha256=NULL;
+		INSERT INTO document_transmission_backfill(event_id) SELECT event_id FROM outbox WHERE event_type='InfoProvided'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.repo.RestoreDocumentTransfers(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.repo.GetDocumentContent(t.Context(), bank); err != nil {
+		t.Fatalf("historical info response did not authorize transmitted bytes: %v", err)
 	}
 	info := f.event(t, "InfoProvided").GetInfoProvided()
 	if len(info.GetDocuments()) != 3 || info.GetForm().GetTermMonths() != 18 {

@@ -10,7 +10,7 @@ class WarmupTests(unittest.TestCase):
     def test_warmup_is_independent_of_user_deadline_and_keeps_model_loaded(self):
         response = MagicMock()
         response.__enter__.return_value.read.return_value = b'{"done": true}'
-        with patch.object(server, "LLM_PROVIDER", "ollama"), patch.object(server, "LLM_MODEL", "qwen2.5:7b"), patch.object(server, "LLM_BASE_URL", "http://model.test"), patch.object(server, "urlopen", return_value=response) as call:
+        with patch.object(server, "LLM_PROVIDER", "ollama"), patch.object(server, "LLM_MODEL", "qwen2.5:7b"), patch.object(server, "LLM_BASE_URL", "http://127.0.0.1:11434"), patch.object(server, "urlopen", return_value=response) as call:
             self.assertTrue(server.warm_model())
         request = call.call_args.args[0]
         self.assertEqual(json.loads(request.data), {"model":"qwen2.5:7b", "prompt":"", "keep_alive":-1, "stream":False})
@@ -37,12 +37,12 @@ class WarmupTests(unittest.TestCase):
         call.assert_not_called()
 
     def test_warmup_failure_does_not_crash_service(self):
-        with patch.object(server, "LLM_PROVIDER", "ollama"), patch.object(server, "LLM_BASE_URL", "http://model.test"), patch.object(server, "urlopen", side_effect=OSError("offline")):
+        with patch.object(server, "LLM_PROVIDER", "ollama"), patch.object(server, "LLM_BASE_URL", "http://127.0.0.1:11434"), patch.object(server, "urlopen", side_effect=OSError("offline")):
             self.assertFalse(server.warm_model())
 
     def test_invalid_warmup_response_does_not_escape_background_task(self):
         for data in (b'[]', b'{"done": false}', b'not-json'):
             response = MagicMock()
             response.__enter__.return_value.read.return_value = data
-            with self.subTest(data=data), patch.object(server, "LLM_PROVIDER", "ollama"), patch.object(server, "LLM_BASE_URL", "http://model.test"), patch.object(server, "urlopen", return_value=response):
+            with self.subTest(data=data), patch.object(server, "LLM_PROVIDER", "ollama"), patch.object(server, "LLM_BASE_URL", "http://127.0.0.1:11434"), patch.object(server, "urlopen", return_value=response):
                 self.assertFalse(server.warm_model())

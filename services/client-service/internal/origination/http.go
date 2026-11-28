@@ -30,19 +30,25 @@ import (
 )
 
 type Service struct {
-	db       *pgxpool.Pool
-	store    storage.Store
-	users    middleware.Verifier
-	signer   *partneridentity.Signer
-	agency   *partneridentity.Verifier
-	agentURL string
-	client   *http.Client
-	routes   http.Handler
+	analysisMode string
+	db           *pgxpool.Pool
+	store        storage.Store
+	users        middleware.Verifier
+	signer       *partneridentity.Signer
+	agency       *partneridentity.Verifier
+	agentURL     string
+	client       *http.Client
+	routes       http.Handler
 }
 
 func New(db *pgxpool.Pool, store storage.Store, users middleware.Verifier, signer *partneridentity.Signer, agency *partneridentity.Verifier, agentURL string) *Service {
 	s := &Service{db: db, store: store, users: users, signer: signer, agency: agency, agentURL: strings.TrimRight(agentURL, "/"), client: &http.Client{Timeout: 10 * time.Second, Transport: telemetry.HTTPTransport("partner.invitation"), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	s.routes = documentdelivery.Preference(gen.Handler(s))
+	return s
+}
+
+func (s *Service) WithDocumentAnalysis(mode string) *Service {
+	s.analysisMode = mode
 	return s
 }
 

@@ -1,7 +1,9 @@
 from datetime import timezone
 from proto.assistant import help_pb2
 
-from .validation import BLOCK, STATUS, has_primary_context, relevant_statement
+from .context_selection import assessment_factor_question, project_request, question_control, topic_names
+from .prompts import POLICY
+from .validation import BLOCK, STATUS, PlanError, has_primary_context, relevant_statement
 
 
 _REASON = {
@@ -45,38 +47,70 @@ def expand_required(plan: dict, request) -> dict:
 
 
 def question_topics(question: str) -> tuple[str, ...]:
-    text = question.casefold()
-    if any(word in text for word in ("сумм", "вариант", "платеж", "платёж")):
-        return ("AFFORDABILITY", "OPTION")
-    if any(word in text for word in ("отказ", "решен", "решён", "статус")):
-        return ("DECISION",)
-    if any(word in text for word in ("документ", "патент", "выписк", "справк")):
-        return ("REQUIREMENT",)
-    if any(word in text for word in ("дальше", "следующ")):
-        return ("NEXT_STEP",)
-    if any(word in text for word in ("оценк", "скоринг")):
-        return ("SCORE", "AFFORDABILITY")
-    return ()
+    return tuple(topic_names(question))
+
+
+def control_plan(request):
+    status = None
+    targets = []
+    if request.mode == help_pb2.HELP_MODE_QUESTION:
+        status = question_control(request.question)
+        if not status and not request.target_ids and not topic_names(request.question):
+            status = "CLARIFY"
+        if not status and not request.context.statements:
+            status = "INSUFFICIENT_DATA"
+        if status == "CLARIFY":
+            targets = [t.id for t in request.context.targets[:3] if t.id in request.target_ids]
+            if not targets:
+                status = "INSUFFICIENT_DATA"
+    elif not has_primary_context(request):
+        status = "INSUFFICIENT_DATA"
+    if status:
+        return {"status": status, "blocks": [], "action_ids": [], "clarify_target_ids": targets}
+    return None
+
+
+def workflow_plan(request):
+    if request.mode != help_pb2.HELP_MODE_NEXT_STEP or request.target_ids or not request.context.HasField("interface_context"):
+        return None
+    step = next((item for item in request.context.statements if item.id == "s:application" and item.topic == help_pb2.STATEMENT_TOPIC_NEXT_STEP), None)
+    if step is None:
+        return None
+    variant = "detailed" if request.detail == help_pb2.DETAIL_DETAILED else "concise"
+    return {
+        "status": "ANSWERED",
+        "blocks": [{"kind": "NEXT_STEPS", "selections": [{"statement_id": step.id, "variant_id": variant}]}],
+        "action_ids": [action.id for action in request.context.actions if action.id == "open:application"],
+        "clarify_target_ids": [],
+    }
 
 
 def fallback_plan(request) -> dict:
+    controlled = control_plan(request)
+    if controlled is not None:
+        return controlled
+    workflow = workflow_plan(request)
+    if workflow is not None:
+        return workflow
     if request.mode == help_pb2.HELP_MODE_QUESTION:
         topics = question_topics(request.question)
+        if topics and request.context.statements and all(s.topic == help_pb2.STATEMENT_TOPIC_DATA_QUALITY for s in request.context.statements):
+            topics = ("DATA_QUALITY",)
         if topics:
             items = sorted(request.context.statements, key=lambda item: (-item.priority, item.id))
-            selected = []
-            for topic in topics:
-                selected.extend(
-                    {"statement_id": item.id, "variant_id": "detailed"}
-                    for item in items
-                    if help_pb2.StatementTopic.Name(item.topic).removeprefix("STATEMENT_TOPIC_") == topic
-                    and relevant_statement(item, request)
-                )
-                if len(selected) >= 3:
-                    break
+            groups = [[item for item in items if relevant_statement(item, request) and
+                       help_pb2.StatementTopic.Name(item.topic).removeprefix("STATEMENT_TOPIC_") == topic]
+                      for topic in topics]
+            if not request.target_ids and assessment_factor_question(request.question):
+                ranked = [group[0] for group in groups if group] + [item for group in groups for item in group[1:]]
+            else:
+                ranked = [item for group in groups for item in group]
+            selected = [{"statement_id": item.id, "variant_id": "detailed"} for item in ranked[:3]]
             if selected:
+                ids = {r["statement_id"] for r in selected[:3]}
+                targets = {item.target_id for item in request.context.statements if item.id in ids}
                 return {"status": "ANSWERED", "blocks": [{"kind": "DETAILS", "selections": selected[:3]}],
-                        "action_ids": [], "clarify_target_ids": []}
+                        "action_ids": [a.id for a in request.context.actions if a.target_id in targets][:3], "clarify_target_ids": []}
         targets = [item.id for item in request.context.targets[:3]]
         next_step = next((item for item in request.context.statements if item.topic == help_pb2.STATEMENT_TOPIC_NEXT_STEP), None)
         blocks = [{"kind": "NEXT_STEPS", "selections": [{"statement_id": next_step.id, "variant_id": "concise"}]}] if next_step else []
@@ -118,6 +152,13 @@ def _plan_proto(plan: dict):
 
 
 def render_plan(plan: dict, request, catalog: dict, source: int, model_version: str, reason: str, now, *, enforce_length=True) -> help_pb2.HelpResponse:
+    if source == help_pb2.RESPONSE_SOURCE_MODEL:
+        if model_version != POLICY["model_version"] or reason != "NONE":
+            raise PlanError("Unknown model version")
+        if plan["status"] in ("OUT_OF_SCOPE", "CLARIFY", "INSUFFICIENT_DATA"):
+            source, model_version = help_pb2.RESPONSE_SOURCE_TEMPLATE, ""
+    elif source != help_pb2.RESPONSE_SOURCE_TEMPLATE or model_version:
+        raise PlanError("Invalid response source")
     expanded = expand_required(plan, request)
     context = request.context
     statements = {item.id: item for item in context.statements}
@@ -132,7 +173,7 @@ def render_plan(plan: dict, request, catalog: dict, source: int, model_version: 
         status=STATUS[expanded["status"]],
         source=source,
         model_version=model_version,
-        prompt_version="help-plan-v1",
+        prompt_version=POLICY["plan_version"] if source == help_pb2.RESPONSE_SOURCE_MODEL else POLICY["template_version"],
         catalog_version=catalog["version"],
         fallback_reason=_REASON[reason],
         plan=_plan_proto(expanded),
@@ -160,12 +201,14 @@ def render_plan(plan: dict, request, catalog: dict, source: int, model_version: 
         response.blocks.add(kind=help_pb2.BLOCK_KIND_SUMMARY).items.add(text=catalog["phrases"]["LIMITED"])
         response.status = help_pb2.ANSWER_STATUS_PARTIAL
         response.source = help_pb2.RESPONSE_SOURCE_TEMPLATE
+        response.prompt_version = POLICY["template_version"]
         response.model_version = ""
         response.plan.CopyFrom(_plan_proto({"status": "PARTIAL", "blocks": [], "action_ids": [], "clarify_target_ids": []}))
     return response
 
 
 def fallback(request, catalog: dict, reason: str, now) -> help_pb2.HelpResponse:
+    request = project_request(request)
     return render_plan(fallback_plan(request), request, catalog, help_pb2.RESPONSE_SOURCE_TEMPLATE, "", reason, now)
 
 

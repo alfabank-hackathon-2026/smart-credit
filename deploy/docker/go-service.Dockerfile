@@ -32,6 +32,11 @@ RUN apk add --no-cache ca-certificates && \
     mkdir -p /var/lib/smart-credit/documents && \
     chown -R app:app /var/lib/smart-credit
 
+# A new Docker volume inherits directory ownership from its first image mount.
+RUN mkdir -p /run/smart-credit-assistant/bank /run/smart-credit-assistant/client && \
+    chown 10001:10001 /run/smart-credit-assistant/bank /run/smart-credit-assistant/client && \
+    chmod 0750 /run/smart-credit-assistant/bank /run/smart-credit-assistant/client
+
 FROM runtime-base AS auth
 
 RUN mkdir -p /var/lib/smart-credit/auth && \

@@ -1,14 +1,20 @@
+import questionPolicy from "../../../pkg/assistanthelp/question-policy.json";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { assessmentApi } from "../api/http";
+import { focusHelpTarget, isFormGuidanceQuestion, openFormStep, useCurrentSteps, type FormStep, type ReviewFormValues } from "../assistant/formGuidance";
+import { DocumentReviewAnswer, type DocumentRequestDraft } from "../assistant/DocumentReviewAnswer";
+import { isStatusQuestion, planQuestion } from "../assistant/advisorQuestion";
+import { assessmentApi, getSessionEpoch } from "../api/http";
 import { ApiError, call, errorMessage } from "../api/problem";
 import { systemMessage } from "../lib/presentation";
-import type { HelpContext, HelpResponse, HelpSelectionRequest } from "../api/types";
+import type { BankCase, ClientApplication, HelpContext, HelpResponse, HelpSelectionRequest } from "../api/types";
 import { tidyBlocks } from "../lib/helpBlocks";
 import { isBoundedText, limitCodePoints } from "../lib/applicationValidation";
 import { ErrorNote, Select, useAction } from "./ui";
 
 type Mode = HelpSelectionRequest["mode"];
 const QUESTION_MAX_LENGTH = 1000;
+const serverOnlyQuestions = [...questionPolicy.deny, ...questionPolicy.clarify].map(pattern => new RegExp(pattern, "iu"));
+const advisorEnabled = import.meta.env.VITE_ASSISTANT_ADVISOR_ENABLED !== "false";
 
 export const clientModes: { mode: Mode; label: string }[] = [
   { mode: "NEXT_STEP", label: "Что делать дальше" },
@@ -42,8 +48,18 @@ const actionAnchor: Record<string, string> = {
 function actionTarget(kind: string | undefined, targetId?: string) {
   const exact = targetId && document.getElementById(`help-target-${targetId}`);
   if (exact) return exact;
+  const fields: Record<string, string> = { "field:amount": "amount", "field:term": "term", "field:purpose": "draft-purpose",
+    "field:description": "purpose-description", "field:company": "draft-company-profile", "info-financials": "info-financials",
+    "info-company-profile": "info-company-profile", assessment: "assessment", offer: "offer", timeline: "timeline" };
+  if (targetId?.startsWith("document-type:")) return document.getElementById("document-" + targetId.slice("document-type:".length));
+  if (targetId && /^info-(?:APPLICATION_(?:AMOUNT|TERM_MONTHS|PURPOSE)|COMPANY_(?:REVENUE_12M|PROFIT_12M|OBLIGATIONS))$/.test(targetId)) return document.getElementById(targetId);
+  if (targetId && fields[targetId]) {
+    const field = document.getElementById(fields[targetId]);
+    if (field) return field;
+  }
+  if (kind === "ACTION_KIND_OPEN_PROFILE" && targetId && targetId !== "profile") return null;
   const anchor = kind ? actionAnchor[kind] : undefined;
-  return anchor ? document.getElementById(anchor) : null;
+  return anchor ? document.getElementById(anchor) ?? (anchor === "assessment" ? document.getElementById("bank-risk") : null) : null;
 }
 
 const modeTargets: Partial<Record<Mode, { kind: string; min: number; max: number; missing: string }>> = {
@@ -59,11 +75,27 @@ type Props = {
   modes: { mode: Mode; label: string }[];
   onOpenProfile?: () => void;
   dialog?: { open: boolean; onClose: () => void };
+  record?: ClientApplication | BankCase;
+  onAccessLost?: () => void;
+  onDocumentDraft?: (draft: DocumentRequestDraft) => void;
 };
 
 type Prompt = { mode: Mode; label: string; detail: HelpSelectionRequest["detail"]; question?: string; targets?: string[] };
-type Reply = { status: "pending" } | { status: "answered"; response: HelpResponse } | { status: "failed"; message: string };
-type Turn = { id: number; prompt: Prompt; reply: Reply };
+type Reply = { status: "pending" } | { status: "answered"; response: HelpResponse; contextId: string; revision: string; question: string } | { status: "failed"; message: string }
+  | { status: "local" };
+type LocalAnswer = { skipped?: boolean; steps?: readonly FormStep[]; documents?: { version: number; formValues?: ReviewFormValues } };
+type Turn = { id: number; prompt: Prompt; reply: Reply; local?: LocalAnswer };
+
+function GuidanceAnswer({ steps, onNavigate }: { steps: readonly FormStep[]; onNavigate?: () => void }) {
+  const [missing, setMissing] = useState(false);
+  return <><ol className="helper-steps">{steps.map(({ text, target }, i) => <li key={i}>
+    {target ? <a className="helper-field-link" href={`#${encodeURIComponent(target)}`} onClick={event => {
+      event.preventDefault();
+      onNavigate?.();
+      setMissing(!openFormStep(target));
+    }}>{text}</a> : text}
+  </li>)}</ol>{missing && <p role="status">Форма изменилась. Спросите ещё раз, чтобы увидеть актуальный шаг.</p>}</>;
+}
 
 function Answer({ response, prompt, busy, onClarify, onOpenProfile, onNavigate, audience }: {
   audience: Props["audience"];
@@ -73,36 +105,37 @@ function Answer({ response, prompt, busy, onClarify, onOpenProfile, onNavigate, 
 }) {
   function open(kind: string | undefined, id?: string) {
     const target = actionTarget(kind, id);
-    if (!target && kind === "ACTION_KIND_OPEN_PROFILE" && onOpenProfile) {
+    if (!target && kind === "ACTION_KIND_OPEN_PROFILE" && (!id || id === "profile") && onOpenProfile) {
       onNavigate?.();
       return onOpenProfile();
     }
     if (target) {
       onNavigate?.();
-      const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
-      const enclosing = target.closest("details");
-      if (enclosing) enclosing.open = true;
-      if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
-      target.focus({ preventScroll: true });
-      target.scrollIntoView({ behavior, block: "start" });
+      focusHelpTarget(target);
     }
   }
 
   const actions = (response.actions ?? []).filter(a =>
-    (a.kind === "ACTION_KIND_OPEN_PROFILE" && onOpenProfile) || actionTarget(a.kind, a.target_id) !== null);
+    (a.kind === "ACTION_KIND_OPEN_PROFILE" && (!a.target_id || a.target_id === "profile") && onOpenProfile) || actionTarget(a.kind, a.target_id) !== null);
+  const evidence = (response.evidence ?? []).filter(e => audience === "analyst" || e.source_ref?.startsWith("rule:"));
+  const next = actions.find(action => action.id === "open:application");
+  const destination = next && actionTarget(next.kind, next.target_id);
+  const linked = destination && response.blocks?.some(block => block.items?.some(item => item.statement_id === "s:application" && item.text));
   return <>
     {tidyBlocks(response.blocks ?? []).map(({ block, title }, i) => (
       <div key={i} className="helper-block">
         {title && (audience === "analyst" || block.kind !== "BLOCK_KIND_LIMITATIONS") && <h3>{title}</h3>}
         {(block.items ?? []).map((item, j) => (
-          <p key={item.statement_id ?? j}>{item.text ? systemMessage(item.text) : ""}</p>
+          <p key={item.statement_id ?? j}>{linked && item.statement_id === "s:application" && item.text
+            ? <a className="helper-field-link" href={`#${encodeURIComponent(destination.id)}`} onClick={event => { event.preventDefault(); open(next.kind, next.target_id); }}>{systemMessage(item.text)}</a>
+            : item.text ? systemMessage(item.text) : ""}</p>
         ))}
       </div>
     ))}
     {(response.blocks ?? []).length === 0 && <p className="muted">По этому вопросу у банка пока нет данных для объяснения.</p>}
     {actions.length > 0 && (
       <div className="helper-actions">
-        {actions.map((a) => (
+        {actions.filter(a => !linked || a !== next).map((a) => (
           <button key={a.id} type="button" className="btn btn-quiet btn-sm" onClick={() => open(a.kind, a.target_id)}>
             {a.label}
           </button>
@@ -112,17 +145,34 @@ function Answer({ response, prompt, busy, onClarify, onOpenProfile, onNavigate, 
     {prompt.mode === "QUESTION" && (response.clarify_targets ?? []).map(target =>
       <button className="btn btn-secondary btn-sm" type="button" key={target.id} disabled={busy || !target.id}
         onClick={() => onClarify(target.id!, target.label ?? "Уточнить вопрос")}>{target.label}</button>)}
-    {audience === "analyst" && !!response.evidence?.length && <details><summary>На чём основан ответ</summary>
-      <ul>{response.evidence.map(item => <li key={item.id}>{item.label ?? item.source_ref}{item.period_from && ` · ${item.period_from} — ${item.period_to ?? ""}`}</li>)}</ul>
+    {!!evidence.length && <details><summary>На чём основан ответ</summary>
+      <ul>{evidence.map(item => <li key={item.id}>{item.label ?? item.source_ref}{item.period_from && ` · ${item.period_from} — ${item.period_to ?? ""}`}</li>)}</ul>
     </details>}
     {audience === "analyst" && <p className="helper-source">{response.source === "RESPONSE_SOURCE_MODEL" ? "Ответ помощника" : "Ответ по шаблону банка"}</p>}
   </>;
 }
 
-export function HelpPanel({ applicationId, audience, modes, onOpenProfile, dialog }: Props) {
+export function HelpPanel(props: Props) {
+  const key = JSON.stringify([getSessionEpoch(), props.applicationId, props.audience, props.record?.version, props.record && "audit_version" in props.record ? props.record.audit_version : undefined]);
+  return <ScopedHelpPanel key={key} {...props} />;
+}
+
+type Projection = "metadata" | "status" | "assessment" | "requirements" | "options" | "changes";
+const pickerProjection: Partial<Record<Mode, Projection>> = {
+  ASSESSMENT: "assessment", REQUIREMENT: "requirements", COMPARE_OPTIONS: "options", CHANGES: "changes",
+};
+
+function ScopedHelpPanel({ applicationId, audience, modes, onOpenProfile, record, onDocumentDraft, onAccessLost, dialog }: Props) {
+  const formSteps = useCurrentSteps();
   const [turns, setTurns] = useState<Turn[]>([]);
-  const lastRevision = useRef<string | undefined>(undefined);
-  useEffect(() => {setTurns([]); setQuestion(""); lastRevision.current = undefined;}, [applicationId, audience]);
+  const requests = useRef<AbortController | null>(null);
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    requests.current = controller;
+    return () => requests.current?.abort();
+  }, []);
+  const [accessNotice, setAccessNotice] = useState("");
+  const lastBinding = useRef("");
   const [question, setQuestion] = useState("");
   const [detail, setDetail] = useState<Prompt["detail"]>(audience === "client" ? "CONCISE" : "DETAILED");
   const [picker, setPicker] = useState<{ mode: Mode; context: HelpContext; ids: string[] } | null>(null);
@@ -149,62 +199,83 @@ export function HelpPanel({ applicationId, audience, modes, onOpenProfile, dialo
   }, [resizable, visible]);
 
   const params = { path: { application_id: applicationId } };
-  const context = () => call(assessmentApi.GET(path, { params }));
+  const context = (projection: Projection) => call(assessmentApi.GET(path, {
+    params: { ...params, query: { projection } }, signal: requests.current?.signal,
+  }));
 
-  async function send(prompt: Prompt, initialContext?: HelpContext, retryId?: number) {
+  function lostAccess(message = "Доступ к заявке изменился.") {
+    setAccessNotice(message);
+    lastBinding.current = "";
+    requests.current?.abort();
+    requests.current = new AbortController();
+    setTurns([]);
+    setQuestion("");
+    setPicker(null);
+    onAccessLost?.();
+  }
+
+  async function send(prompt: Prompt, initialContext?: HelpContext, retryId?: number, local?: LocalAnswer, remoteQuestion = prompt.question) {
+    const status = advisorEnabled && prompt.mode === "QUESTION" && !prompt.targets?.length && !!prompt.question && isStatusQuestion(prompt.question);
+    const signal = requests.current?.signal;
+    const projection = status ? "status" : pickerProjection[prompt.mode] ?? "metadata";
     const id = retryId ?? ++nextId.current;
     function update(reply: Reply) {
+      if (signal?.aborted) return;
       setTurns(previous => previous.map(turn => turn.id === id ? { ...turn, reply } : turn));
     }
     if (retryId === undefined) {
       following.current = true;
       log.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
-      setTurns(previous => [...previous, { id, prompt, reply: { status: "pending" } }]);
+      setTurns(previous => [...previous, { id, prompt, local, reply: { status: "pending" } }]);
     } else {
       update({ status: "pending" });
     }
 
     async function post(c: HelpContext) {
+      signal?.throwIfAborted();
       if (c.catalog_version !== "smart-credit-help-v1" || !c.context_id || !c.source_revision) {
         throw new ApiError(409, "Версия данных помощника изменилась. Обновите страницу.");
       }
+      const binding = JSON.stringify([c.context_id,c.source_revision]);
+      if (lastBinding.current && lastBinding.current !== binding) {
+        setTurns(previous => previous.filter(turn => turn.id === id).map(turn => ({ ...turn, local: undefined })));
+        setPicker(null);
+      }
+      lastBinding.current = binding;
       const rule = modeTargets[prompt.mode];
       const targets = (c.targets ?? []).filter(t => t.id && (!rule || t.kind === rule.kind));
       if (rule && targets.length < rule.min) throw new ApiError(422, rule.missing);
-      if (prompt.targets?.some(selected => !targets.some(t => t.id === selected))) {
+      if (rule && prompt.targets?.some(selected => !targets.some(t => t.id === selected))) {
         if (rule) setPicker({ mode: prompt.mode, context: c, ids: [] });
         throw new ApiError(409, "Данные заявки изменились. Выберите актуальные сведения.");
       }
-      const history = lastRevision.current === c.source_revision ? turns.filter(t => t.reply.status === "answered").slice(-3).flatMap(t => [
-        {role:"user" as const,text:limitCodePoints(t.prompt.question ?? t.prompt.label,1000)},
-        {role:"assistant" as const,text:limitCodePoints(t.reply.status === "answered" ? (t.reply.response.blocks ?? []).flatMap(b => (b.items ?? []).map(i => i.text ?? "")).join("\n") : "",1000)},
-      ]).filter(m => m.text.trim()) : [];
-      const observations = (c.interface_context?.fields ?? []).flatMap(field => {
-        const domId = field.id === "purpose" ? "draft-purpose" : field.id;
-        const control = domId ? document.getElementById(domId) : null;
-        if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement || control instanceof HTMLTextAreaElement) || !field.id) return [];
-        const value = control instanceof HTMLSelectElement ? control.selectedOptions[0]?.text ?? control.value : control.value;
-        const error = control.getAttribute("aria-invalid") === "true" ? (control.getAttribute("aria-describedby") ?? "").split(" ").map(id => document.getElementById(id)?.textContent ?? "").join(" ") : "";
-        return [{field_id:field.id,value:limitCodePoints(value,300),error:limitCodePoints(error,300)}];
-      }).slice(0,20);
-      lastRevision.current = c.source_revision;
-      return call(assessmentApi.POST(path, {
-        params, body: { context_id: c.context_id, source_revision: c.source_revision, catalog_version: c.catalog_version,
-          untrusted_screen:{screen_id:audience === "analyst" ? "ANALYST_CASE" : "APPLICATION_DETAILS",source_revision:c.source_revision!,fields:observations},
-          untrusted_history:history,
-          mode: prompt.mode, detail: prompt.detail, target_ids: prompt.targets ?? [], ...(prompt.question ? { question: prompt.question } : {}) },
+      const response = await call(assessmentApi.POST(path, {
+        signal, params: status ? { ...params, query: { projection: "status" } } : params, body: { context_id: c.context_id, source_revision: c.source_revision, catalog_version: c.catalog_version,
+          mode: prompt.mode, detail: prompt.detail, target_ids: prompt.targets ?? [], ...(remoteQuestion ? { question: remoteQuestion } : {}) },
       }));
+      if ((response.context_id && response.context_id !== c.context_id) || (response.source_revision && response.source_revision !== c.source_revision)) {
+        throw new ApiError(409, "Ответ относится к предыдущей версии заявки.", "CONTEXT_STALE");
+      }
+      return { status: "answered" as const, response, contextId: c.context_id, revision: c.source_revision, question: remoteQuestion ?? prompt.label };
     }
     try {
       let response;
       try {
-        response = await post(initialContext ?? await context());
+        response = await post(initialContext ?? await context(projection));
       } catch (error) {
         if (!(error instanceof ApiError && error.code === "CONTEXT_STALE")) throw error;
-        response = await post(await context());
+        signal?.throwIfAborted();
+        setTurns(previous => previous.filter(turn => turn.id === id).map(turn => ({ ...turn, local: undefined })));
+        setPicker(null);
+        response = await post(await context(projection));
       }
-      update({ status: "answered", response });
+      update(response);
     } catch (error) {
+      if (signal?.aborted) return;
+      if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+        lostAccess();
+        throw error;
+      }
       update({ status: "failed", message: errorMessage(error) });
     }
   }
@@ -212,9 +283,36 @@ export function HelpPanel({ applicationId, audience, modes, onOpenProfile, dialo
   function ask(prompt: Prompt, initialContext?: HelpContext, retryId?: number) {
     void act.run(async () => {
       setPicker(null);
+      setAccessNotice("");
+      if (prompt.question && serverOnlyQuestions.some(re => re.test(prompt.question!.trim().replace(/\s+/gu, " ")))) {
+        await send(prompt, initialContext, retryId);
+        return;
+      }
+      const currentSteps = formSteps?.current.steps ?? [];
+      const plan = planQuestion(prompt.question ?? "", !!record, part => currentSteps.length > 0 && isFormGuidanceQuestion(part), advisorEnabled);
+      const steps = (plan.guidance || (prompt.mode === "NEXT_STEP" && currentSteps.length)) ? currentSteps.slice(0, prompt.detail === "CONCISE" ? 1 : 3) : undefined;
+      const documents = plan.documents && record ? { version: record.version, formValues: formSteps?.current.formValues } : undefined;
+      if (documents || steps || plan.skipped) {
+        const local = { documents, steps, skipped: plan.skipped };
+        if (plan.remaining) await send(prompt, initialContext, retryId, local, plan.remaining);
+        else {
+          following.current = true;
+          const turn: Turn = { id: retryId ?? ++nextId.current, prompt, local, reply: { status: "local" } };
+          setTurns(previous => retryId === undefined ? [...previous, turn] : previous.map(t => t.id === retryId ? turn : t));
+        }
+        return;
+      }
       const rule = modeTargets[prompt.mode];
       if (rule && !prompt.targets) {
-        const current = await context();
+        const signal = requests.current?.signal;
+        let current;
+        try {
+          current = await context(pickerProjection[prompt.mode] ?? "metadata");
+        } catch (error) {
+          if (!signal?.aborted && error instanceof ApiError && [401, 403, 404].includes(error.status)) lostAccess();
+          throw error;
+        }
+        signal?.throwIfAborted();
         const targets = (current.targets ?? []).filter(t => t.id && t.kind === rule.kind);
         if (targets.length < rule.min) throw new ApiError(422, rule.missing);
         if (targets.length) {
@@ -234,7 +332,7 @@ export function HelpPanel({ applicationId, audience, modes, onOpenProfile, dialo
       <div className="helper-toolbar">
         <div className="helper-head">
           <h2 id={`helper-${audience}`}>Помощник</h2>
-          {!dialog && <p className="muted">Объясняет расчёты и решения банка по этой заявке.</p>}
+          {!dialog && <p className="muted">Подсказывает следующий шаг и по вашему запросу проверяет документы заявки.</p>}
         </div>
         {dialog && <button type="button" className="btn btn-quiet case-help-close" aria-label="Закрыть" onClick={dialog.onClose}>×</button>}
         <label className="helper-detail">Подробность ответа
@@ -249,11 +347,14 @@ export function HelpPanel({ applicationId, audience, modes, onOpenProfile, dialo
           following.current = el.scrollHeight - el.clientHeight - el.scrollTop < 24;
         }}>
         {turns.length === 0 && <div className="helper-bubble"><span className="helper-sender">Помощник</span>
-          <p>Что вы хотите узнать о заявке?</p></div>}
-        {turns.map(({ id, prompt, reply }) => <Fragment key={id}>
+          <p>{accessNotice || "Что вы хотите узнать о заявке?"}</p></div>}
+        {turns.map(({ id, prompt, reply, local }) => <Fragment key={id}>
           <div className="helper-bubble helper-own"><span className="helper-sender">Вы</span><p>{prompt.label}</p></div>
           <div className="helper-bubble"><span className="helper-sender">Помощник</span>
             {reply.status === "pending" && <p className="muted">Готовлю ответ…</p>}
+            {local?.skipped && <p>Проверка файлов пропущена по вашему запросу.</p>}
+            {local?.steps && <GuidanceAnswer steps={local.steps} onNavigate={dialog?.onClose} />}
+            {local?.documents && record && <DocumentReviewAnswer record={record} audience={audience} version={local.documents.version} formValues={local.documents.formValues} onDraft={onDocumentDraft} onAccessLost={() => lostAccess("Документ недоступен")} onNavigate={dialog?.onClose} />}
             {reply.status === "failed" && <><p>{reply.message}</p>
               <button type="button" className="btn btn-secondary btn-sm" disabled={act.busy}
                 onClick={() => ask(prompt, undefined, id)}>Повторить</button></>}
@@ -264,6 +365,8 @@ export function HelpPanel({ applicationId, audience, modes, onOpenProfile, dialo
         </Fragment>)}
       </div>
       <div className="helper-modes" role="group" aria-label="Что объяснить">
+        {record && <button type="button" className="chip" disabled={act.busy}
+          onClick={() => ask({ mode: "QUESTION", question: "Проверить документы", label: "Проверить документы", detail })}>Проверить документы</button>}
         {modes.map(({ mode, label }) => (
           <button key={mode} type="button" className={`chip${picker?.mode === mode ? " chip-on" : ""}`} disabled={act.busy}
             onClick={() => ask({ mode, label, detail })}>{label}</button>

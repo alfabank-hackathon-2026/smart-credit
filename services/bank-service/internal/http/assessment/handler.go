@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assessment"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assistantauth"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assistanthelp"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/httpjson"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
@@ -48,7 +49,7 @@ func (h *Handler) Wrap(next http.Handler) http.Handler {
 			return
 		}
 		id, err := uuid.Parse(parts[2])
-		if err != nil {
+		if err != nil || id == uuid.Nil || len(parts[2]) != 36 {
 			httpjson.Problem(w, 400, "INVALID_APPLICATION_ID")
 			return
 		}
@@ -60,11 +61,13 @@ func (h *Handler) Wrap(next http.Handler) http.Handler {
 				httpjson.Problem(w, 403, "ANALYST_REQUIRED")
 				return
 			}
-			assistanthelp.ServeRecommendation(w, r, h.assistant, func(ctx context.Context) (assistanthelp.AnalystSnapshot, error) {
+			assistanthelp.ServeRecommendation(w, r, h.assistant, assistantauth.Check, func(ctx context.Context) (assistanthelp.AnalystSnapshot, error) {
 				return h.guidance(ctx, id, analyst)
 			})
 		case "help":
-			assistanthelp.ServeHTTP(w, r, h.assistant, pb.Audience_AUDIENCE_ANALYST, func(ctx context.Context) (assistanthelp.View, error) { _, v, e := h.load(ctx, id); return v, e })
+			assistanthelp.ServeHTTP(w, r, h.assistant, pb.Audience_AUDIENCE_ANALYST, assistantauth.Check, func(ctx context.Context, scope assistanthelp.HelpScope) (assistanthelp.View, error) {
+				return h.helpView(ctx, id, scope)
+			})
 		case "recheck":
 			h.recheck(w, r, id)
 		case "assessments":
@@ -110,11 +113,36 @@ func assessmentFreshness(status string, result *assessment.Result, now time.Time
 	}
 }
 
+const latestHelpEvent = ` LEFT JOIN LATERAL (
+		SELECT l.occurred_at,l.action FROM audit_log l WHERE l.case_id=c.id
+		ORDER BY l.occurred_at DESC,l.id DESC LIMIT 1
+	) latest ON TRUE `
+
+func (h *Handler) helpView(ctx context.Context, id uuid.UUID, scope assistanthelp.HelpScope) (assistanthelp.View, error) {
+	v := assistanthelp.View{ApplicationID: id.String(), SnapshotKey: assistantauth.Binding(ctx)}
+
+	var inputRevision, generation, auditVersion int64
+	var err error
+	if scope.Events {
+		err = h.db.QueryRow(ctx, `SELECT c.version,c.status,c.scoring_input_revision,c.assessment_generation,c.audit_version,latest.occurred_at,COALESCE(latest.action,'') FROM cases c`+latestHelpEvent+`WHERE c.id=$1`, id).Scan(&v.Version, &v.Status, &inputRevision, &generation, &auditVersion, &v.LastEventAt, &v.LastEventCode)
+	} else {
+		err = h.db.QueryRow(ctx, `SELECT c.version,c.status,c.scoring_input_revision,c.assessment_generation,c.audit_version FROM cases c WHERE c.id=$1`, id).Scan(&v.Version, &v.Status, &inputRevision, &generation, &auditVersion)
+	}
+	if err != nil {
+		return v, err
+	}
+	v.Revision = fmt.Sprintf("bank:%d:%d:%d:%d", v.Version, inputRevision, generation, auditVersion)
+	err = h.scopedFacts(ctx, id, scope, &v)
+	return v, err
+}
+
 func (h *Handler) load(ctx context.Context, id uuid.UUID) (Snapshot, assistanthelp.View, error) {
 	var s Snapshot
 	var raw []byte
 	var reason string
-	err := h.db.QueryRow(ctx, `SELECT c.version,c.scoring_input_revision,c.assessment_generation,c.status,COALESCE(c.public_reason,''),a.result,CASE WHEN b.id IS NULL THEN NULL ELSE jsonb_build_object('attempt_id',b.id,'status',b.status,'input_revision',b.input_revision,'assessment_generation',b.assessment_generation,'as_of_date',b.as_of_date,'response',b.response,'error_code',b.error_code) END FROM cases c LEFT JOIN assessments a ON a.case_id=c.id AND a.input_revision=c.scoring_input_revision AND a.assessment_generation=c.assessment_generation LEFT JOIN scoring_attempts b ON b.id=c.current_scoring_attempt_id WHERE c.id=$1`, id).Scan(&s.Version, &s.InputRevision, &s.Generation, &s.Status, &reason, &raw, &s.Baseline)
+	var lastEventAt *time.Time
+	var lastEventCode string
+	err := h.db.QueryRow(ctx, `SELECT c.version,c.scoring_input_revision,c.assessment_generation,c.status,COALESCE(c.public_reason,''),a.result,CASE WHEN b.id IS NULL THEN NULL ELSE jsonb_build_object('attempt_id',b.id,'status',b.status,'input_revision',b.input_revision,'assessment_generation',b.assessment_generation,'as_of_date',b.as_of_date,'response',b.response,'error_code',b.error_code) END,latest.occurred_at,COALESCE(latest.action,'') FROM cases c`+latestHelpEvent+`LEFT JOIN assessments a ON a.case_id=c.id AND a.input_revision=c.scoring_input_revision AND a.assessment_generation=c.assessment_generation LEFT JOIN scoring_attempts b ON b.id=c.current_scoring_attempt_id WHERE c.id=$1`, id).Scan(&s.Version, &s.InputRevision, &s.Generation, &s.Status, &reason, &raw, &s.Baseline, &lastEventAt, &lastEventCode)
 	if err != nil {
 		return s, assistanthelp.View{}, err
 	}
@@ -126,7 +154,7 @@ func (h *Handler) load(ctx context.Context, id uuid.UUID) (Snapshot, assistanthe
 		s.Assessment = &result
 	}
 	s.Freshness = assessmentFreshness(s.Status, s.Assessment, time.Now())
-	v := assistanthelp.View{ApplicationID: id.String(), Revision: fmt.Sprintf("bank:%d:%d:%d", s.Version, s.InputRevision, s.Generation), Status: s.Status, Reason: reason, Pending: s.Freshness == "PENDING"}
+	v := assistanthelp.View{ApplicationID: id.String(), Revision: fmt.Sprintf("bank:%d:%d:%d", s.Version, s.InputRevision, s.Generation), Status: s.Status, LastEventAt: lastEventAt, LastEventCode: lastEventCode, Reason: reason, Pending: s.Freshness == "PENDING"}
 	if s.Assessment != nil {
 		p := assessment.Public(*s.Assessment)
 		p.Changes = s.Assessment.Changes
@@ -157,7 +185,7 @@ func (h *Handler) load(ctx context.Context, id uuid.UUID) (Snapshot, assistanthe
 			if err = protojson.Unmarshal(b, &q); err != nil {
 				return s, v, err
 			}
-			v.Requirements = append(v.Requirements, assistanthelp.Requirement{ID: q.Id, Label: q.Label, Reason: q.Reason})
+			v.Requirements = append(v.Requirements, assistanthelp.Requirement{ID: q.Id, Label: q.Label, Reason: q.Reason, IsDocument: q.GetKind() == commonpb.RequirementKind_REQUIREMENT_KIND_DOCUMENT, Provided: q.Status == commonpb.RequirementStatus_REQUIREMENT_STATUS_PROVIDED})
 		}
 	}
 	return s, v, rows.Err()

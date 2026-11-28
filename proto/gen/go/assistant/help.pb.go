@@ -803,6 +803,52 @@ func (FallbackReason) EnumDescriptor() ([]byte, []int) {
 	return file_proto_assistant_help_proto_rawDescGZIP(), []int{12}
 }
 
+type PurchaseItemRole int32
+
+const (
+	PurchaseItemRole_PURCHASE_ITEM_ROLE_UNKNOWN PurchaseItemRole = 0
+	PurchaseItemRole_PURCHASE_ITEM_ROLE_ITEM    PurchaseItemRole = 1
+)
+
+// Enum value maps for PurchaseItemRole.
+var (
+	PurchaseItemRole_name = map[int32]string{
+		0: "PURCHASE_ITEM_ROLE_UNKNOWN",
+		1: "PURCHASE_ITEM_ROLE_ITEM",
+	}
+	PurchaseItemRole_value = map[string]int32{
+		"PURCHASE_ITEM_ROLE_UNKNOWN": 0,
+		"PURCHASE_ITEM_ROLE_ITEM":    1,
+	}
+)
+
+func (x PurchaseItemRole) Enum() *PurchaseItemRole {
+	p := new(PurchaseItemRole)
+	*p = x
+	return p
+}
+
+func (x PurchaseItemRole) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (PurchaseItemRole) Descriptor() protoreflect.EnumDescriptor {
+	return file_proto_assistant_help_proto_enumTypes[13].Descriptor()
+}
+
+func (PurchaseItemRole) Type() protoreflect.EnumType {
+	return &file_proto_assistant_help_proto_enumTypes[13]
+}
+
+func (x PurchaseItemRole) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use PurchaseItemRole.Descriptor instead.
+func (PurchaseItemRole) EnumDescriptor() ([]byte, []int) {
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{13}
+}
+
 type Target struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -2784,6 +2830,7 @@ type GuideRequest struct {
 	//
 	//	*GuideRequest_PurchaseDescription
 	//	*GuideRequest_Options
+	//	*GuideRequest_PurchaseFragments
 	Task          isGuideRequest_Task `protobuf_oneof:"task"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2844,6 +2891,15 @@ func (x *GuideRequest) GetOptions() *GuideOptions {
 	return nil
 }
 
+func (x *GuideRequest) GetPurchaseFragments() *PurchaseFragments {
+	if x != nil {
+		if x, ok := x.Task.(*GuideRequest_PurchaseFragments); ok {
+			return x.PurchaseFragments
+		}
+	}
+	return nil
+}
+
 type isGuideRequest_Task interface {
 	isGuideRequest_Task()
 }
@@ -2856,9 +2912,15 @@ type GuideRequest_Options struct {
 	Options *GuideOptions `protobuf:"bytes,2,opt,name=options,proto3,oneof"`
 }
 
+type GuideRequest_PurchaseFragments struct {
+	PurchaseFragments *PurchaseFragments `protobuf:"bytes,3,opt,name=purchase_fragments,json=purchaseFragments,proto3,oneof"`
+}
+
 func (*GuideRequest_PurchaseDescription) isGuideRequest_Task() {}
 
 func (*GuideRequest_Options) isGuideRequest_Task() {}
+
+func (*GuideRequest_PurchaseFragments) isGuideRequest_Task() {}
 
 type GuideOptions struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -3003,6 +3065,7 @@ type GuideResponse struct {
 	//
 	//	*GuideResponse_Purchase
 	//	*GuideResponse_CandidateId
+	//	*GuideResponse_PurchaseLabels
 	Result        isGuideResponse_Result `protobuf_oneof:"result"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -3070,6 +3133,15 @@ func (x *GuideResponse) GetCandidateId() string {
 	return ""
 }
 
+func (x *GuideResponse) GetPurchaseLabels() *PurchaseLabels {
+	if x != nil {
+		if x, ok := x.Result.(*GuideResponse_PurchaseLabels); ok {
+			return x.PurchaseLabels
+		}
+	}
+	return nil
+}
+
 type isGuideResponse_Result interface {
 	isGuideResponse_Result()
 }
@@ -3082,9 +3154,15 @@ type GuideResponse_CandidateId struct {
 	CandidateId string `protobuf:"bytes,3,opt,name=candidate_id,json=candidateId,proto3,oneof"`
 }
 
+type GuideResponse_PurchaseLabels struct {
+	PurchaseLabels *PurchaseLabels `protobuf:"bytes,4,opt,name=purchase_labels,json=purchaseLabels,proto3,oneof"`
+}
+
 func (*GuideResponse_Purchase) isGuideResponse_Result() {}
 
 func (*GuideResponse_CandidateId) isGuideResponse_Result() {}
+
+func (*GuideResponse_PurchaseLabels) isGuideResponse_Result() {}
 
 type PurchaseDraft struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
@@ -3136,6 +3214,96 @@ func (x *PurchaseDraft) GetRequiredNowKopecks() int64 {
 		return *x.RequiredNowKopecks
 	}
 	return 0
+}
+
+// The client-service keeps the original amounts and their source positions.
+// Fragments contain only allowlisted item vocabulary in local source order.
+type PurchaseFragments struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Items         []string               `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PurchaseFragments) Reset() {
+	*x = PurchaseFragments{}
+	mi := &file_proto_assistant_help_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PurchaseFragments) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PurchaseFragments) ProtoMessage() {}
+
+func (x *PurchaseFragments) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_assistant_help_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PurchaseFragments.ProtoReflect.Descriptor instead.
+func (*PurchaseFragments) Descriptor() ([]byte, []int) {
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *PurchaseFragments) GetItems() []string {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+type PurchaseLabels struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Roles         []PurchaseItemRole     `protobuf:"varint,1,rep,packed,name=roles,proto3,enum=smartcredit.assistant.v2.PurchaseItemRole" json:"roles,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PurchaseLabels) Reset() {
+	*x = PurchaseLabels{}
+	mi := &file_proto_assistant_help_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PurchaseLabels) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PurchaseLabels) ProtoMessage() {}
+
+func (x *PurchaseLabels) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_assistant_help_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PurchaseLabels.ProtoReflect.Descriptor instead.
+func (*PurchaseLabels) Descriptor() ([]byte, []int) {
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *PurchaseLabels) GetRoles() []PurchaseItemRole {
+	if x != nil {
+		return x.Roles
+	}
+	return nil
 }
 
 var File_proto_assistant_help_proto protoreflect.FileDescriptor
@@ -3349,10 +3517,11 @@ const file_proto_assistant_help_proto_rawDesc = "" +
 	"\aactions\x18\x0e \x03(\v2 .smartcredit.assistant.v2.ActionR\aactionsB\x11\n" +
 	"\x0f_input_revisionB\x10\n" +
 	"\x0e_assessment_idB\x11\n" +
-	"\x0f_calculation_id\"\x8f\x01\n" +
+	"\x0f_calculation_id\"\xed\x01\n" +
 	"\fGuideRequest\x123\n" +
 	"\x14purchase_description\x18\x01 \x01(\tH\x00R\x13purchaseDescription\x12B\n" +
-	"\aoptions\x18\x02 \x01(\v2&.smartcredit.assistant.v2.GuideOptionsH\x00R\aoptionsB\x06\n" +
+	"\aoptions\x18\x02 \x01(\v2&.smartcredit.assistant.v2.GuideOptionsH\x00R\aoptions\x12\\\n" +
+	"\x12purchase_fragments\x18\x03 \x01(\v2+.smartcredit.assistant.v2.PurchaseFragmentsH\x00R\x11purchaseFragmentsB\x06\n" +
 	"\x04task\"q\n" +
 	"\fGuideOptions\x12\x1a\n" +
 	"\bpriority\x18\x01 \x01(\tR\bpriority\x12E\n" +
@@ -3366,17 +3535,22 @@ const file_proto_assistant_help_proto_rawDesc = "" +
 	"termMonths\x12'\n" +
 	"\x0fpayment_kopecks\x18\x04 \x01(\x03R\x0epaymentKopecks\x122\n" +
 	"\x15total_payment_kopecks\x18\x05 \x01(\x03R\x13totalPaymentKopecks\x12+\n" +
-	"\x11uncovered_kopecks\x18\x06 \x01(\x03R\x10uncoveredKopecks\"\xaa\x01\n" +
+	"\x11uncovered_kopecks\x18\x06 \x01(\x03R\x10uncoveredKopecks\"\xff\x01\n" +
 	"\rGuideResponse\x12#\n" +
 	"\rmodel_version\x18\x01 \x01(\tR\fmodelVersion\x12E\n" +
 	"\bpurchase\x18\x02 \x01(\v2'.smartcredit.assistant.v2.PurchaseDraftH\x00R\bpurchase\x12#\n" +
-	"\fcandidate_id\x18\x03 \x01(\tH\x00R\vcandidateIdB\b\n" +
+	"\fcandidate_id\x18\x03 \x01(\tH\x00R\vcandidateId\x12S\n" +
+	"\x0fpurchase_labels\x18\x04 \x01(\v2(.smartcredit.assistant.v2.PurchaseLabelsH\x00R\x0epurchaseLabelsB\b\n" +
 	"\x06result\"\x9b\x01\n" +
 	"\rPurchaseDraft\x12(\n" +
 	"\rtotal_kopecks\x18\x01 \x01(\x03H\x00R\ftotalKopecks\x88\x01\x01\x125\n" +
 	"\x14required_now_kopecks\x18\x02 \x01(\x03H\x01R\x12requiredNowKopecks\x88\x01\x01B\x10\n" +
 	"\x0e_total_kopecksB\x17\n" +
-	"\x15_required_now_kopecks*O\n" +
+	"\x15_required_now_kopecks\")\n" +
+	"\x11PurchaseFragments\x12\x14\n" +
+	"\x05items\x18\x01 \x03(\tR\x05items\"R\n" +
+	"\x0ePurchaseLabels\x12@\n" +
+	"\x05roles\x18\x01 \x03(\x0e2*.smartcredit.assistant.v2.PurchaseItemRoleR\x05roles*O\n" +
 	"\bAudience\x12\x18\n" +
 	"\x14AUDIENCE_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fAUDIENCE_CLIENT\x10\x01\x12\x14\n" +
@@ -3480,7 +3654,10 @@ const file_proto_assistant_help_proto_rawDesc = "" +
 	"$FALLBACK_REASON_INVALID_MODEL_OUTPUT\x10\x04\x12\x1e\n" +
 	"\x1aFALLBACK_REASON_QUEUE_FULL\x10\x05\x12#\n" +
 	"\x1fFALLBACK_REASON_INPUT_TOO_LARGE\x10\x06\x12(\n" +
-	"$FALLBACK_REASON_NO_SUPPORTED_CONTEXT\x10\a2\xc7\x01\n" +
+	"$FALLBACK_REASON_NO_SUPPORTED_CONTEXT\x10\a*O\n" +
+	"\x10PurchaseItemRole\x12\x1e\n" +
+	"\x1aPURCHASE_ITEM_ROLE_UNKNOWN\x10\x00\x12\x1b\n" +
+	"\x17PURCHASE_ITEM_ROLE_ITEM\x10\x012\xc7\x01\n" +
 	"\x14AssistantHelpService\x12U\n" +
 	"\x04Help\x12%.smartcredit.assistant.v2.HelpRequest\x1a&.smartcredit.assistant.v2.HelpResponse\x12X\n" +
 	"\x05Guide\x12&.smartcredit.assistant.v2.GuideRequest\x1a'.smartcredit.assistant.v2.GuideResponseBTZRgithub.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistant;assistantpbb\x06proto3"
@@ -3497,8 +3674,8 @@ func file_proto_assistant_help_proto_rawDescGZIP() []byte {
 	return file_proto_assistant_help_proto_rawDescData
 }
 
-var file_proto_assistant_help_proto_enumTypes = make([]protoimpl.EnumInfo, 13)
-var file_proto_assistant_help_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
+var file_proto_assistant_help_proto_enumTypes = make([]protoimpl.EnumInfo, 14)
+var file_proto_assistant_help_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
 var file_proto_assistant_help_proto_goTypes = []any{
 	(Audience)(0),                   // 0: smartcredit.assistant.v2.Audience
 	(HelpMode)(0),                   // 1: smartcredit.assistant.v2.HelpMode
@@ -3513,107 +3690,113 @@ var file_proto_assistant_help_proto_goTypes = []any{
 	(BlockKind)(0),                  // 10: smartcredit.assistant.v2.BlockKind
 	(ResponseSource)(0),             // 11: smartcredit.assistant.v2.ResponseSource
 	(FallbackReason)(0),             // 12: smartcredit.assistant.v2.FallbackReason
-	(*Target)(nil),                  // 13: smartcredit.assistant.v2.Target
-	(*Evidence)(nil),                // 14: smartcredit.assistant.v2.Evidence
-	(*StatementVariant)(nil),        // 15: smartcredit.assistant.v2.StatementVariant
-	(*Statement)(nil),               // 16: smartcredit.assistant.v2.Statement
-	(*Action)(nil),                  // 17: smartcredit.assistant.v2.Action
-	(*ScreenField)(nil),             // 18: smartcredit.assistant.v2.ScreenField
-	(*CommandAvailability)(nil),     // 19: smartcredit.assistant.v2.CommandAvailability
-	(*InterfaceContext)(nil),        // 20: smartcredit.assistant.v2.InterfaceContext
-	(*DocumentContext)(nil),         // 21: smartcredit.assistant.v2.DocumentContext
-	(*OfferContext)(nil),            // 22: smartcredit.assistant.v2.OfferContext
-	(*FieldObservation)(nil),        // 23: smartcredit.assistant.v2.FieldObservation
-	(*ScreenObservation)(nil),       // 24: smartcredit.assistant.v2.ScreenObservation
-	(*DialogueMessage)(nil),         // 25: smartcredit.assistant.v2.DialogueMessage
-	(*HelpContext)(nil),             // 26: smartcredit.assistant.v2.HelpContext
-	(*HelpRequest)(nil),             // 27: smartcredit.assistant.v2.HelpRequest
-	(*Selection)(nil),               // 28: smartcredit.assistant.v2.Selection
-	(*PlanBlock)(nil),               // 29: smartcredit.assistant.v2.PlanBlock
-	(*AnswerPlan)(nil),              // 30: smartcredit.assistant.v2.AnswerPlan
-	(*BlockItem)(nil),               // 31: smartcredit.assistant.v2.BlockItem
-	(*Block)(nil),                   // 32: smartcredit.assistant.v2.Block
-	(*HelpResponse)(nil),            // 33: smartcredit.assistant.v2.HelpResponse
-	(*Descriptor)(nil),              // 34: smartcredit.assistant.v2.Descriptor
-	(*PublicAssistantSnapshot)(nil), // 35: smartcredit.assistant.v2.PublicAssistantSnapshot
-	(*GuideRequest)(nil),            // 36: smartcredit.assistant.v2.GuideRequest
-	(*GuideOptions)(nil),            // 37: smartcredit.assistant.v2.GuideOptions
-	(*GuideOption)(nil),             // 38: smartcredit.assistant.v2.GuideOption
-	(*GuideResponse)(nil),           // 39: smartcredit.assistant.v2.GuideResponse
-	(*PurchaseDraft)(nil),           // 40: smartcredit.assistant.v2.PurchaseDraft
-	(*timestamppb.Timestamp)(nil),   // 41: google.protobuf.Timestamp
+	(PurchaseItemRole)(0),           // 13: smartcredit.assistant.v2.PurchaseItemRole
+	(*Target)(nil),                  // 14: smartcredit.assistant.v2.Target
+	(*Evidence)(nil),                // 15: smartcredit.assistant.v2.Evidence
+	(*StatementVariant)(nil),        // 16: smartcredit.assistant.v2.StatementVariant
+	(*Statement)(nil),               // 17: smartcredit.assistant.v2.Statement
+	(*Action)(nil),                  // 18: smartcredit.assistant.v2.Action
+	(*ScreenField)(nil),             // 19: smartcredit.assistant.v2.ScreenField
+	(*CommandAvailability)(nil),     // 20: smartcredit.assistant.v2.CommandAvailability
+	(*InterfaceContext)(nil),        // 21: smartcredit.assistant.v2.InterfaceContext
+	(*DocumentContext)(nil),         // 22: smartcredit.assistant.v2.DocumentContext
+	(*OfferContext)(nil),            // 23: smartcredit.assistant.v2.OfferContext
+	(*FieldObservation)(nil),        // 24: smartcredit.assistant.v2.FieldObservation
+	(*ScreenObservation)(nil),       // 25: smartcredit.assistant.v2.ScreenObservation
+	(*DialogueMessage)(nil),         // 26: smartcredit.assistant.v2.DialogueMessage
+	(*HelpContext)(nil),             // 27: smartcredit.assistant.v2.HelpContext
+	(*HelpRequest)(nil),             // 28: smartcredit.assistant.v2.HelpRequest
+	(*Selection)(nil),               // 29: smartcredit.assistant.v2.Selection
+	(*PlanBlock)(nil),               // 30: smartcredit.assistant.v2.PlanBlock
+	(*AnswerPlan)(nil),              // 31: smartcredit.assistant.v2.AnswerPlan
+	(*BlockItem)(nil),               // 32: smartcredit.assistant.v2.BlockItem
+	(*Block)(nil),                   // 33: smartcredit.assistant.v2.Block
+	(*HelpResponse)(nil),            // 34: smartcredit.assistant.v2.HelpResponse
+	(*Descriptor)(nil),              // 35: smartcredit.assistant.v2.Descriptor
+	(*PublicAssistantSnapshot)(nil), // 36: smartcredit.assistant.v2.PublicAssistantSnapshot
+	(*GuideRequest)(nil),            // 37: smartcredit.assistant.v2.GuideRequest
+	(*GuideOptions)(nil),            // 38: smartcredit.assistant.v2.GuideOptions
+	(*GuideOption)(nil),             // 39: smartcredit.assistant.v2.GuideOption
+	(*GuideResponse)(nil),           // 40: smartcredit.assistant.v2.GuideResponse
+	(*PurchaseDraft)(nil),           // 41: smartcredit.assistant.v2.PurchaseDraft
+	(*PurchaseFragments)(nil),       // 42: smartcredit.assistant.v2.PurchaseFragments
+	(*PurchaseLabels)(nil),          // 43: smartcredit.assistant.v2.PurchaseLabels
+	(*timestamppb.Timestamp)(nil),   // 44: google.protobuf.Timestamp
 }
 var file_proto_assistant_help_proto_depIdxs = []int32{
 	4,  // 0: smartcredit.assistant.v2.Target.kind:type_name -> smartcredit.assistant.v2.TargetKind
 	5,  // 1: smartcredit.assistant.v2.Evidence.kind:type_name -> smartcredit.assistant.v2.EvidenceKind
-	41, // 2: smartcredit.assistant.v2.Evidence.observed_at:type_name -> google.protobuf.Timestamp
+	44, // 2: smartcredit.assistant.v2.Evidence.observed_at:type_name -> google.protobuf.Timestamp
 	6,  // 3: smartcredit.assistant.v2.Evidence.state:type_name -> smartcredit.assistant.v2.EvidenceState
 	7,  // 4: smartcredit.assistant.v2.Statement.topic:type_name -> smartcredit.assistant.v2.StatementTopic
-	15, // 5: smartcredit.assistant.v2.Statement.variants:type_name -> smartcredit.assistant.v2.StatementVariant
+	16, // 5: smartcredit.assistant.v2.Statement.variants:type_name -> smartcredit.assistant.v2.StatementVariant
 	8,  // 6: smartcredit.assistant.v2.Action.kind:type_name -> smartcredit.assistant.v2.ActionKind
-	18, // 7: smartcredit.assistant.v2.InterfaceContext.fields:type_name -> smartcredit.assistant.v2.ScreenField
-	19, // 8: smartcredit.assistant.v2.InterfaceContext.commands:type_name -> smartcredit.assistant.v2.CommandAvailability
-	41, // 9: smartcredit.assistant.v2.DocumentContext.uploaded_at:type_name -> google.protobuf.Timestamp
-	41, // 10: smartcredit.assistant.v2.OfferContext.expires_at:type_name -> google.protobuf.Timestamp
-	23, // 11: smartcredit.assistant.v2.ScreenObservation.fields:type_name -> smartcredit.assistant.v2.FieldObservation
+	19, // 7: smartcredit.assistant.v2.InterfaceContext.fields:type_name -> smartcredit.assistant.v2.ScreenField
+	20, // 8: smartcredit.assistant.v2.InterfaceContext.commands:type_name -> smartcredit.assistant.v2.CommandAvailability
+	44, // 9: smartcredit.assistant.v2.DocumentContext.uploaded_at:type_name -> google.protobuf.Timestamp
+	44, // 10: smartcredit.assistant.v2.OfferContext.expires_at:type_name -> google.protobuf.Timestamp
+	24, // 11: smartcredit.assistant.v2.ScreenObservation.fields:type_name -> smartcredit.assistant.v2.FieldObservation
 	0,  // 12: smartcredit.assistant.v2.HelpContext.audience:type_name -> smartcredit.assistant.v2.Audience
-	41, // 13: smartcredit.assistant.v2.HelpContext.generated_at:type_name -> google.protobuf.Timestamp
-	41, // 14: smartcredit.assistant.v2.HelpContext.valid_until:type_name -> google.protobuf.Timestamp
+	44, // 13: smartcredit.assistant.v2.HelpContext.generated_at:type_name -> google.protobuf.Timestamp
+	44, // 14: smartcredit.assistant.v2.HelpContext.valid_until:type_name -> google.protobuf.Timestamp
 	3,  // 15: smartcredit.assistant.v2.HelpContext.freshness:type_name -> smartcredit.assistant.v2.Freshness
-	13, // 16: smartcredit.assistant.v2.HelpContext.targets:type_name -> smartcredit.assistant.v2.Target
-	14, // 17: smartcredit.assistant.v2.HelpContext.evidence:type_name -> smartcredit.assistant.v2.Evidence
-	16, // 18: smartcredit.assistant.v2.HelpContext.statements:type_name -> smartcredit.assistant.v2.Statement
-	17, // 19: smartcredit.assistant.v2.HelpContext.actions:type_name -> smartcredit.assistant.v2.Action
-	20, // 20: smartcredit.assistant.v2.HelpContext.interface_context:type_name -> smartcredit.assistant.v2.InterfaceContext
-	21, // 21: smartcredit.assistant.v2.HelpContext.documents:type_name -> smartcredit.assistant.v2.DocumentContext
-	22, // 22: smartcredit.assistant.v2.HelpContext.current_offer:type_name -> smartcredit.assistant.v2.OfferContext
-	26, // 23: smartcredit.assistant.v2.HelpRequest.context:type_name -> smartcredit.assistant.v2.HelpContext
+	14, // 16: smartcredit.assistant.v2.HelpContext.targets:type_name -> smartcredit.assistant.v2.Target
+	15, // 17: smartcredit.assistant.v2.HelpContext.evidence:type_name -> smartcredit.assistant.v2.Evidence
+	17, // 18: smartcredit.assistant.v2.HelpContext.statements:type_name -> smartcredit.assistant.v2.Statement
+	18, // 19: smartcredit.assistant.v2.HelpContext.actions:type_name -> smartcredit.assistant.v2.Action
+	21, // 20: smartcredit.assistant.v2.HelpContext.interface_context:type_name -> smartcredit.assistant.v2.InterfaceContext
+	22, // 21: smartcredit.assistant.v2.HelpContext.documents:type_name -> smartcredit.assistant.v2.DocumentContext
+	23, // 22: smartcredit.assistant.v2.HelpContext.current_offer:type_name -> smartcredit.assistant.v2.OfferContext
+	27, // 23: smartcredit.assistant.v2.HelpRequest.context:type_name -> smartcredit.assistant.v2.HelpContext
 	1,  // 24: smartcredit.assistant.v2.HelpRequest.mode:type_name -> smartcredit.assistant.v2.HelpMode
 	2,  // 25: smartcredit.assistant.v2.HelpRequest.detail:type_name -> smartcredit.assistant.v2.Detail
-	24, // 26: smartcredit.assistant.v2.HelpRequest.untrusted_screen:type_name -> smartcredit.assistant.v2.ScreenObservation
-	25, // 27: smartcredit.assistant.v2.HelpRequest.untrusted_history:type_name -> smartcredit.assistant.v2.DialogueMessage
+	25, // 26: smartcredit.assistant.v2.HelpRequest.untrusted_screen:type_name -> smartcredit.assistant.v2.ScreenObservation
+	26, // 27: smartcredit.assistant.v2.HelpRequest.untrusted_history:type_name -> smartcredit.assistant.v2.DialogueMessage
 	10, // 28: smartcredit.assistant.v2.PlanBlock.kind:type_name -> smartcredit.assistant.v2.BlockKind
-	28, // 29: smartcredit.assistant.v2.PlanBlock.selections:type_name -> smartcredit.assistant.v2.Selection
+	29, // 29: smartcredit.assistant.v2.PlanBlock.selections:type_name -> smartcredit.assistant.v2.Selection
 	9,  // 30: smartcredit.assistant.v2.AnswerPlan.status:type_name -> smartcredit.assistant.v2.AnswerStatus
-	29, // 31: smartcredit.assistant.v2.AnswerPlan.blocks:type_name -> smartcredit.assistant.v2.PlanBlock
+	30, // 31: smartcredit.assistant.v2.AnswerPlan.blocks:type_name -> smartcredit.assistant.v2.PlanBlock
 	10, // 32: smartcredit.assistant.v2.Block.kind:type_name -> smartcredit.assistant.v2.BlockKind
-	31, // 33: smartcredit.assistant.v2.Block.items:type_name -> smartcredit.assistant.v2.BlockItem
-	41, // 34: smartcredit.assistant.v2.HelpResponse.generated_at:type_name -> google.protobuf.Timestamp
-	41, // 35: smartcredit.assistant.v2.HelpResponse.valid_until:type_name -> google.protobuf.Timestamp
+	32, // 33: smartcredit.assistant.v2.Block.items:type_name -> smartcredit.assistant.v2.BlockItem
+	44, // 34: smartcredit.assistant.v2.HelpResponse.generated_at:type_name -> google.protobuf.Timestamp
+	44, // 35: smartcredit.assistant.v2.HelpResponse.valid_until:type_name -> google.protobuf.Timestamp
 	9,  // 36: smartcredit.assistant.v2.HelpResponse.status:type_name -> smartcredit.assistant.v2.AnswerStatus
 	11, // 37: smartcredit.assistant.v2.HelpResponse.source:type_name -> smartcredit.assistant.v2.ResponseSource
 	12, // 38: smartcredit.assistant.v2.HelpResponse.fallback_reason:type_name -> smartcredit.assistant.v2.FallbackReason
-	32, // 39: smartcredit.assistant.v2.HelpResponse.blocks:type_name -> smartcredit.assistant.v2.Block
-	17, // 40: smartcredit.assistant.v2.HelpResponse.actions:type_name -> smartcredit.assistant.v2.Action
-	13, // 41: smartcredit.assistant.v2.HelpResponse.clarify_targets:type_name -> smartcredit.assistant.v2.Target
-	14, // 42: smartcredit.assistant.v2.HelpResponse.evidence:type_name -> smartcredit.assistant.v2.Evidence
-	30, // 43: smartcredit.assistant.v2.HelpResponse.plan:type_name -> smartcredit.assistant.v2.AnswerPlan
+	33, // 39: smartcredit.assistant.v2.HelpResponse.blocks:type_name -> smartcredit.assistant.v2.Block
+	18, // 40: smartcredit.assistant.v2.HelpResponse.actions:type_name -> smartcredit.assistant.v2.Action
+	14, // 41: smartcredit.assistant.v2.HelpResponse.clarify_targets:type_name -> smartcredit.assistant.v2.Target
+	15, // 42: smartcredit.assistant.v2.HelpResponse.evidence:type_name -> smartcredit.assistant.v2.Evidence
+	31, // 43: smartcredit.assistant.v2.HelpResponse.plan:type_name -> smartcredit.assistant.v2.AnswerPlan
 	0,  // 44: smartcredit.assistant.v2.Descriptor.audience:type_name -> smartcredit.assistant.v2.Audience
-	41, // 45: smartcredit.assistant.v2.Descriptor.generated_at:type_name -> google.protobuf.Timestamp
-	41, // 46: smartcredit.assistant.v2.Descriptor.valid_until:type_name -> google.protobuf.Timestamp
+	44, // 45: smartcredit.assistant.v2.Descriptor.generated_at:type_name -> google.protobuf.Timestamp
+	44, // 46: smartcredit.assistant.v2.Descriptor.valid_until:type_name -> google.protobuf.Timestamp
 	3,  // 47: smartcredit.assistant.v2.Descriptor.freshness:type_name -> smartcredit.assistant.v2.Freshness
 	1,  // 48: smartcredit.assistant.v2.Descriptor.available_modes:type_name -> smartcredit.assistant.v2.HelpMode
-	13, // 49: smartcredit.assistant.v2.Descriptor.targets:type_name -> smartcredit.assistant.v2.Target
-	14, // 50: smartcredit.assistant.v2.Descriptor.evidence:type_name -> smartcredit.assistant.v2.Evidence
+	14, // 49: smartcredit.assistant.v2.Descriptor.targets:type_name -> smartcredit.assistant.v2.Target
+	15, // 50: smartcredit.assistant.v2.Descriptor.evidence:type_name -> smartcredit.assistant.v2.Evidence
 	0,  // 51: smartcredit.assistant.v2.PublicAssistantSnapshot.audience:type_name -> smartcredit.assistant.v2.Audience
-	41, // 52: smartcredit.assistant.v2.PublicAssistantSnapshot.observed_at:type_name -> google.protobuf.Timestamp
-	41, // 53: smartcredit.assistant.v2.PublicAssistantSnapshot.source_valid_until:type_name -> google.protobuf.Timestamp
-	13, // 54: smartcredit.assistant.v2.PublicAssistantSnapshot.targets:type_name -> smartcredit.assistant.v2.Target
-	14, // 55: smartcredit.assistant.v2.PublicAssistantSnapshot.evidence:type_name -> smartcredit.assistant.v2.Evidence
-	16, // 56: smartcredit.assistant.v2.PublicAssistantSnapshot.statements:type_name -> smartcredit.assistant.v2.Statement
-	17, // 57: smartcredit.assistant.v2.PublicAssistantSnapshot.actions:type_name -> smartcredit.assistant.v2.Action
-	37, // 58: smartcredit.assistant.v2.GuideRequest.options:type_name -> smartcredit.assistant.v2.GuideOptions
-	38, // 59: smartcredit.assistant.v2.GuideOptions.candidates:type_name -> smartcredit.assistant.v2.GuideOption
-	40, // 60: smartcredit.assistant.v2.GuideResponse.purchase:type_name -> smartcredit.assistant.v2.PurchaseDraft
-	27, // 61: smartcredit.assistant.v2.AssistantHelpService.Help:input_type -> smartcredit.assistant.v2.HelpRequest
-	36, // 62: smartcredit.assistant.v2.AssistantHelpService.Guide:input_type -> smartcredit.assistant.v2.GuideRequest
-	33, // 63: smartcredit.assistant.v2.AssistantHelpService.Help:output_type -> smartcredit.assistant.v2.HelpResponse
-	39, // 64: smartcredit.assistant.v2.AssistantHelpService.Guide:output_type -> smartcredit.assistant.v2.GuideResponse
-	63, // [63:65] is the sub-list for method output_type
-	61, // [61:63] is the sub-list for method input_type
-	61, // [61:61] is the sub-list for extension type_name
-	61, // [61:61] is the sub-list for extension extendee
-	0,  // [0:61] is the sub-list for field type_name
+	44, // 52: smartcredit.assistant.v2.PublicAssistantSnapshot.observed_at:type_name -> google.protobuf.Timestamp
+	44, // 53: smartcredit.assistant.v2.PublicAssistantSnapshot.source_valid_until:type_name -> google.protobuf.Timestamp
+	14, // 54: smartcredit.assistant.v2.PublicAssistantSnapshot.targets:type_name -> smartcredit.assistant.v2.Target
+	15, // 55: smartcredit.assistant.v2.PublicAssistantSnapshot.evidence:type_name -> smartcredit.assistant.v2.Evidence
+	17, // 56: smartcredit.assistant.v2.PublicAssistantSnapshot.statements:type_name -> smartcredit.assistant.v2.Statement
+	18, // 57: smartcredit.assistant.v2.PublicAssistantSnapshot.actions:type_name -> smartcredit.assistant.v2.Action
+	38, // 58: smartcredit.assistant.v2.GuideRequest.options:type_name -> smartcredit.assistant.v2.GuideOptions
+	42, // 59: smartcredit.assistant.v2.GuideRequest.purchase_fragments:type_name -> smartcredit.assistant.v2.PurchaseFragments
+	39, // 60: smartcredit.assistant.v2.GuideOptions.candidates:type_name -> smartcredit.assistant.v2.GuideOption
+	41, // 61: smartcredit.assistant.v2.GuideResponse.purchase:type_name -> smartcredit.assistant.v2.PurchaseDraft
+	43, // 62: smartcredit.assistant.v2.GuideResponse.purchase_labels:type_name -> smartcredit.assistant.v2.PurchaseLabels
+	13, // 63: smartcredit.assistant.v2.PurchaseLabels.roles:type_name -> smartcredit.assistant.v2.PurchaseItemRole
+	28, // 64: smartcredit.assistant.v2.AssistantHelpService.Help:input_type -> smartcredit.assistant.v2.HelpRequest
+	37, // 65: smartcredit.assistant.v2.AssistantHelpService.Guide:input_type -> smartcredit.assistant.v2.GuideRequest
+	34, // 66: smartcredit.assistant.v2.AssistantHelpService.Help:output_type -> smartcredit.assistant.v2.HelpResponse
+	40, // 67: smartcredit.assistant.v2.AssistantHelpService.Guide:output_type -> smartcredit.assistant.v2.GuideResponse
+	66, // [66:68] is the sub-list for method output_type
+	64, // [64:66] is the sub-list for method input_type
+	64, // [64:64] is the sub-list for extension type_name
+	64, // [64:64] is the sub-list for extension extendee
+	0,  // [0:64] is the sub-list for field type_name
 }
 
 func init() { file_proto_assistant_help_proto_init() }
@@ -3627,10 +3810,12 @@ func file_proto_assistant_help_proto_init() {
 	file_proto_assistant_help_proto_msgTypes[23].OneofWrappers = []any{
 		(*GuideRequest_PurchaseDescription)(nil),
 		(*GuideRequest_Options)(nil),
+		(*GuideRequest_PurchaseFragments)(nil),
 	}
 	file_proto_assistant_help_proto_msgTypes[26].OneofWrappers = []any{
 		(*GuideResponse_Purchase)(nil),
 		(*GuideResponse_CandidateId)(nil),
+		(*GuideResponse_PurchaseLabels)(nil),
 	}
 	file_proto_assistant_help_proto_msgTypes[27].OneofWrappers = []any{}
 	type x struct{}
@@ -3638,8 +3823,8 @@ func file_proto_assistant_help_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_assistant_help_proto_rawDesc), len(file_proto_assistant_help_proto_rawDesc)),
-			NumEnums:      13,
-			NumMessages:   28,
+			NumEnums:      14,
+			NumMessages:   30,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

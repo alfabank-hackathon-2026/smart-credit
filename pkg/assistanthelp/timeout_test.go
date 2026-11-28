@@ -2,7 +2,6 @@ package assistanthelp
 
 import (
 	"context"
-	"net"
 	"testing"
 	"time"
 
@@ -39,10 +38,7 @@ func TestCallPropagatesConfiguredDeadline(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("ASSISTANT_HELP_TIMEOUT", tc.value)
-			listener, err := net.Listen("tcp", "127.0.0.1:0")
-			if err != nil {
-				t.Fatal(err)
-			}
+			listener, target := listenAssistantTest(t)
 			server := grpc.NewServer()
 			probe := &deadlineProbe{remaining: make(chan time.Duration, 1)}
 			pb.RegisterAssistantHelpServiceServer(server, probe)
@@ -63,7 +59,7 @@ func TestCallPropagatesConfiguredDeadline(t *testing.T) {
 				}, pb.Audience_AUDIENCE_CLIENT, time.Now().UTC()),
 				Mode: pb.HelpMode_HELP_MODE_NEXT_STEP, Detail: pb.Detail_DETAIL_CONCISE, Locale: "ru-RU",
 			}
-			if _, err := Call(ctx, listener.Addr().String(), request); err != nil {
+			if _, err := Call(ctx, target, request); err != nil {
 				t.Fatal(err)
 			}
 			select {

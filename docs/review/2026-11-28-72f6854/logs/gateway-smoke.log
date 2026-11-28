@@ -1,7 +1,0 @@
-UTC 2026-11-28T09:09:15+00:00
-cwd /Users/maksim/Documents/smart-credit/.data/review-runtime-72f6854/source
-HEAD 72f6854a125ab7389b3fcddd651ba613fdc3719a
-argv ['make', 'gateway-smoke-test']
-python3 scripts/gateway_docker_smoke.py
-PASS: nginx configuration, actor boundaries, internal paths, auth/JWKS, cookies, headers, web/Swagger routing
-END UTC 2026-11-28T09:09:30+00:00 | exit 0 | elapsed 14.90s

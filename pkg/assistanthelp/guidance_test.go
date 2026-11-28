@@ -3,7 +3,6 @@ package assistanthelp
 import (
 	"context"
 	"encoding/json"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -78,22 +77,22 @@ func TestAnalystGuidanceUsesCurrentVerifiedCandidates(t *testing.T) {
 }
 
 func TestPurchaseGuidanceRequiresCurrentOfferAndConfirmedBudget(t *testing.T) {
-	current := ClientOffer{ID: "offer", Version: 2, Amount: 300, ExpiresAt: time.Now().Add(time.Minute)}
+	current := ClientOffer{ID: "11111111-1111-4111-8111-111111111111", Version: 2, Amount: 300, ExpiresAt: time.Now().Add(time.Minute)}
 	cases := []struct {
 		body     string
 		want     int
 		contains string
 	}{
-		{`{"version":2,"offer_id":"offer","budget":{"total_kopecks":500,"required_now_kopecks":280,"own_funds_kopecks":0}}`, 200, "FUND_FIRST_STAGE"},
-		{`{"version":1,"offer_id":"offer","budget":{"total_kopecks":500,"required_now_kopecks":280,"own_funds_kopecks":0}}`, 409, "CONTEXT_STALE"},
-		{`{"version":2,"offer_id":"revoked","description":"Станок"}`, 409, "CONTEXT_STALE"},
-		{`{"version":2,"offer_id":"offer","description":"Станок"}`, 200, `"suggestion":{}`},
-		{`{"version":2,"offer_id":"offer","description":"Станок","budget":{"total_kopecks":500}}`, 400, "INVALID_GUIDANCE_REQUEST"},
+		{`{"version":2,"offer_id":"11111111-1111-4111-8111-111111111111","budget":{"total_kopecks":500,"required_now_kopecks":280,"own_funds_kopecks":0}}`, 200, "FUND_FIRST_STAGE"},
+		{`{"version":1,"offer_id":"11111111-1111-4111-8111-111111111111","budget":{"total_kopecks":500,"required_now_kopecks":280,"own_funds_kopecks":0}}`, 409, "CONTEXT_STALE"},
+		{`{"version":2,"offer_id":"22222222-2222-4222-8222-222222222222","description":"Станок"}`, 409, "CONTEXT_STALE"},
+		{`{"version":2,"offer_id":"11111111-1111-4111-8111-111111111111","description":"Станок"}`, 200, `"suggestion":{}`},
+		{`{"version":2,"offer_id":"11111111-1111-4111-8111-111111111111","description":"Станок","budget":{"total_kopecks":500}}`, 400, "INVALID_GUIDANCE_REQUEST"},
 	}
 	for _, tc := range cases {
 		req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(tc.body))
 		rec := httptest.NewRecorder()
-		ServePurchase(rec, req, "", func(context.Context) (ClientOffer, error) { return current, nil })
+		ServePurchase(rec, req, "", allowTestRead, func(context.Context) (ClientOffer, error) { return current, nil })
 		if rec.Code != tc.want || !strings.Contains(rec.Body.String(), tc.contains) {
 			t.Fatalf("body %s: got %d, %s", tc.body, rec.Code, rec.Body.String())
 		}
@@ -111,7 +110,7 @@ func TestAnalystGuidanceRejectsAssessmentChangedDuringRequest(t *testing.T) {
 	}
 	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"version":2}`))
 	rec := httptest.NewRecorder()
-	ServeRecommendation(rec, req, "", load)
+	ServeRecommendation(rec, req, "", allowTestRead, load)
 	if rec.Code != 409 || !strings.Contains(rec.Body.String(), "CONTEXT_STALE") {
 		t.Fatalf("got %d %s", rec.Code, rec.Body.String())
 	}
@@ -170,7 +169,7 @@ func TestRecommendationRejectsTermOverflowBeforeBuildingGuideOptions(t *testing.
 			loads := 0
 			req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"version":1}`))
 			rec := httptest.NewRecorder()
-			ServeRecommendation(rec, req, "", func(context.Context) (AnalystSnapshot, error) {
+			ServeRecommendation(rec, req, "", allowTestRead, func(context.Context) (AnalystSnapshot, error) {
 				loads++
 				return snapshot, nil
 			})
@@ -192,48 +191,34 @@ func (s *guidanceReplyServer) Guide(context.Context, *pb.GuideRequest) (*pb.Guid
 
 func startGuidanceReplyServer(t *testing.T, response *pb.GuideResponse) string {
 	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
+	listener, target := listenAssistantTest(t)
 	server := grpc.NewServer()
 	pb.RegisterAssistantHelpServiceServer(server, &guidanceReplyServer{response: response})
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(server.Stop)
 	t.Cleanup(func() { _ = listener.Close() })
-	return listener.Addr().String()
+	return target
 }
 
-func TestPurchaseGuidancePreservesRulesAndFallbackAttribution(t *testing.T) {
-	for _, tc := range []struct{ version, source string }{
-		{"rules", "rules"},
-		{"guidance-fallback:MODEL_TIMEOUT", "rules"},
-		{"guidance-fallback:QUEUE_FULL", "rules"},
-		{"", "rules"},
-		{"qwen", "model"},
+func TestPurchaseGuidanceUsesOnlyAmountsExplicitlyScopedToThePurchase(t *testing.T) {
+	for _, tc := range []struct {
+		description string
+		total, now  int64
+	}{
+		{"Станок сейчас, линия позже", 0, 0},
+		{"Кредит 5 млн ₽, сейчас нужно 2,8 млн ₽.", 0, 0},
+		{"Бюджет закупки 5 млн ₽. Сейчас нужно 2,8 млн ₽.", 500000000, 280000000},
+		{"Станок за 2,8 млн нужен сейчас, а упаковочная линия за 2,2 млн может подождать.", 500000000, 280000000},
+		{"Закупка всего 5 млн ₽; сейчас 6 млн ₽.", 0, 0},
 	} {
-		t.Run(tc.version, func(t *testing.T) {
-			total, first := int64(500_000_000), int64(280_000_000)
-			target := startGuidanceReplyServer(t, &pb.GuideResponse{
-				ModelVersion: tc.version,
-				Result:       &pb.GuideResponse_Purchase{Purchase: &pb.PurchaseDraft{TotalKopecks: &total, RequiredNowKopecks: &first}},
-			})
-			request := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"version":2,"offer_id":"offer","description":"Станок сейчас, линия позже"}`))
-			recorder := httptest.NewRecorder()
-			ServePurchase(recorder, request, target, func(context.Context) (ClientOffer, error) {
-				return ClientOffer{ID: "offer", Version: 2, Amount: 300_000_000, ExpiresAt: time.Now().Truncate(time.Hour).Add(2 * time.Hour)}, nil
-			})
-			var result struct {
-				Suggestion PurchaseSuggestion `json:"suggestion"`
-				Source     string             `json:"source"`
+		got := parsePurchase(tc.description).budget()
+		if tc.total == 0 {
+			if got.Total != nil || got.RequiredNow != nil {
+				t.Fatalf("unexpected amounts: %+v", got)
 			}
-			if err := json.Unmarshal(recorder.Body.Bytes(), &result); err != nil {
-				t.Fatal(err)
-			}
-			if recorder.Code != 200 || result.Source != tc.source || result.Suggestion.Total == nil || *result.Suggestion.Total != total || result.Suggestion.RequiredNow == nil || *result.Suggestion.RequiredNow != first {
-				t.Fatalf("got %d %s, want preserved amounts and source %s", recorder.Code, recorder.Body.String(), tc.source)
-			}
-		})
+		} else if got.Total == nil || *got.Total != tc.total || got.RequiredNow == nil || *got.RequiredNow != tc.now {
+			t.Fatalf("missing confirmed amounts: %+v", got)
+		}
 	}
 }
 
@@ -242,7 +227,7 @@ func TestAnalystGuidanceDoesNotLabelDeterministicRankingAsModel(t *testing.T) {
 		{"rules", "rules"},
 		{"guidance-fallback:MODEL_UNAVAILABLE", "rules"},
 		{"", "rules"},
-		{"qwen", "model"},
+		{"qwen", "rules"},
 	} {
 		t.Run(tc.version, func(t *testing.T) {
 			target := startGuidanceReplyServer(t, &pb.GuideResponse{ModelVersion: tc.version, Result: &pb.GuideResponse_CandidateId{CandidateId: "second"}})
@@ -260,12 +245,16 @@ func TestAnalystGuidanceDoesNotLabelDeterministicRankingAsModel(t *testing.T) {
 			}}
 			request := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"version":1}`))
 			recorder := httptest.NewRecorder()
-			ServeRecommendation(recorder, request, target, func(context.Context) (AnalystSnapshot, error) { return snapshot, nil })
+			ServeRecommendation(recorder, request, target, allowTestRead, func(context.Context) (AnalystSnapshot, error) { return snapshot, nil })
 			var result Recommendation
 			if err := json.Unmarshal(recorder.Body.Bytes(), &result); err != nil {
 				t.Fatal(err)
 			}
-			if recorder.Code != 200 || result.CandidateID != "second" || result.Source != tc.source {
+			wantCandidate := "first"
+			if tc.version == sourceRules {
+				wantCandidate = "second"
+			}
+			if recorder.Code != 200 || result.CandidateID != wantCandidate || result.Source != tc.source {
 				t.Fatalf("got %d %s, want second candidate with source %s", recorder.Code, recorder.Body.String(), tc.source)
 			}
 		})

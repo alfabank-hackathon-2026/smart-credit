@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io"
 	"time"
 
 	"github.com/gabriel-vasile/mimetype"
@@ -20,6 +19,7 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
 	apprepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/application"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/documentjobs"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/storage"
 )
 
@@ -98,10 +98,8 @@ func (r *Repository) StageDocument(ctx context.Context, c model.WorkflowCommand,
 			}
 		}
 		var locked string
-		if err := tx.QueryRow(ctx, `SELECT object_key FROM document_objects WHERE bucket=$1 AND object_key=$2 FOR UPDATE`, bucket, key).Scan(&locked); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `UPDATE document_objects SET application_id=$3 WHERE bucket=$1 AND object_key=$2`, bucket, key, app); err != nil {
+		if err := tx.QueryRow(ctx, `UPDATE document_objects SET application_id=$3
+			WHERE bucket=$1 AND object_key=$2 RETURNING object_key`, bucket, key, app).Scan(&locked); err != nil {
 			return err
 		}
 		putAttempted = true
@@ -118,6 +116,10 @@ func (r *Repository) StageDocument(ctx context.Context, c model.WorkflowCommand,
 			reviewStatus = &v
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO assistance_prepared_documents(id,assistance_id,grant_id,application_id,storage_bucket,storage_key,metadata,request_id,item_id,review_status,uploaded_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, document.Id, c.AssistanceID, s.grant.GrantId, app, bucket, key, document, requestID, itemID, reviewStatus, c.Actor.UserID); err != nil {
+			return err
+		}
+
+		if err := documentjobs.Enqueue(ctx, tx, document.Id, r.analysisMode); err != nil {
 			return err
 		}
 		if requested {
@@ -174,17 +176,8 @@ func (r *Repository) ReadDocument(ctx context.Context, c model.WorkflowCommand, 
 		} else if err != nil {
 			return err
 		}
-		if r.store == nil || size <= 0 || size > 5*1024*1024 {
-			return storage.ErrUnavailable
-		}
-		reader, err := r.store.Get(ctx, bucket, key)
+		content, err := storage.ReadOriginal(ctx, r.store, bucket, key, hash, size)
 		if err != nil {
-			return storage.ErrUnavailable
-		}
-		defer reader.Close()
-		content, err := io.ReadAll(io.LimitReader(reader, size+1))
-		sum := sha256.Sum256(content)
-		if err != nil || int64(len(content)) != size || hex.EncodeToString(sum[:]) != hash {
 			return storage.ErrUnavailable
 		}
 		result.Content = content

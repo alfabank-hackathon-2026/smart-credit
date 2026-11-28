@@ -21,6 +21,55 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type DecisionStyle int32
+
+const (
+	DecisionStyle_DECISION_STYLE_UNSPECIFIED DecisionStyle = 0
+	DecisionStyle_DECISION_STYLE_NEUTRAL     DecisionStyle = 1
+	DecisionStyle_DECISION_STYLE_EMPATHETIC  DecisionStyle = 2
+)
+
+// Enum value maps for DecisionStyle.
+var (
+	DecisionStyle_name = map[int32]string{
+		0: "DECISION_STYLE_UNSPECIFIED",
+		1: "DECISION_STYLE_NEUTRAL",
+		2: "DECISION_STYLE_EMPATHETIC",
+	}
+	DecisionStyle_value = map[string]int32{
+		"DECISION_STYLE_UNSPECIFIED": 0,
+		"DECISION_STYLE_NEUTRAL":     1,
+		"DECISION_STYLE_EMPATHETIC":  2,
+	}
+)
+
+func (x DecisionStyle) Enum() *DecisionStyle {
+	p := new(DecisionStyle)
+	*p = x
+	return p
+}
+
+func (x DecisionStyle) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DecisionStyle) Descriptor() protoreflect.EnumDescriptor {
+	return file_proto_assistant_assistant_proto_enumTypes[0].Descriptor()
+}
+
+func (DecisionStyle) Type() protoreflect.EnumType {
+	return &file_proto_assistant_assistant_proto_enumTypes[0]
+}
+
+func (x DecisionStyle) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use DecisionStyle.Descriptor instead.
+func (DecisionStyle) EnumDescriptor() ([]byte, []int) {
+	return file_proto_assistant_assistant_proto_rawDescGZIP(), []int{0}
+}
+
 type SummarizeCaseRequest struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
 	ApplicationId      string                 `protobuf:"bytes,1,opt,name=application_id,json=applicationId,proto3" json:"application_id,omitempty"`
@@ -34,6 +83,7 @@ type SummarizeCaseRequest struct {
 	PurposeDescription string                 `protobuf:"bytes,9,opt,name=purpose_description,json=purposeDescription,proto3" json:"purpose_description,omitempty"`
 	ReasonFacts        []*SummaryFact         `protobuf:"bytes,10,rep,name=reason_facts,json=reasonFacts,proto3" json:"reason_facts,omitempty"`
 	TriggeredRuleFacts []*SummaryFact         `protobuf:"bytes,11,rep,name=triggered_rule_facts,json=triggeredRuleFacts,proto3" json:"triggered_rule_facts,omitempty"`
+	FocusCandidates    []string               `protobuf:"bytes,12,rep,name=focus_candidates,json=focusCandidates,proto3" json:"focus_candidates,omitempty"` // Ordered, bank-approved display fragments.
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
@@ -141,6 +191,13 @@ func (x *SummarizeCaseRequest) GetReasonFacts() []*SummaryFact {
 func (x *SummarizeCaseRequest) GetTriggeredRuleFacts() []*SummaryFact {
 	if x != nil {
 		return x.TriggeredRuleFacts
+	}
+	return nil
+}
+
+func (x *SummarizeCaseRequest) GetFocusCandidates() []string {
+	if x != nil {
+		return x.FocusCandidates
 	}
 	return nil
 }
@@ -350,9 +407,14 @@ func (x *DecisionOffer) GetRateBps() int32 {
 }
 
 type TextResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
-	ModelVersion  string                 `protobuf:"bytes,2,opt,name=model_version,json=modelVersion,proto3" json:"model_version,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Text         string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
+	ModelVersion string                 `protobuf:"bytes,2,opt,name=model_version,json=modelVersion,proto3" json:"model_version,omitempty"`
+	// Types that are valid to be assigned to Selection:
+	//
+	//	*TextResponse_FocusIndex
+	//	*TextResponse_Style
+	Selection     isTextResponse_Selection `protobuf_oneof:"selection"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -401,11 +463,52 @@ func (x *TextResponse) GetModelVersion() string {
 	return ""
 }
 
+func (x *TextResponse) GetSelection() isTextResponse_Selection {
+	if x != nil {
+		return x.Selection
+	}
+	return nil
+}
+
+func (x *TextResponse) GetFocusIndex() uint32 {
+	if x != nil {
+		if x, ok := x.Selection.(*TextResponse_FocusIndex); ok {
+			return x.FocusIndex
+		}
+	}
+	return 0
+}
+
+func (x *TextResponse) GetStyle() DecisionStyle {
+	if x != nil {
+		if x, ok := x.Selection.(*TextResponse_Style); ok {
+			return x.Style
+		}
+	}
+	return DecisionStyle_DECISION_STYLE_UNSPECIFIED
+}
+
+type isTextResponse_Selection interface {
+	isTextResponse_Selection()
+}
+
+type TextResponse_FocusIndex struct {
+	FocusIndex uint32 `protobuf:"varint,3,opt,name=focus_index,json=focusIndex,proto3,oneof"` // One-based position in the bank's ordered summary facts.
+}
+
+type TextResponse_Style struct {
+	Style DecisionStyle `protobuf:"varint,4,opt,name=style,proto3,enum=smartcredit.assistant.DecisionStyle,oneof"`
+}
+
+func (*TextResponse_FocusIndex) isTextResponse_Selection() {}
+
+func (*TextResponse_Style) isTextResponse_Selection() {}
+
 var File_proto_assistant_assistant_proto protoreflect.FileDescriptor
 
 const file_proto_assistant_assistant_proto_rawDesc = "" +
 	"\n" +
-	"\x1fproto/assistant/assistant.proto\x12\x15smartcredit.assistant\"\xfa\x03\n" +
+	"\x1fproto/assistant/assistant.proto\x12\x15smartcredit.assistant\"\xa5\x04\n" +
 	"\x14SummarizeCaseRequest\x12%\n" +
 	"\x0eapplication_id\x18\x01 \x01(\tR\rapplicationId\x12!\n" +
 	"\fproduct_name\x18\x02 \x01(\tR\vproductName\x12\x18\n" +
@@ -418,7 +521,8 @@ const file_proto_assistant_assistant_proto_rawDesc = "" +
 	"\x13purpose_description\x18\t \x01(\tR\x12purposeDescription\x12E\n" +
 	"\freason_facts\x18\n" +
 	" \x03(\v2\".smartcredit.assistant.SummaryFactR\vreasonFacts\x12T\n" +
-	"\x14triggered_rule_facts\x18\v \x03(\v2\".smartcredit.assistant.SummaryFactR\x12triggeredRuleFacts\"C\n" +
+	"\x14triggered_rule_facts\x18\v \x03(\v2\".smartcredit.assistant.SummaryFactR\x12triggeredRuleFacts\x12)\n" +
+	"\x10focus_candidates\x18\f \x03(\tR\x0ffocusCandidates\"C\n" +
 	"\vSummaryFact\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\"\xad\x02\n" +
@@ -434,10 +538,18 @@ const file_proto_assistant_assistant_proto_rawDesc = "" +
 	"\x0eamount_kopecks\x18\x02 \x01(\x03R\ramountKopecks\x12\x1f\n" +
 	"\vterm_months\x18\x03 \x01(\x05R\n" +
 	"termMonths\x12\x19\n" +
-	"\brate_bps\x18\x04 \x01(\x05R\arateBps\"G\n" +
+	"\brate_bps\x18\x04 \x01(\x05R\arateBps\"\xb5\x01\n" +
 	"\fTextResponse\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12#\n" +
-	"\rmodel_version\x18\x02 \x01(\tR\fmodelVersion2\xdc\x01\n" +
+	"\rmodel_version\x18\x02 \x01(\tR\fmodelVersion\x12!\n" +
+	"\vfocus_index\x18\x03 \x01(\rH\x00R\n" +
+	"focusIndex\x12<\n" +
+	"\x05style\x18\x04 \x01(\x0e2$.smartcredit.assistant.DecisionStyleH\x00R\x05styleB\v\n" +
+	"\tselection*j\n" +
+	"\rDecisionStyle\x12\x1e\n" +
+	"\x1aDECISION_STYLE_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16DECISION_STYLE_NEUTRAL\x10\x01\x12\x1d\n" +
+	"\x19DECISION_STYLE_EMPATHETIC\x10\x022\xdc\x01\n" +
 	"\x10AssistantService\x12a\n" +
 	"\rSummarizeCase\x12+.smartcredit.assistant.SummarizeCaseRequest\x1a#.smartcredit.assistant.TextResponse\x12e\n" +
 	"\x0fExplainDecision\x12-.smartcredit.assistant.ExplainDecisionRequest\x1a#.smartcredit.assistant.TextResponseBTZRgithub.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistant;assistantpbb\x06proto3"
@@ -454,27 +566,30 @@ func file_proto_assistant_assistant_proto_rawDescGZIP() []byte {
 	return file_proto_assistant_assistant_proto_rawDescData
 }
 
+var file_proto_assistant_assistant_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_proto_assistant_assistant_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_proto_assistant_assistant_proto_goTypes = []any{
-	(*SummarizeCaseRequest)(nil),   // 0: smartcredit.assistant.SummarizeCaseRequest
-	(*SummaryFact)(nil),            // 1: smartcredit.assistant.SummaryFact
-	(*ExplainDecisionRequest)(nil), // 2: smartcredit.assistant.ExplainDecisionRequest
-	(*DecisionOffer)(nil),          // 3: smartcredit.assistant.DecisionOffer
-	(*TextResponse)(nil),           // 4: smartcredit.assistant.TextResponse
+	(DecisionStyle)(0),             // 0: smartcredit.assistant.DecisionStyle
+	(*SummarizeCaseRequest)(nil),   // 1: smartcredit.assistant.SummarizeCaseRequest
+	(*SummaryFact)(nil),            // 2: smartcredit.assistant.SummaryFact
+	(*ExplainDecisionRequest)(nil), // 3: smartcredit.assistant.ExplainDecisionRequest
+	(*DecisionOffer)(nil),          // 4: smartcredit.assistant.DecisionOffer
+	(*TextResponse)(nil),           // 5: smartcredit.assistant.TextResponse
 }
 var file_proto_assistant_assistant_proto_depIdxs = []int32{
-	1, // 0: smartcredit.assistant.SummarizeCaseRequest.reason_facts:type_name -> smartcredit.assistant.SummaryFact
-	1, // 1: smartcredit.assistant.SummarizeCaseRequest.triggered_rule_facts:type_name -> smartcredit.assistant.SummaryFact
-	3, // 2: smartcredit.assistant.ExplainDecisionRequest.selected_offer:type_name -> smartcredit.assistant.DecisionOffer
-	0, // 3: smartcredit.assistant.AssistantService.SummarizeCase:input_type -> smartcredit.assistant.SummarizeCaseRequest
-	2, // 4: smartcredit.assistant.AssistantService.ExplainDecision:input_type -> smartcredit.assistant.ExplainDecisionRequest
-	4, // 5: smartcredit.assistant.AssistantService.SummarizeCase:output_type -> smartcredit.assistant.TextResponse
-	4, // 6: smartcredit.assistant.AssistantService.ExplainDecision:output_type -> smartcredit.assistant.TextResponse
-	5, // [5:7] is the sub-list for method output_type
-	3, // [3:5] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	2, // 0: smartcredit.assistant.SummarizeCaseRequest.reason_facts:type_name -> smartcredit.assistant.SummaryFact
+	2, // 1: smartcredit.assistant.SummarizeCaseRequest.triggered_rule_facts:type_name -> smartcredit.assistant.SummaryFact
+	4, // 2: smartcredit.assistant.ExplainDecisionRequest.selected_offer:type_name -> smartcredit.assistant.DecisionOffer
+	0, // 3: smartcredit.assistant.TextResponse.style:type_name -> smartcredit.assistant.DecisionStyle
+	1, // 4: smartcredit.assistant.AssistantService.SummarizeCase:input_type -> smartcredit.assistant.SummarizeCaseRequest
+	3, // 5: smartcredit.assistant.AssistantService.ExplainDecision:input_type -> smartcredit.assistant.ExplainDecisionRequest
+	5, // 6: smartcredit.assistant.AssistantService.SummarizeCase:output_type -> smartcredit.assistant.TextResponse
+	5, // 7: smartcredit.assistant.AssistantService.ExplainDecision:output_type -> smartcredit.assistant.TextResponse
+	6, // [6:8] is the sub-list for method output_type
+	4, // [4:6] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_proto_assistant_assistant_proto_init() }
@@ -482,18 +597,23 @@ func file_proto_assistant_assistant_proto_init() {
 	if File_proto_assistant_assistant_proto != nil {
 		return
 	}
+	file_proto_assistant_assistant_proto_msgTypes[4].OneofWrappers = []any{
+		(*TextResponse_FocusIndex)(nil),
+		(*TextResponse_Style)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_assistant_assistant_proto_rawDesc), len(file_proto_assistant_assistant_proto_rawDesc)),
-			NumEnums:      0,
+			NumEnums:      1,
 			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_proto_assistant_assistant_proto_goTypes,
 		DependencyIndexes: file_proto_assistant_assistant_proto_depIdxs,
+		EnumInfos:         file_proto_assistant_assistant_proto_enumTypes,
 		MessageInfos:      file_proto_assistant_assistant_proto_msgTypes,
 	}.Build()
 	File_proto_assistant_assistant_proto = out.File

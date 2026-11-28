@@ -177,6 +177,35 @@ func TestDocumentCoverageAndIdentity(t *testing.T) {
 	}
 }
 
+func TestRequestReplacementRequiresNewMatchingDocument(t *testing.T) {
+	r := doc("CASH_FLOW", commonpb.RequirementStage_REQUIREMENT_STAGE_ASSESSMENT, &commonpb.DatePeriod{From: "2025-10-01", To: "2026-09-30"}, 0, commonpb.DocumentType_DOCUMENT_TYPE_BANK_STATEMENT)
+	plan := &commonpb.RequirementsPlan{Items: []*commonpb.Requirement{r}}
+	r.Status = commonpb.RequirementStatus_REQUIREMENT_STATUS_PROVIDED
+	if _, err := SelectRequest(plan, []string{r.Id}); err == nil {
+		t.Fatal("cannot request replacement without an attached original")
+	}
+	r.DocumentIds = []string{"latest", "older"}
+	request, err := SelectRequest(plan, []string{r.Id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"older", "latest"} {
+		r.DocumentIds = []string{id}
+		if len(ValidateResponse(request, plan, nil)) == 0 {
+			t.Fatalf("already attached %s satisfied replacement", id)
+		}
+	}
+	r.DocumentIds = []string{"latest", "corrected"}
+	uploaded := []*commonpb.DocumentMetadata{{DocumentId: "latest", Sha256: "original"}, {DocumentId: "corrected", Sha256: "original"}}
+	if len(ValidateResponse(request, plan, nil, uploaded...)) == 0 {
+		t.Fatal("renamed duplicate satisfied replacement")
+	}
+	uploaded[1].Sha256 = "corrected"
+	if issues := ValidateResponse(request, plan, nil, uploaded...); len(issues) > 0 {
+		t.Fatalf("new attachment rejected: %v", issues)
+	}
+}
+
 func TestProfilePresenceAndTaxPeriods(t *testing.T) {
 	m := &commonpb.Money{AmountKopecks: 0, Currency: "RUB"}
 	if m == nil || m.GetAmountKopecks() != 0 {

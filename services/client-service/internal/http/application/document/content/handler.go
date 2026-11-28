@@ -17,14 +17,15 @@ import (
 )
 
 func (h *Handler) Handle(ctx context.Context, request generated.GetInternalApplicationDocumentContentRequestObject) (generated.GetInternalApplicationDocumentContentResponseObject, error) {
-	if _, ok := middleware.Staff(ctx); !ok {
+	staff, ok := middleware.Staff(ctx)
+	if !ok {
 		return problemResponse{domainerror.Problem(ctx, http.StatusUnauthorized, "UNAUTHORIZED", "Требуется действительная сессия сотрудника банка.")}, nil
 	}
 	if request.ApplicationId == uuid.Nil || request.DocumentId == uuid.Nil {
 		return problemResponse{domainerror.Problem(ctx, http.StatusBadRequest, "INVALID_DOCUMENT_REQUEST", "ID заявки и документа должны быть ненулевыми UUID.")}, nil
 	}
 	document, err := h.usecase.Execute(ctx, model.GetDocumentContentParams{
-		ApplicationID: request.ApplicationId, DocumentID: request.DocumentId,
+		ApplicationID: request.ApplicationId, DocumentID: request.DocumentId, AllowPartnerIntake: staff.Role == "ANALYST",
 	})
 	if err != nil {
 		return problemResponse{domainerror.Map(ctx, err)}, nil

@@ -1,3 +1,4 @@
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -6,8 +7,12 @@ from unittest.mock import Mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from help.guidance import guide
+from help.prompts import COMMON_CORE, GUIDE_PURCHASE_ITEMS
 from help.service import HelpService
 from proto.assistant import help_pb2
+
+
+PURCHASE_EXAMPLES = json.loads((Path(__file__).resolve().parents[3] / "pkg/assistanthelp/testdata/purchase-descriptions.json").read_text())
 
 
 def purchase(description, provider):
@@ -25,29 +30,7 @@ def amounts(response):
 class PurchaseGuidanceTest(unittest.TestCase):
     def test_explicit_cases_use_exact_arithmetic_without_the_model(self):
         provider = Mock(side_effect=AssertionError("Model must not run"))
-        examples = [
-            ("Станок за 2,8 млн рублей нужен сейчас. Упаковочную линию за 2,2 млн рублей можно купить позже.", (500_000_000, 280_000_000)),
-            ("Оборудование стоит 5 млн рублей. Пока не решил, какую часть нужно купить сразу.", (500_000_000, None)),
-            ("Вся закупка сразу: 2\u202f800\u202f000 ₽.", (280_000_000, 280_000_000)),
-            ("Закупка всего 5 млн рублей, из них сейчас 2,8 млн рублей.", (500_000_000, 280_000_000)),
-            ("Банк предложил 3 млн ₽. Всего закупка 5 млн ₽. Сейчас нужно 2,8 млн ₽.", (500_000_000, 280_000_000)),
-            ("Закупка стоит 12 345,67 руб.", (1_234_567, None)),
-            ("Товары стоят 1,25 миллиона рублей.", (125_000_000, None)),
-            ("Купить сейчас станок за 250 тыс. руб., позже — упаковку за 50 тыс. руб.", (30_000_000, 25_000_000)),
-            ("Цена закупки 2 млн ₽. Свои средства 500 тыс. ₽.", (200_000_000, None)),
-            ("Станок за 5 млн ₽ нужен сейчас. Монтаж 700 тыс. ₽ не сейчас, а после запуска.", (570_000_000, 500_000_000)),
-            ("Бюджет закупки 5 млн ₽. Сейчас нужно 2,8 млн ₽.", (500_000_000, 280_000_000)),
-            ("Купить оборудование за 100 000 RUB.", (10_000_000, None)),
-            ("Станок стоит 2 млн ₽ и оборудование стоит 500 тыс. ₽.", (250_000_000, None)),
-            ("Станок стоит 5 млн ₽ и аванс 2 млн ₽.", (500_000_000, None)),
-            ("Цена закупки 5 млн ₽ и аванс 2 млн ₽.", (500_000_000, None)),
-            ("Купить станок 2 млн ₽. Станок стоит 2 млн ₽.", (None, None)),
-            ("Станок 2 млн ₽, второй этап 3 млн ₽. Всего 4 млн ₽.", (None, None)),
-            ("1-й этап 1 200 000 ₽. Вся закупка 1 200 000 ₽.", (120_000_000, 120_000_000)),
-            ("Вся закупка 5 млн ₽. Не всё сразу.", (500_000_000, None)),
-            ("Вся закупка 5 млн ₽. Пока не решили, нужно ли всё сразу.", (500_000_000, None)),
-            ("Станок за 2 млн ₽ нужен сейчас. Монтаж за 500 тыс. ₽ не нужен сейчас.", (250_000_000, 200_000_000)),
-        ]
+        examples = [(row["description"], (row["total"], row["now"])) for row in PURCHASE_EXAMPLES if row["group"] == "explicit"]
         for description, expected in examples:
             with self.subTest(description=description):
                 self.assertEqual(amounts(purchase(description, provider)), expected)
@@ -55,32 +38,7 @@ class PurchaseGuidanceTest(unittest.TestCase):
 
     def test_ambiguous_or_invalid_money_has_no_prefilled_amounts(self):
         provider = Mock(side_effect=AssertionError("Model must not run"))
-        examples = [
-            "",
-            "Станок стоит 2–3 млн ₽",
-            "Оборудование стоит примерно 5 млн ₽",
-            "Станок обойдётся в 2000 долларов.",
-            "Станок стоит 2000 $, монтаж стоит 500 тыс. руб.",
-            "Оборудование стоит -5 млн ₽",
-            "Оборудование стоит 0 ₽",
-            "Оборудование стоит 1,234 руб.",
-            "Цена закупки 90071992547410 рублей",
-            "На заявку банк одобрил кредит 5 млн ₽, своих средств 500 тыс. ₽.",
-            "Кредит на закупку 5 млн ₽.",
-            "Купить 5 рубашек.",
-            "Всего кредит 5 млн ₽; закупка ещё обсуждается.",
-            "Стоимость закупки 5 млн ₽ или 6 млн ₽ с доставкой",
-            "Закупка стоит 1 20 тыс. ₽",
-            "Закупка стоит 1.200.000 ₽",
-            "Станок стоит 2 млн ₽, упаковка — 400 000.",
-            "Станок стоит 2 млн ₽, монтаж отдельно.",
-            "Купить станок за 2 млн ₽. Потом потребуется упаковочная линия, цену ещё уточняем.",
-            "Купить сейчас 2 млн ₽. Позже сделаем ещё одну покупку 3 млн ₽. И доставка нужна.",
-            "Цена станка 2 млн тенге.",
-            "Цена станка 2 млн KZT.",
-            "Станок стоит не 2 млн ₽.",
-            "Здравствуйте! " * 50 + "Станок стоит 500 тыс. ₽",
-        ]
+        examples = [row["description"] for row in PURCHASE_EXAMPLES if row["group"] == "ambiguous"]
         for description in examples:
             with self.subTest(description=description):
                 self.assertEqual(amounts(purchase(description, provider)), (None, None))
@@ -115,6 +73,37 @@ class PurchaseGuidanceTest(unittest.TestCase):
         response = purchase("Закупка всего 5 млн ₽. Перечисление при заказе 6 млн ₽.", provider)
         self.assertEqual(amounts(response), (500_000_000, None))
         self.assertEqual(response.model_version, "rules")
+
+
+class ProjectedPurchaseLabelsTest(unittest.TestCase):
+    def test_projected_names_have_a_separate_two_role_contract(self):
+        request = help_pb2.GuideRequest(purchase_fragments=help_pb2.PurchaseFragments(items=["короба", "монтаж"]))
+        provider = Mock(return_value=({"m2": "UNKNOWN", "m1": "ITEM"}, "qwen2.5:7b"))
+        response = guide(request, provider, 2)
+        self.assertEqual(list(response.purchase_labels.roles), [
+            help_pb2.PURCHASE_ITEM_ROLE_ITEM, help_pb2.PURCHASE_ITEM_ROLE_UNKNOWN])
+        self.assertFalse(response.HasField("purchase"))
+        prompt, payload, schema, budget = provider.call_args.args
+        self.assertEqual(prompt, GUIDE_PURCHASE_ITEMS)
+        self.assertTrue(prompt.startswith(COMMON_CORE))
+        self.assertNotIn("OTHER", prompt)
+        self.assertEqual(payload, {"items": [{"id": "m1", "name": "короба"}, {"id": "m2", "name": "монтаж"}]})
+        role = {"type": "string", "enum": ["ITEM", "UNKNOWN"]}
+        self.assertEqual(schema, {"type": "object", "properties": {"m1": role, "m2": role},
+                                  "required": ["m1", "m2"], "additionalProperties": False})
+        self.assertEqual(budget, 2)
+
+    def test_unknown_fragment_never_dispatches(self):
+        request = help_pb2.GuideRequest(purchase_fragments=help_pb2.PurchaseFragments(items=["перечисление при заказе"]))
+        provider = Mock()
+        self.assertFalse(guide(request, provider, 2).HasField("purchase_labels"))
+        provider.assert_not_called()
+
+    def test_roles_must_match_all_and_only_the_projected_items(self):
+        request = help_pb2.GuideRequest(purchase_fragments=help_pb2.PurchaseFragments(items=["короба"]))
+        for labels in ({"m1":"NOW"}, {"m2":"ITEM"}, {"m1":"ITEM", "extra":"ITEM"}):
+            provider = Mock(return_value=(labels, "qwen2.5:7b"))
+            self.assertFalse(guide(request, provider, 2).HasField("purchase_labels"))
 
 
 class GuideServiceTest(unittest.TestCase):

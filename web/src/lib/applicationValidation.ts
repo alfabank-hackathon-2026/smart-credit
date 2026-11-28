@@ -1,4 +1,4 @@
-import type { DocumentMetadata, DocumentType, InfoField } from "../api/types";
+import type { DocumentMetadata, DocumentType, InfoField, Requirement } from "../api/types";
 
 export function validateInfoValue(field: InfoField, value: number | string | null | undefined): string | null {
   if (value === null || value === undefined || value === "") return "Заполните поле перед отправкой ответа.";
@@ -10,6 +10,17 @@ export function validateInfoValue(field: InfoField, value: number | string | nul
   if (field === "APPLICATION_AMOUNT") return value > 0 ? null : "Сумма кредита должна быть больше нуля.";
   if (field !== "COMPANY_PROFIT_12M" && value < 0) return "Значение не может быть отрицательным.";
   return null;
+}
+
+export function replyDocuments(requirement: Requirement, documents: readonly DocumentMetadata[]): DocumentMetadata[] {
+  const previous = requirement.status === "PROVIDED" ? documents.filter(doc => requirement.document_ids.includes(doc.id)) : [];
+  return documents.filter(doc => {
+    if (previous.some(old => old.id === doc.id || (!!old.sha256 && old.sha256 === doc.sha256 && old.document_type === doc.document_type &&
+      old.coverage_period?.from === doc.coverage_period?.from && old.coverage_period?.to === doc.coverage_period?.to))) return false;
+    if (doc.requirement_id !== requirement.id || !requirement.accepted_document_types.includes(doc.document_type)) return false;
+    const period = requirement.period;
+    return !period || (!!doc.coverage_period && doc.coverage_period.from <= period.from && doc.coverage_period.to >= period.to);
+  });
 }
 
 export function latestDocuments(documents: readonly DocumentMetadata[]): DocumentMetadata[] {

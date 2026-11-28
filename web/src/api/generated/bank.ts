@@ -92,6 +92,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/backoffice/applications/{application_id}/documents/{document_id}/analysis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Получить результат формальной проверки текущего документа */
+        get: operations["getCaseDocumentAnalysis"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/backoffice/applications/{application_id}/documents/{document_id}/content": {
         parameters: {
             query?: never;
@@ -607,6 +624,36 @@ export interface components {
             status: "PENDING" | "VERIFIED" | "REJECTED";
             public_reason?: string;
         };
+        DocumentAnalysisField: {
+            key: string;
+            label: string;
+            value: string;
+            source: string;
+            raw?: string;
+        };
+        DocumentAnalysisCheck: {
+            code: string;
+            label: string;
+            /** @enum {string} */
+            status: "passed" | "issue" | "unknown";
+            message: string;
+            source?: string;
+        };
+        DocumentAnalysis: {
+            document_id: components["schemas"]["Id"];
+            sha256: string;
+            /** @enum {string} */
+            state: "not_analyzed" | "queued" | "processing" | "ready" | "partial" | "needs_review" | "failed";
+            /** Format: int64 */
+            revision: number;
+            profile_version: string;
+            format?: string;
+            /** Format: date-time */
+            completed_at?: string;
+            error_code?: string;
+            fields: components["schemas"]["DocumentAnalysisField"][];
+            checks: components["schemas"]["DocumentAnalysisCheck"][];
+        };
     };
     responses: {
         /** @description Временная недоступность хранилища. */
@@ -813,6 +860,43 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    getCaseDocumentAnalysis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: components["parameters"]["ApplicationId"];
+                document_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Состояние анализа и доступные проверенные сведения. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentAnalysis"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Cannot retrieve or validate the authorized result. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
     getCaseDocumentContent: {
         parameters: {
             query?: {
@@ -979,6 +1063,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
 }

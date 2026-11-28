@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"os"
 	"strings"
 	"testing"
@@ -22,7 +21,7 @@ func TestCompositionIsPreservedOnlyAfterGatewayValidation(t *testing.T) {
 	now := time.Now().UTC()
 	c := Context(View{ApplicationID: "22222222-2222-4222-8222-222222222222", Revision: "1", Status: "DRAFT"}, pb.Audience_AUDIENCE_CLIENT, now)
 	r := &pb.HelpRequest{RequestId: "11111111-1111-4111-8111-111111111111", Context: c, Mode: pb.HelpMode_HELP_MODE_NEXT_STEP, Detail: pb.Detail_DETAIL_CONCISE, Locale: "ru-RU"}
-	canonical, err := Render(r, FallbackPlan(r), pb.ResponseSource_RESPONSE_SOURCE_MODEL, "qwen", pb.FallbackReason_FALLBACK_REASON_NONE, now)
+	canonical, err := Render(r, FallbackPlan(r), pb.ResponseSource_RESPONSE_SOURCE_MODEL, "qwen2.5:7b", pb.FallbackReason_FALLBACK_REASON_NONE, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +30,7 @@ func TestCompositionIsPreservedOnlyAfterGatewayValidation(t *testing.T) {
 		block.Kind = pb.BlockKind_BLOCK_KIND_DETAILS
 	}
 	reply := proto.Clone(canonical).(*pb.HelpResponse)
-	reply.PromptVersion = "help-compose-v1"
+	reply.PromptVersion = "help-compose-v2"
 	reply.Blocks = []*pb.Block{{Kind: pb.BlockKind_BLOCK_KIND_SUMMARY, Items: []*pb.BlockItem{{Text: "Проверьте сведения в заявке перед продолжением."}}}}
 	out, err := applyComposition(r, canonical, reply)
 	if err != nil {
@@ -43,7 +42,7 @@ func TestCompositionIsPreservedOnlyAfterGatewayValidation(t *testing.T) {
 	if !strings.Contains(out.String(), "Демонстрационный расчёт") {
 		t.Fatal("required caveat lost")
 	}
-	if out.PromptVersion != "help-compose-v1" {
+	if out.PromptVersion != "help-compose-v2" {
 		t.Fatal("version lost")
 	}
 	for _, text := range []string{"Откройте Т-Банк.", "Кредит одобрен.", "Ставка 2%.", "Нажмите Стандарты.", "Документ проверен.", "https://bank.test"} {
@@ -90,30 +89,27 @@ type compositionRPC struct {
 }
 
 func (s *compositionRPC) Help(_ context.Context, r *pb.HelpRequest) (*pb.HelpResponse, error) {
-	var response *pb.HelpResponse
-	if s.plan != nil {
-		response = &pb.HelpResponse{RequestId: r.RequestId, ContextId: r.Context.ContextId, SourceRevision: r.Context.SourceRevision, Status: s.plan.Status, Plan: s.plan, Source: pb.ResponseSource_RESPONSE_SOURCE_MODEL, FallbackReason: pb.FallbackReason_FALLBACK_REASON_NONE, ModelVersion: "qwen", CatalogVersion: CatalogVersion}
-	} else {
-		var err error
-		response, err = Render(r, FallbackPlan(r), pb.ResponseSource_RESPONSE_SOURCE_MODEL, "qwen", pb.FallbackReason_FALLBACK_REASON_NONE, time.Now().UTC())
-		if err != nil {
-			return nil, err
-		}
+	plan := s.plan
+	if plan == nil {
+		plan = FallbackPlan(r)
 	}
-	response.PromptVersion = "help-compose-v1"
-	response.Blocks = []*pb.Block{{Kind: pb.BlockKind_BLOCK_KIND_SUMMARY, Items: []*pb.BlockItem{{Text: s.text}}}}
-	// These untrusted response actions must never replace the source actions.
-	response.Actions = []*pb.Action{{Id: "invented", Label: "Стандарты"}}
-	return response, nil
+	canonical, err := renderPlan(r, plan, pb.ResponseSource_RESPONSE_SOURCE_MODEL, compositionPolicy.ModelVersion, pb.FallbackReason_FALLBACK_REASON_NONE, time.Now().UTC(), false)
+	if err != nil {
+		return nil, err
+	}
+	received := proto.Clone(canonical).(*pb.HelpResponse)
+	received.PromptVersion = compositionPolicy.Version
+	received.Blocks = []*pb.Block{{Kind: pb.BlockKind_BLOCK_KIND_SUMMARY, Items: []*pb.BlockItem{{Text: s.text}}}}
+	if checked, err := applyComposition(r, canonical, received); err == nil {
+		return checked, nil
+	}
+	return received, nil
 }
 
 func TestCallValidatesCompositionOverGRPC(t *testing.T) {
-	for _, text := range []string{"Проверьте сведения в заявке.", "Откройте Т-Банк.", "Уточните валюту суммы."} {
+	for _, text := range []string{"Проверьте сведения в заявке.", "Откройте Т-Банк.", "Уточните валюту."} {
 		t.Run(text, func(t *testing.T) {
-			listener, err := net.Listen("tcp", "127.0.0.1:0")
-			if err != nil {
-				t.Fatal(err)
-			}
+			listener, target := listenAssistantTest(t)
 			server := grpc.NewServer()
 			pb.RegisterAssistantHelpServiceServer(server, &compositionRPC{text: text})
 			go func() { _ = server.Serve(listener) }()
@@ -121,9 +117,10 @@ func TestCallValidatesCompositionOverGRPC(t *testing.T) {
 			now := time.Now().UTC()
 			c := Context(View{ApplicationID: "22222222-2222-4222-8222-222222222222", Revision: "1", Status: "DRAFT"}, pb.Audience_AUDIENCE_CLIENT, now)
 			request := &pb.HelpRequest{RequestId: "11111111-1111-4111-8111-111111111111", Context: c, Mode: pb.HelpMode_HELP_MODE_NEXT_STEP, Detail: pb.Detail_DETAIL_CONCISE, Locale: "ru-RU"}
-			if text == "Уточните валюту суммы." {
+			if text == "Уточните валюту." {
 				request.Mode = pb.HelpMode_HELP_MODE_QUESTION
 				request.Question = "Каких данных не хватает?"
+				request.TargetIds = []string{"application"}
 				for _, statement := range c.Statements {
 					statement.Topic = pb.StatementTopic_STATEMENT_TOPIC_DATA_QUALITY
 					for _, variant := range statement.Variants {
@@ -131,7 +128,7 @@ func TestCallValidatesCompositionOverGRPC(t *testing.T) {
 					}
 				}
 			}
-			reply, err := Call(context.Background(), listener.Addr().String(), request)
+			reply, err := Call(context.Background(), target, request)
 			if text == "Откройте Т-Банк." {
 				if !errors.Is(err, ErrModelRejected) {
 					t.Fatalf("unsafe text must be an explicit rejection, got %v", err)
@@ -159,7 +156,7 @@ func TestCurrentOfferTermsSurviveComposition(t *testing.T) {
 	terms := "Актуальное предложение: 3000000 руб. на 12 мес., ставка 18%."
 	c.Statements = append(c.Statements, &pb.Statement{Id: statementCurrentOffer, TargetId: "decision", Topic: pb.StatementTopic_STATEMENT_TOPIC_DECISION, EvidenceIds: []string{"e:decision"}, Variants: []*pb.StatementVariant{{Id: variantConcise, Text: terms}, {Id: variantDetailed, Text: terms}}})
 	r := &pb.HelpRequest{RequestId: "11111111-1111-4111-8111-111111111111", Context: c, Mode: pb.HelpMode_HELP_MODE_DECISION, Detail: pb.Detail_DETAIL_CONCISE, Locale: "ru-RU"}
-	canonical, err := Render(r, FallbackPlan(r), pb.ResponseSource_RESPONSE_SOURCE_MODEL, "qwen", pb.FallbackReason_FALLBACK_REASON_NONE, now)
+	canonical, err := Render(r, FallbackPlan(r), pb.ResponseSource_RESPONSE_SOURCE_MODEL, "qwen2.5:7b", pb.FallbackReason_FALLBACK_REASON_NONE, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,10 +182,10 @@ func TestCurrentOfferTermsSurviveComposition(t *testing.T) {
 
 func TestCompositionAllowsOnlyActualEnabledButtons(t *testing.T) {
 	now := time.Now().UTC()
-	v := View{ApplicationID: "22222222-2222-4222-8222-222222222222", Revision: "1", Status: "DRAFT", Interface: &pb.InterfaceContext{ScreenId: "APPLICATION_DETAILS", Commands: []*pb.CommandAvailability{{Id: "SIGN", Label: "Подписать", Enabled: false}}}}
+	v := View{ApplicationID: "22222222-2222-4222-8222-222222222222", Revision: "1", Status: "DRAFT", Interface: &pb.InterfaceContext{ScreenId: "APPLICATION_DETAILS", Commands: []*pb.CommandAvailability{{Id: "SIGN", Label: "Подписать", Enabled: false}, {Id: "SUBMIT", Label: "Отправить заявку", Enabled: true}}}}
 	c := Context(v, pb.Audience_AUDIENCE_CLIENT, now)
 	r := &pb.HelpRequest{RequestId: "11111111-1111-4111-8111-111111111111", Context: c, Mode: pb.HelpMode_HELP_MODE_NEXT_STEP, Detail: pb.Detail_DETAIL_CONCISE, Locale: "ru-RU"}
-	canonical, err := Render(r, FallbackPlan(r), pb.ResponseSource_RESPONSE_SOURCE_MODEL, "qwen", pb.FallbackReason_FALLBACK_REASON_NONE, now)
+	canonical, err := Render(r, FallbackPlan(r), pb.ResponseSource_RESPONSE_SOURCE_MODEL, "qwen2.5:7b", pb.FallbackReason_FALLBACK_REASON_NONE, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +194,7 @@ func TestCompositionAllowsOnlyActualEnabledButtons(t *testing.T) {
 	for _, test := range []struct {
 		text    string
 		allowed bool
-	}{{"Нажмите «Следующий шаг».", true}, {"Нажмите кнопку Следующий шаг.", true}, {"Нажмите на кнопку «Следующий шаг».", true}, {"Нажмите на кнопку «Подписать».", false}, {"Нажмите «Подписать».", false}, {"Нажмите «Несуществующая кнопка».", false}, {"Подпишите документы.", false}} {
+	}{{"Нажмите «Отправка заявки».", true}, {"Нажмите кнопку Отправка заявки.", true}, {"Нажмите на кнопку «Отправка заявки».", true}, {"Нажмите на кнопку «Подписать».", false}, {"Нажмите «Подписать».", false}, {"Нажмите «Несуществующая кнопка».", false}, {"Подпишите документы.", false}} {
 		received.Blocks = []*pb.Block{{Kind: pb.BlockKind_BLOCK_KIND_SUMMARY, Items: []*pb.BlockItem{{Text: test.text}}}}
 		_, err := applyComposition(r, canonical, received)
 		if (err == nil) != test.allowed {
@@ -206,20 +203,20 @@ func TestCompositionAllowsOnlyActualEnabledButtons(t *testing.T) {
 	}
 }
 
-func TestModelClarificationUsesRelevantServerContext(t *testing.T) {
+func TestModelClarificationRequiresCatalogTemplate(t *testing.T) {
 	now := time.Now().UTC()
 	c := Context(View{ApplicationID: "22222222-2222-4222-8222-222222222222", Revision: "1", Status: "DRAFT", Preferences: &assessment.Preferences{}}, pb.Audience_AUDIENCE_CLIENT, now)
 	r := &pb.HelpRequest{RequestId: "11111111-1111-4111-8111-111111111111", Context: c, Mode: pb.HelpMode_HELP_MODE_QUESTION, Question: "Хватит ли на закупку?", Detail: pb.Detail_DETAIL_CONCISE, Locale: "ru-RU"}
 	plan := &pb.AnswerPlan{Status: pb.AnswerStatus_ANSWER_STATUS_CLARIFY, ClarifyTargetIds: []string{"purchase-need"}}
-	canonical, err := Render(r, plan, pb.ResponseSource_RESPONSE_SOURCE_MODEL, "qwen", pb.FallbackReason_FALLBACK_REASON_NONE, now)
+	canonical, err := Render(r, plan, pb.ResponseSource_RESPONSE_SOURCE_MODEL, "qwen2.5:7b", pb.FallbackReason_FALLBACK_REASON_NONE, now)
 	if err != nil {
 		t.Fatal(err)
 	}
 	received := proto.Clone(canonical).(*pb.HelpResponse)
 	received.PromptVersion = compositionPolicy.Version
 	received.Blocks = []*pb.Block{{Kind: pb.BlockKind_BLOCK_KIND_SUMMARY, Items: []*pb.BlockItem{{Text: "Уточните собственные средства."}}}}
-	if _, err := applyComposition(r, canonical, received); err != nil {
-		t.Fatal(err)
+	if _, err := applyComposition(r, canonical, received); err == nil {
+		t.Fatal("accepted model-authored clarification")
 	}
 }
 
@@ -250,11 +247,11 @@ func TestInsufficientDataCanOpenVerifiedNavigation(t *testing.T) {
 	c := Context(View{ApplicationID: "22222222-2222-4222-8222-222222222222", Revision: "1", Status: "DRAFT", Preferences: &assessment.Preferences{}}, pb.Audience_AUDIENCE_CLIENT, now)
 	r := &pb.HelpRequest{RequestId: "11111111-1111-4111-8111-111111111111", Context: c, Mode: pb.HelpMode_HELP_MODE_QUESTION, Question: "Сколько своих средств нужно подтвердить?", Detail: pb.Detail_DETAIL_CONCISE, Locale: "ru-RU"}
 	plan := &pb.AnswerPlan{Status: pb.AnswerStatus_ANSWER_STATUS_INSUFFICIENT_DATA, Blocks: []*pb.PlanBlock{{Kind: pb.BlockKind_BLOCK_KIND_DETAILS, Selections: []*pb.Selection{{StatementId: "s:purchase-need", VariantId: variantConcise}}}}, ActionIds: []string{"open:purchase-need"}}
-	if _, err := Render(r, plan, pb.ResponseSource_RESPONSE_SOURCE_MODEL, "qwen", pb.FallbackReason_FALLBACK_REASON_NONE, now); err != nil {
+	if _, err := Render(r, plan, pb.ResponseSource_RESPONSE_SOURCE_MODEL, "qwen2.5:7b", pb.FallbackReason_FALLBACK_REASON_NONE, now); err != nil {
 		t.Fatal(err)
 	}
 	plan.ActionIds = []string{"invented-action"}
-	if _, err := Render(r, plan, pb.ResponseSource_RESPONSE_SOURCE_MODEL, "qwen", pb.FallbackReason_FALLBACK_REASON_NONE, now); err == nil {
+	if _, err := Render(r, plan, pb.ResponseSource_RESPONSE_SOURCE_MODEL, "qwen2.5:7b", pb.FallbackReason_FALLBACK_REASON_NONE, now); err == nil {
 		t.Fatal("unverified action accepted")
 	}
 }
@@ -269,25 +266,23 @@ func TestRichCompositionLimitsOnlyVisibleProtectedFacts(t *testing.T) {
 				c.Statements = append(c.Statements, &pb.Statement{Id: fmt.Sprintf("optional-%d", i), TargetId: "application", Required: required, Topic: pb.StatementTopic_STATEMENT_TOPIC_PROFILE, EvidenceIds: []string{"e:application"}, Variants: []*pb.StatementVariant{{Id: variantConcise, Text: text}, {Id: variantDetailed, Text: text}}})
 			}
 			r := &pb.HelpRequest{RequestId: "11111111-1111-4111-8111-111111111111", Context: c, Mode: pb.HelpMode_HELP_MODE_QUESTION, Question: "Что нужно проверить?", Detail: pb.Detail_DETAIL_CONCISE, Locale: "ru-RU"}
+			r = projectHelpRequest(r)
 			plan := &pb.AnswerPlan{Status: pb.AnswerStatus_ANSWER_STATUS_ANSWERED}
 			block := &pb.PlanBlock{Kind: pb.BlockKind_BLOCK_KIND_DETAILS}
-			for _, s := range c.Statements {
+			for _, s := range r.Context.Statements {
 				block.Selections = append(block.Selections, &pb.Selection{StatementId: s.Id, VariantId: variantConcise})
 			}
 			plan.Blocks = []*pb.PlanBlock{block}
-			legacy, err := Render(r, plan, pb.ResponseSource_RESPONSE_SOURCE_MODEL, "qwen", pb.FallbackReason_FALLBACK_REASON_NONE, now)
+			legacy, err := Render(r, plan, pb.ResponseSource_RESPONSE_SOURCE_MODEL, "qwen2.5:7b", pb.FallbackReason_FALLBACK_REASON_NONE, now)
 			if err != nil || legacy.Source != pb.ResponseSource_RESPONSE_SOURCE_TEMPLATE {
 				t.Fatalf("test must exceed canonical limit: %v", err)
 			}
-			listener, err := net.Listen("tcp", "127.0.0.1:0")
-			if err != nil {
-				t.Fatal(err)
-			}
+			listener, target := listenAssistantTest(t)
 			server := grpc.NewServer()
 			pb.RegisterAssistantHelpServiceServer(server, &compositionRPC{text: "Проверьте сведения в заявке перед продолжением.", plan: plan})
 			go func() { _ = server.Serve(listener) }()
 			t.Cleanup(server.Stop)
-			got, err := Call(context.Background(), listener.Addr().String(), r)
+			got, err := Call(context.Background(), target, r)
 			if required {
 				if !errors.Is(err, ErrModelRejected) {
 					t.Fatalf("required facts must not be lost: %v", err)
@@ -297,9 +292,162 @@ func TestRichCompositionLimitsOnlyVisibleProtectedFacts(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got.Source != pb.ResponseSource_RESPONSE_SOURCE_MODEL || got.PromptVersion != "help-compose-v1" {
+			if got.Source != pb.ResponseSource_RESPONSE_SOURCE_MODEL || got.PromptVersion != "help-compose-v2" {
 				t.Fatalf("short generated answer discarded: %v", got.Source)
 			}
 		})
+	}
+}
+
+func TestV2EnvelopeValidatesAllReturnedFields(t *testing.T) {
+	now := time.Now().UTC()
+	c := Context(View{ApplicationID: "22222222-2222-4222-8222-222222222222", Revision: "1", Status: "DRAFT"}, pb.Audience_AUDIENCE_CLIENT, now)
+	r := projectHelpRequest(&pb.HelpRequest{RequestId: "11111111-1111-4111-8111-111111111111", Context: c, Mode: pb.HelpMode_HELP_MODE_NEXT_STEP, Detail: pb.Detail_DETAIL_CONCISE, Locale: "ru-RU"})
+	original, err := Render(r, FallbackPlan(r), pb.ResponseSource_RESPONSE_SOURCE_MODEL, compositionPolicy.ModelVersion, pb.FallbackReason_FALLBACK_REASON_NONE, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = validatedRemoteResponse(r, original, now); err != nil {
+		t.Fatalf("valid reply: %v", err)
+	}
+	for name, change := range map[string]func(*pb.HelpResponse){
+		"unknown policy":     func(p *pb.HelpResponse) { p.PromptVersion = "help-compose-v1" },
+		"unrecognized model": func(p *pb.HelpResponse) { p.ModelVersion = "unverified" },
+		"extra origin":       func(p *pb.HelpResponse) { p.Evidence = append(p.Evidence, &pb.Evidence{Id: "unrelated"}) },
+		"extra action":       func(p *pb.HelpResponse) { p.Actions = append(p.Actions, &pb.Action{Id: "unrelated"}) },
+		"changed fact":       func(p *pb.HelpResponse) { p.Blocks[0].Items[0].Text = "Сведения изменились." },
+		"context mismatch":   func(p *pb.HelpResponse) { p.ContextId = "older" },
+		"timestamp absent":   func(p *pb.HelpResponse) { p.GeneratedAt = nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := proto.Clone(original).(*pb.HelpResponse)
+			change(p)
+			if _, err := validatedRemoteResponse(r, p, now); !errors.Is(err, ErrModelRejected) {
+				t.Fatalf("unexpected validation result: %v", err)
+			}
+		})
+	}
+}
+
+func TestProjectionKeepsIndependentSubjectsAndTheirEvidence(t *testing.T) {
+	now := time.Now().UTC()
+	c := Context(View{ApplicationID: "22222222-2222-4222-8222-222222222222", Revision: "1", Status: "DRAFT"}, pb.Audience_AUDIENCE_CLIENT, now)
+	for _, fact := range []struct {
+		id    string
+		topic pb.StatementTopic
+	}{
+		{"document", pb.StatementTopic_STATEMENT_TOPIC_REQUIREMENT},
+		{"amount", pb.StatementTopic_STATEMENT_TOPIC_AFFORDABILITY},
+		{"unrelated", pb.StatementTopic_STATEMENT_TOPIC_CHANGE},
+	} {
+		c.Statements = append(c.Statements, &pb.Statement{Id: fact.id, Topic: fact.topic, TargetId: "application", EvidenceIds: []string{"e:application"}})
+	}
+	c.CurrentOffer = &pb.OfferContext{Id: "offer-identity"}
+	request := &pb.HelpRequest{Context: c, Mode: pb.HelpMode_HELP_MODE_QUESTION, Question: "Когда нужен документ и какова ставка?"}
+	projected := projectHelpRequest(request)
+	selected := map[string]bool{}
+	for _, s := range projected.Context.Statements {
+		selected[s.Id] = true
+	}
+	if !selected["document"] || !selected["amount"] || selected["unrelated"] {
+		t.Fatalf("wrong scope: %v", selected)
+	}
+	if projected.Context.CurrentOffer != nil || request.Context.CurrentOffer == nil {
+		t.Fatal("offer projection changed original context")
+	}
+}
+
+func TestFactorProjectionBindsTheTargetAndEvidence(t *testing.T) {
+	r := &pb.HelpRequest{Mode: pb.HelpMode_HELP_MODE_QUESTION, Question: "Какие факторы учитываются при оценке риска? Какие показатели влияют на оценку?", Context: &pb.HelpContext{
+		Targets:  []*pb.Target{{Id: "flow", Kind: pb.TargetKind_TARGET_KIND_FACTOR}, {Id: "option", Kind: pb.TargetKind_TARGET_KIND_OPTION}},
+		Evidence: []*pb.Evidence{{Id: "periods", Kind: pb.EvidenceKind_EVIDENCE_KIND_FINANCIAL}, {Id: "form", Kind: pb.EvidenceKind_EVIDENCE_KIND_DOCUMENT}},
+		Actions:  []*pb.Action{{Id: "open-flow", TargetId: "flow"}, {Id: "open-option", TargetId: "option"}},
+	}}
+	for _, fact := range []struct{ id, target, source string }{{"flow", "flow", "periods"}, {"other-source", "flow", "form"}, {"other-target", "option", "periods"}} {
+		r.Context.Statements = append(r.Context.Statements, &pb.Statement{Id: fact.id, Topic: pb.StatementTopic_STATEMENT_TOPIC_AFFORDABILITY, TargetId: fact.target, EvidenceIds: []string{fact.source}})
+	}
+	projected := projectHelpRequest(r)
+	if got := projected.Context; len(got.Statements) != 1 || got.Statements[0].Id != "flow" || len(got.Evidence) != 1 || got.Evidence[0].Id != "periods" || len(got.Actions) != 1 || got.Actions[0].TargetId != "flow" {
+		t.Fatalf("unexpected factor projection %v", got)
+	}
+	if got := questionTopics(r.Question); len(got) != 3 {
+		t.Fatalf("repeated overview topics %v", got)
+	}
+}
+
+func TestSelectorMustPreserveCanonicalOrderAndAction(t *testing.T) {
+	r := &pb.HelpRequest{Mode: pb.HelpMode_HELP_MODE_QUESTION, Detail: pb.Detail_DETAIL_CONCISE, Question: "Какая сумма финансирования нужна?", Context: &pb.HelpContext{
+		Audience: pb.Audience_AUDIENCE_ANALYST, Actions: []*pb.Action{{Id: "view", TargetId: "subject"}},
+	}}
+	for i, id := range []string{"need", "funds", "offer"} {
+		r.Context.Statements = append(r.Context.Statements, &pb.Statement{Id: id, Topic: pb.StatementTopic_STATEMENT_TOPIC_AFFORDABILITY, TargetId: "subject", Required: true, Priority: []uint32{100, 99, 98}[i]})
+	}
+	base := FallbackPlan(r)
+	refs := base.Blocks[0].Selections
+	base.Blocks[0].Selections = []*pb.Selection{{StatementId: refs[1].StatementId, VariantId: variantConcise}, refs[0], refs[2]}
+	if !matchesSelectorPlan(r, base) {
+		t.Fatalf("verified choice rejected: %v", base)
+	}
+	invalidOrder := proto.Clone(base).(*pb.AnswerPlan)
+	refs = invalidOrder.Blocks[0].Selections
+	refs[1], refs[2] = refs[2], refs[1]
+	if matchesSelectorPlan(r, invalidOrder) {
+		t.Fatal("unreconstructible order accepted")
+	}
+	base.ActionIds = nil
+	if matchesSelectorPlan(r, base) {
+		t.Fatal("lost applicable action")
+	}
+}
+
+func TestTechnicalTemplateMatchesLocalRebuild(t *testing.T) {
+	now := time.Now().UTC()
+	c := Context(View{ApplicationID: "22222222-2222-4222-8222-222222222222", Revision: "1", Status: "DRAFT"}, pb.Audience_AUDIENCE_CLIENT, now)
+	r := projectHelpRequest(&pb.HelpRequest{RequestId: "11111111-1111-4111-8111-111111111111", Context: c, Mode: pb.HelpMode_HELP_MODE_NEXT_STEP, Detail: pb.Detail_DETAIL_CONCISE, Locale: "ru-RU"})
+	canonical, err := Fallback(r, pb.FallbackReason_FALLBACK_REASON_INVALID_MODEL_OUTPUT, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := validatedRemoteResponse(r, canonical, now); err != nil {
+		t.Fatal(err)
+	}
+	alternate := proto.Clone(canonical.Plan).(*pb.AnswerPlan)
+	alternate.Blocks[0].Selections[0].VariantId = variantDetailed
+	reply, err := Render(r, alternate, pb.ResponseSource_RESPONSE_SOURCE_TEMPLATE, "", canonical.FallbackReason, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := validatedRemoteResponse(r, reply, now); !errors.Is(err, ErrModelRejected) {
+		t.Fatalf("unexpected alternate technical template %v", err)
+	}
+}
+
+func TestSourceReviewKeepsConfirmedStepsOnTheSameSubject(t *testing.T) {
+	r := &pb.HelpRequest{Mode: pb.HelpMode_HELP_MODE_QUESTION, Context: &pb.HelpContext{Audience: pb.Audience_AUDIENCE_ANALYST}}
+	for _, f := range []struct {
+		id, target string
+		topic      pb.StatementTopic
+	}{
+		{"variance", "subject", pb.StatementTopic_STATEMENT_TOPIC_DATA_QUALITY},
+		{"decision", "subject", pb.StatementTopic_STATEMENT_TOPIC_DECISION},
+		{"check", "subject", pb.StatementTopic_STATEMENT_TOPIC_NEXT_STEP},
+		{"other-check", "other", pb.StatementTopic_STATEMENT_TOPIC_NEXT_STEP},
+		{"amount", "other", pb.StatementTopic_STATEMENT_TOPIC_AFFORDABILITY},
+	} {
+		r.Context.Statements = append(r.Context.Statements, &pb.Statement{Id: f.id, TargetId: f.target, Topic: f.topic, Required: true, EvidenceIds: []string{"evidence"}})
+	}
+	for _, q := range []string{"Сверьте значения в форме и банковской выписке. Какой шаг нужно предпринять дальше?", "Цифры расчёта расходятся с показателями в анкете.", "В форме один итог, а в выписке другой."} {
+		r.Question = q
+		p := projectHelpRequest(r)
+		selected := map[string]bool{}
+		for _, s := range p.Context.Statements {
+			selected[s.Id] = true
+		}
+		if len(selected) != 3 || !selected["variance"] || !selected["decision"] || !selected["check"] {
+			t.Fatalf("wrong source-review projection: %q %v", q, selected)
+		}
+		if !structuredTask(p) || len(selectorChoices(p, FallbackPlan(p))) != 3 {
+			t.Fatal("review facts unavailable to selector")
+		}
 	}
 }

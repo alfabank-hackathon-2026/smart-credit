@@ -40,6 +40,8 @@ import (
 )
 
 type server struct {
+	documentAnalysis        analysisReader
+	showDocumentAnalysis    bool
 	health                  *health.Handler
 	company                 *companyget.Handler
 	update                  *companyupdate.Handler
@@ -70,6 +72,8 @@ type PartnerRoutes interface {
 }
 
 type Params struct {
+	DocumentAnalysis        analysisReader
+	ShowDocumentAnalysis    bool
 	Partner                 PartnerRoutes
 	Workflow                *workflowhandler.Handler
 	Loans                   *loanhandler.Handler
@@ -101,6 +105,7 @@ type Params struct {
 
 func New(params Params) http.Handler {
 	strictHandler := generated.NewStrictHandlerWithOptions(&server{
+		documentAnalysis: params.DocumentAnalysis, showDocumentAnalysis: params.ShowDocumentAnalysis,
 		health:                  health.New(params.DB, params.ReadinessTimeout),
 		company:                 params.CompanyGet,
 		update:                  params.CompanyUpdate,

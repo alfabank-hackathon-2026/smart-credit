@@ -45,6 +45,7 @@ import (
 	applicationrepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/application"
 	assistancerepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/assistance"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/company"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/documentjobs"
 	loanrepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/loan"
 	productrepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/product"
 	workflowrepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/workflow"
@@ -70,18 +71,20 @@ import (
 	getproduct "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/product/get"
 	listproducts "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/product/list"
 	workflowcase "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/workflow"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/worker/documentanalysis"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/worker/documentcleanup"
 	clientoutbox "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/worker/outbox"
 )
 
 type Container struct {
-	Partner         *partnerstream.Worker
-	DB              *pgxpool.Pool
-	HTTPHandler     http.Handler
-	DocumentCleanup *documentcleanup.Worker
-	Outbox          *clientoutbox.Worker
-	BankEvents      *stream.Consumer
-	AgentEvents     *stream.Consumer
+	Partner          *partnerstream.Worker
+	DB               *pgxpool.Pool
+	HTTPHandler      http.Handler
+	DocumentAnalysis *documentanalysis.Worker
+	DocumentCleanup  *documentcleanup.Worker
+	Outbox           *clientoutbox.Worker
+	BankEvents       *stream.Consumer
+	AgentEvents      *stream.Consumer
 }
 
 func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Container, error) {
@@ -107,7 +110,13 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 		db.Close()
 		return nil, err
 	}
-	applicationRepository := applicationrepo.New(applicationrepo.Adapt(db), documentStorage)
+	applicationRepository := applicationrepo.New(applicationrepo.Adapt(db), documentStorage).WithDocumentAnalysis(cfg.DocumentAnalysisMode)
+	workflowRepository := workflowrepo.New(db, documentStorage)
+	workflowRepository.SetDocumentAnalysisMode(cfg.DocumentAnalysisMode)
+	if err := applicationRepository.RestoreDocumentTransfers(ctx); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("restore historical document transfers: %w", err)
+	}
 	assistanceRepository := assistancerepo.New(db)
 	if err := assistanceRepository.ReconcileTerminalHistory(ctx); err != nil {
 		db.Close()
@@ -136,10 +145,14 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 		db.Close()
 		return nil, fmt.Errorf("create agent events consumer: %w", err)
 	}
+	var analysisWorker *documentanalysis.Worker
+	if documentjobs.Enabled(cfg.DocumentAnalysisMode) {
+		analysisWorker = documentanalysis.New(db, documentStorage)
+	}
 	var partnerRoutes httpapi.PartnerRoutes
 	var partnerWorker *partnerstream.Worker
 	if signer != nil {
-		partnerService := origination.New(db, documentStorage, userIdentity, signer, agency, cfg.PartnerAgentURL)
+		partnerService := origination.New(db, documentStorage, userIdentity, signer, agency, cfg.PartnerAgentURL).WithDocumentAnalysis(cfg.DocumentAnalysisMode)
 		partnerRoutes = partnerService
 		assistanceRepository.RequirePartnerOrigin()
 		partnerWorker, err = partnerstream.New(db, brokers, cfg.KafkaConsumerGroup+"-partner", []string{origination.OriginAgent, origination.IntakeBank}, partnerService.HandleEvent)
@@ -152,18 +165,19 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 		}
 	}
 	return &Container{
-		Partner:         partnerWorker,
-		AgentEvents:     agentEvents,
-		DB:              db,
-		DocumentCleanup: documentcleanup.New(db, documentStorage),
-		Outbox:          outbox,
-		BankEvents:      bankEvents,
+		Partner:          partnerWorker,
+		DocumentAnalysis: analysisWorker,
+		AgentEvents:      agentEvents,
+		DB:               db,
+		DocumentCleanup:  documentcleanup.New(db, documentStorage),
+		Outbox:           outbox,
+		BankEvents:       bankEvents,
 		HTTPHandler: telemetry.HTTP(httpapi.New(httpapi.Params{
 			DB:                      db,
 			Partner:                 partnerRoutes,
-			Workflow:                workflowhandler.New(workflowcase.New(workflowrepo.New(db, documentStorage)), serviceIdentity, userIdentity),
+			Workflow:                workflowhandler.New(workflowcase.New(workflowRepository), serviceIdentity, userIdentity),
 			Loans:                   loanhandler.New(loanusecase.New(loanRepository), loanusecase.NewWriter(loanRepository)),
-			Assessment:              assessmenthandler.New(db, cfg.AssistantTarget, applicationRepository.Get),
+			Assessment:              assessmenthandler.New(db, cfg.AssistantTarget, applicationRepository.GetHelp),
 			Assistance:              assistancehandler.New(useassistance.New(assistanceRepository)),
 			AssistanceAccess:        assistancehandler.NewAccess(useassistance.NewAccessChecker(assistanceRepository), serviceIdentity, userIdentity),
 			ReadinessTimeout:        cfg.ReadinessTimeout,
@@ -174,6 +188,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 			ApplicationDelete:       applicationdelete.New(deleteapplication.New(applicationRepository)),
 			ApplicationCancel:       applicationcancel.New(cancelapplication.New(applicationRepository)),
 			ApplicationDocument:     applicationdocument.New(addapplicationdocument.New(applicationRepository)),
+			DocumentAnalysis:        applicationRepository,
+			ShowDocumentAnalysis:    cfg.DocumentAnalysisMode == "on",
 			DocumentContent:         documentcontent.New(getdocumentcontent.New(applicationRepository)),
 			ApplicationGet:          applicationget.New(getapplication.New(applicationRepository)),
 			ApplicationList:         applicationlist.New(listapplications.New(applicationRepository)),

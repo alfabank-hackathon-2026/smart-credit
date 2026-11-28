@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assessment"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assistanthelp"
 	pb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistant"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
@@ -25,7 +26,7 @@ import (
 func TestPurchaseNeedsReachAuthoritativeHelpAndSubmission(t *testing.T) {
 	f := newApplicationFixture(t)
 	handler := func(org uuid.UUID) http.Handler {
-		return middleware.RequireClient(assessmentPrincipal{model.Principal{OrgID: org, UserID: f.params.UserID, Role: "CLIENT"}}, assessmenthandler.New(f.db, "", f.repo.Get).Wrap(http.NotFoundHandler()))
+		return middleware.RequireClient(assessmentPrincipal{model.Principal{OrgID: org, UserID: f.params.UserID, Role: "CLIENT"}}, assessmenthandler.New(f.db, "", f.repo.GetHelp).Wrap(http.NotFoundHandler()))
 	}
 	perform := func(org uuid.UUID, method, path, body string, version int64) *httptest.ResponseRecorder {
 		t.Helper()
@@ -61,7 +62,7 @@ func TestPurchaseNeedsReachAuthoritativeHelpAndSubmission(t *testing.T) {
 	}
 	readHelp := func() *pb.HelpContext {
 		t.Helper()
-		reply := perform(f.params.OrgID, http.MethodGet, "/help", "", 0)
+		reply := perform(f.params.OrgID, http.MethodGet, "/help?projection=metadata", "", 0)
 		if reply.Code != 200 {
 			t.Fatalf("help=%d %s", reply.Code, reply.Body.String())
 		}
@@ -72,16 +73,20 @@ func TestPurchaseNeedsReachAuthoritativeHelpAndSubmission(t *testing.T) {
 		return c
 	}
 	staged := readHelp()
-	if staged.GetInterfaceContext().GetScreenId() != "APPLICATION_DETAILS" {
-		t.Fatal("authoritative interface missing")
+	if staged.GetInterfaceContext() != nil || len(staged.Statements) != 0 || len(staged.Evidence) != 0 || len(staged.Targets) != 0 {
+		t.Fatal("GET exposed case facts")
 	}
 	text := func(c *pb.HelpContext) string {
-		for _, s := range c.Statements {
-			if s.Id == "s:purchase-need" {
-				return s.Variants[0].Text
-			}
+		input := map[string]any{"context_id": c.ContextId, "source_revision": c.SourceRevision, "catalog_version": c.CatalogVersion, "mode": "ASSESSMENT", "detail": "CONCISE", "target_ids": []string{"purchase-need"}}
+		raw, err := json.Marshal(input)
+		if err != nil {
+			t.Fatal(err)
 		}
-		return ""
+		reply := perform(f.params.OrgID, http.MethodPost, "/help", string(raw), 0)
+		if reply.Code != 200 {
+			t.Fatalf("purchase projection: %d %s", reply.Code, reply.Body)
+		}
+		return reply.Body.String()
 	}
 	if !strings.Contains(text(staged), "закупка по этапам подтверждена") {
 		t.Fatal("staged need absent from authoritative context")
@@ -123,7 +128,7 @@ func TestChangedPurchaseNeedTravelsWithInfoReply(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer synthetic")
 	req.Header.Set("If-Match", fmt.Sprintf(`"%d"`, current.Version))
 	w := httptest.NewRecorder()
-	middleware.RequireClient(assessmentPrincipal{model.Principal{OrgID: f.params.OrgID, UserID: f.params.UserID, Role: "CLIENT"}}, assessmenthandler.New(f.db, "", f.repo.Get).Wrap(http.NotFoundHandler())).ServeHTTP(w, req)
+	middleware.RequireClient(assessmentPrincipal{model.Principal{OrgID: f.params.OrgID, UserID: f.params.UserID, Role: "CLIENT"}}, assessmenthandler.New(f.db, "", f.repo.GetHelp).Wrap(http.NotFoundHandler())).ServeHTTP(w, req)
 	if w.Code != 200 {
 		t.Fatalf("save during NEEDS_INFO=%d %s", w.Code, w.Body.String())
 	}
@@ -139,5 +144,54 @@ func TestChangedPurchaseNeedTravelsWithInfoReply(t *testing.T) {
 	}
 	if sent.Preferences.PurchaseNeed == nil || !sent.Preferences.PurchaseNeed.Confirmed || sent.Preferences.PurchaseNeed.Mode != "STAGED" || *sent.Preferences.PurchaseNeed.RequiredNowKopecks != first {
 		t.Fatal("info reply lost changed confirmed purchase need")
+	}
+}
+
+func TestClientAssessmentFactorsPostgres(t *testing.T) {
+	f := newApplicationFixture(t)
+	_, err := f.db.Exec(t.Context(), `UPDATE applications SET public_assessment=jsonb_build_object(
+		'assessment_id','assessment-one','valid_until',now()+interval '1 hour',
+		'financial','{"period_from":"2025-01","period_to":"2025-12","operating_margin_bps":8800}'::jsonb,
+		'candidates','[{"candidate_id":"summer","product_name":"Сезонный расчёт","schedule":{"amount_kopecks":802000000}}]'::jsonb,
+		'changes','[{"path":"status","previous":"PENDING","current":"CURRENT"}]'::jsonb),
+		assessment_input='{"preferences":{"purchase_need":{"mode":"STAGED","total_kopecks":900000000}}}' WHERE id=$1`, f.draft.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := middleware.RequireClient(assessmentPrincipal{model.Principal{OrgID: f.params.OrgID, UserID: f.params.UserID, Role: "CLIENT"}}, assessmenthandler.New(f.db, "", f.repo.GetHelp).Wrap(http.NotFoundHandler()))
+	path := "/client/applications/" + f.draft.ID.String() + "/help"
+	request := func(method, path, body string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer synthetic")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s %d %s", method, w.Code, w.Body)
+		}
+		return w
+	}
+	w := request(http.MethodGet, path+"?projection=metadata", "")
+	var metadata pb.HelpContext
+	if err := protojson.Unmarshal(w.Body.Bytes(), &metadata); err != nil {
+		t.Fatal(err)
+	}
+	in := assistanthelp.SelectionRequest{ContextID: metadata.ContextId, SourceRevision: metadata.SourceRevision, CatalogVersion: metadata.CatalogVersion, Mode: "QUESTION", Detail: "CONCISE", Question: "Какие факторы повлияли на оценку моей заявки?"}
+	raw, err := json.Marshal(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w = request(http.MethodPost, path, string(raw))
+	var answer pb.HelpResponse
+	if err := protojson.Unmarshal(w.Body.Bytes(), &answer); err != nil {
+		t.Fatal(err)
+	}
+	if answer.GetStatus() != pb.AnswerStatus_ANSWER_STATUS_ANSWERED || !strings.Contains(w.Body.String(), "2025-01") || strings.Contains(w.Body.String(), "Сезонный расчёт") || strings.Contains(w.Body.String(), "purchase-need") {
+		t.Fatalf("wrong assessment facts: %s", w.Body)
+	}
+	for _, action := range answer.GetActions() {
+		if action.Kind != pb.ActionKind_ACTION_KIND_OPEN_FACTOR || action.TargetId != "cashflow" {
+			t.Fatal("unrelated navigation", action)
+		}
 	}
 }

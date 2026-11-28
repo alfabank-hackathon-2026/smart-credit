@@ -73,6 +73,13 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	}()
 	workers.Add(1)
 	go func() { defer workers.Done(); dependencies.DocumentCleanup.Run(workerCtx, logger) }()
+	if dependencies.DocumentAnalysis != nil {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			dependencies.DocumentAnalysis.Run(workerCtx, logger)
+		}()
+	}
 	logger.Info("client-service started", "address", cfg.HTTP.Address)
 
 	select {

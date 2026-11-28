@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assistantauth"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	documenthandler "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/case/document"
 	authmiddleware "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/middleware/auth"
@@ -126,6 +127,7 @@ func TestSummaryRouteReturnsTextAndSource(t *testing.T) {
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost,
 		"/backoffice/applications/10000000-0000-4000-8000-000000000001/summary", nil)
 	request = request.WithContext(authmiddleware.WithAnalystID(request.Context(), uuid.New()))
+	request = request.WithContext(assistantauth.WithCheck(request.Context(), "bank-test", func(context.Context) error { return nil }))
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 	if response.Code != http.StatusOK {
@@ -146,6 +148,7 @@ func TestSummaryRouteReturnsNotFound(t *testing.T) {
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost,
 		"/backoffice/applications/10000000-0000-4000-8000-000000000001/summary", nil)
 	request = request.WithContext(authmiddleware.WithAnalystID(request.Context(), uuid.New()))
+	request = request.WithContext(assistantauth.WithCheck(request.Context(), "bank-test", func(context.Context) error { return nil }))
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 	if response.Code != http.StatusNotFound {

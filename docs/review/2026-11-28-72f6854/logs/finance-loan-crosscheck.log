@@ -1,7 +1,0 @@
-2026-11-28T09:01:49.473133+00:00 cwd=/private/tmp/scredit-finance-review.CFgp3H/src
-cmd=env GOCACHE=/private/tmp/scredit-finance-review.CFgp3H/go-cache go run ./services/bank-service/audit
-UV_CACHE_DIR=/private/tmp/scredit-finance-review.CFgp3H/uv-cache PYTHONPATH=proto/gen/python:ml/scoring/src:ml/telemetry PYTHONDONTWRITEBYTECODE=1 uv=/private/tmp/smart-credit-protogen.soxaxC/bin/uv
-amount=100000000 term=12 rate_bps=1800 cap=9300000 assessment=READY_FOR_CONFIRMATION candidate=true candidate_first=9167999 signed_method=DIFFERENTIATED first_due=2026-11-26 principal=8333333 interest=1528765 due=9862098 excess=562098
-line accepted on=2026-10-26 deadline=2026-10-25 status_at_open=CLOSED available=0
-
-exit=0 duration=2.906s

@@ -1,4 +1,0 @@
-Start 2026-11-28T09:07:24.709740+00:00 cwd /private/tmp/smart-web-review.HKye8y/web command node --experimental-strip-types --input-type=module -e 'import {money,rub} from "./src/lib/format.ts"; for(const n of [125000000,125000049])console.log(n,money(rub(n)),money(rub(n),true));' 
-125000000 1 250 000 ₽ 1 250 000 ₽
-125000049 1 250 000 ₽ 1 250 000,49 ₽
-Finish 2026-11-28T09:07:24.801337+00:00 exit 0 elapsed_seconds 0.09

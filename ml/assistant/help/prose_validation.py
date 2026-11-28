@@ -6,6 +6,7 @@ import re
 import unicodedata
 from decimal import Decimal
 from datetime import date
+from proto.assistant import help_pb2
 from .validation import PlanError
 from .composition_actions import negated_command
 
@@ -151,3 +152,53 @@ def validate_claims(text,source,policy):
         supported={assertion_key(v) for v in re.findall(pattern,trusted)}
         if not {assertion_key(v) for v in re.findall(pattern,candidate)}<=supported:
             raise PlanError("Ungrounded assertion or action")
+
+
+def bound_sentences(text):
+    """Keep punctuation and signs. A lowercase word after a period may follow a unit."""
+    return re.sub(r"([.!?])\s+([А-ЯЁA-Z])", r"\1\n\2", text).splitlines()
+
+
+def bound_key(text):
+    from .prompts import POLICY
+    key = " ".join(text.lower().split())
+    for original, canonical in POLICY["phrase_equivalents"]:
+        key = key.replace(original, canonical)
+    return key.replace("ё", "е")
+
+
+def source_bound(text, statements, actions, commands, policy):
+    """Accept complete source claims and a small catalog of navigation phrases."""
+    allowed = {bound_key(s) for s in policy["neutral_sentences"]}
+    targets = {s.target_id for s in statements if s.target_id}
+    if len(targets) > 1 and re.search(r"[0-9]", text):
+        return any(bound_key(text) == bound_key(v.text) for s in statements for v in s.variants)
+    protected = False
+    for statement in statements:
+        topic = statement.topic
+        protected |= statement.id == "s:current-offer" or statement.required or topic in (help_pb2.STATEMENT_TOPIC_OPTION, help_pb2.STATEMENT_TOPIC_AFFORDABILITY)
+        for variant in statement.variants:
+            pieces = [variant.text]
+            for sentence in bound_sentences(variant.text):
+                # A number in a later sentence may belong to a product named
+                # in the preceding one. Preserve that association in full.
+                if not re.search(r"[0-9]", sentence):
+                    pieces.append(sentence)
+            for piece in pieces:
+                allowed.add(bound_key(piece))
+                prefixes = policy["sentence_prefixes"]
+                if topic == help_pb2.STATEMENT_TOPIC_REQUIREMENT:
+                    prefixes = prefixes + policy["requirement_prefixes"]
+                allowed.update(bound_key(prefix + piece) for prefix in prefixes)
+    if protected:
+        allowed.add("условия приведены ниже.")
+    for action in actions:
+        for template in ('Нажмите кнопку «{}».', 'Нажмите на кнопку «{}».', 'Нажмите «{}».', 'Нажмите кнопку {}.'):
+            phrase = template.format(action.label)
+            allowed.add(bound_key(phrase))
+            allowed.add(bound_key(phrase[:-1] + ", чтобы продолжить рассмотрение."))
+    for command in commands:
+        if command.label and not command.enabled:
+            allowed.update((bound_key(f"{command.label} пока нельзя."),
+                            bound_key(f"Кнопка «{command.label}» сейчас недоступна.")))
+    return bound_key(text) in allowed or all(bound_key(s) in allowed for s in bound_sentences(text))

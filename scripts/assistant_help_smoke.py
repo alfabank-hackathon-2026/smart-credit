@@ -10,7 +10,7 @@ from proto.assistant import help_pb2, help_pb2_grpc
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--target", default="127.0.0.1:50052")
+    parser.add_argument("--target", default="unix:/run/smart-credit-assistant/client/rpc.sock")
     parser.add_argument("--fixture", default="ml/assistant/tests/fixtures/help-smoke.json")
     parser.add_argument("--expect-source", choices=("model", "template"), default="template")
     args = parser.parse_args()

@@ -7,10 +7,11 @@ import { documentLabel, infoFieldLabel } from "../../lib/labels";
 import { CreditTermsView } from "../client/CreditTerms";
 import { productName } from "../../lib/presentation";
 
-export function ClientCommunication({ application, content }: {
-  application: BankCase["application"];
+export function ClientCommunication({ kase, content }: {
+  kase: BankCase;
   content: ReturnType<typeof clientCommunication>;
 }) {
+  const { application } = kase;
   if (content.kind === "status") return null;
 
   return (
@@ -24,7 +25,7 @@ export function ClientCommunication({ application, content }: {
           {(content.request.requirements?.length ?? 0) > 0 ? (
             <ul>
               {content.request.requirements!.map((requirement) => (
-                <li key={requirement.id} id={`help-target-requirement:${requirement.id}`}>
+                <li key={requirement.id} id={kase.requirements_plan?.items.some(item => item.id === requirement.id) ? undefined : `help-target-requirement:${requirement.id}`}>
                   {requirement.label}
                   {requirement.period && <> · {date(requirement.period.from)} — {date(requirement.period.to)}</>}
                 </li>

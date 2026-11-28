@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 for (const audience of ["client", "analyst"] as const) {
   test(`${audience}: help response keeps useful warnings and role-appropriate details`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.route("**/api/**/help", async route => {
+    await page.route(/\/api\/.*\/help(?:\?.*)?$/, async route => {
       const body = route.request().method() === "GET" ? {
         context_id: "context-test", source_revision: "r1", catalog_version: "smart-credit-help-v1", targets: [], statements: [], actions: [],
       } : {
@@ -82,7 +82,7 @@ test("invalid purchase edits block sending and only a valid explicit save releas
 
 
 test("assistant opens the exact application form before the company profile fallback", async ({page})=>{
- await page.route("**/api/**/help",route=>route.fulfill({json:route.request().method()==="GET" ? {
+ await page.route(/\/api\/.*\/help(?:\?.*)?$/,route=>route.fulfill({json:route.request().method()==="GET" ? {
   context_id:"context-test",source_revision:"r1",catalog_version:"smart-credit-help-v1",targets:[],statements:[],actions:[]
  } : {
   source:"RESPONSE_SOURCE_MODEL",blocks:[{kind:"BLOCK_KIND_DETAILS",items:[{text:"Продолжите заполнение анкеты."}]}],
@@ -93,4 +93,27 @@ test("assistant opens the exact application form before the company profile fall
  await page.getByRole("button",{name:"Открыть анкету заявки",exact:true}).click();
  await expect(page.locator("#help-target-application")).toBeFocused();
  await expect(page.getByText("Профиль компании не открывался",{exact:true})).toBeVisible();
+});
+
+test("a delayed picker from the previous application is discarded", async ({ page }) => {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const first = "11111111-1111-4111-8111-111111111111";
+  await page.route(url => url.pathname.endsWith("/help"), async route => {
+    const old = route.request().url().includes(first);
+    if (old) await gate;
+    await route.fulfill({ json: {
+      context_id: old ? "first" : "second", source_revision: "r1", catalog_version: "smart-credit-help-v1",
+      targets: [{ id: "requirement:one", kind:"TARGET_KIND_REQUIREMENT", label: old ? "Прежнее требование" : "Текущее требование" }],
+    } });
+  });
+  await page.goto("/e2e/fixtures/help-panel.html?view=switch");
+  const started = page.waitForRequest(req => req.url().includes(first) && req.url().includes("/help?"));
+  await page.getByRole("button", { name:"Разобрать требование" }).click();
+  await started;
+  await page.getByRole("button", { name:"Другая заявка" }).click();
+  release();
+  await page.getByRole("button", { name:"Разобрать требование" }).click();
+  await expect(page.getByText("Текущее требование")).toBeVisible();
+  await expect(page.getByText("Прежнее требование")).toHaveCount(0);
 });

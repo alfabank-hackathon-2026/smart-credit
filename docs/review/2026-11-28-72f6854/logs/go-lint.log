@@ -1,8 +1,0 @@
-UTC 2026-11-28T09:00:16+00:00
-cwd /private/tmp/smart-credit-audit.F31iN91p
-HEAD 72f6854a125ab7389b3fcddd651ba613fdc3719a
-argv ['make', 'lint']
-GOTOOLCHAIN=go1.27.1 go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 run ./...
-go: github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0: github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0: Get "https://proxy.golang.org/github.com/golangci/golangci-lint/v2/cmd/golangci-lint/@v/v2.15.0.info": dial tcp: lookup proxy.golang.org: no such host
-make: *** [lint] Error 1
-END UTC 2026-11-28T09:00:17+00:00 | exit 2 | elapsed 0.27s

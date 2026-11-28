@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -15,7 +16,7 @@ import (
 var ErrNotFound = errors.New("case not found")
 
 type Repository interface {
-	GetCase(context.Context, uuid.UUID) (model.Case, bool, error)
+	GetSummary(context.Context, uuid.UUID) (model.Case, bool, error)
 }
 
 type Facts struct {
@@ -38,7 +39,7 @@ type DescribedCode struct {
 }
 
 type Assistant interface {
-	Summarize(context.Context, Facts) (text, source string, err error)
+	Focus(context.Context, []string) (uint32, error)
 }
 
 type Output struct {
@@ -56,7 +57,7 @@ func New(repository Repository, assistant Assistant) *UseCase {
 }
 
 func (uc *UseCase) Execute(ctx context.Context, caseID uuid.UUID) (Output, error) {
-	caseItem, found, err := uc.repository.GetCase(ctx, caseID)
+	caseItem, found, err := uc.repository.GetSummary(ctx, caseID)
 	if err != nil {
 		return Output{}, fmt.Errorf("get case for summary: %w", err)
 	}
@@ -64,13 +65,31 @@ func (uc *UseCase) Execute(ctx context.Context, caseID uuid.UUID) (Output, error
 		return Output{}, ErrNotFound
 	}
 	facts := factsFromCase(caseItem)
-	if uc.assistant != nil {
-		text, source, err := uc.assistant.Summarize(ctx, facts)
-		if err == nil && strings.TrimSpace(text) != "" && (source == "assistant" || source == "template") {
-			return Output{Text: strings.TrimSpace(text), Source: source}, nil
-		}
+	parts := summaryParts(facts)
+	if uc.assistant == nil || len(parts) == 0 {
+		return Output{Text: template(facts), Source: "template"}, nil
 	}
-	return Output{Text: template(facts), Source: "template"}, nil
+	candidates := make([]string, 0, len(parts))
+	for _, part := range parts {
+		letters := []rune(part)
+		candidates = append(candidates, string(letters[:min(85, len(letters))]))
+	}
+	focus, callErr := uc.assistant.Focus(ctx, candidates)
+	latest, found, err := uc.repository.GetSummary(ctx, caseID)
+	if err != nil {
+		return Output{}, fmt.Errorf("refresh case for summary: %w", err)
+	}
+	if !found {
+		return Output{}, ErrNotFound
+	}
+	current := factsFromCase(latest)
+	if callErr != nil || focus == 0 || uint64(focus) > uint64(len(parts)) ||
+		latest.Version != caseItem.Version || !slices.Equal(summaryParts(current), parts) {
+		return Output{Text: template(current), Source: "template"}, nil
+	}
+	index := int(focus - 1)
+	primary := parts[index]
+	return Output{Text: strings.Join(append([]string{primary}, slices.Delete(parts, index, index+1)...), " "), Source: "assistant"}, nil
 }
 
 func factsFromCase(caseItem model.Case) Facts {
@@ -104,7 +123,7 @@ func factsFromCase(caseItem model.Case) Facts {
 	return facts
 }
 
-func template(facts Facts) string {
+func summaryParts(facts Facts) []string {
 	parts := make([]string, 0, 6)
 	purpose := displayValue(facts.Purpose, facts.PurposeDescription, "цель уточняется")
 	status := displayValue(facts.Status, facts.StatusDescription, "уточняется")
@@ -129,6 +148,11 @@ func template(facts Facts) string {
 	if len(facts.TriggeredRuleCodes) > 0 {
 		parts = append(parts, "По банковским правилам также отмечено: "+formatFacts(facts.RuleFacts, facts.TriggeredRuleCodes, "Сработало правило, требующее проверки аналитиком")+".")
 	}
+	return parts
+}
+
+func template(facts Facts) string {
+	parts := summaryParts(facts)
 	if len(parts) == 0 {
 		return "Данные для резюме не переданы."
 	}

@@ -187,6 +187,18 @@
           },
           "422": {
             "description": "Invalid purchase budget"
+          },
+          "503": {
+            "description": "Required authorization or data source unavailable, or assistant queue full.",
+            "headers": {
+              "Retry-After": {
+                "description": "Delay in seconds before another request.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
           }
         }
       }
@@ -291,6 +303,18 @@
           },
           "422": {
             "description": "Invalid purchase budget"
+          },
+          "503": {
+            "description": "Required authorization or data source unavailable, or assistant queue full.",
+            "headers": {
+              "Retry-After": {
+                "description": "Delay in seconds before another request.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
           }
         }
       }
@@ -939,11 +963,27 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "projection",
+            "in": "query",
+            "description": "Return the context binding. Select a target list by task or use metadata for a question without a picker. The legacy default lists available targets.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "status",
+                "metadata",
+                "requirements",
+                "options",
+                "assessment",
+                "changes"
+              ]
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Context metadata and the authorized target list for this task.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1021,6 +1061,18 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Required authorization or data source unavailable, or assistant queue full.",
+            "headers": {
+              "Retry-After": {
+                "description": "Delay in seconds before another request.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
           }
         }
       },
@@ -1035,6 +1087,17 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "projection",
+            "in": "query",
+            "description": "Return the read-only status and latest event projection. Use the same projection for the GET and POST of a status or status-delay question.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "status"
+              ]
             }
           }
         ],
@@ -1115,6 +1178,21 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The generated answer failed verification."
+          },
+          "503": {
+            "description": "Required authorization or data source unavailable, or assistant queue full.",
+            "headers": {
+              "Retry-After": {
+                "description": "Delay in seconds before another request.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }
@@ -1145,11 +1223,27 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "projection",
+            "in": "query",
+            "description": "Return the context binding. Select a target list by task or use metadata for a question without a picker. The legacy default lists available targets.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "status",
+                "metadata",
+                "requirements",
+                "options",
+                "assessment",
+                "changes"
+              ]
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Context metadata and the authorized target list for this task.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1227,6 +1321,18 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Required authorization or data source unavailable, or assistant queue full.",
+            "headers": {
+              "Retry-After": {
+                "description": "Delay in seconds before another request.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
           }
         }
       },
@@ -1241,6 +1347,17 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "projection",
+            "in": "query",
+            "description": "Return the read-only status and latest event projection. Use the same projection for the GET and POST of a status or status-delay question.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "status"
+              ]
             }
           }
         ],
@@ -1321,6 +1438,21 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The generated answer failed verification."
+          },
+          "503": {
+            "description": "Required authorization or data source unavailable, or assistant queue full.",
+            "headers": {
+              "Retry-After": {
+                "description": "Delay in seconds before another request.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
                 }
               }
             }

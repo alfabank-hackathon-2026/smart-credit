@@ -9,13 +9,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
+	"github.com/google/uuid"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assessment"
-	"github.com/alfabank-hackathon-2026/smart-credit/pkg/creditcalc"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assistantrpc"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/httpjson"
-	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	pb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistant"
 )
 
@@ -38,13 +36,13 @@ type PurchaseSuggestion struct {
 	RequiredNow *int64 `json:"required_now_kopecks,omitempty"`
 }
 
-func ServePurchase(w http.ResponseWriter, r *http.Request, target string, load func(context.Context) (ClientOffer, error)) {
+func ServePurchase(w http.ResponseWriter, r *http.Request, target string, check func(context.Context) error, load func(context.Context) (ClientOffer, error)) {
 	if r.Method != http.MethodPost {
 		httpjson.Problem(w, 405, "METHOD_NOT_ALLOWED")
 		return
 	}
 	var input PurchaseRequest
-	if httpjson.Read(w, r, &input) != nil || input.Version < 1 || input.OfferID == "" {
+	if readAssistantJSON(w, r, &input) != nil || input.Version < 1 || !validOfferID(input.OfferID) {
 		httpjson.Problem(w, 400, "INVALID_GUIDANCE_REQUEST")
 		return
 	}
@@ -53,62 +51,52 @@ func ServePurchase(w http.ResponseWriter, r *http.Request, target string, load f
 		httpjson.Problem(w, 400, "INVALID_GUIDANCE_REQUEST")
 		return
 	}
+	if !authorizeSource(w, r, check) {
+		return
+	}
 	offer, err := load(r.Context())
 	if err != nil {
-		httpjson.Problem(w, 404, "OFFER_NOT_AVAILABLE")
+		sourceProblem(w, err, "OFFER_NOT_AVAILABLE")
 		return
 	}
 	if offer.ID != input.OfferID || offer.Version != input.Version || !offer.ExpiresAt.After(time.Now()) {
 		httpjson.Problem(w, 409, "CONTEXT_STALE")
 		return
 	}
+	var result any
 	if input.Budget != nil {
-		result, err := calculateCoverage(offer.Amount, *input.Budget)
+		coverage, err := calculateCoverage(offer.Amount, *input.Budget)
 		if err != nil {
 			httpjson.Problem(w, 422, err.Error())
 			return
 		}
-		httpjson.Write(w, 200, struct {
+		result = struct {
 			Coverage Coverage `json:"coverage"`
 			Source   string   `json:"source"`
-		}{result, sourceRules})
+		}{coverage, sourceRules}
+	} else {
+		suggestion, source := parsePurchase(input.Description).suggest(r.Context(), target)
+		result = struct {
+			Suggestion PurchaseSuggestion `json:"suggestion"`
+			Source     string             `json:"source"`
+		}{suggestion, source}
+	}
+	if !authorizeSource(w, r, check) {
 		return
 	}
-	response := callGuide(r.Context(), target, &pb.GuideRequest{Task: &pb.GuideRequest_PurchaseDescription{PurchaseDescription: input.Description}})
-	suggestion := verifiedPurchase(response.GetPurchase())
-	source := sourceRules
-	if suggestion.Total != nil || suggestion.RequiredNow != nil {
-		source = guidanceSource(response)
-	}
 	latest, err := load(r.Context())
-	if err != nil || latest != offer || !latest.ExpiresAt.After(time.Now()) {
+	if err != nil {
+		sourceProblem(w, err, "OFFER_NOT_AVAILABLE")
+		return
+	}
+	if latest != offer || !latest.ExpiresAt.After(time.Now()) {
 		httpjson.Problem(w, 409, "CONTEXT_STALE")
 		return
 	}
-	httpjson.Write(w, 200, struct {
-		Suggestion PurchaseSuggestion `json:"suggestion"`
-		Source     string             `json:"source"`
-	}{suggestion, source})
-}
-
-func guidanceSource(response *pb.GuideResponse) string {
-	version := strings.TrimSpace(response.GetModelVersion())
-	if version == "" || version == sourceRules || strings.HasPrefix(version, "guidance-fallback:") {
-		return sourceRules
+	if !authorizeSource(w, r, check) {
+		return
 	}
-	return "model"
-}
-
-func verifiedPurchase(p *pb.PurchaseDraft) PurchaseSuggestion {
-	var verified PurchaseSuggestion
-	if p.GetTotalKopecks() > 0 && p.GetTotalKopecks() <= creditcalc.MaxMoney {
-		verified.Total = p.TotalKopecks
-	}
-	if p.GetRequiredNowKopecks() > 0 && p.GetRequiredNowKopecks() <= creditcalc.MaxMoney &&
-		(verified.Total == nil || p.GetRequiredNowKopecks() <= *verified.Total) {
-		verified.RequiredNow = p.RequiredNowKopecks
-	}
-	return verified
+	httpjson.Write(w, 200, result)
 }
 
 type AnalystSnapshot struct {
@@ -117,7 +105,7 @@ type AnalystSnapshot struct {
 	Input      AnalystInput
 }
 
-func ServeRecommendation(w http.ResponseWriter, r *http.Request, target string, load func(context.Context) (AnalystSnapshot, error)) {
+func ServeRecommendation(w http.ResponseWriter, r *http.Request, target string, check func(context.Context) error, load func(context.Context) (AnalystSnapshot, error)) {
 	if r.Method != http.MethodPost {
 		httpjson.Problem(w, 405, "METHOD_NOT_ALLOWED")
 		return
@@ -125,13 +113,16 @@ func ServeRecommendation(w http.ResponseWriter, r *http.Request, target string, 
 	var input struct {
 		Version int64 `json:"version"`
 	}
-	if httpjson.Read(w, r, &input) != nil || input.Version < 1 {
+	if readAssistantJSON(w, r, &input) != nil || input.Version < 1 {
 		httpjson.Problem(w, 400, "INVALID_GUIDANCE_REQUEST")
+		return
+	}
+	if !authorizeSource(w, r, check) {
 		return
 	}
 	s, err := load(r.Context())
 	if err != nil {
-		httpjson.Problem(w, 404, "APPLICATION_NOT_FOUND")
+		sourceProblem(w, err, "APPLICATION_NOT_FOUND")
 		return
 	}
 	if s.Version != input.Version || s.Input.Status != statusManualReview && s.Input.Status != statusNeedsInfo {
@@ -153,9 +144,9 @@ func ServeRecommendation(w http.ResponseWriter, r *http.Request, target string, 
 			})
 		}
 		response := callGuide(r.Context(), target, &pb.GuideRequest{Task: &pb.GuideRequest_Options{Options: options}})
-		if i := slices.IndexFunc(choices, func(c assessment.Candidate) bool { return c.ID == response.GetCandidateId() }); i >= 0 {
+		if i := slices.IndexFunc(choices, func(c assessment.Candidate) bool { return c.ID == response.GetCandidateId() }); i >= 0 && response.GetModelVersion() == sourceRules {
 			rec = withCandidate(rec, s.Input, choices[i])
-			rec.Source = guidanceSource(response)
+			rec.Source = sourceRules
 		}
 	}
 	if rec.CandidateID != "" {
@@ -167,11 +158,21 @@ func ServeRecommendation(w http.ResponseWriter, r *http.Request, target string, 
 			return
 		}
 	}
+	if !authorizeSource(w, r, check) {
+		return
+	}
 	latest, err := load(r.Context())
-	if err != nil || latest.Version != s.Version || latest.Generation != s.Generation ||
+	if err != nil {
+		sourceProblem(w, err, "APPLICATION_NOT_FOUND")
+		return
+	}
+	if latest.Version != s.Version || latest.Generation != s.Generation ||
 		latest.Input.Status != s.Input.Status || latest.Input.OpenRequestID != s.Input.OpenRequestID ||
 		assessmentRevision(latest) != assessmentRevision(s) {
 		httpjson.Problem(w, 409, "CONTEXT_STALE")
+		return
+	}
+	if !authorizeSource(w, r, check) {
 		return
 	}
 	httpjson.Write(w, 200, rec)
@@ -188,7 +189,7 @@ func callGuide(ctx context.Context, target string, req *pb.GuideRequest) *pb.Gui
 	if target == "" {
 		return nil
 	}
-	conn, err := grpc.NewClient(target, grpc.WithTransportCredentials(insecure.NewCredentials()), grpc.WithUnaryInterceptor(telemetry.GRPCClient))
+	conn, err := assistantrpc.Dial(target)
 	if err != nil {
 		return nil
 	}
@@ -200,4 +201,9 @@ func callGuide(ctx context.Context, target string, req *pb.GuideRequest) *pb.Gui
 		return nil
 	}
 	return answer
+}
+
+func validOfferID(id string) bool {
+	value, err := uuid.Parse(id)
+	return err == nil && value != uuid.Nil && value.String() == id
 }

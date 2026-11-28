@@ -676,6 +676,9 @@ type ServerInterface interface {
 	// DecideCase Решение назначенного аналитика по MANUAL_REVIEW
 	// (POST /backoffice/applications/{application_id}/decision)
 	DecideCase(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, params DecideCaseParams)
+	// GetCaseDocumentAnalysis Получить результат формальной проверки текущего документа
+	// (GET /backoffice/applications/{application_id}/documents/{document_id}/analysis)
+	GetCaseDocumentAnalysis(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id)
 	// GetCaseDocumentContent Открыть оригинал вложения из карточки дела
 	// (GET /backoffice/applications/{application_id}/documents/{document_id}/content)
 	GetCaseDocumentContent(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id, params GetCaseDocumentContentParams)
@@ -721,6 +724,12 @@ func (_ Unimplemented) GetCaseAudit(w http.ResponseWriter, r *http.Request, appl
 // DecideCase Решение назначенного аналитика по MANUAL_REVIEW
 // (POST /backoffice/applications/{application_id}/decision)
 func (_ Unimplemented) DecideCase(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, params DecideCaseParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetCaseDocumentAnalysis Получить результат формальной проверки текущего документа
+// (GET /backoffice/applications/{application_id}/documents/{document_id}/analysis)
+func (_ Unimplemented) GetCaseDocumentAnalysis(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1003,6 +1012,41 @@ func (siw *ServerInterfaceWrapper) DecideCase(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DecideCase(w, r, applicationId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCaseDocumentAnalysis operation middleware
+func (siw *ServerInterfaceWrapper) GetCaseDocumentAnalysis(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "application_id" -------------
+	var applicationId externalRef0.ApplicationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "application_id", chi.URLParam(r, "application_id"), &applicationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "application_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "document_id" -------------
+	var documentId externalRef0.Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "document_id", chi.URLParam(r, "document_id"), &documentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "document_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCaseDocumentAnalysis(w, r, applicationId, documentId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1335,6 +1379,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/backoffice/applications/{application_id}", wrapper.GetCase)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/backoffice/applications/{application_id}/documents/{document_id}/analysis", wrapper.GetCaseDocumentAnalysis)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/backoffice/applications/{application_id}/documents/{document_id}/content", wrapper.GetCaseDocumentContent)
@@ -1694,6 +1741,123 @@ func (response DecideCase422ApplicationProblemPlusJSONResponse) VisitDecideCaseR
 	return err
 }
 
+type GetCaseDocumentAnalysisRequestObject struct {
+	ApplicationId externalRef0.ApplicationId `json:"application_id"`
+	DocumentId    externalRef0.Id            `json:"document_id"`
+}
+
+type GetCaseDocumentAnalysisResponseObject interface {
+	VisitGetCaseDocumentAnalysisResponse(w http.ResponseWriter) error
+}
+
+type GetCaseDocumentAnalysis200JSONResponse externalRef0.DocumentAnalysis
+
+func (response GetCaseDocumentAnalysis200JSONResponse) VisitGetCaseDocumentAnalysisResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCaseDocumentAnalysis400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetCaseDocumentAnalysis400ApplicationProblemPlusJSONResponse) VisitGetCaseDocumentAnalysisResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCaseDocumentAnalysis401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetCaseDocumentAnalysis401ApplicationProblemPlusJSONResponse) VisitGetCaseDocumentAnalysisResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCaseDocumentAnalysis403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response GetCaseDocumentAnalysis403ApplicationProblemPlusJSONResponse) VisitGetCaseDocumentAnalysisResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCaseDocumentAnalysis404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetCaseDocumentAnalysis404ApplicationProblemPlusJSONResponse) VisitGetCaseDocumentAnalysisResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCaseDocumentAnalysis502ApplicationProblemPlusJSONResponse externalRef0.Problem
+
+func (response GetCaseDocumentAnalysis502ApplicationProblemPlusJSONResponse) VisitGetCaseDocumentAnalysisResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCaseDocumentAnalysis503ApplicationProblemPlusJSONResponse struct {
+	ServiceUnavailableApplicationProblemPlusJSONResponse
+}
+
+func (response GetCaseDocumentAnalysis503ApplicationProblemPlusJSONResponse) VisitGetCaseDocumentAnalysisResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetCaseDocumentContentRequestObject struct {
 	ApplicationId externalRef0.ApplicationId `json:"application_id"`
 	DocumentId    externalRef0.Id            `json:"document_id"`
@@ -1907,6 +2071,22 @@ func (response SummarizeCase404ApplicationProblemPlusJSONResponse) VisitSummariz
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SummarizeCase503ApplicationProblemPlusJSONResponse struct {
+	ServiceUnavailableApplicationProblemPlusJSONResponse
+}
+
+func (response SummarizeCase503ApplicationProblemPlusJSONResponse) VisitSummarizeCaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -2131,6 +2311,9 @@ type StrictServerInterface interface {
 	// DecideCase Решение назначенного аналитика по MANUAL_REVIEW
 	// (POST /backoffice/applications/{application_id}/decision)
 	DecideCase(ctx context.Context, request DecideCaseRequestObject) (DecideCaseResponseObject, error)
+	// GetCaseDocumentAnalysis Получить результат формальной проверки текущего документа
+	// (GET /backoffice/applications/{application_id}/documents/{document_id}/analysis)
+	GetCaseDocumentAnalysis(ctx context.Context, request GetCaseDocumentAnalysisRequestObject) (GetCaseDocumentAnalysisResponseObject, error)
 	// GetCaseDocumentContent Открыть оригинал вложения из карточки дела
 	// (GET /backoffice/applications/{application_id}/documents/{document_id}/content)
 	GetCaseDocumentContent(ctx context.Context, request GetCaseDocumentContentRequestObject) (GetCaseDocumentContentResponseObject, error)
@@ -2296,6 +2479,33 @@ func (sh *strictHandler) DecideCase(w http.ResponseWriter, r *http.Request, appl
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DecideCaseResponseObject); ok {
 		if err := validResponse.VisitDecideCaseResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCaseDocumentAnalysis operation middleware
+func (sh *strictHandler) GetCaseDocumentAnalysis(w http.ResponseWriter, r *http.Request, applicationId externalRef0.ApplicationId, documentId externalRef0.Id) {
+	var request GetCaseDocumentAnalysisRequestObject
+
+	request.ApplicationId = applicationId
+	request.DocumentId = documentId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetCaseDocumentAnalysis(ctx, request.(GetCaseDocumentAnalysisRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCaseDocumentAnalysis")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCaseDocumentAnalysisResponseObject); ok {
+		if err := validResponse.VisitGetCaseDocumentAnalysisResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

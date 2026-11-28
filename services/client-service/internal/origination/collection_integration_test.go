@@ -32,6 +32,7 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/partnercheck"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/partneridentity"
 	pb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/partner"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/middleware"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/application"
@@ -111,7 +112,7 @@ func TestLinkedPrivateCollectionIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(appPool.Close)
-	svc := New(appPool, store, users, signer, nil, upstream.URL)
+	svc := New(appPool, store, users, signer, nil, upstream.URL).WithDocumentAnalysis("on")
 	checkInvitationPDF(t, svc, invitation, doc, plan)
 	confirmed := &pb.InvitationConfirmed{OrgId: org.String(), ConfirmedByUserId: user.String(), InvitationId: invitation.String(), CaseId: caseID.String(), AssignedAgentId: agent.String(), AssignmentId: uuid.NewString(), PartnerId: agencyID.String(), OriginatingAgentId: agent.String(), DossierVersion: 1, ConsentVersion: 1, ConfirmedAt: timestamppb.New(now), AgentAllowedRequirementIds: []string{selectors[1].Item.RequirementId}}
 	event := &pb.PartnerEvent{AggregateId: invitation.String(), Payload: &pb.PartnerEvent_InvitationConfirmed{InvitationConfirmed: confirmed}}
@@ -174,15 +175,36 @@ func TestLinkedPrivateCollectionIntegration(t *testing.T) {
 	if err = db.QueryRow(ctx, `SELECT document_id FROM partner_delivered_documents WHERE application_id=$1 AND requirement_id=$2`, app, private[0].RequirementId).Scan(&docID); err != nil {
 		t.Fatal(err)
 	}
-	got, err := application.New(application.Adapt(db), store).GetDocumentContent(ctx, model.GetDocumentContentParams{ApplicationID: app, DocumentID: docID})
-	if err != nil || !bytes.Equal(got.Content, statement) {
-		t.Fatalf("intake document: %v", err)
-	}
+	repo := application.New(application.Adapt(db), store).WithDocumentAnalysis("on")
+	checkDeliveredDocument(t, repo, app, doc.Id, plan)
+	checkDeliveredDocument(t, repo, app, docID, statement)
 	invoke("director", "PUT", b+"/"+selectors[1].Item.RequirementId+"/access", []byte(`{"recipient":"BORROWER_DIRECT"}`), "application/json", 200, uuid.NewString())
 	invoke("agent", "POST", a+"/"+selectors[1].Item.RequirementId+"/answer", upload.Bytes(), mw.FormDataContentType(), 404, uuid.NewString())
 	raw := invoke("agent", "GET", a, nil, "", 200, "")
 	if bytes.Contains(raw, []byte("private.pdf")) || bytes.Contains(raw, []byte(docID.String())) || bytes.Contains(raw, []byte(private[0].RequirementId)) {
 		t.Fatal("private response appeared in agent projection")
+	}
+}
+
+func checkDeliveredDocument(t *testing.T, repo *application.Repository, app, id uuid.UUID, original []byte) {
+	t.Helper()
+	ctx := t.Context()
+	params := model.GetDocumentContentParams{ApplicationID: app, DocumentID: id, AllowPartnerIntake: true}
+	content, err := repo.GetDocumentContent(ctx, params)
+	if err != nil || !bytes.Equal(content.Content, original) {
+		t.Fatalf("expected original for delivered document %s: %v", id, err)
+	}
+	analysis, err := repo.GetDocumentAnalysis(ctx, params)
+	sum := sha256.Sum256(original)
+	if err != nil || analysis.State != "queued" || analysis.DocumentID != id || analysis.SHA256 != hex.EncodeToString(sum[:]) {
+		t.Fatalf("expected queued analysis of delivered document %s, got %+v, %v", id, analysis, err)
+	}
+	params.AllowPartnerIntake = false
+	if _, err := repo.GetDocumentAnalysis(ctx, params); !errors.Is(err, domain.ErrDocumentNotFound) {
+		t.Fatalf("private analysis visible without analyst role: %v", err)
+	}
+	if _, err := repo.GetDocumentContent(ctx, params); !errors.Is(err, domain.ErrDocumentNotFound) {
+		t.Fatalf("private original visible without analyst role: %v", err)
 	}
 }
 

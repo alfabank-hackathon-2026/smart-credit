@@ -60,7 +60,7 @@ export function CreditRequestEditor({ product, request, documents, applicationId
   }
   const modes = product?.financing_modes ?? ["SINGLE"];
   const kinds = product?.security_kinds ?? [];
-  return <fieldset className="draft-step"><legend>Режим финансирования и обеспечение</legend>
+  return <fieldset className="draft-step" id="credit-security" data-help-fields><legend>Режим финансирования и обеспечение</legend>
     <Field label="Режим" htmlFor="financing-mode"><Select id="financing-mode" value={editor.mode} onChange={(e) => update({ ...editor, mode: e.target.value as Request["financing_mode"] })}>
       {modes.map((mode) => <option key={mode} value={mode}>{mode === "SINGLE" ? "Разовый кредит" : "Невозобновляемая кредитная линия"}</option>)}
     </Select></Field>

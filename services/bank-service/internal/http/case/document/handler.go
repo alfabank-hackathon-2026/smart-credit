@@ -55,26 +55,11 @@ func New(cases CaseReader, baseURL string, timeout time.Duration, intake ...Inta
 }
 
 func (h *Handler) Handle(ctx context.Context, request generated.GetCaseDocumentContentRequestObject) (generated.GetCaseDocumentContentResponseObject, error) {
-	userID, hasUser := authmiddleware.UserID(ctx)
-	token, hasToken := authmiddleware.AccessToken(ctx)
-	if !hasUser || !hasToken {
-		return nil, domainerror.Forbidden("FORBIDDEN", errors.New("требуется доступ сотрудника"))
-	}
-	document, err := h.findDocument(ctx, userID, request.ApplicationId, request.DocumentId)
+	document, token, err := h.authorizedDocument(ctx, request.ApplicationId, request.DocumentId)
 	if err != nil {
 		return nil, err
 	}
-	path, err := url.JoinPath(h.baseURL, "internal/client/applications", request.ApplicationId.String(),
-		"documents", request.DocumentId.String(), "content")
-	if err != nil {
-		return nil, fmt.Errorf("build client document URL: %w", err)
-	}
-	upstreamRequest, err := http.NewRequestWithContext(ctx, http.MethodGet, path, nil)
-	if err != nil {
-		return nil, fmt.Errorf("create client document request: %w", err)
-	}
-	upstreamRequest.Header.Set("Authorization", "Bearer "+token)
-	upstreamResponse, err := h.client.Do(upstreamRequest)
+	upstreamResponse, err := h.getResource(ctx, request.ApplicationId, request.DocumentId, "content", token)
 	if err != nil {
 		return nil, unavailable()
 	}
@@ -93,6 +78,16 @@ func (h *Handler) Handle(ctx context.Context, request generated.GetCaseDocumentC
 	return documentResponse{content: content, fileName: document.FileName, download: documentdelivery.Download(ctx)}, nil
 }
 
+func (h *Handler) authorizedDocument(ctx context.Context, applicationID, documentID uuid.UUID) (*model.DocumentMetadata, string, error) {
+	userID, hasUser := authmiddleware.UserID(ctx)
+	token, hasToken := authmiddleware.AccessToken(ctx)
+	if !hasUser || !hasToken {
+		return nil, "", domainerror.Forbidden("FORBIDDEN", errors.New("требуется доступ сотрудника"))
+	}
+	document, err := h.findDocument(ctx, userID, applicationID, documentID)
+	return document, token, err
+}
+
 func (h *Handler) findDocument(ctx context.Context, userID, applicationID, documentID uuid.UUID) (*model.DocumentMetadata, error) {
 	if h.intake != nil {
 		d, err := h.intake.Document(ctx, applicationID, documentID)
@@ -103,7 +98,7 @@ func (h *Handler) findDocument(ctx context.Context, userID, applicationID, docum
 			if !authmiddleware.IsAnalyst(ctx) {
 				return nil, domainerror.Forbidden("FORBIDDEN", errors.New("требуется роль аналитика"))
 			}
-			return &model.DocumentMetadata{FileName: d.FileName, SHA256: d.Sha256}, nil
+			return &model.DocumentMetadata{ID: d.Id, FileName: d.FileName, SHA256: d.Sha256}, nil
 		}
 	}
 	caseItem, err := h.cases.Execute(ctx, getcase.Input{CaseID: applicationID, CurrentUserID: userID})
@@ -124,6 +119,20 @@ func (h *Handler) findDocument(ctx context.Context, userID, applicationID, docum
 		return nil, domainerror.NotFound("DOCUMENT_NOT_FOUND", errors.New("документ отсутствует в деле"))
 	}
 	return document, nil
+}
+
+func (h *Handler) getResource(ctx context.Context, applicationID, documentID uuid.UUID, resource, token string) (*http.Response, error) {
+	path, err := url.JoinPath(h.baseURL, "internal/client/applications", applicationID.String(),
+		"documents", documentID.String(), resource)
+	if err != nil {
+		return nil, fmt.Errorf("build client document URL: %w", err)
+	}
+	upstreamRequest, err := http.NewRequestWithContext(ctx, http.MethodGet, path, nil)
+	if err != nil {
+		return nil, fmt.Errorf("create client document request: %w", err)
+	}
+	upstreamRequest.Header.Set("Authorization", "Bearer "+token)
+	return h.client.Do(upstreamRequest)
 }
 
 func unavailable() *domainerror.Error {

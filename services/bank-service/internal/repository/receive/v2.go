@@ -116,7 +116,7 @@ func mergeDocumentSnapshots(stored, incoming []byte) ([]byte, []*commonpb.Docume
 	return merged, documents, false, nil
 }
 
-func unmetRequest(request []*commonpb.Requirement, plan *commonpb.RequirementsPlan, answeredIDs []string) []*commonpb.Requirement {
+func unmetRequest(request []*commonpb.Requirement, plan *commonpb.RequirementsPlan, answeredIDs []string, documents ...*commonpb.DocumentMetadata) []*commonpb.Requirement {
 	byID := map[string]*commonpb.Requirement{}
 	for _, item := range plan.GetItems() {
 		if item != nil {
@@ -136,7 +136,11 @@ func unmetRequest(request []*commonpb.Requirement, plan *commonpb.RequirementsPl
 		if now == nil {
 			continue
 		}
-		if now.GetStatus() != commonpb.RequirementStatus_REQUIREMENT_STATUS_PROVIDED || now.GetKind() == commonpb.RequirementKind_REQUIREMENT_KIND_FIELD && !answered[old.GetId()] {
+		if old.GetKind() == commonpb.RequirementKind_REQUIREMENT_KIND_DOCUMENT {
+			if !requirements.DocumentReplyProvided(old, now, documents...) {
+				missing = append(missing, proto.Clone(old).(*commonpb.Requirement))
+			}
+		} else if now.GetStatus() != commonpb.RequirementStatus_REQUIREMENT_STATUS_PROVIDED || !answered[old.GetId()] {
 			missing = append(missing, proto.Clone(now).(*commonpb.Requirement))
 		}
 	}
@@ -203,7 +207,7 @@ func (r *Repository) applyV2InfoProvided(ctx context.Context, q transaction.Quer
 		return false, fmt.Errorf("load pinned product: %w", err)
 	}
 	plan, buildErr := requirements.Build(requirements.Input{Company: company, Product: product, Form: form, Documents: documents, ReferenceDate: referenceDate})
-	status, reason, publicReason, pending := evaluateInfoAnswer(request, plan, buildErr, input.AnsweredRequirementIDs)
+	status, reason, publicReason, pending := evaluateInfoAnswer(request, plan, buildErr, input.AnsweredRequirementIDs, documents)
 	result, err := q.Exec(ctx, fulfillInfoRequestQuery, input.RequestID, input.ApplicationID)
 	if err != nil {
 		return false, fmt.Errorf("fulfill v2 info request: %w", err)
@@ -257,7 +261,7 @@ func (r *Repository) applyV2InfoProvided(ctx context.Context, q transaction.Quer
 	return true, nil
 }
 
-func evaluateInfoAnswer(request []*commonpb.Requirement, plan *commonpb.RequirementsPlan, buildErr error, answeredIDs []string) (status, reason, publicReason string, pending []*commonpb.Requirement) {
+func evaluateInfoAnswer(request []*commonpb.Requirement, plan *commonpb.RequirementsPlan, buildErr error, answeredIDs []string, documents []*commonpb.DocumentMetadata) (status, reason, publicReason string, pending []*commonpb.Requirement) {
 	filtered := make([]*commonpb.Requirement, 0, len(request))
 	for _, item := range request {
 		if item.Id != "assessment_input" && !strings.HasPrefix(item.Id, assessment.FinancialReplyPrefix) {
@@ -269,7 +273,7 @@ func evaluateInfoAnswer(request []*commonpb.Requirement, plan *commonpb.Requirem
 	if buildErr != nil || plan == nil || plan.GetRoute() == commonpb.RequirementsRoute_REQUIREMENTS_ROUTE_MANUAL_REVIEW {
 		status, reason, publicReason = statusManualReview, "PROFILE_V2_REQUIRES_REVIEW", "Профиль требует проверки сотрудником"
 	} else {
-		issues := requirements.ValidateResponse(request, plan, answeredIDs)
+		issues := requirements.ValidateResponse(request, plan, answeredIDs, documents...)
 		for _, item := range issues {
 			if item.Code == requirements.UnknownRequirement {
 				status, reason, publicReason = statusManualReview, "INVALID_INFO_ANSWER", "Ответ содержит недопустимый ID требования"
@@ -277,7 +281,7 @@ func evaluateInfoAnswer(request []*commonpb.Requirement, plan *commonpb.Requirem
 			}
 		}
 		if status == statusValidation && len(issues) > 0 {
-			pending = unmetRequest(request, plan, answeredIDs)
+			pending = unmetRequest(request, plan, answeredIDs, documents...)
 			if len(pending) > 0 {
 				status, reason, publicReason = statusNeedsInfo, "REQUIREMENTS_NOT_MET", incompleteInfoMessage
 			}

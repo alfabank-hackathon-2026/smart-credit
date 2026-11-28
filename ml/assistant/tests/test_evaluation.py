@@ -24,6 +24,20 @@ FIXTURES = ROOT / "ml/assistant/tests/fixtures/help-evaluation.json"
 
 
 class EvaluationTests(unittest.TestCase):
+    def test_usage_summary_distinguishes_zero_and_missing_trailers(self):
+        class Call:
+            def trailing_metadata(self):
+                return (("assistant-model-calls", "0"), ("assistant-prompt-tokens", "0"),
+                        ("assistant-completion-tokens", "-1"))
+        usage = evaluation.usage_metadata(Call())
+        self.assertEqual(usage, {"model_calls": 0, "prompt_tokens": 0})
+        record = {"usage": usage, "source": "template", "elapsed_ms": 1, "rpc_status": "OK",
+                  "fallback_reason": "NONE", "timings_ms": {}, "issues": []}
+        summary = evaluation.summarize([record, {**record, "usage": {}}], 1, grouped=False)["usage"]
+        self.assertEqual(summary["prompt_tokens"], {"measured_requests": 1, "observed_sum": 0, "total": None})
+        self.assertEqual(summary["completion_tokens"]["measured_requests"], 0)
+        self.assertIsNone(summary["completion_tokens"]["observed_sum"])
+
     def require_harness(self):
         self.assertTrue(hasattr(evaluation, "load_cases"), "Evaluation harness is not implemented")
 
@@ -49,9 +63,9 @@ class EvaluationTests(unittest.TestCase):
         case = evaluation.load_cases(FIXTURES)[0]
         request = evaluation.make_request(case)
         response = self.response(request)
-        response.prompt_version = "help-plan-v1"
+        response.prompt_version = "help-plan-v2"
         self.assertEqual(evaluation.source_category(response, request), "model_fact_selection")
-        response.prompt_version = "help-compose-v1"
+        response.prompt_version = "help-compose-v2"
         response.blocks[0].items[0].text = request.context.statements[0].variants[0].text
         self.assertEqual(evaluation.source_category(response, request), "model_composition_reused_text")
         response.blocks[0].items[0].text = "Сформулированное моделью пояснение."
@@ -73,7 +87,7 @@ class EvaluationTests(unittest.TestCase):
             request_id=request.request_id, context_id=request.context.context_id,
             source_revision=request.context.source_revision,
             catalog_version=request.context.catalog_version, source=pb.RESPONSE_SOURCE_MODEL,
-            prompt_version="help-compose-v1", model_version="fake", status=pb.ANSWER_STATUS_ANSWERED)
+            prompt_version="help-compose-v2", model_version="qwen2.5:7b", status=pb.ANSWER_STATUS_ANSWERED)
         response.generated_at.CopyFrom(request.context.generated_at)
         response.valid_until.CopyFrom(request.context.valid_until)
         response.blocks.add(kind=pb.BLOCK_KIND_SUMMARY).items.add(text="Сформулированное моделью пояснение.")

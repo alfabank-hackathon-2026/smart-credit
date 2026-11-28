@@ -1,3 +1,4 @@
+import { DocumentAnalysisCard } from "../../assistant/DocumentAnalysisCard";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { clientApi, getSessionEpoch, isMock } from "../../api/http";
@@ -11,7 +12,7 @@ import { ClientPipeline } from "../../components/Pipeline";
 import { Select, Badge, Dl, ErrorNote, Field, Loading, useAction, useNow, useTitle } from "../../components/ui";
 import { date, dateTime, money, moneyShort, months, rate, rub, timeLeft, moneyInputIssueMessage, type MoneyInputIssue } from "../../lib/format";
 import { financialBasisLabel, vatStatusLabel, clientStatusLabel, clientStatusTone, documentLabel, infoFieldLabel, legalFormLabel, purposeLabel, purposeOrder, taxRegimeLabel } from "../../lib/labels";
-import { CANCEL_REASON_MAX, PURPOSE_DESCRIPTION_MAX, isBoundedText, latestDocuments, limitCodePoints, validateInfoValue, validatePurposeDescription } from "../../lib/applicationValidation";
+import { CANCEL_REASON_MAX, PURPOSE_DESCRIPTION_MAX, isBoundedText, latestDocuments, replyDocuments, limitCodePoints, validateInfoValue, validatePurposeDescription } from "../../lib/applicationValidation";
 import { usePolling, useIntent } from "../../lib/util";
 import { hasDraftConflict } from "./draftRecovery";
 import { forgetDraft, loadProducts, recallDraft, recallOffer, rememberDraft, rememberOffer } from "./products";
@@ -19,12 +20,13 @@ import { HintsPanel, PreferencesSection, RequirementsSection } from "./DraftExtr
 import { PreferencesEditor } from "./PreferencesEditor";
 import { PurchaseGuidance } from "./PurchaseGuidance";
 import { FinancialEditor } from "./FinancialEditor";
-import { financialReplyReady, historyPeriods, hasFinancialAnswer } from "./financialInput";
+import { financialReplyReady, historyPeriods, hasFinancialAnswer, type Financials } from "./financialInput";
 import { readAssessmentInput, saveFinancialInput, useAssessmentInput, writeAssessmentInput } from "./assessmentInput";
 import { AssessmentView } from "./AssessmentView";
 import { loanHints, monthsBetween } from "../../lib/hints";
 import { productName, systemMessage } from "../../lib/presentation";
 import { CreditRequestEditor, securitySubmitHint } from "./CreditRequest";
+import { FormGuidance, FormGuidanceScope, type FormStep } from "../../assistant/formGuidance";
 import { CreditTermsView, SecuritiesView } from "./CreditTerms";
 import { ApplicationAssistanceLink } from "./ApplicationAssistanceLink";
 import { BorrowerCollection } from "../partner/Collection";
@@ -46,7 +48,8 @@ function checkApplication(value: ClientApplication, id: string): ClientApplicati
 
 export function ApplicationPage() {
   const { id = "" } = useParams();
-  return <ApplicationDetails key={id} id={id} />;
+  const { user } = useSession();
+  return <FormGuidanceScope key={JSON.stringify([id,getSessionEpoch(),user?.id,user?.role,user?.organization?.id,user?.can_submit])}><ApplicationDetails id={id} /></FormGuidanceScope>;
 }
 
 function ApplicationDetails({ id }: { id: string }) {
@@ -167,7 +170,8 @@ function ApplicationDetails({ id }: { id: string }) {
           <Timeline id={app.id} version={app.version} />
         </>
       )}
-      {!isMock && <HelpPanel applicationId={app.id} audience="client" modes={clientModes} onOpenProfile={() => navigate("/cabinet/company")} />}
+      {!isMock && app.documents.length > 0 && <DocumentAnalysisCard record={app} audience="client" />}
+      {!isMock && <HelpPanel applicationId={app.id} record={app} audience="client" modes={clientModes} onOpenProfile={() => navigate("/cabinet/company")} />}
     </div>
   );
 }
@@ -556,6 +560,29 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
   const [companyInitiallyOpen] = useState(missingCompanyFields);
   const docsReady = plan ? missingSubmitDocs.length === 0 : missingDocs.length === 0;
   const ready = canSubmit && planReady && docsReady && !prefsInvalid && !creditHint;
+  const steps: FormStep[] = [];
+  if (saveState === "error") steps.push({ text: conflict ? "Сверьте свою версию черновика с сохранённой в банке." : "Проверьте ошибку сохранения черновика.", target: "draft-save-status" });
+  if (amountError || form.amount == null) steps.push({ text: amountError ?? "Укажите сумму кредита.", target: "amount" });
+  if (termError || form.term === undefined) steps.push({ text: termError ?? "Выберите срок кредита в месяцах.", target: "term" });
+  if (purposeError || !form.purpose) steps.push({ text: purposeError ?? "Выберите цель кредита.", target: "draft-purpose" });
+  if (descriptionError) steps.push({ text: descriptionError, target: "purpose-description" });
+  if (creditHint) steps.push({ text: creditHint, target: "credit-security" });
+  if (missingCompanyFields) {
+    const labels = plan!.items.filter(r => r.field_path?.startsWith("company.") && r.required_at === "SUBMIT" && r.status === "MISSING").map(r => r.label.toLowerCase());
+    steps.push({ text: `Уточните в профиле компании ${labels.join(", ")} и обновите данные черновика.`, target: "draft-company-profile" });
+  }
+  if (app.allowed_actions.includes("UPLOAD_DOCUMENT")) {
+    for (const r of missingSubmitDocs) steps.push({ text: `Приложите документ «${r.label}» для отправки заявки.`, target: `help-target-requirement:${r.id}` });
+    if (!plan) for (const t of missingDocs) steps.push({ text: `Приложите документ «${documentLabel[t]}» для отправки заявки.`, target: `document-${t}` });
+  }
+  if (prefsInvalid) steps.push({ text: "Исправьте отмеченные пожелания к условиям кредита.", target: "help-target-purchase-need" });
+  if (!steps.length) {
+    if (submit.busy) steps.push({ text: "Заявка отправляется. Дождитесь подтверждения банка." });
+    else if (ready) steps.push({ text: "Условия заполнены. Проверьте их и отправьте заявку в банк.", target: "help-target-submit" });
+    else if (user?.can_submit === false) steps.push({ text: "Для отправки заявки обратитесь к уполномоченному сотруднику вашей компании." });
+    else if (!planReady && (saveState === "dirty" || saveState === "saving" || companyUpdate.busy)) steps.push({ text: "Дождитесь сохранения изменений. Список требований обновится.", target: "draft-save-status" });
+    else if (!planReady) steps.push({ text: "Проверьте оставшиеся требования банка для отправки заявки.", target: "requirements" });
+  }
   const onUploaded = (doc: DocumentMetadata) => {
     onChange({ ...latest.current, documents: [...latest.current.documents.filter((d) => d.id !== doc.id && (plan || d.document_type !== doc.document_type)), doc] });
     void refresh().catch(() => undefined);
@@ -585,6 +612,9 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
 
   return (
     <div className="draft panel" id="help-target-application">
+      <FormGuidance steps={app.pending_action || submit.busy ? [{ text: "Дождитесь подтверждения отправки заявки банком." }]
+        : app.allowed_actions.includes("EDIT_DRAFT") ? steps : []}
+        formValues={{ amountKopecks: amountError ? undefined : form.amount ?? undefined, termMonths: termError ? undefined : form.term, purpose: purposeError ? undefined : form.purpose }} />
       <DraftToolbar
         allowAssistance={isMock || !!partnerLink.data}
         canDelete={app.allowed_actions.includes("DELETE_DRAFT")}
@@ -683,7 +713,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
           <CompanySnapshot company={app.company} layout="cards" />
           <div className="draft-company-footer">
             <p className="field-hint">
-              Если вы изменили <Link to="/cabinet/company">профиль компании</Link>, обновите данные в черновике.
+              Если вы изменили <Link id="draft-company-profile" to="/cabinet/company">профиль компании</Link>, обновите данные в черновике.
             </p>
             {app.allowed_actions.includes("EDIT_DRAFT") && (
               <button type="button" className="btn draft-company-refresh" disabled={companyUpdate.busy || submit.busy} onClick={() => void updateCompany()}>
@@ -716,6 +746,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
             {required.map((type) => (
               <DocumentSlot
                 key={type}
+                anchorId={`document-${type}`}
                 applicationId={app.id}
                 type={type}
                 legalForm={app.company.legal_form}
@@ -742,7 +773,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
         {prefsInvalid && <p className="field-hint" role="status">Проверьте пожелания в разделе «Если всю сумму дать не получится».</p>}
         {user?.can_submit === false && <p className="field-hint">Заявку может отправить только уполномоченный сотрудник.</p>}
         <ErrorNote error={submit.error} />
-        <button type="button" className="btn btn-primary" disabled={!ready || submit.busy} onClick={() => void send()}>
+        <button type="button" id="help-target-submit" className="btn btn-primary" disabled={!ready || submit.busy} onClick={() => void send()}>
           {submit.busy ? "Отправляем…" : "Отправить заявку"}
         </button>
       </div>
@@ -795,7 +826,7 @@ function DraftToolbar({ allowAssistance, canDelete, saveState, savedAt, saveErro
   }
 
   return (
-    <div className="draft-toolbar">
+    <div className="draft-toolbar" id="draft-save-status">
       <div className="draft-toolbar-row">
         <p className={`autosave autosave-${saveState}`} role="status" aria-live="polite">
           {status}
@@ -971,6 +1002,7 @@ function InfoResponse({ app, product, onChange, reload }: Pick<StepProps, "app" 
   const [profileError, setProfileError] = useState<unknown>(null);
   const assessmentInput = useAssessmentInput(app.id, needsFinancials);
   const [financialsDirty, setFinancialsDirty] = useState(false);
+  const [financialPreview, setFinancialPreview] = useState<Financials | string>();
   const [preferencesDirty, setPreferencesDirty] = useState(false);
   const financials = assessmentInput.envelope?.assessment_input.financials;
   const financialsReady = !financialsDirty && financialReplyReady(financials, historyPeriods(new Date()));
@@ -988,7 +1020,7 @@ function InfoResponse({ app, product, onChange, reload }: Pick<StepProps, "app" 
     if (needsProfile) void fetchProfile();
   }, [fetchProfile, needsProfile]);
   const profileReply = currentProfile && needsProfile ? mergeRequestedProfile(app.company, currentProfile, profileFields) : undefined;
-  const attachedFor = (r: Requirement) => app.documents.filter((d) => d.requirement_id === r.id || r.document_ids.includes(d.id));
+  const attachedFor = (r: Requirement) => replyDocuments(r, app.documents);
 
   const purposes = product ? purposeOrder.filter((purpose) => product.purpose_tags.includes(purpose)) : purposeOrder;
   const fieldErrors = Object.fromEntries(requestedFields.map((field) => {
@@ -1019,6 +1051,25 @@ function InfoResponse({ app, product, onChange, reload }: Pick<StepProps, "app" 
     !preferencesDirty && (!needsProfile || (profileReply && !profileReply.missing.length)) &&
     (!needsFinancials || (!!financials && !financialsDirty && questions.every(path => hasFinancialAnswer(financials, path)))) &&
     !unsupported.length;
+
+  const steps: FormStep[] = invalidFields.map(f => ({ text: `${infoFieldLabel[f]}. ${fieldErrors[f]}`, target: `info-${f}` }));
+  if (descriptionError) steps.push({ text: descriptionError, target: "info-purpose-description" });
+  if (needsProfile && (!profileReply || profileReply.missing.length)) steps.push({ text: "Дополните запрошенные сведения о компании в профиле.", target: "info-company-profile" });
+  if (needsFinancials) {
+    const preview = financialsDirty && typeof financialPreview === "object" ? financialPreview : financials;
+    const missing = otherFields.filter(r => r.id.startsWith("assessment_input:") && (!preview || !hasFinancialAnswer(preview, r.id.slice("assessment_input:".length))));
+    if (!assessmentInput.envelope) steps.push({ text: assessmentInput.error ? "Повторите загрузку финансовых сведений." : "Дождитесь загрузки финансовых сведений.", target: "info-financials" });
+    else if (financialsDirty && typeof financialPreview === "string") steps.push({ text: financialPreview, target: "info-financials" });
+    else if (missing.length) steps.push(...missing.map(r => ({ text: `Заполните показатель «${r.label}» для ответа банку.`, target: `financial-field:${r.id.slice("assessment_input:".length)}` })));
+    else if (financialsDirty) steps.push({ text: "Сохраните изменения финансовых сведений для ответа банку.", target: "financial-save" });
+    else if (!financials) steps.push({ text: "Укажите известные финансовые сведения и сохраните их для ответа банку.", target: "financial-open" });
+  }
+  if (creditHint) steps.push({ text: creditHint, target: "credit-security" });
+  for (const r of docRequirements.filter(r => !attachedFor(r).length)) steps.push({ text: `Приложите запрошенный документ «${r.label}».`, target: `help-target-requirement:${r.id}` });
+  if (!v2) for (const t of request.required_document_types.filter(t => !documents.some(d => d.document_type === t))) steps.push({ text: `Приложите документ «${documentLabel[t]}».`, target: `document-${t}` });
+  if (preferencesDirty) steps.push({ text: "Проверьте и сохраните изменения пожеланий к кредиту.", target: "info-preferences" });
+  if (unsupported.length) steps.push({ text: `Уточните у банка способ передачи сведений «${unsupported.map(r => r.label).join(", ")}».` });
+  if (!steps.length && canSend) steps.push(send.busy ? { text: "Ответ отправляется. Дождитесь подтверждения банка." } : { text: "Проверьте подготовленные сведения и отправьте ответ банку.", target: "info-submit" });
 
   async function submit() {
     if (!canSend || send.busy) return;
@@ -1059,6 +1110,12 @@ function InfoResponse({ app, product, onChange, reload }: Pick<StepProps, "app" 
 
   return (
     <div className="info-request" id="requirements" tabIndex={-1}>
+      <FormGuidance steps={send.busy ? [{ text: "Ответ отправляется. Дождитесь подтверждения банка." }] : steps}
+        formValues={{
+          ...(requestedFields.includes("APPLICATION_AMOUNT") && { amountKopecks: !fieldErrors.APPLICATION_AMOUNT && typeof values.APPLICATION_AMOUNT === "number" ? values.APPLICATION_AMOUNT : undefined }),
+          ...(requestedFields.includes("APPLICATION_TERM_MONTHS") && { termMonths: !fieldErrors.APPLICATION_TERM_MONTHS && typeof values.APPLICATION_TERM_MONTHS === "number" ? values.APPLICATION_TERM_MONTHS : undefined }),
+          ...(asksPurpose && { purpose: !fieldErrors.APPLICATION_PURPOSE && typeof values.APPLICATION_PURPOSE === "string" ? values.APPLICATION_PURPOSE : undefined }),
+        }} />
       <blockquote>{request.message}</blockquote>
       <p className="field-hint">Запрос от {dateTime(request.created_at)}</p>
       <div className="form-grid">
@@ -1095,21 +1152,21 @@ function InfoResponse({ app, product, onChange, reload }: Pick<StepProps, "app" 
       {needsProfile && (
         <div className="note note-attention">
           <p>{profileReply && !profileReply.missing.length ? "Ответ будет включать запрошенные сведения из профиля компании." : "Банк просит уточнить сведения о компании. Заполните их в профиле и вернитесь к ответу."}{" "}
-            <Link to="/cabinet/company">Открыть сведения о бизнесе</Link></p>
+            <Link id="info-company-profile" to="/cabinet/company">Открыть сведения о бизнесе</Link></p>
           <ErrorNote error={profileError} onRetry={fetchProfile} />
         </div>
       )}
       {!isMock && <PreferencesEditor id={app.id} amount={app.form?.amount?.amount_kopecks} onSaved={reload} onDirty={setPreferencesDirty} />}
-      {needsFinancials && <>
+      {needsFinancials && <div id="info-financials">
         <ErrorNote error={assessmentInput.error} onRetry={assessmentInput.retry} />
         {assessmentInput.envelope ? <FinancialEditor id={app.id} questions={legacyFinancials ? undefined : questions} legalForm={app.company.legal_form} value={financials}
-          onDirty={setFinancialsDirty} onReload={assessmentInput.retry} onSave={async (value, previous) => {
+          onDirty={setFinancialsDirty} onPreview={setFinancialPreview} onReload={assessmentInput.retry} onSave={async (value, previous) => {
             const saved = await saveFinancialInput(app.id, previous, value);
             assessmentInput.setEnvelope(saved);
             await reload();
           }} /> : !assessmentInput.error && <Loading label="Загружаем финансовые сведения…" />}
         {legacyFinancials && assessmentInput.envelope && !financialsReady && <p className="field-hint" role="status">Для полного расчёта банку нужны резерв, доля крупнейшего клиента, показатели за каждый из 12 месяцев и график действующих долгов. Можно сохранить известные значения.</p>}
-      </>}
+      </div>}
       {unsupported.length > 0 && (
         <p className="note note-attention">Уточните у банка, как передать сведения: {unsupported.map((r) => r.label.toLowerCase()).join(", ")}.</p>
       )}
@@ -1136,6 +1193,7 @@ function InfoResponse({ app, product, onChange, reload }: Pick<StepProps, "app" 
               requirement={r}
               legalForm={app.company.legal_form}
               documents={app.documents}
+              responseDocuments={attachedFor(r)}
               enabled
               onUploaded={(doc) => {
                 onChange({ ...app, documents: [...app.documents.filter((existing) => existing.id !== doc.id), doc] });
@@ -1146,6 +1204,7 @@ function InfoResponse({ app, product, onChange, reload }: Pick<StepProps, "app" 
         : request.required_document_types.map((type) => (
             <DocumentSlot
               key={type}
+              anchorId={`document-${type}`}
               applicationId={app.id}
               type={type}
               legalForm={app.company.legal_form}
@@ -1161,7 +1220,7 @@ function InfoResponse({ app, product, onChange, reload }: Pick<StepProps, "app" 
       {invalidFields.length > 0 && <p className="field-hint" role="status">Проверьте поля: {invalidFields.map((field) => infoFieldLabel[field]).join(", ")}.</p>}
       {missingDocuments.length > 0 && <p className="field-hint" role="status">Не хватает документов: {missingDocuments.join(", ")}.</p>}
       <ErrorNote error={send.error} />
-      <button type="button" className="btn btn-primary" disabled={!canSend || send.busy} onClick={() => void submit()}>
+      <button type="button" id="info-submit" className="btn btn-primary" disabled={!canSend || send.busy} onClick={() => void submit()}>
         {send.busy ? "Отправляем…" : "Отправить ответ банку"}
       </button>
     </div>
@@ -1265,7 +1324,7 @@ function OfferView({ app, offer, reload }: { app: ClientApplication; offer: Offe
         </div>
       )}
       {canSign && (
-        <div className="sign">
+        <div className="sign" id="help-target-signature">
           <h3>Подписание договора</h3>
           <p>
             {offer.credit_terms?.financing_mode === "NON_REVOLVING_LINE"
@@ -1345,7 +1404,7 @@ function Summary({ app }: { app: ClientApplication }) {
           ["Цель", app.form?.purpose ? purposeLabel[app.form.purpose] : "—"],
           ["На что потратить", app.form?.purpose_description || app.purpose_description || "—"],
           ...(app.form?.credit_request ? [["Запрошенный режим финансирования", app.form.credit_request.financing_mode === "SINGLE" ? "Разовый кредит" : "Невозобновляемая кредитная линия"]] as [string, string][] : []),
-          ["Документы", app.documents.length ? <ul>{app.documents.map(d => <li key={d.id}><DownloadDocument applicationId={app.id} document={d} /></li>)}</ul> : "нет"],
+          ["Документы", app.documents.length ? <ul>{app.documents.map(d => <li key={d.id} id={`help-target-document:${d.id}`}><DownloadDocument applicationId={app.id} document={d} /></li>)}</ul> : "нет"],
           ["Создана", dateTime(app.created_at)],
         ]}
       />

@@ -149,15 +149,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 	if cfg.AssistantTarget != "" {
 		assistant, err = assistantclient.Dial(cfg.AssistantTarget, cfg.AssistantTimeout)
 		if err != nil {
-			consumer.Close()
-			if client != nil {
-				_ = client.Close()
-			}
-			if bureau != nil {
-				_ = bureau.Close()
-			}
-			db.Close()
-			return nil, fmt.Errorf("create assistant dependency: %w", err)
+			logger.Warn("Assistant transport unavailable, using bank templates")
 		}
 	}
 	publisher, err := outboxworker.NewKafkaPublisher(brokerAddresses, logger)
