@@ -16,6 +16,7 @@ test("security edits respect identifier and Unicode limits before an autosave", 
     if (pathname.endsWith("/me")) response = { id: "test", full_name: "Test", email: "test@example.test", role: "CLIENT", can_submit: true };
     if (pathname.endsWith("/products")) response = { items: [{ ...product, id: "product", min_amount: money, max_amount: money, purpose_tags: ["WORKING_CAPITAL"], required_document_types: [], security_kinds: ["GUARANTEE"] }] };
     if (pathname.endsWith("/assessment-input")) response = { assessment_input: {} };
+    if (pathname === path + "/partner-collection") response = { items: [] };
     if (pathname === path) {
       if (route.request().method() === "PATCH") {
         if (route.request().postDataJSON().credit_request) saves++;

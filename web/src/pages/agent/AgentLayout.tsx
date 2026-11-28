@@ -13,7 +13,7 @@ function DemoAgentLayout() {
 }
 
 function WalletLink() {
-  return <Link className="btn btn-secondary btn-sm" to="/agent/wallet">Кошелёк · ₽</Link>;
+  return <Link className="btn btn-secondary btn-sm agent-wallet-link" to="/agent/wallet">Кошелёк · ₽</Link>;
 }
 
 export function AgentLayout() {

@@ -38,12 +38,15 @@ test.describe("сценарий трёх ролей: сопровождение"
     await page.getByRole("button", { name: "Выйти" }).click();
     await expect(page).toHaveURL(/\/login/);
     await loginAs(page, DEMO.agent);
-    await page.getByRole("region", { name: "Входящие назначения" }).getByRole("link", { name: DEMO.client }).click();
+    const incoming = page.getByRole("region", { name: "Входящие назначения" });
+    await expect(incoming.getByRole("link", { name: DEMO.client })).toHaveCount(0);
+    await incoming.getByRole("link", { name: "Запрос на сопровождение", exact: true }).click();
     await page.getByRole("button", { name: "Принять назначение" }).click();
 
     // Доступ открывается не сразу — кабинет опрашивает статус.
     const fitting = page.getByRole("checkbox").filter({ hasNotText: "не финансирует" }).last();
     await expect(fitting).toBeVisible({ timeout: 40_000 });
+    await expect(page.getByRole("heading", { level: 1, name: /Северная пекарня/ })).toBeVisible();
     await fitting.check();
     await page.locator("#agent-rec-reason").fill("Подходит по сумме, сроку и цели, ставка ниже.");
     await page.getByRole("button", { name: "Передать рекомендацию клиенту" }).click();

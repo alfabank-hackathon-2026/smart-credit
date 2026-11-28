@@ -575,7 +575,7 @@ test("requests accept replacements for attached documents, repeatable fields and
   expect(JSON.parse(legacy.commands[0].body!).info_request).toEqual({ message: "Приложите документ по залогу.", required_fields: [], required_document_types: ["COLLATERAL_DOCUMENT"] });
 });
 
-test("the queue loads subsequent overview pages and filters by an employee UUID", async ({ page }) => {
+test("the queue loads subsequent overview pages and filters by assignee", async ({ page }) => {
   await dossier(page);
   const queries: URLSearchParams[] = [];
   await page.route(url => url.pathname === "/api/backoffice/applications", route => {
@@ -590,10 +590,8 @@ test("the queue loads subsequent overview pages and filters by an employee UUID"
   await page.getByText("Сводка очереди", { exact: true }).click();
   await page.getByRole("button", { name: "Загрузить ещё дела в сводку" }).click();
   await expect(page.getByText("Все дела по этапам: 2")).toBeVisible();
-  await page.getByRole("combobox", { name: "Исполнитель" }).selectOption("custom");
-  await page.getByRole("textbox", { name: "ID аналитика", exact: true }).fill(employee);
-  await page.getByRole("button", { name: "Применить" }).click();
-  await expect.poll(() => queries.some(query => query.get("assignee") === employee)).toBeTruthy();
+  await page.getByRole("combobox", { name: "Исполнитель" }).selectOption("me");
+  await expect.poll(() => queries.some(query => query.get("assignee") === "me")).toBeTruthy();
 });
 
 test('analyst reviews the attached document and edits the suggested request before explicitly sending', async ({ page }) => {

@@ -2250,7 +2250,7 @@ main .score-categories > summary::after {
 
 .factors {
   display: grid;
-  gap: 8px;
+  gap: 14px;
   border-top: 1px solid var(--line);
   padding-top: 14px;
   font-size: 0.9rem;
@@ -2258,9 +2258,27 @@ main .score-categories > summary::after {
 
 .factor {
   display: grid;
-  grid-template-columns: 200px 1fr 48px;
-  gap: 12px;
+  grid-template-columns: minmax(0, 260px) minmax(120px, 1fr) 52px;
+  gap: 16px;
   align-items: center;
+}
+
+.factor-label {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.factor-name {
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+.factor-label .field-hint {
+  display: block;
+  font-size: 0.8rem;
+  line-height: 1.35;
 }
 
 .factor-bar {
@@ -2297,6 +2315,7 @@ main .score-categories > summary::after {
 
 .factor .num {
   text-align: right;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
@@ -2455,6 +2474,29 @@ main .score-categories > summary::after {
     font-size: 0.92rem;
   }
 
+  .app-agent .brand {
+    grid-area: 1 / 1;
+    overflow-wrap: anywhere;
+  }
+
+  .app-agent .whoami {
+    display: contents;
+  }
+
+  .app-agent .agent-wallet-link {
+    grid-area: 1 / 2;
+    justify-self: end;
+  }
+
+  .app-agent .nav {
+    grid-area: 2 / 1;
+  }
+
+  .app-agent .whoami > .btn-quiet {
+    grid-area: 2 / 2;
+    justify-self: end;
+  }
+
   .product-summary {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(96px, 36%);
@@ -2549,7 +2591,12 @@ main .score-categories > summary::after {
   }
 
   .factor {
-    grid-template-columns: 1fr 1fr 40px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 12px;
+  }
+
+  .factor-bar {
+    grid-column: 1 / -1;
   }
 
   .doc-slot {
@@ -2559,31 +2606,6 @@ main .score-categories > summary::after {
 
   .page-head {
     flex-wrap: wrap;
-  }
-}
-
-@media (max-width: 720px) {
-  .app-agent .brand {
-    grid-area: 1 / 1;
-    overflow-wrap: anywhere;
-  }
-
-  .app-agent .whoami {
-    display: contents;
-  }
-
-  .app-agent .whoami > a {
-    grid-area: 1 / 2;
-    justify-self: end;
-  }
-
-  .app-agent .nav {
-    grid-area: 2 / 1;
-  }
-
-  .app-agent .whoami > .btn-quiet {
-    grid-area: 2 / 2;
-    justify-self: end;
   }
 }
 
