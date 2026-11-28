@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/partnerevents"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/client/clientservice"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/config"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/consumer/clientassistance"
@@ -26,6 +28,7 @@ import (
 	idempotencyrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/idempotency"
 	outboxrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/outbox"
 	processedrepository "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/processed"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/settlement"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/usecase/assignment/activate"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/usecase/assignment/dispatch"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/usecase/assignment/expire"
@@ -39,6 +42,7 @@ import (
 )
 
 type Container struct {
+	PartnerEvents    *partnerevents.Relay
 	DB               *pgxpool.Pool
 	ClientAssistance *clientassistance.Consumer
 	HTTPHandler      http.Handler
@@ -86,9 +90,30 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 		return nil, err
 	}
 
+	settlements := settlement.New(db)
+	if cfg.SettlementDemoNow != "" {
+		demoNow, err := time.Parse(time.RFC3339, cfg.SettlementDemoNow)
+		if err != nil {
+			publisher.Close()
+			consumer.Close()
+			db.Close()
+			return nil, err
+		}
+		settlements.Now = func() time.Time { return demoNow }
+	}
+	partnerRelay, err := partnerevents.New(db, brokers, cfg.KafkaConsumerGroup+"-settlements", []string{"partner.settlements.bank", "partner.origination.client"}, settlements.Apply)
+	if err != nil {
+		publisher.Close()
+		consumer.Close()
+		db.Close()
+		return nil, err
+	}
+	handler := httpapi.New(db, consumer, cfg.ReadinessTimeout, jwt.New(cfg.JWT), read.New(assignments, access, cfg.ClientAccess.ReadTimeout), respond.New(transactions, requests, assignments, idempotencyrepository.New(db), events), coins.New(db), workflowhandler.New(read.New(assignments, access, cfg.ClientAccess.ReadTimeout), access))
+	handler = settlement.NewHandler(settlements, jwt.New(cfg.JWT)).Wrap(handler)
 	return &Container{
-		DB:       db,
-		Dispatch: dispatchworker.New(dispatcher, cfg.Dispatch.PollInterval, cfg.Dispatch.OperationTimeout),
+		PartnerEvents: partnerRelay,
+		DB:            db,
+		Dispatch:      dispatchworker.New(dispatcher, cfg.Dispatch.PollInterval, cfg.Dispatch.OperationTimeout),
 		Expiration: expirationworker.New(
 			expire.New(transactions, requests, assignments, events),
 			cfg.Expiration.PollInterval,
@@ -102,20 +127,12 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 		Outbox:           outboxworker.New(events, publisher, cfg.Outbox),
 		publisher:        publisher,
 		ClientAssistance: consumer,
-		HTTPHandler: httpapi.New(
-			db,
-			consumer,
-			cfg.ReadinessTimeout,
-			jwt.New(cfg.JWT),
-			read.New(assignments, access, cfg.ClientAccess.ReadTimeout),
-			respond.New(transactions, requests, assignments, idempotencyrepository.New(db), events),
-			coins.New(db),
-			workflowhandler.New(read.New(assignments, access, cfg.ClientAccess.ReadTimeout), access),
-		),
+		HTTPHandler:      handler,
 	}, nil
 }
 
 func (c *Container) Close() {
+	c.PartnerEvents.Close()
 	c.publisher.Close()
 	c.ClientAssistance.Close()
 	c.DB.Close()

@@ -21,7 +21,7 @@ const agentNav = [{ to: "/agent", label: "Сопровождения", end: true
 const workspaces = {
   CLIENT: { className: "app-client", nav: clientNav, subtitle: "для бизнеса" },
   ANALYST: { className: "app-bank", nav: bankNav, subtitle: "рабочее место аналитика", roleLabel: "Кредитный аналитик" },
-  ADMIN: { className: "app-bank", nav: bankNav, subtitle: "рабочее место аналитика", roleLabel: "Администратор" },
+  ADMIN: { className: "app-bank", nav: [...bankNav, { to: "/bank/partner-settlements", label: "Расчёты с партнёрами" }], subtitle: "рабочее место аналитика", roleLabel: "Администратор" },
   AGENT: { className: "app-bank app-agent", nav: agentNav, subtitle: "кабинет агента", roleLabel: "Агент" },
 };
 

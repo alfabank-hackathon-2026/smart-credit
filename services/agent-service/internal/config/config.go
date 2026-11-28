@@ -13,6 +13,7 @@ import (
 )
 
 type Config struct {
+	SettlementDemoNow  string `env:"AGENT_SETTLEMENT_DEMO_NOW"`
 	HTTP               HTTPConfig
 	JWT                JWTConfig
 	Database           DatabaseConfig
@@ -144,6 +145,11 @@ func Load() (Config, error) {
 		}
 	}
 
+	if cfg.SettlementDemoNow != "" {
+		if _, err := time.Parse(time.RFC3339, cfg.SettlementDemoNow); err != nil {
+			return Config{}, errors.New("AGENT_SETTLEMENT_DEMO_NOW must be RFC3339")
+		}
+	}
 	return cfg, nil
 }
 

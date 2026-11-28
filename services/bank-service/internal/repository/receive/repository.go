@@ -13,6 +13,7 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/events/publicstate"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/settlement"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/receive"
 )
 
@@ -133,6 +134,10 @@ func (r *Repository) Apply(ctx context.Context, input receive.Input) (bool, erro
 		input.AggregateVersion, input.RequirementsReferenceDate, string(input.AssessmentInputJSON), traceparent, tracestate)
 	if err != nil {
 		return false, fmt.Errorf("create case: %w", err)
+	}
+
+	if err = settlement.Capture(ctx, q, input.PartnerAttribution, input.CompanyINN); err != nil {
+		return false, err
 	}
 
 	if input.FinancingMode != "" {

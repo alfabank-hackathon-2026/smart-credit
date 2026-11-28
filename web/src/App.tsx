@@ -22,6 +22,11 @@ const AgentPage = isMock ? lazy(() => import("./pages/agent/Agent").then((m) => 
 const AgentCasePage = isMock ? lazy(() => import("./pages/agent/Agent").then((m) => ({ default: m.AgentCasePage }))) : null;
 const LiveWorkspace = lazy(() => import("./pages/client/AssistanceWorkspace").then((m) => ({ default: m.AgentWorkspacePage })));
 const LiveAssignments = lazy(() => import("./pages/agent/LiveAssignments").then((m) => ({ default: m.LiveAssignments })));
+const PartnerWallet = lazy(() => import("./pages/agent/PartnerWallet").then((m) => ({ default: m.PartnerWalletPage })));
+const CaseCommission = lazy(() => import("./pages/agent/PartnerWallet").then((m) => ({ default: m.CaseCommissionPage })));
+const HistoricalCoins = lazy(() => import("./pages/agent/HistoricalCoins").then((m) => ({ default: m.HistoricalCoinsPage })));
+const PartnerStatement = lazy(() => import("./pages/settlements/StatementPage").then((m) => ({ default: m.PartnerStatementPage })));
+const BankPartnerSettlements = lazy(() => import("./pages/bank/PartnerSettlements").then((m) => ({ default: m.BankPartnerSettlementsPage })));
 
 function RequireRole({ roles, children }: { roles: CurrentUser["role"][]; children: ReactNode }) {
   const { user, loading } = useSession();
@@ -81,9 +86,17 @@ export function App() {
         <Route path="/bank/cases/:id" element={<CasePage />} />
       </Route>
       <Route element={<RequireRole roles={["AGENT"]}><AgentLayout /></RequireRole>}>
+        <Route path="/agent/wallet" element={<PartnerWallet />} />
+        <Route path="/agent/wallet/cases/:id" element={<CaseCommission />} />
+        <Route path="/agent/wallet/statements/:id" element={<PartnerStatement />} />
+        <Route path="/agent/coins" element={<HistoricalCoins />} />
         <Route path="/agent/assignments/:id/workspace" element={<LiveWorkspace />} />
         <Route path="/agent" element={AgentPage ? <AgentPage /> : <LiveAssignments />} />
         {AgentCasePage && <Route path="/agent/:id" element={<AgentCasePage />} />}
+      </Route>
+      <Route element={<RequireRole roles={["ADMIN"]}><Layout /></RequireRole>}>
+        <Route path="/bank/partner-settlements" element={<BankPartnerSettlements />} />
+        <Route path="/bank/partner-settlements/statements/:id" element={<PartnerStatement bank />} />
       </Route>
       <Route path="*" element={<Home />} />
     </Routes>

@@ -10,6 +10,8 @@ import type { paths as AgentAssignmentPaths } from "./generated/agent";
 import type { paths as BankCreditPaths } from "./generated/bank-credit";
 import type { paths as ClientCreditPaths } from "./generated/client-credit";
 import type { paths as WorkflowPaths } from "./generated/assistance-workflow";
+import type { paths as PartnerSettlementPaths } from "./generated/partner-settlements";
+import type { paths as PartnerOriginationPaths } from "./generated/agent-origination";
 import type { AccessToken } from "./types";
 
 const MOCK = import.meta.env.VITE_API_MOCK === "true";
@@ -82,5 +84,7 @@ export const clientAssistanceApi = createClient<ClientAssistancePaths>(options);
 export const bankApi = createClient<BankPaths>(options);
 export const assessmentApi = createClient<AssessmentPaths>(options);
 export const agentAssignmentApi = createClient<AgentAssignmentPaths>(options);
+export const partnerSettlementApi = createClient<PartnerSettlementPaths>(options);
+export const partnerOriginationApi = createClient<PartnerOriginationPaths>(options);
 
 export const isMock = MOCK;
