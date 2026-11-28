@@ -123,7 +123,11 @@ export async function createDraft(product: Product, prefill: Prefill, key: strin
   const patch: ApplicationFormPatch = {};
   if (prefill.amount) patch.amount = rub(prefill.amount);
   if (prefill.term) patch.term_months = prefill.term;
-  const purpose = prefill.purpose && product.purpose_tags.includes(prefill.purpose) ? prefill.purpose : undefined;
+  const purpose = prefill.purpose && product.purpose_tags.includes(prefill.purpose)
+    ? prefill.purpose
+    : product.purpose_tags.length === 1
+      ? product.purpose_tags[0]
+      : undefined;
   if (purpose) patch.purpose = purpose;
   if (!Object.keys(patch).length) return draft;
   const values = { amount: prefill.amount, term: prefill.term, purpose };

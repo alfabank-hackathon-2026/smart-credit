@@ -239,7 +239,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
   const [form, setForm] = useState<FormState>(() => ({
     amount: recovered.pendingPrefill?.amount?.amount_kopecks ?? app.form?.amount?.amount_kopecks ?? app.draft_fields?.amount?.amount_kopecks ?? (matchingRecovery ? recovered.amount : undefined),
     term: recovered.pendingPrefill?.term_months ?? app.form?.term_months ?? app.draft_fields?.term_months ?? (matchingRecovery ? recovered.term : undefined),
-    purpose: recovered.pendingPrefill?.purpose ?? app.form?.purpose ?? app.draft_fields?.purpose ?? (matchingRecovery ? recovered.purpose : undefined) ?? (product?.purpose_tags.length === 1 ? product.purpose_tags[0] : undefined),
+    purpose: recovered.pendingPrefill?.purpose ?? app.form?.purpose ?? app.draft_fields?.purpose ?? (matchingRecovery ? recovered.purpose : undefined),
     description: recovered.pendingPrefill?.purpose_description ?? app.form?.purpose_description ?? app.draft_fields?.purpose_description ?? app.purpose_description ?? (matchingRecovery ? recovered.description : undefined),
   }));
   const [amountIssue, setAmountIssue] = useState<MoneyInputIssue>();
@@ -433,9 +433,10 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
     if ((queue.current || prefsQueue.current) && !conflictRef.current) timer.current = window.setTimeout(() => void flush(), 700);
   }, [flush, persist, startDirty]);
 
+  const canEditDraft = app.allowed_actions.includes("EDIT_DRAFT");
   useEffect(() => {
-    if (form.purpose === undefined && product?.purpose_tags.length === 1) update({ purpose: product.purpose_tags[0] }, { purpose: product.purpose_tags[0] });
-  }, [form.purpose, product, update]);
+    if (canEditDraft && form.purpose === undefined && product?.purpose_tags.length === 1) update({ purpose: product.purpose_tags[0] }, { purpose: product.purpose_tags[0] });
+  }, [canEditDraft, form.purpose, product, update]);
 
   function discardConflict() {
     if (!window.confirm("Отбросить локальные изменения и загрузить серверную версию?")) return;
@@ -510,6 +511,31 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
 
   async function send() {
     const result = await submit.run(async () => {
+      const current = formRef.current;
+      const savedForm = latest.current.form;
+      const savedDraft = latest.current.draft_fields;
+      const missingPatch: ApplicationFormPatch = {};
+      const savedAmount = savedForm?.amount?.amount_kopecks ?? savedDraft?.amount?.amount_kopecks;
+      const savedTerm = savedForm?.term_months ?? savedDraft?.term_months;
+      const savedPurpose = savedForm?.purpose ?? savedDraft?.purpose;
+      const savedDescription = savedForm?.purpose_description ?? savedDraft?.purpose_description ?? latest.current.purpose_description;
+      if (current.amount != null && current.amount > 0 && current.amount !== savedAmount && queue.current?.amount === undefined && sendingPatch.current?.amount === undefined) {
+        missingPatch.amount = rub(current.amount);
+      }
+      if (current.term !== undefined && current.term !== savedTerm && queue.current?.term_months === undefined && sendingPatch.current?.term_months === undefined) {
+        missingPatch.term_months = current.term;
+      }
+      if (current.purpose !== undefined && current.purpose !== savedPurpose && queue.current?.purpose === undefined && sendingPatch.current?.purpose === undefined) {
+        missingPatch.purpose = current.purpose;
+      }
+      if (current.description !== undefined && current.description !== savedDescription && queue.current?.purpose_description === undefined && sendingPatch.current?.purpose_description === undefined) {
+        missingPatch.purpose_description = current.description;
+      }
+      if (Object.keys(missingPatch).length > 0) {
+        startDirty();
+        queue.current = { ...missingPatch, ...queue.current };
+        persist();
+      }
       if (!(await flush())) throw new ApiError(0, "Черновик не сохранился. Нажмите «Повторить» рядом с полями и отправьте снова.");
       return submitIntent.send((key) =>
         call(clientApi.POST("/client/applications/{application_id}/submit", { params: { path: { application_id: latest.current.id }, header: { "Idempotency-Key": key } } })),

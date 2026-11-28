@@ -98,7 +98,11 @@ func (r *Repository) Get(ctx context.Context, orgID, applicationID uuid.UUID) (m
 	}
 	application.ProductSnapshot = product.forVersion(application.ProductID, application.ProductVersion)
 	if application.Status == statusDraft {
-		application.RequirementsPlan, err = buildPlan(application.Company, product, application.Form, application.Documents, application.RequirementsReferenceDate)
+		planForm := application.Form
+		if planForm == nil {
+			planForm = draftPlanForm(amount, termMonths, purpose, application.PurposeDescription, creditRequest)
+		}
+		application.RequirementsPlan, err = buildPlan(application.Company, product, planForm, application.Documents, application.RequirementsReferenceDate)
 		if err != nil {
 			return model.Application{}, err
 		}
