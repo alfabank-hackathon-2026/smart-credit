@@ -15,7 +15,9 @@ test("the compact header follows its visual tab order and links directly to help
   const last = await lastLink.boundingBox();
   const end = await logout.boundingBox();
   expect(end!.y + end!.height).toBeGreaterThanOrEqual(last!.y + last!.height / 2);
-  await expect(nav.getByRole("link", { name: "Мои кредиты" })).toHaveCount(0);
+  const loans = nav.getByRole("link", { name: "Мои кредиты", exact: true });
+  await expect(loans).toBeVisible();
+  await expect(loans).toHaveAttribute("href", "/cabinet/loans");
   await page.getByRole("region", { name: "Параметры кредита" }).getByRole("link", { name: "Помогите подобрать кредит" }).click();
   await expect(page).toHaveURL(/\/cabinet\/assistance/);
 });
@@ -23,6 +25,7 @@ test("the compact header follows its visual tab order and links directly to help
 test("queue metrics leave filters in place and each case fits the mobile viewport", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 900 });
   await loginAs(page, DEMO.analyst);
+  await expect(page.getByText("Новых папок нет.", { exact: true })).toBeVisible();
   const status = page.getByRole("combobox", { name: /Статус/ });
   const summary = page.locator("summary").filter({ hasText: "Сводка очереди" });
   const before = await status.boundingBox();
