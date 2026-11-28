@@ -22,10 +22,6 @@ const LoansPage = lazy(() => import("./pages/client/Loans").then((m) => ({ defau
 const LoanPage = lazy(() => import("./pages/client/Loans").then((m) => ({ default: m.LoanPage })));
 const CompanyPage = lazy(() => import("./pages/client/Company").then((m) => ({ default: m.CompanyPage })));
 const ClientAssistancePage = lazy(() => import("./pages/client/ClientAssistance").then((m) => ({ default: m.ClientAssistancePage })));
-const AgentPage = isMock ? lazy(() => import("./pages/agent/Agent").then((m) => ({ default: m.AgentPage }))) : null;
-const AgentCasePage = isMock ? lazy(() => import("./pages/agent/Agent").then((m) => ({ default: m.AgentCasePage }))) : null;
-const LiveWorkspace = lazy(() => import("./pages/client/AssistanceWorkspace").then((m) => ({ default: m.AgentWorkspacePage })));
-const LiveAssignments = lazy(() => import("./pages/agent/LiveAssignments").then((m) => ({ default: m.LiveAssignments })));
 const PartnerWallet = lazy(() => import("./pages/agent/PartnerWallet").then((m) => ({ default: m.PartnerWalletPage })));
 const CaseCommission = lazy(() => import("./pages/agent/PartnerWallet").then((m) => ({ default: m.CaseCommissionPage })));
 const HistoricalCoins = lazy(() => import("./pages/agent/HistoricalCoins").then((m) => ({ default: m.HistoricalCoinsPage })));
@@ -96,11 +92,11 @@ export function App() {
         <Route path="/agent/wallet/cases/:id" element={<CaseCommission />} />
         <Route path="/agent/wallet/statements/:id" element={<PartnerStatement />} />
         <Route path="/agent/coins" element={<HistoricalCoins />} />
-        {!isMock && <Route path="/agent/portfolio" element={<Portfolio />} />}
+        <Route path="/agent/portfolio" element={isMock
+          ? <><h1>Дела агентства</h1><p>Для работы с делами агентства войдите на стенд с подключённым API.</p></>
+          : <Portfolio />} />
         {!isMock && <Route path="/agent/portfolio/:id" element={<PartnerCasePage />} />}
-        <Route path="/agent/assignments/:id/workspace" element={<LiveWorkspace />} />
-        <Route path="/agent" element={AgentPage ? <AgentPage /> : <LiveAssignments />} />
-        {AgentCasePage && <Route path="/agent/:id" element={<AgentCasePage />} />}
+        <Route path="/agent/*" element={<Navigate to="/agent/portfolio" replace />} />
       </Route>
       <Route element={<RequireRole roles={["ADMIN"]}><Layout /></RequireRole>}>
         <Route path="/bank/partner-settlements" element={<BankPartnerSettlements />} />

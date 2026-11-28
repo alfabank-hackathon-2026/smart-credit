@@ -16,7 +16,7 @@ const bankNav = [
   { to: "/bank", label: "Очередь дел", end: true },
   ...(!isMock ? [{ to: "/bank/loans", label: "Кредиты" }] : []),
 ];
-const agentNav = [{ to: "/agent", label: "Сопровождения", end: true }];
+const agentNav = [{ to: "/agent/portfolio", label: "Дела агентства", end: false }];
 
 const workspaces = {
   CLIENT: { className: "app-client", nav: clientNav, subtitle: "для бизнеса" },
@@ -25,7 +25,7 @@ const workspaces = {
   AGENT: { className: "app-bank app-agent", nav: agentNav, subtitle: "кабинет агента", roleLabel: "Агент" },
 };
 
-export function Layout({ accountAction, outletContext }: { accountAction?: ReactNode; outletContext?: unknown }) {
+export function Layout({ accountAction }: { accountAction?: ReactNode }) {
   const { user, logout } = useSession();
   const [logoutFailed, setLogoutFailed] = useState(false);
   const main = useRef<HTMLElement>(null);
@@ -83,7 +83,7 @@ export function Layout({ accountAction, outletContext }: { accountAction?: React
       </header>
       <main ref={main} className="page" id="main" tabIndex={-1}>
         <Suspense fallback={<Loading />}>
-          <Outlet context={outletContext} />
+          <Outlet />
         </Suspense>
       </main>
     </div>
