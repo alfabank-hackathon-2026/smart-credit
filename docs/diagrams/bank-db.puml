@@ -33,6 +33,7 @@ entity cases {
   assignee_id : UUID <<external auth_db>>
   * version : BIGINT
   * assessment_generation : BIGINT
+  loan_id : UUID <<FK with id>>
 }
 entity assessments {
   * id : TEXT <<PK>>
@@ -59,6 +60,7 @@ entity offers {
   * case_id : UUID <<FK>>
   * decision_id : UUID <<FK>>
   * status : TEXT
+  credit_terms : JSONB
 }
 
 products ||--o| product_rules : product_id + version
@@ -76,6 +78,7 @@ legend bottom
 scoring_attempts и другие) опущены для читаемости.
 Их состав и FK — в миграциях bank-service.
 Идентификаторы пользователя, организации и клиентской заявки не связаны межбазовыми FK.
+Кредиты / обеспечение / проводки — на loan-db.svg.
 Полный состав колонок — в миграциях bank-service.
 endlegend
 @enduml

@@ -1,0 +1,26 @@
+@startuml
+!include <C4/C4_Context>
+LAYOUT_WITH_LEGEND()
+skinparam backgroundColor white
+UpdateElementStyle("person", $bgColor="#DCEBFF", $fontColor="#172234", $borderColor="#4170A5")
+UpdateElementStyle("system", $bgColor="#EAF2FF", $fontColor="#172234", $borderColor="#4170A5")
+UpdateElementStyle("external_system", $bgColor="#F4F6F8", $fontColor="#172234", $borderColor="#A8B4C2")
+
+title Smart Credit — C4 L1: контекст агентской подсистемы
+
+Person(agent_user, "Агент", "Принимает назначения, готовит рекомендации и документы")
+Person(customer, "Клиент", "Разрешает помощь и подтверждает подготовленные изменения")
+System(agent_system, "Агентская подсистема", "Назначения, слоты, активация доступа, история и монеты")
+System_Ext(auth, "Аутентификация Smart Credit", "Учётки, сессии и access JWT роли AGENT")
+System_Ext(client, "Клиентская подсистема Smart Credit", "Владеет согласием, grants, финансовыми данными и материалами сопровождения")
+
+Rel(agent_user, agent_system, "Работает с назначениями и workspace через web", "HTTPS / HTTP, AGENT JWT")
+Rel(agent_user, auth, "Входит и продлевает сессию через web", "HTTPS / HTTP")
+Rel(customer, client, "Запрашивает помощь, подтверждает пакет, отправляет заявку", "Клиентский кабинет")
+Rel(agent_system, auth, "Проверяет подпись access JWT по JWKS", "HTTP")
+Rel(client, agent_system, "Передаёт согласие, scope, отзыв и подтверждённые этапы", "Kafka: client.assistance.events")
+Rel(agent_system, client, "Публикует состояние назначения", "Kafka: agent.events")
+Rel(agent_system, client, "Активирует grant; проверяет доступ и делегирует workspace", "Internal HTTP; service JWT, для доступа и workspace также AGENT JWT")
+
+SHOW_LEGEND()
+@enduml

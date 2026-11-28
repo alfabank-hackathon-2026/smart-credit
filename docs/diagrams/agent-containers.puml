@@ -1,0 +1,36 @@
+@startuml
+!include <C4/C4_Container>
+LAYOUT_WITH_LEGEND()
+skinparam backgroundColor white
+UpdateBoundaryStyle("system", $bgColor="#F4F6F8", $borderColor="#A8B4C2")
+UpdateElementStyle("person", $bgColor="#DCEBFF", $fontColor="#172234", $borderColor="#4170A5")
+UpdateElementStyle("container", $bgColor="#EAF2FF", $fontColor="#172234", $borderColor="#4170A5")
+UpdateElementStyle("container_db", $bgColor="#E7F5EF", $fontColor="#172234", $borderColor="#18704D")
+
+title Smart Credit — C4 L2: контейнеры агентского контура
+
+Person(agent_user, "Агент", "Назначения и подготовка материалов")
+Container_Ext(web, "web", "React + nginx :3000", "Общий интерфейс Smart Credit, кабинет /agent")
+Container_Ext(auth, "auth", "Go / HTTP", "Сессии AGENT и JWKS; ключ access JWT")
+Container_Ext(client, "client-service", "Go / HTTP + Kafka", "Источник истины для grant; workspace и документы в client_db / S3")
+ContainerQueue_Ext(kafka, "Kafka KRaft", "Kafka", "client.assistance.events / agent.events")
+
+System_Boundary(agent_scope, "Агентский контур Smart Credit") {
+    Container(gateway, "agent-gateway", "nginx :8002", "Проксирует /api/agent, auth и JWKS; internal закрыт")
+    Container(agent, "agent-service", "Go / HTTP :8084 + Kafka", "Один процесс: HTTP API, consumer, dispatch, expiration, activation и outbox workers")
+    ContainerDb(db, "agent_db", "PostgreSQL", "Очередь, слоты, назначения, activation jobs, audit, outbox / inbox, coin ledger")
+}
+
+Rel(agent_user, web, "Работает в кабинете", "HTTPS / HTTP")
+Rel(web, gateway, "/api/agent/*", "HTTP, Bearer AGENT")
+Rel(gateway, agent, "/agent/*", "HTTP, исходный AGENT JWT")
+Rel(gateway, auth, "Auth API и JWKS для прямых клиентов gateway", "HTTP")
+Rel(agent, auth, "Проверяет JWT по JWKS с кешем", "HTTP")
+Rel(agent, db, "Читает и пишет только свою БД", "SQL / pgx")
+Rel(kafka, agent, "Consumer: согласие, scope, grants, milestones", "client.assistance.events")
+Rel(agent, kafka, "Outbox relay: AssignmentPublicStatePublished", "agent.events")
+Rel(agent, client, "Activation worker: идемпотентный activate-grant", "Internal HTTP, service JWT")
+Rel(agent, client, "check-access и workspace; проверка grant на каждом обращении", "Internal HTTP, service JWT + X-Agent-Authorization")
+
+SHOW_LEGEND()
+@enduml

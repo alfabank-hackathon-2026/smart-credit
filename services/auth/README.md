@@ -6,13 +6,13 @@
 
 ![Вертикальный путь авторизации: вход, доступ, обновление и выход](../../docs/diagrams/auth-flow.svg)
 
-[Исходник и сборка схемы](../../docs/diagrams/README.md). Клиент и сотрудник входят через `/auth/login`: успешный вход выдаёт короткий access JWT и HttpOnly refresh-cookie. С access JWT доступны `/auth/me` и защищённые API соответствующей роли; `client-service` и `bank-service` проверяют подпись через JWKS auth. `/auth/refresh` выдаёт новый access JWT по действующей cookie, `/auth/logout` отзывает refresh-сессию. Неверные учётные данные дают одинаковый `401`; отзыв refresh не аннулирует уже выданный access до его `exp`. Подробности TTL и cookie — ниже.
+[Исходник и сборка схемы](../../docs/diagrams/README.md). Клиент, сотрудник банка и агент входят через `/auth/login`: успешный вход выдаёт короткий access JWT и HttpOnly refresh-cookie. С access JWT доступны `/auth/me` и защищённые API соответствующей роли; `client-service`, `bank-service` и `agent-service` проверяют подпись через JWKS auth. Роль `AGENT` не даёт доступа к банковскому API или ко всем заявкам компании; конкретный доступ подтверждается grant клиентского сервиса ([сквозной контракт](../../docs/AGENT_WORKFLOW.md)). `/auth/refresh` выдаёт новый access JWT по действующей cookie, `/auth/logout` отзывает refresh-сессию. Неверные учётные данные дают одинаковый `401`; отзыв refresh не аннулирует уже выданный access до его `exp`. Подробности TTL и cookie — ниже.
 
 ## Данные auth
 
 ![Ключевые таблицы auth_db и реальные связи](../../docs/diagrams/auth-db.svg)
 
-[Исходник PlantUML](../../docs/diagrams/auth-db.puml) · [Миграция](migrations/00001_auth_init.sql).
+[Исходник PlantUML](../../docs/diagrams/auth-db.puml) · [Начальная миграция](migrations/00001_auth_init.sql) · [Роль AGENT](migrations/00002_auth_agent_role.sql).
 
 Отдельная `auth_db` содержит `organizations` (организации клиента), `users` (учётки и роли) и `refresh_tokens` (хеши refresh-сессий). Приватный RSA-ключ хранится в отдельном Docker volume `auth_keys`, публичная часть выдаётся через JWKS. Структура и миграции — в [README схемы](migrations/README.md).
 
@@ -76,7 +76,7 @@ make gateway-up
 `client-up` запускает auth с миграциями и ключом, затем клиент с его БД и Kafka.
 Клиент получает JWKS напрямую по `http://auth:8080/.well-known/jwks.json`;
 issuer и audience совпадают с auth. Swagger: `http://localhost:8000/docs/`.
-Наружные пути — `/api/auth/*`, `/api/.well-known/*`, `/api/client/*`.
+Наружные пути клиентского gateway — `/api/auth/*`, `/api/.well-known/*`, `/api/client/*`. Для `/api/agent/*` используется отдельный agent-gateway и общий web-вход; запуск описан в [README agent-service](../agent-service/README.md).
 Nginx обновляет Docker DNS после пересоздания контейнера, не требуя reload.
 Учётки при миграции не создаются. Для локальной демонстрации доступен отдельный
 `make auth-dev-seed`, описанный ниже.
@@ -122,8 +122,9 @@ curl -i http://localhost:8082/readyz
 curl -i http://localhost:8082/.well-known/jwks.json
 ```
 
-Через существующий gateway доступны `/internal/auth/healthz` и
-`/internal/auth/readyz` на `http://localhost:8000`.
+Через gateway доступна только его собственная проверка `/gateway/healthz`;
+backend health/readiness и `/internal/*` снаружи закрыты (404).
+Для проверки auth используйте прямые адреса `localhost:8082` выше.
 Gateway по умолчанию направляет auth/client в Docker. Для запуска Go-процессов
 на компьютере обращайтесь к их портам напрямую; для refresh-cookie задайте
 `AUTH_REFRESH_COOKIE_PATH=/auth`. Локальный клиент использует
@@ -153,15 +154,28 @@ make auth-dev-seed
 Для проверки создания и повторного запуска в отдельной временной схеме
 `auth_db` выполните `make auth-dev-seed-test`.
 
-Команда создаёт в `auth_db` три организации и пять учёток с фиксированными UUID. Дополнительные клиентские персоны используют тот же `AUTH_DEV_CLIENT_PASSWORD`:
+Команда создаёт девять организаций и девять клиентских учёток из
+[каталога демонстрационных компаний](../../pkg/demodata/companies.json),
+а также аналитика и администратора с фиксированными UUID. Все клиентские
+персоны используют `AUTH_DEV_CLIENT_PASSWORD`.
 
-| Роль | Email | Демо-пароль в `.env` | UUID |
+| Роль | Email | Переменная пароля | UUID |
 |---|---|---|---|
-| ANALYST | `analyst@smart-credit.test` | `analyst` | `aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa` |
-| ADMIN | `admin@smart-credit.test` | `admin` | `bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb` |
-| CLIENT | `client@smart-credit.test` | `client` | `30000000-0000-4000-8000-000000000001` |
-| CLIENT | `ip@smart-credit.test` | `client` | `30000000-0000-4000-8000-000000000002` |
-| CLIENT | `closing@smart-credit.test` | `client` | `30000000-0000-4000-8000-000000000003` |
+| ANALYST | `analyst@smart-credit.test` | `AUTH_DEV_ANALYST_PASSWORD` | `aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa` |
+| ADMIN | `admin@smart-credit.test` | `AUTH_DEV_ADMIN_PASSWORD` | `bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb` |
+| CLIENT | `client@smart-credit.test` | `AUTH_DEV_CLIENT_PASSWORD` | `30000000-0000-4000-8000-000000000001` |
+| CLIENT | `ip@smart-credit.test` | `AUTH_DEV_CLIENT_PASSWORD` | `30000000-0000-4000-8000-000000000002` |
+| CLIENT | `closing@smart-credit.test` | `AUTH_DEV_CLIENT_PASSWORD` | `30000000-0000-4000-8000-000000000003` |
+| AGENT (опционально) | `agent@smart-credit.test` | `AUTH_DEV_AGENT_PASSWORD` | `40000000-0000-4000-8000-000000000001` |
+
+Остальные клиентские email — `warehouse`, `workshop`, `cashgap`, `loss`,
+`review`, `service` на домене `smart-credit.test`; их UUID оканчиваются на
+`000000000004`–`000000000009`. Учётка `AGENT` создаётся только при непустом
+`AUTH_DEV_AGENT_PASSWORD`; пробельное значение отклоняется. Без этой настройки
+seed остаётся работоспособным. `make demo-up` / `make demo-agent-up` задают
+пароль агента из локального окружения либо постоянного случайного файла и
+отдельно создают совпадающий профиль в `agent_db`. Сам `auth-dev-seed` изменяет
+только `auth_db`; миграция роли профиль агента не создаёт.
 
 У основного клиента организация `20000000-0000-4000-8000-000000000001` и ИНН
 `7707083893`; у ИП — организация `20000000-0000-4000-8000-000000000002` и ИНН `990000000115`, у персоны отказа —
@@ -170,7 +184,7 @@ make auth-dev-seed
 Только роли CLIENT получают `org_id` и `can_submit=true`. Пароли хешируются штатным Argon2id-кодом auth и
 не печатаются. Повторный запуск сверяет существующие записи и пароли, не меняя
 их; несовпадение останавливает команду без частичных изменений. Пустые пароли
-отклоняются до подключения к БД. Значения `client`, `admin`, `analyst` — публичные демонстрационные пароли, указанные в корневом README; реальные пароли и другие секреты не добавляйте в Git.
+отклоняются до подключения к БД. Демонстрационные значения из `.env.example` предназначены для локального окружения; реальные пароли и другие секреты не добавляйте в Git.
 Команда изменяет только `auth_db`; профиль компании в `client_db` наполняется
 отдельно клиентским контуром.
 
@@ -309,7 +323,7 @@ AUTH_TEST_DATABASE_URL="$AUTH_DATABASE_URL" make auth-test
 
 Они проверяют ограничения ролей и организаций, email без учёта регистра,
 refresh-хеши и сроки, откат миграции, цикл login/refresh/logout для всех ролей,
-смену прав, отключение учётки, откат при ошибке commit и блокировку отзыва во
+смену прав, роль `AGENT` без организации и права отправки, отключение учётки, откат при ошибке commit и блокировку отзыва во
 время refresh. `/auth/me` проверяется для всех ролей, после изменения профиля,
 организации, роли, отключения и удаления пользователя. HTTP-тесты проверяют
 JWT, trace ID, безопасные логи, recovery и `404/405`.
@@ -354,6 +368,6 @@ Docker smoke-тест `TestDockerAuthClientIntegration` запускается �
 go test -count=1 -timeout 4m -run '^TestDockerAuthClientIntegration$' ./services/auth/internal/container
 ```
 
-Он создаёт временные учётки и компании, проверяет login/me/refresh/logout,
-JWT клиента и изоляцию организаций, затем пересоздаёт auth и клиент и проверяет
+Он создаёт временные учётки и компании, проверяет login/me/refresh/logout
+(включая `AGENT`), JWT клиента и изоляцию организаций, затем пересоздаёт auth и клиент и проверяет
 старые токены. Фикстуры удаляются; демоучётки не устанавливаются.

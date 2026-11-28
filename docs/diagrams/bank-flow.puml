@@ -96,7 +96,7 @@ partition "3. Оферта и завершение" {
       :OfferAccepted → сверка offer_id; <<#DCEBFF>>
       :OFFER_ACCEPTED → FORMALIZING; <<#E5F4E3>>
       :ContractSigned из client.events; <<#DCEBFF>>
-      :SIGNING → worker → DISBURSED;\nвыдача только симулируется; <<#E5F4E3>>
+      :SIGNING + открытие Loan атомарно;\nпроверка обеспечения → worker → DISBURSED;\nдальше график, транши, проценты и погашения; <<#E5F4E3>>
     endif
   endif
 }

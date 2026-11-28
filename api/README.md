@@ -9,7 +9,7 @@
 - [client-credit.yaml](client-credit.yaml) — свои кредиты, график, транши, платежи и проводки клиента.
 - [bank-credit.yaml](bank-credit.yaml) — банковский портфель, проверка обеспечения,
   решения по траншам и подтверждение/отклонение демо-платежей.
-- Общие модели в common.yaml; новые поля существующих сообщений необязательны.
+- Общие модели — в `common.yaml`; режимы выдачи, обеспечение и `loan_id` связывают заявку, оферту и кредит. Новые поля существующих событий необязательны.
 - TrancheRequested/RepaymentRequested в client.events; LoanPublicStatePublished
   в bank.events с собственной версией Loan.
 - Go-интерфейсы обслуживания генерируются отдельно в
@@ -69,10 +69,10 @@ make profile-seed-check
 - `assessment.yaml` — дополнение к ним: пожелания к условиям (`assessment-input`), оценка денежного потока, история оценок и `recheck` для аналитика, помощник `help` для клиента и аналитика. OpenAPI 3.0.3 в JSON; Go-обработчики в `services/*/internal/http/assessment` написаны вручную, TS-типы генерирует `make web-gen`.
 - `codegen/*.yaml` — конфигурации `oapi-codegen` для общего Go-пакета и трёх HTTP-сервисов. Их `output` считается от корня репозитория.
 - `../proto/common/common.proto` — общие protobuf-сообщения.
-- `../proto/events/events.proto` — Kafka envelope и payload двух топиков.
+- `../proto/events/events.proto` — Kafka envelope и payload топиков `client.events`, `bank.events`, `client.assistance.events`, `agent.events`.
 - `../proto/scoring/scoring.proto`, `../proto/bureau/bureau.proto` — обязательные gRPC вызовы банка.
 - `../proto/assistant/assistant.proto` — gRPC сервис объяснений и резюме для MVP.
-- `../proto/assistant/help.proto` — gRPC `AssistantHelpService.Help` для помощника в карточке.
+- `../proto/assistant/help.proto` — gRPC `AssistantHelpService.Help` для чата по проверенному контексту и `Guide` для потребности/вариантов кредита.
 
 Для `BureauService` неизвестный валидный ИНН даёт gRPC `NOT_FOUND`, неверная
 контрольная сумма — `INVALID_ARGUMENT`; настроенный сбой источника даёт
@@ -80,7 +80,7 @@ make profile-seed-check
 
 ## Как менять
 
-1. Описать пользовательское действие и владельца данных. Решить, HTTP это, событие Kafka или gRPC. Между `client-service` и `bank-service` бизнес-события передаются через Kafka. Исключение для чтения оригинала вложения — `GET /internal/client/applications/{application_id}/documents/{document_id}/content` с JWT роли `ANALYST`/`ADMIN`; путь к volume не передаётся.
+1. Описать пользовательское действие и владельца данных. Решить, HTTP это, событие Kafka или gRPC. Между `client-service` и `bank-service` бизнес-события передаются через Kafka. Исключение для чтения оригинала вложения — `GET /internal/client/applications/{application_id}/documents/{document_id}/content` с JWT роли `ANALYST`/`ADMIN`; путь и ключ S3 не передаются.
 2. Указать вызывающего, запрос, успешный ответ, ошибки, роль и идемпотентность. Изменить схему и пример/сценарий в документации.
 3. Показать diff архитектору и потребителю контракта до реализации. Для события проверить обе стороны и совместимость изменений.
 4. Сгенерировать код и проверить сборку producer/consumer. Сгенерированный код не редактировать вручную.
@@ -105,7 +105,7 @@ Generated Go находится в `proto/gen/go`, Python — в `proto/gen/pyth
 
 ## Принятые решения
 
-- Публичные API описаны OpenAPI 3.1.0 (кроме `assessment.yaml`, 3.0.3). Проверена генерация типов и chi/strict-server с `oapi-codegen v2.8.0`; сборка Go проверяется командой `go test ./...`.
+- Основные публичные API описаны OpenAPI 3.1.0 (кроме `assessment.yaml`, 3.0.3). `assessment.yaml` и `assistance-workflow.yaml` используют JSON-синтаксис при расширении `.yaml`. Проверена генерация типов и chi/strict-server с `oapi-codegen v2.8.0`; сборка Go проверяется командой `go test ./...`.
 - Один корневой Go module `github.com/alfabank-hackathon-2026/smart-credit`, чтобы сервисы делили `pkg/` и `proto/gen/go/`.
 - HTTP суммы и protobuf суммы — `int64` копейки + `RUB`; процент — basis points; время — UTC.
 - В HTTP денежная сумма ограничена точным целым диапазоном JavaScript (`±(2^53-1)` копеек); реальный продуктовый лимит намного ниже и проверяется отдельно.
@@ -122,10 +122,100 @@ Generated Go находится в `proto/gen/go`, Python — в `proto/gen/pyth
 - У ручного решения внутренний `comment` остаётся в аудите; для отказа и контрпредложения аналитик вводит отдельный `public_reason`. В assistant уходит только эта безопасная причина и публичные коды, а не внутренний комментарий.
 - `GET /client/applications/{application_id}` возвращает понятное название этапа и допустимые действия; `GET /backoffice/applications/{application_id}` возвращает активный запрос данных и текст, опубликованный клиенту. Web не вычисляет эти поля по локальным догадкам.
 - `InfoField` в HTTP передаётся без префикса; одноимённые значения protobuf имеют префикс `INFO_FIELD_`. Adapter явно конвертирует их и отклоняет `UNSPECIFIED`.
-- Генератор выдаёт `*multipart.Reader` для `POST /documents`; HTTP adapter ограничивает файл 5 MiB (с запасом на multipart-обёртку для тела), читает `document_type`, считает SHA-256. Текущий adapter пишет в volume; целевой контракт требует S3 без локального fallback — см. TZ_Pravki.md.
+- Генератор выдаёт `*multipart.Reader` для `POST /documents`; HTTP adapter ограничивает файл 5 MiB (с запасом на multipart-обёртку для тела), читает `document_type`, считает SHA-256. Adapter сохраняет оригинал в приватный S3 bucket без локального fallback; PostgreSQL хранит метаданные и реестр `document_objects`. Параметр `CLIENT_DOCUMENT_STORAGE_PATH` используется утилитой переноса старых файлов.
 - Ручная оферта обязана содержать `product_id`; это позволяет банку предложить другой продукт, сумму, срок и ставку. Публичная оферта несёт снимок названия и версии предложенного продукта.
 - Для заявки используются `PurposeTag` и `DocumentType` из общих схем. Целей четыре: `WORKING_CAPITAL`, `EQUIPMENT`, `EXPANSION` и `OTHER`; для `OTHER` до отправки нужен непустой `purpose_description` (до 1000 символов), для остальных он необязателен; в PATCH отсутствие поля сохраняет значение, `""` очищает. `GET /client/products?purpose=` возвращает весь каталог, продукты под цель — первыми; `purpose_tags` продукта — жёсткое ограничение.
 - `DELETE /client/applications/{application_id}` с `If-Match` удаляет только собственный `DRAFT` (204; при этом `allowed_actions` содержит `DELETE_DRAFT`). Ошибки: 409 `APPLICATION_VERSION_CONFLICT`/`APPLICATION_STATE_CONFLICT`, 404 `APPLICATION_NOT_FOUND`. Файлы удаляет фоновый worker client-service; событие банку не публикуется. Grades и причины scoring определены в `proto/scoring/scoring.proto` и [README scoring](../ml/scoring/README.md). Продуктовые данные и правила принадлежат bank-service; демо-каталог находится в `services/bank-service/seeds/demo.sql`.
-- Целевой `bank.yaml` описывает доменный ответ scoring v1 в `BankCase.score`: `ASSESSED` всегда содержит числовой `score` (включая 0), а `INSUFFICIENT_DATA` и `UNSUPPORTED_INPUT` опускают его, возвращают `grade=UNSPECIFIED` и `data_issues`. Поле показывает только текущую оценку входа; при новой попытке старый результат скрывается, при gRPC-ошибке поле отсутствует и причина записывается в аудит. `attempt_id`, `input_revision` и `as_of_date` привязывают результат к попытке; `input_revision` не равен версии карточки. Метаданные и неполные исходы берутся из `scoring_attempts` (миграция банка `00002`); у демо-строк из seed есть только `ASSESSED` с сохранёнными score/grade/reasons/версиями.
+- `bank.yaml` описывает доменный ответ scoring v1 в `BankCase.score`: `ASSESSED` всегда содержит числовой `score` (включая 0), а `INSUFFICIENT_DATA` и `UNSUPPORTED_INPUT` опускают его, возвращают `grade=UNSPECIFIED` и `data_issues`. Поле показывает только текущую оценку входа; при новой попытке старый результат скрывается, при gRPC-ошибке поле отсутствует и причина записывается в аудит. `attempt_id`, `input_revision` и `as_of_date` привязывают результат к попытке; `input_revision` не равен версии карточки. Метаданные и неполные исходы берутся из `scoring_attempts` (миграция банка `00002`); у демо-строк из seed есть только `ASSESSED` с сохранёнными score/grade/reasons/версиями.
 - Токен обновления не ротируется при каждом refresh: БД хранит хеш, срок 7 дней, logout отзывает токен.
 - Автоматического DLQ нет: consumer не подтверждает offset при необработанном событии, повторяет с ограниченной задержкой и выводит ошибку в логи/readiness. Сообщение нельзя молча пропустить.
+
+## Сопровождение агентом
+
+Схемы разделены по владельцам данных и границам доверия:
+
+| Файл | Действующий контракт |
+|---|---|
+| `client-assistance.yaml`, `assistance-common.yaml` | `POST /client/needs`, `POST /client/assistance-requests`, список/карточка сопровождений `/client/assistances`, отмена. Область согласия — потребность (`need_id`) и, после выбора, конкретная заявка (`application_id`). |
+| `agent.yaml` | Назначения агента, принятие/отклонение предложений, баланс и журнал монет. |
+| `client-assistance-internal.yaml` | Активация grant принятых назначений и `check-access`; только внутренний сервисный вызов. |
+| `assistance-workflow.yaml` | Клиентское подтверждение рекомендаций/пакетов, документы и рабочее пространство; внутренний API client-service и делегирующие `/agent/assignments/{assignment_id}/workspace/*`. |
+
+Маршруты реализованы; сохранённая `info.version=0.1.0-draft` в части схем —
+историческая метка версии, а не признак отсутствия runtime. Источник фактической
+проверки доступа — client-service. Активация использует короткий RS256 service JWT
+(`sub=agent-service`, `aud=client-service`, отдельная пара ключей) и
+`Idempotency-Key`; для чтения и работы агента дополнительно обязателен исходный
+access JWT роли `AGENT` в `X-Agent-Authorization`. Service JWT не заменяет
+идентичность пользователя. `check-access` отвечает с `Cache-Control: no-store`;
+каждая операция повторно проверяет действующий grant и точный scope в своей
+транзакции. Чужое/отозванное разрешение скрывается как 404. Отмена сопровождения,
+удаление черновика и смена scope не должны воскрешать старые результаты при replay.
+Внешний nginx не публикует `/internal/client/assistances/*`.
+
+Клиент обновляет потребность через `PUT .../workspace/need`, подтверждает
+`recommendation-review` и `package-review`. Агент публикует `recommendations`
+(подходящие продукты или проверенное `NO_MATCH`) и `packages` с базовой версией
+заявки, изменениями и ID вложений. Сервер проверяет каталог, версии продукта,
+потребности и профиля, сумму, срок, цель и ограничения. Подтверждение рекомендации
+создаёт/выбирает черновик и меняет scope; подтверждение пакета с `APPLY` только
+применяет данные, с `SUBMIT` отправляет заявку, с `ANSWER` отвечает на
+актуальный запрос банка. Отправка и подпись остаются действиями уполномоченного
+клиента. Заявка хранит канал подачи и подтверждённый вклад агента.
+
+`document-requests` и `document-review` доступны агенту через workspace и
+внутреннему делегированию. Запрос содержит пункты с `document_type`, описанием,
+необязательными `requirement_id`, периодом и привязкой к запросу банка.
+Клиент загружает multipart в
+`/client/assistances/{assistance_id}/workspace/document-requests/{request_id}/items/{item_id}/documents`.
+Пункт проходит `REQUESTED` → `UPLOADED` → `ACCEPTED`/`REJECTED`; отклонение требует
+причину. Версию запроса передают в `If-Match`. Устаревший банковский запрос,
+истечение вложения или отзыв grant блокируют дальнейшее использование. Принятый
+агентом файл попадает в заявку только после подтверждения пакета клиентом.
+Это проверка комплектности агентом, а не банковская верификация обеспечения.
+
+События `AssistanceRequested`, `AssistanceCancelled`, `AssistanceGrantActivated`,
+`AssistanceGrantRevoked` и `AssistanceCompleted` идут через
+`client.assistance.events`; `agent.events` переносит статусы назначений. Они
+описаны в `proto/events/events.proto`, имеют собственные outbox и версии.
+
+## Кредит и версия состояния
+
+`client-credit.yaml` и `bank-credit.yaml` реализованы. Клиент и банк читают
+`loans`, карточку, `schedule`, `tranche-requests`, `repayments`, `transactions`.
+Клиентские POST по траншу/погашению требуют `Idempotency-Key` и `If-Match` Loan,
+возвращают 202 с `PENDING`; списания или выдачи в этот момент нет. Банк подтверждает
+транш (`APPROVE`/`REJECT`) или демо-поступление (`CONFIRM`/`REJECT`) отдельным
+`.../{request_id}/decision`. Проверка обеспечения
+`/backoffice/applications/{application_id}/securities/{security_id}/review`
+использует версию банковского **дела**.
+
+`LoanPublicStatePublished` содержит полный публичный снимок кредита, графика,
+запросов и проводок. Его `aggregate_id` и `aggregate_version` относятся к Loan,
+а не к Application. `TrancheRequested` и `RepaymentRequested` публикуются в
+`client.events`, снимок кредита — в `bank.events`. Публикация/чтение включаются
+`CLIENT_LOAN_EVENTS_ENABLED=true` и `BANK_LOAN_EVENTS_ENABLED=true`; `make demo-up`
+включает их штатно. Банк владеет расчётами, клиент — проекцией и исходящими
+командами. Погашение невозобновляемой линии не восстанавливает лимит выдачи.
+Фактический график — `DIFFERENTIATED`, проценты — `ACT_365_FIXED`; расчётный
+аннуитет оценки v2 описывает подбор условий, а не бухгалтерское обслуживание.
+
+## Чат помощника и рекомендации
+
+`assessment.yaml` добавляет `credit-guidance` обеим ролям, а GET/POST `help`
+обслуживают чат в карточке заявки. GET выдаёт авторизованный контекст;
+POST передаёт его `context_id`, `source_revision`, `catalog_version`, режим,
+выбранные target IDs и необязательные вопрос, `untrusted_history`,
+`untrusted_screen`. История и экран не являются источником прав или финансовых
+фактов. Клиентский контекст исключает внутренний score/проверки банка.
+Backend проверяет актуальность повторно после RPC; устаревший контекст — 409.
+
+Help в штатном режиме формирует собственный текст модели со ссылками на факты
+(`help-compose-v1`), проверяемый Python и Go; точные условия и обязательные
+предупреждения добавляются из серверного контекста. Ошибка валидации и переполнение
+очереди возвращают явные ошибки, таймаут/недоступность допускают обозначенный
+шаблон. Это не потоковый HTTP: браузер получает целиком проверенный ответ.
+`Guide` помогает выделить потребность из описания; покрытие покупки код считает
+по подтверждённой потребности и актуальной разовой оферте, а банковская рекомендация
+выбирает только из актуальных расчётных вариантов. Помощник не публикует оферту
+и не выполняет клиентские или банковские команды.

@@ -3,7 +3,7 @@ info:
   title: Smart Credit bank loan servicing API
   version: credit-lifecycle-v1
   description: >-
-    Целевой контракт; обработчики добавляются отдельным этапом. Роли: ANALYST, ADMIN. Доступ к чужой
+    Реализован в bank-service. Роли: ANALYST, ADMIN. Доступ к чужой
     организации возвращает 404. Деньги в копейках RUB; время UTC. Все изменения идемпотентны и
     защищены If-Match версии Loan. Для PENDING возврат 202; итог читается повторным GET.
 servers:

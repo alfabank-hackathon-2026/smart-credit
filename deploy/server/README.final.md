@@ -1,5 +1,9 @@
 # Финальный стенд Smart Credit
 
+Публичный вход в решение: **[https://212.113.117.16/login](https://212.113.117.16/login)**.
+На работающем стенде одна агентская учётка: `agent@smart-credit.test`,
+демопароль — `agent`. Подготовка учётки при первом развёртывании описана ниже.
+
 Первый запуск использует отдельный Compose-проект `smart-credit-final` и каталог `/opt/smart-credit-final`. Веб-интерфейс доступен по HTTPS на `127.0.0.1:8443` сервера, Grafana — на `127.0.0.1:3001`. Для проверки с рабочего компьютера используется SSH-туннель.
 
 ## Первый релиз
@@ -16,29 +20,31 @@ bash deploy/server/publish-final.sh root@212.113.117.16 /путь/к/ssh-клю�
 
 Команда использует одно SSH-соединение для проверки сервера, загрузки и запуска. Она передаёт содержимое текущего коммита `HEAD` через `git archive` и отдельно копирует файлы развёртывания из `deploy/server`. Сервер генерирует пароли в `/opt/smart-credit-final/shared/runtime.env` с правами `0600` и создаёт ключ подписи JWT. После запуска Postgres, Kafka и Ollama скрипт создаёт топики, скачивает `qwen2.5:7b`, применяет миграции четырёх БД, загружает синтетические данные и поднимает приложение с наблюдаемостью. Перед активацией он проверяет готовность контейнеров, наличие модели и вход в кабинет с клиентскими и банковскими учётками.
 
-При первом запуске и перед каждым обновлением скрипт сохраняет четыре БД, ключ подписи, загруженные документы и runtime-конфигурацию. При повторной отправке той же версии успешный релиз пропускается. При ошибке после переключения скрипт возвращает прежние контейнеры. Миграции уже применены к базе, поэтому изменение с несовместимой схемой требует отдельной процедуры. Локальные копии хранятся в `backups/`, журналы релизов — в `deploy-logs/`.
+Перед каждым обновлением скрипт сохраняет четыре БД (`auth_db`, `client_db`, `bank_db`, `agent_db`), ключ auth, сервисную identity агента, legacy-каталог документов и runtime-конфигурацию. При первом запуске backup создаётся после успешной проверки. Объекты нового S3-тома `client_s3` этим кодом не архивируются: для них требуется отдельное резервирование вместе с метаданными БД. При повторной отправке той же версии успешный релиз пропускается. При ошибке после переключения скрипт возвращает прежние контейнеры. Миграции уже применены к базе, поэтому изменение с несовместимой схемой требует отдельной процедуры. Локальные копии хранятся в `backups/`, журналы релизов — в `deploy-logs/`.
 
 ## Автодеплой из GitHub
 
-Workflow [Deploy final server](../../.github/workflows/deploy-final.yml) передаёт архив коммита из `main` на `212.113.117.16`. Сервер использует уже установленные файлы деплоя, сохраняет данные и проверяет HTTPS и демо-входы перед активацией релиза. При изменении серверных файлов обновите их через `publish-final.sh`. GitHub Actions подключается только по SSH. Кабинет и Grafana доступны через SSH-туннель.
+Workflow [Deploy final server](../../.github/workflows/deploy-final.yml) работает на self-hosted runner с меткой `smart-credit-ci` на VPS. Он запускается вручную из `main` или после успешного push CI при `FINAL_DEPLOY_ENABLED=true`. `workflow_run` отслеживает Agent service CI, Assistant, Auth service, Bank service CI, Client service, Scoring и Web. Параллельные деплои сериализованы (`cancel-in-progress=false`), лимит job — 65 минут.
 
-1. После первого релиза установите `receive.py` на финальный сервер. Используйте рабочий административный ключ и ранее проверенный ключ хоста.
+Workflow передаёт SHA и короткоживущий `github.token` через stdin команде `sudo -n /usr/local/sbin/smart-credit-deploy-main`. SSH secret `FINAL_DEPLOY_SSH_KEY`, known_hosts-переменная и GitHub environment не используются текущим workflow. Ручная публикация по SSH остаётся отдельной процедурой первого запуска и обновления установленных файлов.
 
-   ```sh
-   ssh -i /путь/к/административному-ключу -o StrictHostKeyChecking=yes root@212.113.117.16 \
-     'umask 077; tmp=$(mktemp /opt/smart-credit-final/deployer/receive.py.XXXXXXXX) && cat > "$tmp" && mv -f "$tmp" /opt/smart-credit-final/deployer/receive.py' \
-     < deploy/server/receive.py
-   ```
+На сервере необходимо отдельно установить [deploy-main.py](deploy-main.py) как root-owned исполняемый `/usr/local/sbin/smart-credit-deploy-main`, [receive.py](receive.py) как `/opt/smart-credit-final/deployer/receive.py` и настроить право пользователя runner запускать через sudo только этот entrypoint без пароля. `publish-final.sh` эти два файла и runner/sudoers не устанавливает. Пользователь runner не должен иметь права менять root-owned entrypoint и каталог deployer. CI проверяет rootless Docker; привилегированный deploy entrypoint работает с серверным окружением отдельно.
 
-2. Создайте отдельную пару SSH-ключей для CI. В `/root/.ssh/authorized_keys` добавьте открытый ключ этой пары с указанными ограничениями.
+`deploy-main.py` проверяет SHA текущего `main`, смотрит последние push-запуски семи известных CI workflow на этом SHA и требует хотя бы один найденный запуск и успех каждого найденного workflow. Из-за path filters не требуется, чтобы все семь присутствовали для каждого коммита. При незавершённых/неуспешных проверках или более 100 запусках скрипт заканчивает работу без деплоя. Успех самого deploy job поэтому нужно сопоставлять с `deploy-state.json` и `active_sha`.
 
-   ```text
-   restrict,command="/usr/bin/python3 /opt/smart-credit-final/deployer/receive.py --final" ssh-ed25519 <публичный-ключ>
-   ```
+После проверок скрипт скачивает только текущий `main`, повторно сверяет SHA, создаёт Git-архив и вызывает локальный приёмник `receive.py --final`. Токен не сохраняется в runtime.env. Уже активный healthy SHA пропускается. Автодеплой разрешается переменной репозитория `FINAL_DEPLOY_ENABLED=true` после успешного ручного запуска workflow и проверки фактического статуса.
 
-   Создайте окружение GitHub `smart-credit-final` и разрешите деплой только из ветки `main` в настройках `Deployment branches and tags`. Добавьте в это окружение секрет `FINAL_DEPLOY_SSH_KEY` с приватным ключом и переменную `FINAL_DEPLOY_KNOWN_HOSTS` с проверенной записью `known_hosts` для `212.113.117.16`. Для приватного репозитория организации окружения доступны на GitHub Team и Enterprise. [Настройка окружений GitHub](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+Установленные `deployer/deploy.py`, `smoke.py`, `compose.server.yml`, `compose.final.yml`, `ops.Dockerfile` обновляйте через `publish-final.sh`, а `receive.py`/`deploy-main.py` — отдельно административно. Исходники приложения и конфиги наблюдаемости берутся из архива релиза, серверные overlays — из `deployer`. Одного изменения `compose.final.yml` в Git недостаточно.
 
-3. Когда workflow появится в `main`, запустите его вручную из GitHub Actions с ветки `main`. Для обновления проверьте `Deployment status: healthy` и совпадение `Active revision` с коммитом запуска. После успешной проверки добавьте переменную репозитория `FINAL_DEPLOY_ENABLED` со значением `true`, чтобы включить деплой после обновлений `main`.
+## Сеть, хранилища и наблюдаемость
+
+Порядок объединения: `deploy/docker-compose.yml`, `deploy/compose.observability.yml`, установленный `compose.server.yml`, установленный `compose.final.yml`. Пользуйтесь `/opt/smart-credit-final/compose`: он фиксирует проект, env, релиз и overlays. `compose.final.yml` запускает agent-service на внутреннем `8084`, заменяет upstream agent-gateway и подключает публичный/приватный ключ делегирования из `shared/agent-identity`.
+
+Клиентский и банковский Gateway, web, auth/client/bank и бизнес-gRPC доступны в Compose-сети. Agent Gateway сохраняет публикацию `127.0.0.1:${AGENT_GATEWAY_PORT:-8002}` базового Compose; это не внешний edge. HTTPS edge опубликован только на `127.0.0.1:8443`. UI наблюдаемости доступны на loopback: Grafana 3001, Prometheus 9090, Alertmanager 9093, Jaeger 16686 (переопределяются `OBS_*_PORT`). OTLP, Loki и MinIO наружу не публикуются.
+
+Сохраняются Postgres, Kafka, auth keys, legacy documents, S3, Ollama и данные наблюдаемости. MinIO хранит приватные оригиналы документов; при обновлении bucket создаётся init-сервисом. S3-пароли генерируются и сохраняются в `shared/runtime.env`. [Хранилища и миграция](../README.md#хранилища).
+
+Агент получает OTLP-конфигурацию, а Collector объединяет `collector.yml` и `collector.agent.yml` для readyz-пробы. Версия телеметрии равна release tag, окружение — `final`, доля трейсов по умолчанию 0.1. [Дашборды, алерты и ограничения](../observability/README.md).
 
 ## Проверка через SSH-туннель
 
@@ -62,10 +68,20 @@ curl --cacert smart-credit-local.crt -fsS https://localhost:8443/healthz
 python3 -c 'import json; s=json.load(open("/opt/smart-credit-final/deploy-state.json")); print(s["status"], s.get("active_sha"), s.get("log"))'
 ```
 
+Для повторного auth-smoke на сервере:
+
+```sh
+DEPLOY_ROOT=/opt/smart-credit-final PUBLIC_URL=https://localhost:8443 \
+  PUBLIC_CA_FILE=/opt/smart-credit-final/shared/tls/cert.pem \
+  python3 /opt/smart-credit-final/deployer/smoke.py
+```
+
+Этот smoke проверяет пять клиентских/банковских сессий, HTML кабинета и ответ 401 агентского API без токена. Он не проверяет авторизованный бизнес-путь агента. Первый релиз через ops создаёт базовые client/analyst/admin учётки и данные банка; `AUTH_DEV_AGENT_PASSWORD` и seed агента ops не передаёт. Перед приёмкой агента отдельно подготовьте его учётку и привязку по [README agent-service](../../services/agent-service/README.md). Также проверьте `CLIENT_LOAN_EVENTS_ENABLED=true` и `BANK_LOAN_EVENTS_ENABLED=true` в runtime: финальный overlay не включает эти флаги автоматически, а исходные defaults равны false.
+
 Для приёмки создайте тестовое сопровождение и войдите клиентом в другом браузере.
 Запрос должен появиться в разделе «Сопровождение». Примите назначение под агентом,
 подтвердите его рекомендацию или пакет под клиентом и отправьте заявку в банк.
-В журнале агента должны появиться 60 условных монет. После выдачи или мотивированного
+При подготовленном агенте и включённых loan events в журнале агента должны появиться 60 условных монет. После выдачи или мотивированного
 отказа банка итог по этой заявке должен составить 100. При отзыве сопровождения после
 отправки в журнале должны остаться первые 60.
 

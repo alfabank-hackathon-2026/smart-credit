@@ -1,0 +1,93 @@
+@startuml
+hide circle
+hide methods
+skinparam linetype ortho
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontName "Segoe UI"
+skinparam entity {
+ BackgroundColor #F4F8FD
+ BorderColor #55708D
+ FontColor #172234
+}
+title Smart Credit — agent_db
+entity agents {
+ * id : UUID <<PK, auth subject without FK>>
+ --
+ * is_active : BOOLEAN
+}
+entity agent_slots {
+ * agent_id : UUID <<PK, FK>>
+ * slot_no : INTEGER <<PK>>
+}
+entity assistance_requests {
+ * assistance_id : UUID <<PK>>
+ --
+ * need_id : UUID
+ application_id : UUID
+ * request_version : BIGINT
+ * consent_version : BIGINT
+ * client_event_version : BIGINT
+ * lifecycle : TEXT
+ * next_attempt_at : TIMESTAMPTZ
+ * milestones : JSONB
+}
+entity assignments {
+ * id : UUID <<PK>>
+ --
+ * assistance_id : UUID <<FK part>>
+ * agent_id : UUID <<FK>>
+ slot_no : INTEGER <<FK part>>
+ * version : BIGINT
+ * status : TEXT
+ grant_id : UUID
+ grant_version : BIGINT
+ * expires_at : TIMESTAMPTZ
+}
+entity activation_jobs {
+ * assignment_id : UUID <<PK, FK>>
+ --
+ * idempotency_key : UUID <<UNIQUE>>
+ * attempts : INTEGER
+ lease_until : TIMESTAMPTZ
+ blocked_at : TIMESTAMPTZ
+ last_error_code : TEXT
+}
+entity assignment_audit {
+ * id : UUID <<PK>>
+ --
+ * assignment_id : UUID <<FK>>
+ * assignment_version : BIGINT
+ * action : TEXT
+}
+entity outbox {
+ * event_id : UUID <<PK>>
+ --
+ * aggregate_id : UUID <<FK>>
+ * aggregate_version : BIGINT
+ * topic : TEXT <<agent.events>>
+}
+entity agent_coin_ledger {
+ * id : UUID <<PK>>
+ --
+ * assistance_id : UUID <<FK>>
+ * application_id : UUID <<UNIQUE part>>
+ * stage : TEXT <<UNIQUE part>>
+ * amount : INTEGER <<60 or 40>>
+ * rule_version : INTEGER
+}
+agents ||--o{ agent_slots
+agents ||--o{ assignments
+agent_slots |o--o| assignments : agent_id + slot_no
+assistance_requests ||--o{ assignments : composite scope FK
+assignments ||--o| activation_jobs
+assignments ||--o{ assignment_audit
+assignments ||--o{ outbox : aggregate_id
+assistance_requests ||--o{ agent_coin_ledger
+legend bottom
+Сплошные связи — FK внутри agent_db.
+OFFERED / PENDING_ACTIVATION / ACTIVE занимают уникальный слот.
+Финансовое досье и файлы принадлежат client-service, не agent_db.
+processed_events и idempotency_keys опущены; ledger неизменяемый.
+endlegend
+@enduml

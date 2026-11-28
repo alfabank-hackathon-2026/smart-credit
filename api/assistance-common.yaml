@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
-  title: Smart Credit assistance C0 shared schemas — proposal
+  title: Smart Credit assistance shared schemas
   version: 0.1.0-draft
-  description: Первый участок. Проект для ревью A1/B1/W1; не означает наличие runtime
-    API.
+  description: Общие схемы действующих API сопровождения клиента и назначений агента.
+    Самостоятельных HTTP-маршрутов этот файл не добавляет.
 paths: {}
 components:
   schemas:

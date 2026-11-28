@@ -1,0 +1,47 @@
+@startuml
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam defaultFontName "Segoe UI"
+skinparam componentStyle rectangle
+skinparam ArrowColor #526273
+skinparam component {
+ BackgroundColor #EAF2FF
+ BorderColor #4170A5
+ FontColor #172234
+}
+left to right direction
+title Smart Credit — телеметрия и нагрузочные проверки
+rectangle "Приложение" {
+ component "Go: auth / client / bank / agent\nPython: scoring / assistant\nbureau-mocks: Go\nHTTP · gRPC · SQL · Kafka · workers" as app
+ queue "Kafka\n4 бизнес-топика + изолированные Q1 topics" as kafka #FFF2D9
+ component "Readiness\nHTTP checks" as ready
+}
+component "OpenTelemetry Collector\nOTLP/gRPC :4317\nKafka metrics + HTTP checks\nmemory limit + batch" as collector
+component "Prometheus\n:9090, метрики и exemplars" as prom
+component "Jaeger\n:16686, трассы" as jaeger
+component "Loki\nOTLP logs" as loki
+component "Alertmanager\n:9093" as alerts
+component "Grafana\n:3001\nOverview / Credit flow / Dependencies\nRuntime / Diagnostics / Load testing" as grafana
+component "k6 / Python smoke и recovery\nHTTP / gRPC / Kafka / credit journey" as load #FFF2D9
+app --> collector : OTLP traces / metrics / logs
+collector --> kafka : scrape brokers / topics / lag
+collector --> ready : проверки готовности
+collector --> prom : Prometheus endpoint :8889\nPrometheus опрашивает Collector
+collector --> jaeger : OTLP/gRPC
+collector --> loki : OTLP/HTTP
+prom --> alerts : правила алертов
+grafana --> prom : PromQL
+grafana --> jaeger : trace_id
+grafana --> loki : LogQL / trace_id
+load --> app : нагрузка / fault-recovery
+load --> prom : Python report: HTTP query_range\nметрики серверов за время прогона
+note bottom of app
+Агент инструментирован, но local demo-overlay
+не включает OTLP export автоматически.
+Final overlay добавляет OTLP и agent readiness check.
+end note
+note bottom of load
+Отчёт — результат отдельного прогона.
+Наличие сценария или панели не доказывает SLA.
+end note
+@enduml

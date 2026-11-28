@@ -63,3 +63,22 @@
 `processed_events` в одной транзакции. Переход банка, публикуемый клиенту,
 должен в той же транзакции создавать строку `outbox`. Offset Kafka
 подтверждается только после commit.
+
+
+## Телеметрия, обеспечение и обслуживание кредитов
+
+Срез `54ced16`: актуальный диапазон `00001–00013`.
+
+| Версия | Изменение |
+|---|---|
+| `00009` | Trace context application outbox. |
+| `00010` | Комментарии таблиц. |
+| `00011` | Capabilities версии продукта: `financing_modes` (`SINGLE`, `NON_REVOLVING_LINE`) и `security_kinds`. NULL сохраняет поведение прежнего разового продукта. |
+| `00012` | `application_securities`, `offers.credit_terms`, кредит и все таблицы обслуживания; связь `cases.loan_id`, loan inbox/idempotency/outbox. |
+| `00013` | Комментарии кредитных таблиц. |
+
+`loans` связан с делом через уникальный `application_id`; обратный составной FK `(cases.id,cases.loan_id)` не допускает привязать чужой кредит. `loan_requests` объединяет транши и погашения, `loan_schedule` хранит график. `loan_transactions` и `loan_audit` защищены от UPDATE/DELETE. Deferred triggers проверяют при commit совпадение остатков с проводками и резервами, единственную выдачу SINGLE и лимит запросов. Условия принятой/подписанной оферты нельзя переписать.
+
+События кредита публикуются отдельным `loan_outbox`, команды дедуплицирует `loan_processed_events`. Это отдельные версии агрегата Loan, не версия дела. Миграции не включают runtime flags автоматически: базовые `BANK_LOAN_EVENTS_ENABLED` и `CLIENT_LOAN_EVENTS_ENABLED` по умолчанию false, локальный demo-overlay включает оба.
+
+Подробные связи — [модель данных](../../../docs/DATA_MODEL.md), поведение — [README bank-service](../README.md). Установка: `make bank-db-up`, контроль `make bank-db-status`. Откат схемы обслуживания удаляет её таблицы, поэтому восстановление заполненного стенда требует проверенной резервной копии, а не слепого `bank-db-down`.

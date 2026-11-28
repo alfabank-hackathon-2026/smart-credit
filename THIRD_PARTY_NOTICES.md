@@ -1,6 +1,6 @@
 # Third-party notices
 
-Перечень сторонних компонентов, моделей, данных, сервисов и смоделированных интеграций проекта «Умный кредитный кабинет». Точные версии закреплены в `go.mod`/`go.sum`, `web/package-lock.json`, `ml/*/uv.lock`, `Makefile`, `scripts/proto-tools.json`, `deploy/docker-compose.yml` и `deploy/docker/*.Dockerfile`. Лицензии сторонних дистрибутивов действуют в их исходной редакции.
+Перечень сторонних компонентов, моделей, данных, сервисов и смоделированных интеграций проекта «Умный кредитный кабинет». Точные версии закреплены в `go.mod`/`go.sum`, `web/package-lock.json`, `ml/*/uv.lock`, `Makefile`, `scripts/proto-tools.json`, `deploy/docker-compose.yml`, `deploy/compose.observability.yml`, серверных overlays и `deploy/docker/*.Dockerfile`. Лицензии сторонних дистрибутивов действуют в их исходной редакции.
 
 Платные API и внешние облачные сервисы не используются. Языковая модель — открытые веса, запускается через Ollama: локально на хосте вне Docker, на публичном стенде — контейнером `ollama/ollama` (`deploy/server/compose.server.yml`). Все данные синтетические.
 
@@ -35,6 +35,7 @@
 | Unbounded (NaN), через @fontsource | 5.3.0 | SIL OFL 1.1 | шрифт сумм и заголовков, хранится в сборке |
 | Vite, @vitejs/plugin-react | 8.3.5, 6.1.2 | MIT | сборка (только разработка) |
 | openapi-typescript | 7.13.0 | MIT | генерация TS-типов из OpenAPI (только разработка) |
+| @playwright/test | 1.65.1 | Apache-2.0 | браузерные E2E (только разработка) |
 | TypeScript | 5.9.3 | Apache-2.0 | проверка типов (только разработка) |
 | nginx (образ `nginx:1.30.6-alpine`) | 1.30.6 | BSD-2-Clause | раздача статики и прокси `/api` |
 
@@ -47,6 +48,7 @@
 
 | Модуль | Версия | Лицензия | Назначение |
 |---|---|---|---|
+| github.com/Masterminds/squirrel | v1.5.4 | MIT | построение SQL-запросов |
 | github.com/gabriel-vasile/mimetype | v1.4.15 | MIT | проверка содержимого загружаемых файлов |
 | github.com/go-chi/chi/v5 | v5.5.0 | MIT | HTTP-маршрутизация |
 | github.com/go-playground/validator/v10 | v10.30.5 | MIT | валидация конфигурации и DTO |
@@ -56,6 +58,12 @@
 | github.com/minio/minio-go/v7 | v7.4.1 | Apache-2.0 | клиент приватного S3-хранилища |
 | github.com/oapi-codegen/runtime | v1.7.0 | Apache-2.0 | runtime сгенерированного OpenAPI-кода |
 | github.com/twmb/franz-go | v1.22.2 | BSD-3-Clause | клиент Kafka |
+| go.opentelemetry.io/otel, metric, trace, sdk, sdk/metric | v1.38.0 | Apache-2.0 | трассы и метрики Go |
+| go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc, otlptrace/otlptracegrpc | v1.38.0 | Apache-2.0 | OTLP/gRPC экспорт метрик и трасс |
+| go.opentelemetry.io/otel/sdk/log, exporters/otlp/otlplog/otlploggrpc | v0.14.0 | Apache-2.0 | структурированные логи OTLP |
+| go.opentelemetry.io/contrib/bridges/otelslog | v0.13.0 | Apache-2.0 | мост slog → OpenTelemetry |
+| go.opentelemetry.io/contrib/instrumentation/runtime | v0.63.0 | Apache-2.0 | метрики Go runtime |
+| golang.org/x/sys | v0.48.0 | BSD-3-Clause | системные вызовы |
 | golang.org/x/crypto | v0.57.0 | BSD-3-Clause | Argon2id |
 | google.golang.org/grpc | v1.78.0 | Apache-2.0 | gRPC-клиенты и сервер bureau-mocks |
 | google.golang.org/protobuf | v1.36.12 | BSD-3-Clause | protobuf |
@@ -92,6 +100,9 @@ Buf в проекте не используется.
 | grpcio | 1.78.0 | Apache-2.0 | scoring, assistant |
 | grpcio-health-checking | 1.78.0 | Apache-2.0 | scoring |
 | protobuf | 6.33.5 | BSD-3-Clause | scoring, assistant |
+| opentelemetry-sdk, opentelemetry-api | 1.39.1 | Apache-2.0 | общий пакет `ml/telemetry`, scoring и assistant |
+| opentelemetry-exporter-otlp-proto-grpc, opentelemetry-exporter-otlp-proto-common, opentelemetry-proto | 1.39.1 | Apache-2.0 | OTLP/gRPC экспорт |
+| opentelemetry-semantic-conventions | 0.60b1 | Apache-2.0 | соглашения атрибутов телеметрии |
 | typing-extensions (транзитивно) | 4.16.0 | PSF-2.0 | scoring, assistant |
 
 Транзитивные dev-пакеты scoring: attrs (MIT), colorama (BSD-3-Clause), iniconfig (MIT), packaging (Apache-2.0 OR BSD-2-Clause), pluggy (MIT), Pygments (BSD-2-Clause), setuptools (MIT), sortedcontainers (Apache-2.0). Лицензии указаны по метаданным проектов; в `uv.lock` они не хранятся.
@@ -102,7 +113,7 @@ Buf в проекте не используется.
 |---|---|---|
 | `postgres:16.15` | PostgreSQL License | compose, CI |
 | `apache/kafka:3.9.2` | Apache-2.0 | compose |
-| `nginx:1.30.6-alpine` | BSD-2-Clause | `gateway`, `web` |
+| `nginx:1.30.6-alpine` | BSD-2-Clause | три gateway, `web` |
 | `docker.swagger.io/swaggerapi/swagger-ui:v5.33.1` | Apache-2.0 | `swagger-ui` |
 | MinIO (source revision pinned in `deploy/docker/minio.Dockerfile`) | AGPL-3.0-only | private document storage |
 | `golang:1.27.1-alpine` | BSD-3-Clause | стадия сборки Go-сервисов |
@@ -112,6 +123,23 @@ Buf в проекте не используется.
 | `ghcr.io/astral-sh/uv:0.12.3` | MIT OR Apache-2.0 | копирование `uv` в образы scoring и assistant |
 | `ollama/ollama` (закреплён digest) | MIT | runtime модели на публичном стенде (`deploy/server/compose.server.yml`) |
 | `certbot/certbot:v5.8.0` | Apache-2.0 | TLS-сертификаты публичного стенда (`deploy/server/compose.server.yml`) |
+
+
+### Наблюдаемость и нагрузочное тестирование
+
+Дополнительные образы закреплены в `deploy/compose.observability.yml` и Makefile. Полные лицензии и notices входят в соответствующие upstream-дистрибутивы; таблица фиксирует используемые версии и назначение.
+
+| Образ | Назначение |
+|---|---|
+| `otel/opentelemetry-collector-contrib:0.165.0` | Приём OTLP, Kafka/HTTP receivers и экспорт телеметрии. |
+| `prom/prometheus:v3.9.1` | Метрики, exemplars и правила алертов. |
+| `prom/alertmanager:v0.31.1` | Состояние и маршрутизация алертов. |
+| `grafana/loki:3.6.7` | Хранение структурированных логов. |
+| `jaegertracing/jaeger:2.18.0` | Хранение и просмотр распределённых трасс. |
+| `grafana/grafana:12.4.5` | Dashboards и переходы между метриками, логами и трассами. |
+| `grafana/k6:1.4.0` | HTTP/gRPC нагрузочные проверки; не входит в сервисный runtime. |
+
+Версии Python OpenTelemetry и их лицензии сверены с установленными `METADATA`; версии Go — с `go.mod`, лицензии — с `LICENSE` кеша модулей. Телеметрия не является внешним источником финансовых данных; приватные ключи и JWT не должны попадать в её labels и логи. Топология и эксплуатация — [observability README](deploy/observability/README.md).
 
 ## Модели и данные
 
@@ -132,6 +160,6 @@ Buf в проекте не используется.
 | ГИР БО (бухгалтерская отчётность ООО за прошлый год) | Сведение `demo-girbo:<ИНН>`, закрывающее требование `BUSINESS_RESULT` | `pkg/assessment/demo.go` |
 | Банковские выписки и обороты по счёту | 12 месяцев синтетического денежного потока `demo-bank-ledger:<ИНН>`; загруженные клиентом файлы хранятся как демовложения (`is_mock=true`, SHA-256) без извлечения данных; парсер демо-формата TXT используется только в тестах | `pkg/assessment/demo.go`, `services/client-service`, `services/bank-service/internal/document/statement` |
 | Электронная подпись договора | Кнопка «Подписать» отправляет событие `ContractSigned`; удостоверяющий центр и ЭП не используются | `services/client-service`, `services/bank-service/internal/repository/receive/signing.go` |
-| Выдача кредита | Worker демо-выдачи переводит дело `SIGNING → DISBURSED` через 3 секунды; платёжные системы не вызываются | `services/bank-service/internal/repository/disbursement` |
+| Выдача и обслуживание кредита | Демо-worker переводит дело в DISBURSED после проверок; SINGLE/линия, обеспечение, транши, ежедневные проценты и погашения ведутся во внутреннем учёте без платёжных систем | `services/bank-service/internal/repository/disbursement`, `services/bank-service/internal/domain/loan` |
 | Backend в браузере | Демо-режим web `VITE_API_MOCK=true` | `web/src/mock/` |
 | Сервисы ФНС для клиента: ЛК ИП (`lkip2.nalog.ru`), ЛК юрлица (`lkul.nalog.ru`), ГИР БО (`bo.nalog.gov.ru`), выписка ЕГРЮЛ/ЕГРИП (`egrul.nalog.ru`), «Прозрачный бизнес» (`pb.nalog.ru`) | Только ссылки, открываются в новой вкладке; API этих сервисов не вызываются | `web/src/lib/external.ts` |

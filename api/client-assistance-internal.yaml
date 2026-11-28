@@ -1,9 +1,10 @@
 openapi: 3.1.0
 info:
-  title: Smart Credit Internal Assistance API — proposal
+  title: Smart Credit Internal Assistance API
   version: 0.1.0-draft
   description: Владелец B1, потребитель A1. Не публиковать через внешний nginx. Подробности
-    доверия в api/README.md. Проект C0 для согласования, реализации пока нет.
+    доверия в api/README.md. Реализован в client-service для активации и проверки
+    доступа agent-service.
 servers:
 - url: /
 security:

@@ -1,0 +1,66 @@
+@startuml
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 13
+skinparam roundcorner 10
+skinparam ArrowColor #526273
+skinparam activity {
+ BackgroundColor #FAFAFA
+ BorderColor #526273
+ FontColor #172234
+ DiamondBackgroundColor #FFF2CC
+ DiamondBorderColor #B38F00
+}
+skinparam partition {
+ BackgroundColor #F4F6F8
+ BorderColor #A9B4BF
+ FontColor #33414F
+ FontStyle bold
+}
+title Smart Credit — сопровождение агента
+start
+partition "1. Согласие клиента" {
+ :Потребность или заявка\n+ запрос помощи клиента; <<#DCEBFF>>
+ :client_db: assistance + consent_version\n+ outbox → client.assistance.events; <<#E5F4E3>>
+}
+partition "2. Назначение и доступ" {
+ :agent_db: inbox + durable queue; <<#E5F4E3>>
+ :Dispatch: резерв слота → OFFERED; <<#E5F4E3>>
+ if (Агент принял до expires_at?) then (нет)
+  :DECLINED / EXPIRED, освободить слот;\nзапрос вернётся в очередь; <<#FFF2CC>>
+  stop
+ else (да)
+  :PENDING_ACTIVATION + activation_job; <<#E5F4E3>>
+ endif
+ :Internal HTTP activate-grant в client-service\nс сервисным JWT и стабильным ключом; <<#E5F4E3>>
+ note right
+  Таймаут не равен отказу.
+  Worker повторяет запрос с тем же ключом.
+ end note
+ :Сохранённый grant → ACTIVE\n+ outbox → agent.events; <<#E5F4E3>>
+}
+partition "3. Подготовка и подтверждение" {
+ :Workspace: service JWT + AGENT JWT\nи проверка актуального grant в client-service; <<#E5F4E3>>
+ if (Доступ действует?) then (нет)
+  :404 при отзыве / 503 при сбое проверки; <<#FFE6E6>>
+  stop
+ else (да)
+  :Рекомендация продуктов, запрос документов,\nпроверка файлов, пакет изменений; <<#DCEBFF>>
+ endif
+ :Клиент подтверждает рекомендацию\nи/или применение пакета; <<#DCEBFF>>
+ :Клиент отправляет заявку / ответ банку;\nсам принимает оферту и подписывает; <<#DCEBFF>>
+}
+partition "4. История и завершение" {
+ :Подтверждённые milestones\n→ client.assistance.events; <<#E5F4E3>>
+ :Монеты v1: 60 за подтверждённую подготовку + отправку,\n40 за выдачу / отказ при выполнении условий; <<#E5F4E3>>
+ :Отзыв / terminal → grant revoked,\nassignment CLOSED, слот свободен; <<#E5F4E3>>
+}
+stop
+legend right
+|<#DCEBFF>| Действия клиента или агента |
+|<#E5F4E3>| Сервисная обработка и БД |
+|<#FFF2CC>| Повторное распределение |
+|<#FFE6E6>| Данные не выдаются |
+endlegend
+@enduml

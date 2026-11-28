@@ -1,10 +1,10 @@
 # Модель данных
 
-Схемы построены по итоговому состоянию goose-миграций: `services/auth/migrations/00001`, `services/client-service/migrations/00001–00005`, `services/bank-service/migrations/00001–00008`. Показаны ключи, статусы, версии, деньги и связи; полный список колонок и `CHECK` — в миграциях.
+Срез `54ced16` от 28 ноября 2026 года. Схемы построены по goose-миграциям: auth `00001–00003`, client-service `00001–00018`, bank-service `00001–00013`, agent-service `00001–00006`. Показаны ключи, статусы, версии, деньги и связи; полный список колонок и `CHECK` — в миграциях.
 
 Общие правила:
 
-* три БД в одном PostgreSQL 16, у каждой свой владелец (`auth_user`, `client_user`, `bank_user`, см. `deploy/postgres/init-dbs.sh`);
+* четыре БД в одном PostgreSQL 16, у каждой свой владелец (`auth_user`, `client_user`, `bank_user`, `agent_user`, см. `deploy/postgres/init-dbs.sh`);
 * межбазовых внешних ключей нет; ID пользователей, организаций и заявок совпадают по значению, но целостность между БД обеспечивают события;
 * деньги — `bigint` в копейках (`*_kopecks`), ставки — `integer` в базисных пунктах (`*_bps`);
 * оптимистическая блокировка — колонка `version`; порядок событий — `aggregate_version`, `client_event_version`, `bank_event_version`;
@@ -13,11 +13,11 @@
 
 ## auth_db
 
-Владелец — `auth`. Только учётные записи и сессии; финансовых данных нет. Пароли хранятся как Argon2id PHC, refresh-токены — только SHA-256. Роль `CLIENT` обязана иметь `org_id`, `ANALYST`/`ADMIN` — нет.
+Владелец — `auth`. Только учётные записи и сессии; финансовых данных нет. Пароли хранятся как Argon2id PHC, refresh-токены — только SHA-256. Роль `CLIENT` обязана иметь `org_id`, `AGENT`/`ANALYST`/`ADMIN` — нет. У AGENT `can_submit=false`; ID агента совпадает с auth subject, но не связан межбазовым FK.
 
 ```mermaid
 erDiagram
-    organizations ||--o{ users : "org_id"
+    organizations |o--o{ users : "org_id"
     users ||--o{ refresh_tokens : "user_id"
 
     organizations {
@@ -29,7 +29,7 @@ erDiagram
         uuid id PK
         text email UK "lower(email)"
         text password_hash "argon2id"
-        text role "CLIENT, ANALYST, ADMIN"
+        text role "CLIENT, AGENT, ANALYST, ADMIN"
         uuid org_id FK "только CLIENT"
         boolean can_submit
         boolean is_active
@@ -44,7 +44,7 @@ erDiagram
 
 ## client_db
 
-Владелец — `client-service`. Источник истины для профиля компании, черновика, загруженных файлов и действий клиента. Таблицы `products`, `info_requests`, `offers` и `applications.status` — проекции из `bank.events`; клиентская часть не видит скоринг, бюро и комментарии аналитика. Содержимое файлов лежит в volume по `storage_key`, в БД — метаданные и SHA-256. Удаление черновика (`DELETE /client/applications/{id}`, только `DRAFT`) стирает строку заявки, её документы и ленту и оставляет запись в `deleted_drafts`; по ней worker удаляет файлы из volume.
+Владелец — `client-service`. Источник истины для профиля компании, черновика, загруженных файлов и действий клиента. Таблицы `products`, `info_requests`, `offers` и `applications.status` — проекции из `bank.events`; клиентская часть не видит скоринг, бюро и комментарии аналитика. Содержимое файлов лежит в приватном S3 bucket, в БД — `storage_bucket`, `storage_key`, MIME, размер и SHA-256. Legacy volume оставлен для явной миграции, runtime fallback на него нет. Удаление черновика (`DELETE /client/applications/{id}`, только `DRAFT`) стирает строку заявки, её документы и ленту и оставляет запись в `deleted_drafts`; worker использует tombstone и `document_objects` для надёжной очистки S3. Реестр не имеет FK на заявку: удаление метаданных не должно терять задачу уборки. До создания заявки документ может принадлежать сопровождению.
 
 ```mermaid
 erDiagram
@@ -53,7 +53,7 @@ erDiagram
     applications ||--o{ info_requests : "application_id"
     applications ||--o{ offers : "application_id"
     applications ||--o{ timeline_entries : "application_id"
-    applications ||--o{ outbox : "aggregate_id"
+    applications |o--o{ outbox : "generated application_id"
     applications |o--o{ idempotency_keys : "application_id"
 
     companies {
@@ -79,6 +79,8 @@ erDiagram
         integer indicative_rate_bps
         text_array required_document_types
         text requirements_policy_version
+        text_array financing_modes "SINGLE, NON_REVOLVING_LINE"
+        text_array security_kinds "GUARANTEE, COLLATERAL"
     }
     applications {
         uuid id PK "= cases.id в bank_db"
@@ -98,6 +100,10 @@ erDiagram
         jsonb bank_requirements_plan
         jsonb assessment_input "Submission v1, в т.ч. минимальная сумма"
         jsonb public_assessment "PublicResult"
+        jsonb credit_request
+        jsonb securities
+        uuid loan_id "ссылка на банковский кредит"
+        uuid source_application_id "история повторной заявки"
         bigint version
         bigint client_event_version
         bigint bank_event_version
@@ -113,6 +119,8 @@ erDiagram
         uuid application_id FK
         text document_type
         text storage_key UK "не отдаётся наружу"
+        text storage_bucket
+        text content_type
         bigint size_bytes "до 5 MiB"
         text sha256
         boolean is_mock "всегда true"
@@ -137,6 +145,7 @@ erDiagram
         integer rate_bps
         timestamptz expires_at
         boolean is_active "одна активная"
+        jsonb credit_terms
     }
     timeline_entries {
         uuid id PK
@@ -148,7 +157,8 @@ erDiagram
     outbox {
         uuid event_id PK
         text topic "client.events"
-        uuid aggregate_id FK
+        uuid aggregate_id "APPLICATION или Loan"
+        text aggregate_type
         bigint aggregate_version UK
         text event_type
         bytea payload "protobuf Event"
@@ -205,6 +215,8 @@ erDiagram
         text_array required_document_types
         text requirements_policy_version "NULL, sme-profile-v1, sme-profile-v2"
         boolean is_active "одна активная версия"
+        text_array financing_modes
+        text_array security_kinds
     }
     product_rules {
         uuid product_id PK, FK
@@ -242,6 +254,7 @@ erDiagram
         bigint assessment_generation
         jsonb assessment_input
         jsonb assessment_sources
+        uuid loan_id FK "пара id, loan_id"
     }
     enrichment_results {
         bigint id PK
@@ -308,6 +321,7 @@ erDiagram
         integer term_months
         integer rate_bps
         text status "AVAILABLE, ACCEPTED, DECLINED, EXPIRED, SIGNED"
+        jsonb credit_terms
         timestamptz expires_at
     }
     audit_log {
@@ -347,3 +361,173 @@ erDiagram
 ```
 
 Частичные уникальные индексы закрепляют инварианты: одна активная версия продукта (`products_one_active_code_idx`, `products_one_active_id_idx`), один открытый запрос данных (`info_requests_one_open_idx`), одна доступная оферта (`offers_one_available_idx`) на дело; в client_db — один активный запрос и одна активная оферта на заявку.
+
+
+## Сопровождения в client_db
+
+![Потребности, права доступа и рабочие материалы](diagrams/assistance-db.svg)
+
+Client-service владеет областью доступа и всеми финансовыми материалами. Отдельная БД агента получает только сведения о назначениях и подтверждённых этапах. Необозначенные ниже связи по `application_id`, `grant_id` и ID ресурса — логические, а не подразумеваемые FK.
+
+```mermaid
+erDiagram
+    credit_needs ||--o{ client_assistances : "org_id, need_id"
+    credit_needs ||--o{ client_assistance_grants : "org_id, need_id"
+    client_assistances ||--o{ client_assistance_grants : assistance_id
+    client_assistances ||--o{ client_assignment_states : assistance_id
+    client_assistances ||--o{ assistance_recommendations : assistance_id
+    client_assistances ||--o{ assistance_change_sets : assistance_id
+    client_assistances ||--o{ assistance_prepared_documents : assistance_id
+    client_assistances ||--o{ assistance_document_requests : assistance_id
+    assistance_document_requests |o--o{ assistance_prepared_documents : request_id
+    client_assistances ||--o{ assistance_workflow_audit : assistance_id
+    client_assistances ||--o{ assistance_milestones : assistance_id
+    client_assistances |o--o{ document_objects : assistance_id
+
+    credit_needs {
+        uuid id PK
+        uuid org_id
+        bigint version
+        uuid source_application_id UK
+        bigint source_application_version
+        bigint requested_amount_kopecks
+        bigint minimum_useful_amount_kopecks
+    }
+    client_assistances {
+        uuid id PK
+        uuid request_id UK
+        uuid org_id FK
+        uuid need_id FK
+        uuid application_id
+        bigint consent_version
+        bigint request_version
+        bigint event_version
+        timestamptz closed_at
+        text close_reason
+    }
+    client_assistance_grants {
+        uuid id PK
+        uuid assistance_id FK
+        uuid assignment_id UK
+        uuid agent_id
+        uuid org_id FK
+        uuid need_id FK
+        uuid application_id
+        bigint version
+        timestamptz revoked_at
+    }
+    client_assignment_states {
+        uuid assignment_id PK
+        uuid assistance_id FK
+        bigint version
+        jsonb snapshot
+    }
+    assistance_recommendations {
+        uuid id PK
+        uuid assistance_id FK
+        jsonb snapshot
+    }
+    assistance_change_sets {
+        uuid id PK
+        uuid assistance_id FK
+        uuid application_id
+        jsonb snapshot
+    }
+    assistance_document_requests {
+        uuid id PK
+        uuid assistance_id FK
+        jsonb snapshot "требования, версии, review"
+    }
+    assistance_prepared_documents {
+        uuid id PK
+        uuid assistance_id FK
+        uuid grant_id
+        uuid application_id "nullable до заявки"
+        uuid request_id FK "nullable"
+        uuid item_id
+        text storage_bucket
+        text storage_key
+        text review_status "UPLOADED, ACCEPTED, REJECTED"
+        uuid uploaded_by
+        timestamptz expires_at "по умолчанию плюс 24 часа"
+        timestamptz applied_at
+        timestamptz bank_transferred_at
+    }
+    document_objects {
+        text bucket PK
+        text object_key PK
+        uuid application_id "nullable, без FK"
+        uuid assistance_id FK "nullable"
+        text sha256
+        timestamptz delete_requested_at
+        timestamptz deleted_at
+    }
+    assistance_workflow_audit {
+        uuid id PK
+        uuid assistance_id FK
+        uuid actor_id
+        text action
+        uuid resource_id
+    }
+    assistance_milestones {
+        uuid id PK
+        uuid assistance_id FK
+        uuid application_id
+        text stage
+        uuid resource_id
+        jsonb snapshot
+    }
+```
+
+На потребность и заявку разрешено одно открытое сопровождение; на сопровождение — один неотозванный grant, на assignment — один grant. Рекомендации, пакеты и запросы документов хранят версионные JSON-снимки; применение проверяет актуальность версии и согласие клиента. `assistance_workflow_audit` фиксирует действия, `assistance_milestones` — подтверждённые факты; уникальность `(assistance_id, application_id, stage, resource_id)` исключает повторный факт.
+
+`assistance_outbox` публикует `client.assistance.events` и имеет собственную уникальность `(producer, aggregate_type, aggregate_id, aggregate_version)`. `client_agent_processed_events` дедуплицирует `agent.events` по ID/версии назначения и проверяет `payload_hash`. Эти сущности отделены от application outbox и `processed_events` банковских проекций.
+
+## Кредиты в bank_db и client_db
+
+![Банковский кредит и неизменяемая история](diagrams/loan-db.svg)
+
+| Таблица | Назначение и ключевые ограничения |
+|---|---|
+| bank `application_securities` | Обеспечение по делу, позиция уникальна в заявке; `PENDING`, `VERIFIED`, `REJECTED`. Отказ требует публичной причины. |
+| bank `loans` | Авторитетный кредит; `application_id` уникален и FK на `cases`. `cases(id, loan_id)` ссылается на тот же кредит составным FK. Версия, лимит, выдано, резерв, основной долг, проценты и `as_of_date`; условия и публичный снимок — `state` JSON. |
+| bank `loan_requests` | Транши и погашения (`TRANCHE`, `SCHEDULED`, `EARLY_PARTIAL`, `EARLY_FULL`), `PENDING`, `DISBURSED`, `POSTED`, `REJECTED`. `POSTED` обязан сходиться по principal+interest; не больше 100 запросов каждого класса на кредит. |
+| bank `loan_schedule` | График: дата, начисленные/оплаченные части основного долга и процентов. |
+| bank `loan_transactions` | Неизменяемые `DISBURSEMENT`, `INTEREST_ACCRUAL`, `REPAYMENT`. Одна проводка на request, одно начисление на день; составной FK `(loan_id, request_id)`. |
+| bank `loan_audit` | Неизменяемая история действий, уникальная `(loan_id, version)`. |
+| bank `loan_processed_events` | Inbox команд, уникальные event и `(loan_id, command_version)`, fingerprint 32 байта. |
+| bank `loan_idempotency` | Отпечаток и сохранённый ответ по `(org_id, resource_id, operation, key)`. |
+| bank `loan_outbox` | `bank.events`, сохранённый protobuf и trace context; уникальная версия кредитного агрегата. |
+| client `client_loans` | Проекция полного банковского кредита/истории; `application_id` уникален, `bank_version` отделён от `command_version`. Статусы `ACTIVE`, `OVERDUE`, `REPAID`, `CLOSED`. |
+| client `client_loan_list_versions` | Версия списка кредитов организации. |
+| client `client_loan_pending_requests` | Pending до банковского подтверждения, ключ `(loan_id, kind, request_id)`; payload обязан содержать тот же ID и статус `PENDING`. |
+| client `client_loan_commands` | Идемпотентный ответ по `(org_id, loan_id, kind, idempotency_key)`, composite FK на кредит своей организации. |
+
+Deferred constraint triggers проверяют остатки `loans` против проводок и резервов при commit. Уменьшить накопленную выдачу, откатить дату или поменять владельца/лимит нельзя; принятая оферта защищена от изменения условий. `SINGLE` допускает одну выдачу; для `NON_REVOLVING_LINE` погашение не восстанавливает израсходованный лимит.
+
+С client migration 00010 `outbox.aggregate_id` больше не имеет прямого FK на `applications`: тип `APPLICATION` либо `Loan` выбирает generated `application_id`/`loan_id` с соответствующим FK. Уникальность порядка теперь `(aggregate_type, aggregate_id, aggregate_version)`. `LoanPublicStatePublished` передаёт полный снимок, график, транши, погашения и проводки; это не изменение application status.
+
+## agent_db
+
+![Очередь, слоты, назначения и монеты](diagrams/agent-db.svg)
+
+Владелец — `agent-service`. Миграции `00001–00006`. Эта БД не хранит финансовый профиль, оригиналы документов или банковский скоринг. `agents.id` соответствует `auth.users.id` только по значению.
+
+| Таблица | Данные и инварианты |
+|---|---|
+| `agents` | Агент и признак активности. |
+| `agent_slots` | Емкость агента: PK `(agent_id, slot_no)`, FK на `agents`. |
+| `assistance_requests` | Проекция клиентского сопровождения, scope/версии согласия, `OPEN`/`CLOSED`, очередь `next_attempt_at`, публичные milestones. Один открытый need/application. |
+| `assignments` | FK на сопровождение и слот, собственная версия; `OFFERED`, `PENDING_ACTIVATION`, `ACTIVE`, `DECLINED`, `EXPIRED`, `ACTIVATION_REJECTED`, `CLOSED`. Только три первых занимают слот, `ACTIVE` требует grant. Частичные уникальные индексы запрещают двойное назначение и занятие слота. |
+| `activation_jobs` | Одна задача на назначение, стабильный уникальный idempotency key, attempts/lease/backoff, error code и trace context. `blocked_at` сохраняет неразрешённую финальную активацию для сверки. |
+| `assignment_audit` | Одна запись на `(assignment_id, assignment_version)`, актор `SYSTEM` или `AGENT`. |
+| `outbox` | `AssignmentPublicStatePublished` в `agent.events`, уникальная версия assignment, W3C trace context в разрешённых headers. |
+| `processed_events` | Inbox `client.assistance.events`: уникальные event/версия aggregate, проверка payload hash (migration 00002). |
+| `idempotency_keys` | Защита HTTP-ответа агента с отпечатком запроса и сохранённым ответом. |
+| `agent_coin_ledger` | Неизменяемые начисления по фактам сопровождения; уникальная `(application_id, stage)`. FK на `assistance_requests`; actor/assignment/grant — сохранённые идентификаторы подтверждённого этапа. |
+
+SQL view `agent_coin_milestones` разворачивает накопленные снимки фактов. `record_agent_coins` начисляет 60 за `SUBMISSION` только после подтверждённой рекомендации/пакета того же агента и отправки клиентом. Ещё 40 за `TERMINAL` начисляются тому же агенту при выдаче или отказе и наличии первого этапа. Отмена сопровождения не эквивалентна завершению заявки. Уникальность и триггер неизменяемости защищают от повторов, перестановки снимков и ручной перезаписи истории. Монеты не являются деньгами и не влияют на кредитное решение.
+
+## Миграции и эксплуатация схем
+
+Миграции применяются в своей БД командами `make auth-db-up client-db-up bank-db-up agent-db-up`. Для старых demo volumes client migration 00017 восстанавливает кредитные колонки, которые могли отсутствовать из-за исторического совпадения номеров миграций; 00014 сохраняет legacy MIME, 00018 разрешает документы до создания заявки. Не заменяйте эти миграции ручной правкой goose history. Комментарии таблиц добавлены во все четыре схемы; [проверка](../scripts/quality/check_table_comments.sql) проверяет их наличие. Down-миграции S3/запросов документов могут отказать, если откат потеряет уже сохранённые данные.

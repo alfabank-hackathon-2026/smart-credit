@@ -23,7 +23,7 @@ skinparam partition {
 
 start
 partition "1. Вход" {
-  :Клиент или сотрудник вводит\nemail и пароль; <<#DCEBFF>>
+  :Клиент, агент или сотрудник вводит\nemail и пароль; <<#DCEBFF>>
   :POST /auth/login; <<#DCEBFF>>
   :auth проверяет учётку и хеш\nпароля в auth_db; <<#E5F4E3>>
   if (Данные верны?) then (нет)
@@ -35,12 +35,20 @@ partition "1. Вход" {
 }
 partition "2. Доступ" {
   :Bearer access JWT в защищённых API; <<#DCEBFF>>
-  :client-service и bank-service\nполучают JWKS auth по HTTP; <<#E5F4E3>>
+  :client-service, bank-service, agent-service\nпроверяют JWT через JWKS auth; <<#E5F4E3>>
   if (Подпись, срок и роль подходят?) then (нет)
     :401 или 403; <<#FFE6E6>>
     stop
   else (да)
     :API доступен своей роли; <<#E5F4E3>>
+    if (Нужен workspace агента?) then (да)
+      :agent-service → client-service:\nотдельный service JWT + AGENT JWT; <<#E5F4E3>>
+      :Проверка assignment / scope / grant\nв client_db на каждом запросе; <<#E5F4E3>>
+      if (Grant действует?) then (нет)
+        :404; при сбое проверки — 503; <<#FFE6E6>>
+        stop
+      endif
+    endif
   endif
 }
 partition "3. Продление и выход" {
