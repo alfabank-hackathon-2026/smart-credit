@@ -45,14 +45,11 @@ test.describe("кабинеты: страницы и изоляция ролей
       ["/cabinet", "Мои заявки"],
       ["/cabinet/products", "Подобрать кредит"],
       ["/cabinet/company", "Сведения о бизнесе"],
+      ["/cabinet/assistance", "Помогите подобрать кредит"],
     ] as const) {
       await page.goto(route);
       await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
     }
-
-    await page.goto("/cabinet/assistance?new=1");
-    await expect(page).toHaveURL(/\/cabinet$/);
-    await expect(page.getByRole("heading", { name: "Мои заявки" })).toBeVisible();
 
     expect(problems, problems.join("\n")).toEqual([]);
   });

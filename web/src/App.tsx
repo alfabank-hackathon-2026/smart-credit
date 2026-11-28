@@ -21,9 +21,10 @@ const CatalogPage = lazy(() => import("./pages/client/Catalog").then((m) => ({ d
 const LoansPage = lazy(() => import("./pages/client/Loans").then((m) => ({ default: m.LoansPage })));
 const LoanPage = lazy(() => import("./pages/client/Loans").then((m) => ({ default: m.LoanPage })));
 const CompanyPage = lazy(() => import("./pages/client/Company").then((m) => ({ default: m.CompanyPage })));
+const ClientAssistancePage = lazy(() => import("./pages/client/ClientAssistance").then((m) => ({ default: m.ClientAssistancePage })));
 const AgentPage = isMock ? lazy(() => import("./pages/agent/Agent").then((m) => ({ default: m.AgentPage }))) : null;
 const AgentCasePage = isMock ? lazy(() => import("./pages/agent/Agent").then((m) => ({ default: m.AgentCasePage }))) : null;
-const LiveWorkspace = lazy(() => import("./pages/agent/AssistanceWorkspace").then((m) => ({ default: m.AgentWorkspacePage })));
+const LiveWorkspace = lazy(() => import("./pages/client/AssistanceWorkspace").then((m) => ({ default: m.AgentWorkspacePage })));
 const LiveAssignments = lazy(() => import("./pages/agent/LiveAssignments").then((m) => ({ default: m.LiveAssignments })));
 const PartnerWallet = lazy(() => import("./pages/agent/PartnerWallet").then((m) => ({ default: m.PartnerWalletPage })));
 const CaseCommission = lazy(() => import("./pages/agent/PartnerWallet").then((m) => ({ default: m.CaseCommissionPage })));
@@ -74,6 +75,7 @@ export function App() {
         <Route path="/cabinet/loans/:id" element={<LoanPage />} />
         <Route path="/cabinet/products" element={<CatalogPage />} />
         <Route path="/cabinet/company" element={<CompanyPage />} />
+        <Route path="/cabinet/assistance" element={<ClientAssistancePage />} />
         <Route path="/cabinet/applications/:id" element={<ApplicationPage />} />
       </Route>
       <Route

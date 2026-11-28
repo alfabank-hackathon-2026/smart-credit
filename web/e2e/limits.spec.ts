@@ -39,13 +39,11 @@ test.describe("лимиты полей", () => {
     await expect(page.getByText("Допустимо не более 16 символов")).toBeVisible();
   });
 
-  test("пояснение цели в черновике ограничено 1000 символов", async ({ page }) => {
+  test("пояснение цели: длинный текст обрезается до 1000 символов, а не отправляется целиком", async ({ page }) => {
     const problems = trackProblems(page);
-    await loginAs(page, DEMO.clientWarehouse);
-    await page.goto("/cabinet/products");
-    await page.getByRole("button", { name: "Оформить заявку" }).first().click();
-    await page.getByText("Пояснить цель кредита", { exact: true }).click();
-    const description = page.getByLabel("На что пойдут деньги");
+    await loginAs(page, DEMO.client);
+    await page.goto("/cabinet/assistance");
+    const description = page.locator("#help-description");
     await description.fill("а".repeat(1500));
     expect(codePoints(await description.inputValue())).toBe(1000);
     await description.fill("😀".repeat(1200));
@@ -133,5 +131,25 @@ test.describe("лимиты полей", () => {
     await expect(catalogAmount).toHaveValue(oversizedAmount);
     await expect(page.locator("#calc-amount-note")).toContainText("Максимальная сумма в каталоге");
     await expect(page.locator("#calc-amount-paste-note")).toHaveCount(0);
+
+    await page.goto("/cabinet/assistance");
+    const amount = page.locator("#help-amount");
+    await amount.fill(oversizedAmount);
+    await expect(page.locator("#help-amount-note")).toContainText("Сумма слишком большая");
+    await amount.press("End");
+    await amount.press("1");
+    await expect(amount).toHaveValue(oversizedAmount);
+    await expect(page.locator("#help-amount-paste-note")).toHaveCount(0);
+    await expect(page.locator("#help-amount-note")).toContainText("Сумма слишком большая");
+    await amount.fill("1000000");
+    await expect(page.locator("#help-amount-note")).toHaveCount(0);
+    const term = page.locator("#help-term");
+    await term.fill("369");
+    await expect(page.locator("#help-term-note")).toContainText("Укажите срок от 1 до 120 месяцев.");
+    await term.fill("369999999");
+    await expect(term).toHaveValue("369");
+    await expect(page.locator("#help-term-limit-note")).toHaveCount(0);
+    await term.fill("120");
+    await expect(page.locator("#help-term-note")).toHaveCount(0);
   });
 });

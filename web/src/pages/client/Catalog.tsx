@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useSession } from "../../auth/session";
 import { demoCompany } from "../../lib/demoCompanies";
 import { clientApi, isMock } from "../../api/http";
@@ -163,6 +163,13 @@ export function CatalogPage() {
               : "Укажите сумму и срок, чтобы сравнить платежи"}
           </p>}
         </div>
+        <Link className="catalog-help" to="/cabinet/assistance?new=1" state={{ assistanceNeed: {
+          purpose: prefill.purpose,
+          requested_amount_kopecks: prefill.amount,
+          requested_term_months: prefill.term,
+        } }}>
+          Помогите подобрать кредит
+        </Link>
       </section>
 
       <ErrorNote error={error} onRetry={() => setCatalogAttempt((attempt) => attempt + 1)} />

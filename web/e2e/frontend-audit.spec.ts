@@ -11,7 +11,6 @@ async function draft(page: import("@playwright/test").Page) {
 
 test("draft delete confirmation moves focus to safe action and restores it", async ({ page }) => {
   await draft(page);
-  await expect(page.getByRole("button", { name: "Помогите подобрать кредит" })).toHaveCount(0);
   const trigger = page.getByRole("button", { name: "Удалить черновик" });
   await trigger.focus();
   await trigger.press("Enter");
@@ -54,7 +53,7 @@ for (const width of [375, 430, 768, 1024, 1440, 1920]) {
   test(`client routes reflow at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await loginAs(page, DEMO.clientWarehouse);
-    for (const route of ["/cabinet", "/cabinet/products", "/cabinet/company"]) {
+    for (const route of ["/cabinet", "/cabinet/products", "/cabinet/company", "/cabinet/assistance"]) {
       await page.goto(route);
       await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), route).toBe(true);

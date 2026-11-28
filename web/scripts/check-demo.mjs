@@ -65,6 +65,7 @@ try {
     assert.ok(catalog.items.length, "The demo catalogue contains products");
     await expect(page.getByRole("button", { name: "Оформить заявку" }).first()).toBeVisible();
     await visit(page, "/cabinet/company", "Сведения о бизнесе", "/client/company");
+    await visit(page, "/cabinet/assistance", "Мои сопровождения", "/client/assistances");
     await visit(page, "/cabinet/loans", "Мои кредиты", "/client/loans");
   });
   for (const [email, password] of [

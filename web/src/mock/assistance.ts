@@ -3,13 +3,14 @@ import type { CurrentUser, DocumentMetadata, DocumentType, Product } from "../ap
 import { PURPOSE_DESCRIPTION_MAX, isBoundedText, validatePurposeDescription } from "../lib/applicationValidation";
 import { uuid } from "../lib/util";
 import {
-  AGENT_CAPACITY, ASSIGNMENT_WINDOW_MS, MAX_NEED_TERM_MONTHS, type AssistanceApplication, type AssistanceCase,
+  AGENT_CAPACITY, ASSIGNMENT_WINDOW_MS, type AssistanceApplication, type AssistanceCase,
   type BankAttribution, type ChangeSet, type CloseReason, type NeedFields, type PackagePatch,
   type PackageReview, type ProductChoice, type ProductMatch, type RecommendationInput,
 } from "../assistance/model";
 import { assignmentStage, changeSetStatus, needFromForm, occupiesAgentSlot } from "../assistance/rules";
 import { documentFileName, documentUploadError } from "../assistance/documentUpload";
 import { misfit } from "../lib/productFit";
+import { MAX_NEED_TERM_MONTHS } from "../pages/client/clientAssistanceState";
 
 export type StoredAssistance = Omit<AssistanceCase, "application" | "agentName"> & {
   applicationId?: string;

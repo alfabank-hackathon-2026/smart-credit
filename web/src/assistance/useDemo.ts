@@ -4,8 +4,7 @@ import { useSession } from "../auth/session";
 import { usePolling } from "../lib/util";
 import type { AssistanceCase } from "./model";
 
-type Commands = Pick<typeof import("../mock/server")["assistanceCommands"],
-  "list" | "decide" | "catalog" | "recommend" | "savePackage" | "uploadPackageDocument" | "removePackageDocument" | "bank">;
+type Commands = Omit<typeof import("../mock/server")["assistanceCommands"], "sync" | "recordSubmission">;
 type AsyncCommands = {
   [K in keyof Commands]: (...args: Parameters<Commands[K]>) => Promise<Awaited<ReturnType<Commands[K]>>>;
 };
@@ -26,18 +25,24 @@ function command<K extends keyof Commands>(key: K): AsyncCommands[K] {
 
 export const demoAssistance: AsyncCommands = {
   list: command("list"),
+  request: command("request"),
   decide: command("decide"),
+  cancel: command("cancel"),
+  retry: command("retry"),
+  updateNeed: command("updateNeed"),
   catalog: command("catalog"),
   recommend: command("recommend"),
+  reviewRecommendation: command("reviewRecommendation"),
   savePackage: command("savePackage"),
   uploadPackageDocument: command("uploadPackageDocument"),
   removePackageDocument: command("removePackageDocument"),
+  reviewPackage: command("reviewPackage"),
   bank: command("bank"),
 };
 
 export function useAssistanceCases() {
   const { user } = useSession();
-  const userId = isMock && user?.role === "AGENT" ? user.id : undefined;
+  const userId = isMock && (user?.role === "CLIENT" || user?.role === "AGENT") ? user.id : undefined;
   const [snapshot, setSnapshot] = useState<{ userId: string; cases: AssistanceCase[]; error?: unknown }>();
   const refresh = useCallback(async () => {
     if (!userId) return;

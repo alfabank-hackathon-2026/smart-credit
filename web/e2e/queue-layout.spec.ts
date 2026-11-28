@@ -1,13 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { DEMO, loginAs } from "./support";
 
-test("the compact header follows its visual tab order", async ({ page, browserName }) => {
+test("the compact header follows its visual tab order and links directly to help from the calculator", async ({ page, browserName }) => {
   await page.setViewportSize({ width: 375, height: 900 });
   await loginAs(page, DEMO.clientWarehouse);
   await page.goto("/cabinet/products");
   const nav = page.getByRole("navigation", { name: "Разделы" });
   const lastLink = nav.getByRole("link").last();
-  await expect(lastLink).toHaveText("Компания");
   const logout = page.getByRole("button", { name: "Выйти" });
   await lastLink.focus();
   // macOS WebKit uses Option-Tab to include all interactive controls.
@@ -17,6 +16,8 @@ test("the compact header follows its visual tab order", async ({ page, browserNa
   const end = await logout.boundingBox();
   expect(end!.y + end!.height).toBeGreaterThanOrEqual(last!.y + last!.height / 2);
   await expect(nav.getByRole("link", { name: "Мои кредиты" })).toHaveCount(0);
+  await page.getByRole("region", { name: "Параметры кредита" }).getByRole("link", { name: "Помогите подобрать кредит" }).click();
+  await expect(page).toHaveURL(/\/cabinet\/assistance/);
 });
 
 test("queue metrics leave filters in place and each case fits the mobile viewport", async ({ page }) => {
