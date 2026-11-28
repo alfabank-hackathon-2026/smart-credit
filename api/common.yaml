@@ -411,6 +411,7 @@ components:
       - UNDER_REVIEW
       - NEEDS_INFO
       - OFFER_AVAILABLE
+      - TERMS_NEGOTIATION
       - FORMALIZING
       - DISBURSED
       - REJECTED
@@ -427,6 +428,7 @@ components:
       - MANUAL_REVIEW
       - OFFER
       - COUNTER_OFFER
+      - AGENT_NEGOTIATION
       - OFFER_ACCEPTED
       - SIGNING
       - DISBURSED
@@ -643,6 +645,15 @@ components:
       - APPLICATION_AMOUNT
       - APPLICATION_TERM_MONTHS
       - APPLICATION_PURPOSE
+    CounterofferSource:
+      type: object
+      additionalProperties: false
+      required: [negotiation_id, proposal_version, decision_id]
+      properties:
+        negotiation_id: {$ref: "#/components/schemas/Id"}
+        proposal_version: {type: integer, format: int64, minimum: 1}
+        decision_id: {$ref: "#/components/schemas/Id"}
+      description: Bank-issued final offer provenance. Agent approval is not borrower acceptance.
     Offer:
       type: object
       additionalProperties: false
@@ -686,6 +697,8 @@ components:
           "$ref": "#/components/schemas/Timestamp"
         explanation:
           type: string
+        source_counteroffer:
+          $ref: "#/components/schemas/CounterofferSource"
         credit_terms:
           $ref: '#/components/schemas/CreditTerms'
     LegalForm:

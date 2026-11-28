@@ -697,6 +697,160 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent/partner-cases/{case_id}/counteroffer-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read safe current bank terms and review history
+         * @description Only the current assigned active employee of the attributed agency with a live linked-case grant. A manager must assign themselves first. No new borrower consent or per-decision confirmation. Recheck access for reads, mutations and retries; an old JWT or cached projection is insufficient. Wrong agency or assignment returns 404; unavailable authority returns 503.
+         */
+        get: operations["getAgentCounterofferReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/partner-cases/{case_id}/counteroffer-review/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a bank revision or request changes
+         * @description Only the current assigned active employee of the attributed agency with a live linked-case grant. A manager must assign themselves first. No new borrower consent or per-decision confirmation. Recheck access for reads, mutations and retries; an old JWT or cached projection is insufficient. Wrong agency or assignment returns 404; unavailable authority returns 503. If-Match must match the bank review version. REQUEST_CHANGES requires a comment and never rejects or cancels credit. Identical authorised retries return the same decision_id; changed payload or precondition with the same key returns 409. Expired revision returns 410; stale version or state returns 409. A 202 receipt is not a final bank outcome.
+         */
+        post: operations["submitAgentCounterofferDecision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backoffice/applications/{application_id}/counteroffer-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read review recipient, versions, agent comments and next action
+         * @description Authorised bank staff only. First revision is created through the existing COUNTER decision for a persisted AGENT attribution. Missing grant never converts the case to direct. Blocked routing never falls back to borrower.
+         */
+        get: operations["getBankCounterofferReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backoffice/applications/{application_id}/counteroffer-review/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace bank-approved counteroffer terms with a new immutable revision
+         * @description Assigned analyst only. If-Match is review.version. Check current case assignment, revision, bank assessment and product rules. Supersede the old revision atomically; old decisions cannot approve this revision. Agent comment is an instruction for bank review, never financial input automatically approved by bank.
+         */
+        post: operations["replaceBankCounterofferRevision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/client/partner-cases/{case_id}/counteroffer-review/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Resolve current linked-case grant without expanding borrower consent
+         * @description Authenticated agent-service only. Caller holds agency membership/case locks; this endpoint does not call back into agent-service. Client-service owns and verifies grant, scope and access_revision. No independent copy of grant rules in agent-service.
+         */
+        get: operations["getCounterofferGrantAccess"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/client/partner-cases/{case_id}/counteroffer-review/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record authorised agent decision and enqueue bank command atomically
+         * @description Client-service locks application and grant, checks linked agency/assignment/access revision, review precondition and expiry, and writes decision plus outbox. Caller attests live employee checks under its own locks; no callback into agent-service. The commit is the authorisation point relative to grant revocation. Later delivery still requires bank version/state/expiry checks. Replays require current access and retain decision identity.
+         */
+        post: operations["authorizeCounterofferDecision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/agent/partner-cases/{case_id}/counteroffer-review/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read live agency assignment and employee availability
+         * @description Authenticated client-service only. Resolve attributed case, membership and assignment in agent-service; no grant decisions here. Used for routing reconciliation, never to grant the agency access to a client offer. No callback to client-service while holding locks.
+         */
+        get: operations["getCounterofferAgentAvailability"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1140,14 +1294,215 @@ export interface components {
             application_id: components["schemas"]["Id"];
             /** Format: int64 */
             dossier_version: number;
+            /** @description Allowed follow-up selectors frozen with the confirmed dossier. Older handoffs can omit this field. */
+            collection_options?: components["schemas"]["CollectionItemSpec"][];
             supplied_fields?: components["schemas"]["ApplicationFormPatch"];
             supplied_documents: components["schemas"]["DocumentMetadata"][];
             request_from_client: components["schemas"]["CollectionItemSpec"][];
             tasks: components["schemas"]["BankCollectionTask"][];
         };
+        /** @enum {string} */
+        CounterofferStatus: "PENDING_AGENT" | "CHANGES_REQUESTED" | "APPROVED" | "SUPERSEDED" | "EXPIRED";
+        /** @description Immutable original borrower request. No assessment, private documents or servicing data. No invented original interest rate. */
+        CounterofferOriginalTerms: {
+            product_id: components["schemas"]["Id"];
+            /** Format: int64 */
+            product_version: number;
+            product_name: string;
+            amount: components["schemas"]["Money"];
+            term_months: number;
+            financing_mode?: components["schemas"]["FinancingMode"];
+            security_kinds?: components["schemas"]["SecurityKind"][];
+        };
+        CreditPayment: {
+            number: number;
+            period: string;
+            /** Format: date */
+            due_date: string;
+            /** Format: int64 */
+            payment_kopecks: number;
+            /** Format: int64 */
+            principal_kopecks: number;
+            /** Format: int64 */
+            interest_kopecks: number;
+            /** Format: int64 */
+            balance_kopecks: number;
+        };
+        SecurityRequirement: {
+            kind: components["schemas"]["SecurityKind"];
+            description: string;
+            coverage_amount?: components["schemas"]["Money"];
+        };
+        /** @description Для NON_REVOLVING_LINE обязателен drawdown_deadline не позже срока договора. Amount оферты — совокупный лимит выдач. Погашение лимит не восстанавливает. SINGLE выдаётся целиком один раз. Проценты ежемесячно на фактический остаток; без комиссий и капитализации. */
+        CreditTerms: {
+            /**
+             * Format: date
+             * @description Fixed UTC schedule anchor. Disbursement must precede the first due date; later disbursement reduces actual interest without moving payment dates.
+             */
+            schedule_date?: string;
+            /**
+             * Format: int64
+             * @description Customer ceiling checked against every scheduled payment.
+             */
+            payment_limit_kopecks?: number;
+            /** @description Agreed SINGLE schedule with maximum interest assuming disbursement on schedule_date and punctual repayments. Absent for historical terms and lines with unknown drawdowns. */
+            payment_schedule?: components["schemas"]["CreditPayment"][];
+            financing_mode: components["schemas"]["FinancingMode"];
+            /** Format: date */
+            drawdown_deadline?: string;
+            /** @enum {string} */
+            repayment_method: "DIFFERENTIATED";
+            /** @enum {string} */
+            interest_day_count: "ACT_365_FIXED";
+            security_requirements: components["schemas"]["SecurityRequirement"][];
+        };
+        /** @description Bank-approved immutable snapshot, including the full payment schedule and security requirements. Agency commission and bonus never change these terms. */
+        CounterofferTerms: {
+            product_id: components["schemas"]["Id"];
+            /** Format: int64 */
+            product_version: number;
+            product_name: string;
+            amount: components["schemas"]["Money"];
+            term_months: number;
+            rate_bps: number;
+            credit_terms: components["schemas"]["CreditTerms"];
+        };
+        /** @description case_id is the agency case, application_id is also the bank case ID. source_offer_id links a migrated legacy counteroffer. Final offer is a distinct ordinary OFFER on unchanged terms and with no extension of expires_at. No internal bank comment or document identifiers. */
+        CounterofferRevision: {
+            negotiation_id: components["schemas"]["Id"];
+            application_id: components["schemas"]["Id"];
+            case_id: components["schemas"]["Id"];
+            partner_id: components["schemas"]["Id"];
+            /** Format: int64 */
+            proposal_version: number;
+            status: components["schemas"]["CounterofferStatus"];
+            original_terms: components["schemas"]["CounterofferOriginalTerms"];
+            proposed_terms: components["schemas"]["CounterofferTerms"];
+            bank_explanation: string;
+            created_at: components["schemas"]["Timestamp"];
+            expires_at: components["schemas"]["Timestamp"];
+            source_offer_id?: components["schemas"]["Id"];
+            final_offer_id?: components["schemas"]["Id"];
+        };
+        /** @enum {string} */
+        CounterofferAction: "APPROVE" | "REQUEST_CHANGES";
+        /** @enum {string} */
+        CounterofferDecisionResult: "PENDING" | "APPLIED" | "STALE_VERSION" | "EXPIRED" | "STATE_CONFLICT" | "TERMS_STALE";
+        /** @description Durable receipt. PENDING means authorised and queued, not bank agreement. Final offer ID exists only after applied approval. Terminal conflicts are retained and acknowledged, not retried forever. */
+        CounterofferDecision: {
+            decision_id: components["schemas"]["Id"];
+            negotiation_id: components["schemas"]["Id"];
+            /** Format: int64 */
+            proposal_version: number;
+            agent_id: components["schemas"]["Id"];
+            action: components["schemas"]["CounterofferAction"];
+            comment?: string;
+            decided_at: components["schemas"]["Timestamp"];
+            result: components["schemas"]["CounterofferDecisionResult"];
+            final_offer_id?: components["schemas"]["Id"];
+        };
+        /** @enum {string} */
+        CounterofferBlockReason: "NO_ASSIGNEE" | "MEMBERSHIP_INACTIVE" | "GRANT_REVOKED" | "ACCESS_CHECK_UNAVAILABLE";
+        /** @description Client-owned monotonic routing version. ASSIGNED_AGENT requires assigned_agent_id and no block_reason. BLOCKED requires block_reason. PENDING is unresolved and never authorises a decision. No borrower-direct fallback. Routing snapshots do not replace live command access checks. */
+        CounterofferRoute: {
+            /** Format: int64 */
+            version: number;
+            /** @enum {string} */
+            recipient: "PENDING" | "ASSIGNED_AGENT" | "BLOCKED";
+            assigned_agent_id?: components["schemas"]["Id"];
+            block_reason?: components["schemas"]["CounterofferBlockReason"];
+            checked_at: components["schemas"]["Timestamp"];
+        };
+        /** @description Safe complete review snapshot. version is the monotonic bank review version used in ETag/If-Match. proposal_version changes only for replacement terms. History is immutable; snapshots may skip older transport versions. */
+        CounterofferReview: {
+            /** Format: int64 */
+            version: number;
+            current: components["schemas"]["CounterofferRevision"];
+            revisions: components["schemas"]["CounterofferRevision"][];
+            decisions: components["schemas"]["CounterofferDecision"][];
+            route: components["schemas"]["CounterofferRoute"];
+        };
+        /** @description REQUEST_CHANGES requires a non-blank comment; APPROVE cannot supply replacement terms. If-Match is the bank review version, not a case, assignment or stream version. */
+        CounterofferDecisionInput: {
+            negotiation_id: components["schemas"]["Id"];
+            /** Format: int64 */
+            proposal_version: number;
+            action: components["schemas"]["CounterofferAction"];
+            comment?: string;
+        };
+        /** @description Bank view. Route/availability is a last-checked projection; a decision still requires live authorisation. Original bank case assignment controls all bank mutations. */
+        BankCounterofferReview: {
+            review: components["schemas"]["CounterofferReview"];
+            /** Format: int64 */
+            case_version: number;
+            /** @enum {string} */
+            next_action: "WAIT_FOR_AGENT" | "REVISE_TERMS" | "RESTORE_AGENT_ACCESS" | "WAIT_FOR_ROUTING" | "OFFER_ISSUED";
+        };
+        /** @description Same input semantics as bank OfferTerms. Product version, expiry and calculated schedule are resolved and validated by bank-service, never by the agent. */
+        CounterofferBankOfferInput: {
+            product_id: components["schemas"]["Id"];
+            amount: components["schemas"]["Money"];
+            term_months: number;
+            rate_bps: number;
+            credit_terms?: components["schemas"]["CreditTerms"];
+        };
+        /** @description Only the assigned analyst can replace a PENDING_AGENT or CHANGES_REQUESTED revision. proposal_version identifies the current revision being replaced; server allocates the next. Validate with the existing bank assessment rules and calculate the immutable schedule. internal_comment never leaves bank storage/audit. */
+        CounterofferReplacement: {
+            negotiation_id: components["schemas"]["Id"];
+            /** Format: int64 */
+            proposal_version: number;
+            offer: components["schemas"]["CounterofferBankOfferInput"];
+            bank_explanation: string;
+            internal_comment?: string;
+        };
+        /** @description Read only under agent-service case lock. An active grant is required for review, without new borrower consent. Public read and decision endpoints never expose this record. Active requires assignment, agent and grant fields; inactive requires block_reason. */
+        CounterofferAccess: {
+            application_id: components["schemas"]["Id"];
+            case_id: components["schemas"]["Id"];
+            partner_id: components["schemas"]["Id"];
+            /** Format: int64 */
+            access_revision: number;
+            active: boolean;
+            assignment_id?: components["schemas"]["Id"];
+            assigned_agent_id?: components["schemas"]["Id"];
+            grant_id?: components["schemas"]["Id"];
+            /** Format: int64 */
+            grant_version?: number;
+            block_reason?: components["schemas"]["CounterofferBlockReason"];
+            checked_at: components["schemas"]["Timestamp"];
+        };
+        /** @description Attested by authenticated agent-service while holding live membership/case locks. Client-service compares with its own active grant and linked-case revision. Not a bearer permission and never accepted from a public caller. */
+        CounterofferAgentIdentity: {
+            agent_id: components["schemas"]["Id"];
+            partner_id: components["schemas"]["Id"];
+            assignment_id: components["schemas"]["Id"];
+            grant_id: components["schemas"]["Id"];
+            /** Format: int64 */
+            grant_version: number;
+            /** Format: int64 */
+            access_revision: number;
+        };
+        InternalCounterofferDecision: {
+            identity: components["schemas"]["CounterofferAgentIdentity"];
+            decision: components["schemas"]["CounterofferDecisionInput"];
+        };
+        /** @description Agent-owned monotonic availability version. Unavailable requires block_reason. Late events cannot restore an obsolete assignment; client-service still owns grants. */
+        CounterofferAvailability: {
+            case_id: components["schemas"]["Id"];
+            application_id: components["schemas"]["Id"];
+            partner_id: components["schemas"]["Id"];
+            /** Format: int64 */
+            access_revision: number;
+            /** Format: int64 */
+            version: number;
+            assigned_agent_id?: components["schemas"]["Id"];
+            available: boolean;
+            block_reason?: components["schemas"]["CounterofferBlockReason"];
+            checked_at: components["schemas"]["Timestamp"];
+        };
     };
     responses: {
-        /** @description Invalid input (400), missing identity (401), insufficient role (403), unknown or out-of-scope object (404), stale version, state or idempotency mismatch (409), expired invitation (410), unsupported document (413/415), business rule (422) or temporarily unavailable (503). Structured code identifies the cause. */
+        /** @description Invalid input (400), missing identity (401), insufficient role (403), unknown or out-of-scope object (404), stale version, state or idempotency mismatch (409), expired invitation or counteroffer (410), unsupported document (413/415), business rule (422) or temporarily unavailable (503). Structured code identifies the cause. */
         Error: {
             headers: {
                 [name: string]: unknown;
@@ -2262,6 +2617,207 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BankCollectionTask"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getAgentCounterofferReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current scoped result. */
+            200: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    /** @description Quoted bank review.version, independent of case and transport versions. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CounterofferReview"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    submitAgentCounterofferDecision: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUID действия. Повтор с другим телом возвращает 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description ETag из GET, равный версии ресурса в двойных кавычках. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                case_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CounterofferDecisionInput"];
+            };
+        };
+        responses: {
+            /** @description Authorised command receipt; poll review for bank result. */
+            202: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CounterofferDecision"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getBankCounterofferReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current scoped result. */
+            200: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    /** @description Quoted bank review.version, independent of case and transport versions. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankCounterofferReview"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    replaceBankCounterofferRevision: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUID действия. Повтор с другим телом возвращает 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description ETag из GET, равный версии ресурса в двойных кавычках. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                application_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CounterofferReplacement"];
+            };
+        };
+        responses: {
+            /** @description Current scoped result. */
+            200: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    /** @description Quoted bank review.version, independent of case and transport versions. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankCounterofferReview"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getCounterofferGrantAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current scoped result. */
+            200: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CounterofferAccess"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    authorizeCounterofferDecision: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUID действия. Повтор с другим телом возвращает 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description ETag из GET, равный версии ресурса в двойных кавычках. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                case_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InternalCounterofferDecision"];
+            };
+        };
+        responses: {
+            /** @description Authorised command receipt; poll review for bank result. */
+            202: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CounterofferDecision"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getCounterofferAgentAvailability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current scoped result. */
+            200: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CounterofferAvailability"];
                 };
             };
             default: components["responses"]["Error"];

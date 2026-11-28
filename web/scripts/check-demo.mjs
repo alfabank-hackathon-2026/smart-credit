@@ -83,10 +83,9 @@ try {
   }
   const agentPassword = process.env.AUTH_DEV_AGENT_PASSWORD ||
     readFileSync(new URL("../../.data/demo-agent-identity/password", import.meta.url), "utf8").trim();
-  await checkRole("agent@smart-credit.test", agentPassword, "/agent", async page => {
-    await visit(page, "/agent", "Кабинет агента", "/agent/assignments", "/agent/coins");
-    await page.getByRole("banner").getByRole("button", { name: /^Условные монеты/ }).click();
-    await expect(page.getByRole("button", { name: "Обновить журнал" })).toBeVisible();
+  await checkRole("agent@smart-credit.test", agentPassword, "/agent/portfolio", async page => {
+    await visit(page, "/agent/portfolio", "Дела агентства", "/agent/partner-cases");
+    await expect(page.getByRole("banner").getByRole("link", { name: "Кошелёк · ₽" })).toBeVisible();
   });
 } finally {
   await browser.close();

@@ -2,10 +2,14 @@ name: Scoring
 
 on:
   push:
-    branches: [main, vps-ci, feat/ml-scoring]
+    branches: [main]
     paths: ["ml/scoring/**", "proto/**", "scripts/**", "seed/scoring/**", "cmd/scoring-smoke/**", "go.mod", "go.sum", ".env.example", "Makefile", ".dockerignore", "deploy/docker/scoring.Dockerfile", "deploy/docker-compose.yml", ".github/workflows/scoring.yml"]
   pull_request:
     paths: ["ml/scoring/**", "proto/**", "scripts/**", "seed/scoring/**", "cmd/scoring-smoke/**", "go.mod", "go.sum", ".env.example", "Makefile", ".dockerignore", "deploy/docker/scoring.Dockerfile", "deploy/docker-compose.yml", ".github/workflows/scoring.yml"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -20,6 +24,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Prepare local configuration
+        if: github.event_name != 'pull_request'
         run: sed "s/^COMPOSE_PROJECT_NAME=.*/COMPOSE_PROJECT_NAME=smart-credit-ci-scoring-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/" .env.example > .env
       - uses: actions/setup-go@v5
         with:
@@ -28,11 +33,15 @@ jobs:
         with:
           version: "0.12.3"
       - run: make scoring-sync gen-proto-check scoring-lint scoring-test
-      - run: go test ./...
-      - run: make scoring-up scoring-smoke scoring-smoke-go
+      - if: github.event_name == 'pull_request'
+        run: go test ./cmd/scoring-smoke/...
+      - if: github.event_name != 'pull_request'
+        run: go test ./...
+      - if: github.event_name != 'pull_request'
+        run: make scoring-up scoring-smoke scoring-smoke-go
       - name: Container logs on failure
-        if: failure() && hashFiles('.env') != ''
+        if: failure() && github.event_name != 'pull_request' && hashFiles('.env') != ''
         run: docker compose --env-file .env -f deploy/docker-compose.yml logs --no-color scoring
       - name: Stop scoring
-        if: always() && hashFiles('.env') != ''
+        if: always() && github.event_name != 'pull_request' && hashFiles('.env') != ''
         run: docker compose --env-file .env -f deploy/docker-compose.yml down --volumes --remove-orphans

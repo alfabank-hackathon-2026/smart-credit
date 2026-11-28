@@ -3,6 +3,8 @@ import { authApi, getSessionEpoch, onSessionExpired, refreshAccessToken, refresh
 import { ApiError, call } from "../api/problem";
 import type { AccessToken, CurrentUser } from "../api/types";
 
+import { activeScenario, demoCachePrefix } from "../demo/scenarios";
+
 type Session = {
   user: CurrentUser | null;
   loading: boolean;
@@ -20,7 +22,7 @@ function forgetLocalData() {
     try {
       const storage = window[kind];
       for (const key of Object.keys(storage)) {
-        if (key.startsWith("smart-credit:") || key.startsWith("smart-credit-assistance-refs-v1:")) storage.removeItem(key);
+        if (key.startsWith(demoCachePrefix) || (!activeScenario && key.startsWith("smart-credit-assistance-refs-v1:"))) storage.removeItem(key);
       }
     } catch { /* storage may be disabled */ }
   }
@@ -28,7 +30,7 @@ function forgetLocalData() {
 
 const logoutSignal = "smart-credit-logout";
 const restoreMessage = "Не удалось проверить сессию. Проверьте подключение и повторите попытку.";
-const ownerKey = "smart-credit:session-owner";
+const ownerKey = demoCachePrefix + "session-owner";
 function bindLocalData(user: CurrentUser) {
   const owner = JSON.stringify([user.id, user.organization?.id]);
   try {
@@ -71,6 +73,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const onStorage = (event: StorageEvent) => {
       if (event.key === logoutSignal && event.newValue) clearSession();
     };
+    if (activeScenario) return unsubscribe;
     window.addEventListener("storage", onStorage);
     try {
       channel.current = new BroadcastChannel(logoutSignal);
@@ -154,6 +157,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
     if (epoch !== getSessionEpoch()) return false;
     clearSession();
+    if (activeScenario) return true;
     if (channel.current) channel.current.postMessage("logout");
     else {
       try { localStorage.setItem(logoutSignal, crypto.randomUUID()); } catch { /* storage unavailable */ }
@@ -172,7 +176,7 @@ export function useSession(): Session {
 }
 
 export function homeFor(user: CurrentUser): string {
-  if (user.role === "AGENT") return "/agent";
+  if (user.role === "AGENT") return "/agent/portfolio";
   if (user.role === "CLIENT") return "/cabinet";
   return "/bank";
 }

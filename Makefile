@@ -57,8 +57,20 @@ Q1_NETWORK ?= $(or $(COMPOSE_PROJECT_NAME),smart-credit)_default
 Q1_RECOVERY_DEPENDENCY ?= postgres
 
 .PHONY: q1-smoke q1-recovery q1-load-http q1-load-credit q1-load-contract q1-load-grpc q1-load-kafka
+.PHONY: check-go check-agent check-auth check-bank check-client check-scoring check-assistant check-web web-gen-check
+
+# The local Go checks also run when a developer has an active Compose stack.
+LOCAL_GO_TEST := env -u AGENT_TEST_DATABASE_URL -u AGENT_TEST_KAFKA_BROKERS \
+	-u AUTH_TEST_DATABASE_URL -u AUTH_DOCKER_TEST_URL \
+	-u BANK_DATABASE_URL -u BANK_TEST_KAFKA_BROKERS -u BANK_SCORING_TARGET \
+	-u CLIENT_TEST_DATABASE_URL -u CLIENT_TEST_KAFKA_BROKERS go test -short
 
 help:
+	@echo 'make check-agent / check-auth / check-bank / check-client  Быстрые тесты выбранного Go-сервиса'
+	@echo 'make check-go         Быстрые Go-тесты всего репозитория'
+	@echo 'make check-scoring / check-assistant  Локальные проверки Python-сервиса'
+	@echo 'make check-web        Проверить TS-контракты, сборку и unit-тесты web'
+	@echo 'make web-gen-check    Сверить сгенерированные TS-типы с текущими OpenAPI'
 	@echo 'Сначала: cp .env.example .env'
 	@echo 'make WITH_OBSERVABILITY=1 demo-up  Запустить демо с наблюдаемостью'
 	@echo 'make agent-db-up     Применить миграции agent-service'
@@ -154,6 +166,29 @@ help:
 
 require-env:
 	@test -f "$(ENV_FILE)" || { echo 'Создайте ENV_FILE по примеру .env.example' >&2; exit 1; }
+
+check-go:
+	$(LOCAL_GO_TEST) ./...
+
+check-agent:
+	$(LOCAL_GO_TEST) ./services/agent-service/...
+
+check-auth:
+	$(LOCAL_GO_TEST) ./services/auth/...
+
+check-bank:
+	$(LOCAL_GO_TEST) ./services/bank-service/... ./services/bureau-mocks/...
+
+check-client:
+	$(LOCAL_GO_TEST) ./services/client-service/...
+
+check-scoring: scoring-lint scoring-test
+
+check-assistant:
+	PYTHONPATH=proto/gen/python uv run --project ml/assistant --locked python -m unittest discover -s ml/assistant/tests
+
+check-web: web-gen-check web-build
+	npm --prefix web test
 
 gen: gen-openapi gen-proto
 
@@ -261,6 +296,7 @@ scoring-evaluate:
 	PYTHONPATH=proto/gen/python $(SCORING_PY) python scripts/evaluate_scoring.py --target $(SCORING_TARGET) --output /tmp/smart-credit-scoring-evaluation.json
 
 gen-openapi:
+	@mkdir -p services/agent-service/internal/generated/counteroffer services/client-service/internal/generated/counteroffer services/bank-service/internal/generated/counteroffer
 	@mkdir -p pkg/api/partner services/agent-service/internal/generated/origination \
 		services/client-service/internal/generated/origination services/bank-service/internal/generated/origination services/agent-service/internal/generated/settlements
 	@mkdir -p pkg/api/workflow
@@ -281,6 +317,9 @@ gen-openapi:
 	$(OAPI_CODEGEN) -config api/codegen/agent-origination.yaml api/agent-origination.yaml
 	$(OAPI_CODEGEN) -config api/codegen/client-origination.yaml api/agent-origination.yaml
 	$(OAPI_CODEGEN) -config api/codegen/bank-origination.yaml api/agent-origination.yaml
+	$(OAPI_CODEGEN) -config api/codegen/agent-counteroffer.yaml api/agent-origination.yaml
+	$(OAPI_CODEGEN) -config api/codegen/client-counteroffer.yaml api/agent-origination.yaml
+	$(OAPI_CODEGEN) -config api/codegen/bank-counteroffer.yaml api/agent-origination.yaml
 	$(OAPI_CODEGEN) -config api/codegen/partner-settlements.yaml api/partner-settlements.yaml
 
 lint:
@@ -541,6 +580,18 @@ web-install:
 
 web-gen:
 	npm --prefix web run gen
+
+web-gen-check:
+	@test -x web/node_modules/.bin/openapi-typescript || { echo 'Установите зависимости командой make web-install' >&2; exit 1; }
+	@set -eu; \
+	tmp_dir=$$(mktemp -d "$${TMPDIR:-/tmp}/smart-credit-web-gen.XXXXXXXX"); \
+	trap 'rm -rf "$$tmp_dir"' EXIT; \
+	mkdir -p "$$tmp_dir/web/src/api/generated"; \
+	cp web/package.json "$$tmp_dir/web/package.json"; \
+	ln -s "$(CURDIR)/api" "$$tmp_dir/api"; \
+	ln -s "$(CURDIR)/web/node_modules" "$$tmp_dir/web/node_modules"; \
+	npm --prefix "$$tmp_dir/web" run gen; \
+	diff -ru web/src/api/generated "$$tmp_dir/web/src/api/generated"
 
 web-dev:
 	npm --prefix web run dev

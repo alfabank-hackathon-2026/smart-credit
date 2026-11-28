@@ -36,6 +36,8 @@ const (
 	ClientStatus_CLIENT_STATUS_DISBURSED       ClientStatus = 6
 	ClientStatus_CLIENT_STATUS_REJECTED        ClientStatus = 7
 	ClientStatus_CLIENT_STATUS_CLOSED          ClientStatus = 8
+	// Neutral waiting state. No active_offer and no borrower acceptance/sign action.
+	ClientStatus_CLIENT_STATUS_TERMS_NEGOTIATION ClientStatus = 9
 )
 
 // Enum value maps for ClientStatus.
@@ -50,17 +52,19 @@ var (
 		6: "CLIENT_STATUS_DISBURSED",
 		7: "CLIENT_STATUS_REJECTED",
 		8: "CLIENT_STATUS_CLOSED",
+		9: "CLIENT_STATUS_TERMS_NEGOTIATION",
 	}
 	ClientStatus_value = map[string]int32{
-		"CLIENT_STATUS_UNSPECIFIED":     0,
-		"CLIENT_STATUS_SUBMITTED":       1,
-		"CLIENT_STATUS_UNDER_REVIEW":    2,
-		"CLIENT_STATUS_NEEDS_INFO":      3,
-		"CLIENT_STATUS_OFFER_AVAILABLE": 4,
-		"CLIENT_STATUS_FORMALIZING":     5,
-		"CLIENT_STATUS_DISBURSED":       6,
-		"CLIENT_STATUS_REJECTED":        7,
-		"CLIENT_STATUS_CLOSED":          8,
+		"CLIENT_STATUS_UNSPECIFIED":       0,
+		"CLIENT_STATUS_SUBMITTED":         1,
+		"CLIENT_STATUS_UNDER_REVIEW":      2,
+		"CLIENT_STATUS_NEEDS_INFO":        3,
+		"CLIENT_STATUS_OFFER_AVAILABLE":   4,
+		"CLIENT_STATUS_FORMALIZING":       5,
+		"CLIENT_STATUS_DISBURSED":         6,
+		"CLIENT_STATUS_REJECTED":          7,
+		"CLIENT_STATUS_CLOSED":            8,
+		"CLIENT_STATUS_TERMS_NEGOTIATION": 9,
 	}
 )
 
@@ -776,6 +780,9 @@ func (x *ApplicationCancelled) GetReason() string {
 	return ""
 }
 
+// For agency-originated intermediate counteroffers publish TERMS_NEGOTIATION
+// with stage_label="Условия согласовываются", no active_offer and no private reason.
+// Only a final bank OFFER carries source_counteroffer and becomes OFFER_AVAILABLE.
 type ApplicationPublicStatePublished struct {
 	state             protoimpl.MessageState   `protogen:"open.v1"`
 	Status            ClientStatus             `protobuf:"varint,1,opt,name=status,proto3,enum=smartcredit.events.ClientStatus" json:"status,omitempty"`
@@ -1287,7 +1294,7 @@ const file_proto_events_events_proto_rawDesc = "" +
 	"\n" +
 	"repayments\x18\x05 \x03(\v2\x1d.smartcredit.common.RepaymentR\n" +
 	"repayments\x12G\n" +
-	"\ftransactions\x18\x06 \x03(\v2#.smartcredit.common.LoanTransactionR\ftransactions*\x9d\x02\n" +
+	"\ftransactions\x18\x06 \x03(\v2#.smartcredit.common.LoanTransactionR\ftransactions*\xc2\x02\n" +
 	"\fClientStatus\x12\x1d\n" +
 	"\x19CLIENT_STATUS_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17CLIENT_STATUS_SUBMITTED\x10\x01\x12\x1e\n" +
@@ -1297,7 +1304,8 @@ const file_proto_events_events_proto_rawDesc = "" +
 	"\x19CLIENT_STATUS_FORMALIZING\x10\x05\x12\x1b\n" +
 	"\x17CLIENT_STATUS_DISBURSED\x10\x06\x12\x1a\n" +
 	"\x16CLIENT_STATUS_REJECTED\x10\a\x12\x18\n" +
-	"\x14CLIENT_STATUS_CLOSED\x10\bBNZLgithub.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events;eventspbb\x06proto3"
+	"\x14CLIENT_STATUS_CLOSED\x10\b\x12#\n" +
+	"\x1fCLIENT_STATUS_TERMS_NEGOTIATION\x10\tBNZLgithub.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events;eventspbb\x06proto3"
 
 var (
 	file_proto_events_events_proto_rawDescOnce sync.Once

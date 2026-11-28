@@ -434,6 +434,7 @@ export interface components {
             fields?: components["schemas"]["LoanFieldsPatch"];
             document_ids?: components["schemas"]["Id"][];
         };
+        /** @description Only a current final offer may be accepted or declined for an agency-originated application. Intermediate counteroffers are rejected server-side even before waiting-state projection arrives. Direct COUNTER_OFFER behaviour is unchanged. */
         OfferActionRequest: {
             offer_id: components["schemas"]["Id"];
         };
@@ -612,7 +613,7 @@ export interface components {
             security_kinds?: components["schemas"]["SecurityKind"][];
         };
         /** @enum {string} */
-        ClientStatus: "DRAFT" | "SUBMITTED" | "UNDER_REVIEW" | "NEEDS_INFO" | "OFFER_AVAILABLE" | "FORMALIZING" | "DISBURSED" | "REJECTED" | "CLOSED";
+        ClientStatus: "DRAFT" | "SUBMITTED" | "UNDER_REVIEW" | "NEEDS_INFO" | "OFFER_AVAILABLE" | "TERMS_NEGOTIATION" | "FORMALIZING" | "DISBURSED" | "REJECTED" | "CLOSED";
         /**
          * Format: date-time
          * @description RFC 3339, UTC.
@@ -676,6 +677,13 @@ export interface components {
             created_at: components["schemas"]["Timestamp"];
             requirements?: components["schemas"]["Requirement"][];
         };
+        /** @description Bank-issued final offer provenance. Agent approval is not borrower acceptance. */
+        CounterofferSource: {
+            negotiation_id: components["schemas"]["Id"];
+            /** Format: int64 */
+            proposal_version: number;
+            decision_id: components["schemas"]["Id"];
+        };
         CreditPayment: {
             number: number;
             period: string;
@@ -732,6 +740,7 @@ export interface components {
             rate_bps: number;
             expires_at: components["schemas"]["Timestamp"];
             explanation: string;
+            source_counteroffer?: components["schemas"]["CounterofferSource"];
             credit_terms?: components["schemas"]["CreditTerms"];
         };
         RequirementsPlan: {

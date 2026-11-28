@@ -2,10 +2,14 @@ name: Assistant
 
 on:
   push:
-    branches: [main, vps-ci, feat/ml-assistant]
+    branches: [main]
     paths: ["ml/assistant/**", "proto/assistant/**", "proto/gen/python/proto/assistant/**", "scripts/assistant_smoke.py", "scripts/assistant_help_eval.py", "pkg/assistanthelp/composition-policy.json", "pkg/assistanthelp/testdata/**", "deploy/docker/assistant.Dockerfile", "deploy/docker-compose.yml", "Makefile", ".dockerignore", ".env.example", ".github/workflows/assistant.yml"]
   pull_request:
     paths: ["ml/assistant/**", "proto/assistant/**", "proto/gen/python/proto/assistant/**", "scripts/assistant_smoke.py", "scripts/assistant_help_eval.py", "pkg/assistanthelp/composition-policy.json", "pkg/assistanthelp/testdata/**", "deploy/docker/assistant.Dockerfile", "deploy/docker-compose.yml", "Makefile", ".dockerignore", ".env.example", ".github/workflows/assistant.yml"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -20,6 +24,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Prepare local configuration
+        if: github.event_name != 'pull_request'
         run: sed "s/^COMPOSE_PROJECT_NAME=.*/COMPOSE_PROJECT_NAME=smart-credit-ci-assistant-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/" .env.example > .env
       - uses: astral-sh/setup-uv@v6
         with:
@@ -27,12 +32,14 @@ jobs:
       - name: Unit tests
         run: PYTHONPATH=proto/gen/python uv run --project ml/assistant --locked python -m unittest discover -s ml/assistant/tests -v
       - name: Build and start assistant for unavailable-model smoke
+        if: github.event_name != 'pull_request'
         run: OLLAMA_URL=http://host.docker.internal:1 docker compose --env-file .env -f deploy/docker-compose.yml up -d --build assistant
       - name: Verify gRPC template fallback
+        if: github.event_name != 'pull_request'
         run: docker compose --env-file .env -f deploy/docker-compose.yml exec -T assistant .venv/bin/python /app/scripts/assistant_smoke.py --expect-version template
       - name: Container logs on failure
-        if: failure() && hashFiles('.env') != ''
+        if: failure() && github.event_name != 'pull_request' && hashFiles('.env') != ''
         run: docker compose --env-file .env -f deploy/docker-compose.yml logs --no-color assistant
       - name: Stop assistant
-        if: always() && hashFiles('.env') != ''
+        if: always() && github.event_name != 'pull_request' && hashFiles('.env') != ''
         run: docker compose --env-file .env -f deploy/docker-compose.yml down --volumes --remove-orphans

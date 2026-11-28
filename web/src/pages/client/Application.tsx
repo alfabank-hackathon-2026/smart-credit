@@ -149,7 +149,8 @@ function ApplicationDetails({ id }: { id: string }) {
       {isDraft ? (
         <>
           <ErrorNote error={!snapshot && productError} onRetry={() => loadProduct(true)} />
-          {!isMock && <><BorrowerCollection id={app.id} /><ApplicationAssistanceLink applicationId={app.id} /></>}
+          <BorrowerCollection id={app.id} onAnswered={load} />
+          {!isMock && <ApplicationAssistanceLink applicationId={app.id} />}
           <DraftEditor key={app.id} app={app} product={product} onChange={apply} fetchApp={fetchApp} />
         </>
       ) : (

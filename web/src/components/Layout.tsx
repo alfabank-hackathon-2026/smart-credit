@@ -1,13 +1,15 @@
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { matchPath, NavLink, Outlet, useLocation, useNavigationType } from "react-router-dom";
 import { useSession } from "../auth/session";
-import { getSessionEpoch, isMock } from "../api/http";
+import { getSessionEpoch } from "../api/http";
 import { AssistantDock } from "./AssistantDock";
 import { Loading } from "./ui";
 
+import { activeScenario, demoBase, participantNames } from "../demo/scenarios";
+
 const clientNav = [
   { to: "/cabinet", label: "Мои заявки", end: true },
-  ...(!isMock ? [{ to: "/cabinet/loans", label: "Мои кредиты" }] : []),
+  { to: "/cabinet/loans", label: "Мои кредиты" },
   { to: "/cabinet/products", label: "Подобрать кредит" },
   { to: "/cabinet/company", label: "Компания" },
   { to: "/cabinet/assistance", label: "Сопровождение" },
@@ -15,9 +17,9 @@ const clientNav = [
 
 const bankNav = [
   { to: "/bank", label: "Очередь дел", end: true },
-  ...(!isMock ? [{ to: "/bank/loans", label: "Кредиты" }] : []),
+  { to: "/bank/loans", label: "Кредиты" },
 ];
-const agentNav = [{ to: "/agent", label: "Сопровождения", end: true }];
+const agentNav = [{ to: "/agent/portfolio", label: "Дела агентства", end: false }];
 
 const workspaces = {
   CLIENT: { className: "app-client", nav: clientNav, subtitle: "для бизнеса" },
@@ -26,7 +28,7 @@ const workspaces = {
   AGENT: { className: "app-bank app-agent", nav: agentNav, subtitle: "кабинет агента", roleLabel: "Агент" },
 };
 
-export function Layout({ accountAction, outletContext }: { accountAction?: ReactNode; outletContext?: unknown }) {
+export function Layout({ accountAction }: { accountAction?: ReactNode }) {
   const { user, logout } = useSession();
   const [logoutFailed, setLogoutFailed] = useState(false);
   const main = useRef<HTMLElement>(null);
@@ -85,8 +87,17 @@ export function Layout({ accountAction, outletContext }: { accountAction?: React
       <AssistantDock key={JSON.stringify([getSessionEpoch(), user.id, user.organization?.id, user.role, pathname])} navigation={workspace.nav}
         expectsPageHelp={!!matchPath("/bank/cases/:id", pathname) || !!matchPath("/cabinet/applications/:id", pathname)}>
         <main ref={main} className="page" id="main" tabIndex={-1}>
+          {activeScenario && <aside className="panel scenario-guide" aria-label="Учебный сценарий">
+            <strong>{activeScenario.title}</strong><p>{activeScenario.action}</p>
+            {["private", "delegated", "info"].includes(activeScenario.id) &&
+              <p><a href="/demo-statement.pdf" download>Скачать учебную выписку (PDF)</a></p>}
+            <nav aria-label="Участники сценария">{activeScenario.participants.map(role =>
+              <a className="btn btn-secondary btn-sm" key={role} href={demoBase + "/as/" + role}>{participantNames[role]}</a>)}
+              <a className="btn btn-quiet btn-sm" href="/login">К выбору сценария</a>
+            </nav>
+          </aside>}
           <Suspense fallback={<Loading />}>
-            <Outlet context={outletContext} />
+            <Outlet />
           </Suspense>
         </main>
       </AssistantDock>

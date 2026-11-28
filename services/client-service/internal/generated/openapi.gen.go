@@ -67,7 +67,7 @@ type LoanFieldsPatch struct {
 	TermMonths         *int                `json:"term_months,omitempty"`
 }
 
-// OfferActionRequest defines model for OfferActionRequest.
+// OfferActionRequest Only a current final offer may be accepted or declined for an agency-originated application. Intermediate counteroffers are rejected server-side even before waiting-state projection arrives. Direct COUNTER_OFFER behaviour is unchanged.
 type OfferActionRequest struct {
 	OfferId externalRef0.Id `json:"offer_id"`
 }

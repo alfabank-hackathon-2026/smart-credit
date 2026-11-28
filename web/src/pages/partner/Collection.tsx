@@ -38,13 +38,13 @@ function Answer({ base, task, reload, borrower }: {
   </article>;
 }
 
-export function BorrowerCollection({ id }: {id: string}) {
+export function BorrowerCollection({ id, onAnswered }: {id: string; onAnswered: () => Promise<void>}) {
   const base = "/client/applications/" + id + "/partner-collection";
   const result = usePartnerRead<Schema["CollectionTaskList"]>(base, true, true);
   if (!result.data) return <ErrorNote error={result.error} onRetry={result.reload} />;
   return <section className="panel"><h2>Запросы по папке</h2>
     {result.data.items.length === 0 && <p>Открытых запросов пока нет.</p>}
-    {result.data.items.map(task => <Answer key={task.item.requirement_id + task.version} base={base} task={task} reload={result.reload} borrower />)}
+    {result.data.items.map(task => <Answer key={task.item.requirement_id + task.version} base={base} task={task} reload={async () => { await result.reload(); await onAnswered(); }} borrower />)}
   </section>;
 }
 

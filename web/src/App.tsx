@@ -1,6 +1,6 @@
 import { lazy, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { getSessionEpoch, isMock } from "./api/http";
+import { getSessionEpoch } from "./api/http";
 import { CabinetQuestionProvider } from "./assistant/cabinetQuestion";
 import { ApiError } from "./api/problem";
 import type { CurrentUser } from "./api/types";
@@ -23,10 +23,6 @@ const LoansPage = lazy(() => import("./pages/client/Loans").then((m) => ({ defau
 const LoanPage = lazy(() => import("./pages/client/Loans").then((m) => ({ default: m.LoanPage })));
 const CompanyPage = lazy(() => import("./pages/client/Company").then((m) => ({ default: m.CompanyPage })));
 const ClientAssistancePage = lazy(() => import("./pages/client/ClientAssistance").then((m) => ({ default: m.ClientAssistancePage })));
-const AgentPage = isMock ? lazy(() => import("./pages/agent/Agent").then((m) => ({ default: m.AgentPage }))) : null;
-const AgentCasePage = isMock ? lazy(() => import("./pages/agent/Agent").then((m) => ({ default: m.AgentCasePage }))) : null;
-const LiveWorkspace = lazy(() => import("./pages/client/AssistanceWorkspace").then((m) => ({ default: m.AgentWorkspacePage })));
-const LiveAssignments = lazy(() => import("./pages/agent/LiveAssignments").then((m) => ({ default: m.LiveAssignments })));
 const PartnerWallet = lazy(() => import("./pages/agent/PartnerWallet").then((m) => ({ default: m.PartnerWalletPage })));
 const CaseCommission = lazy(() => import("./pages/agent/PartnerWallet").then((m) => ({ default: m.CaseCommissionPage })));
 const HistoricalCoins = lazy(() => import("./pages/agent/HistoricalCoins").then((m) => ({ default: m.HistoricalCoinsPage })));
@@ -70,7 +66,7 @@ export function App() {
           </RequireRole>
         }
       >
-        {!isMock && <Route path="/cabinet/partner-invitation/:id?" element={<Invitation />} />}
+        <Route path="/cabinet/partner-invitation/:id?" element={<Invitation />} />
         <Route path="/cabinet" element={<ApplicationsPage />} />
         <Route path="/cabinet/loans" element={<LoansPage />} />
         <Route path="/cabinet/loans/:id" element={<LoanPage />} />
@@ -86,7 +82,7 @@ export function App() {
           </RequireRole>
         }
       >
-        {!isMock && <Route path="/bank/intakes/:id" element={<IntakePage />} />}
+        <Route path="/bank/intakes/:id" element={<IntakePage />} />
         <Route path="/bank" element={<QueuePage />} />
         <Route path="/bank/loans" element={<LoansPage bank />} />
         <Route path="/bank/loans/:id" element={<LoanPage bank />} />
@@ -97,11 +93,9 @@ export function App() {
         <Route path="/agent/wallet/cases/:id" element={<CaseCommission />} />
         <Route path="/agent/wallet/statements/:id" element={<PartnerStatement />} />
         <Route path="/agent/coins" element={<HistoricalCoins />} />
-        {!isMock && <Route path="/agent/portfolio" element={<Portfolio />} />}
-        {!isMock && <Route path="/agent/portfolio/:id" element={<PartnerCasePage />} />}
-        <Route path="/agent/assignments/:id/workspace" element={<LiveWorkspace />} />
-        <Route path="/agent" element={AgentPage ? <AgentPage /> : <LiveAssignments />} />
-        {AgentCasePage && <Route path="/agent/:id" element={<AgentCasePage />} />}
+        <Route path="/agent/portfolio" element={<Portfolio />} />
+        <Route path="/agent/portfolio/:id" element={<PartnerCasePage />} />
+        <Route path="/agent/*" element={<Navigate to="/agent/portfolio" replace />} />
       </Route>
       <Route element={<RequireRole roles={["ADMIN"]}><Layout /></RequireRole>}>
         <Route path="/bank/partner-settlements" element={<BankPartnerSettlements />} />

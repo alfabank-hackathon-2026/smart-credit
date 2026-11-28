@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { demoBase } from "../../demo/scenarios";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ErrorNote, Loading, useAction } from "../../components/ui";
 import { DocumentViewer } from "../../components/DocumentViewer";
@@ -156,7 +157,7 @@ function DossierEditor({ item, after }: { item: Schema["PartnerCase"]; after: ()
     })}</fieldset>
       <button className="btn btn-primary" disabled={!data.draft.product_id || action.busy} onClick={() => void action.run(async () => {
         const out = await write<Schema["IssuedInvitation"]>(path + "/invitations", undefined, data.version);
-        setLink(window.location.origin + "/cabinet/partner-invitation#" + encodeURIComponent(out.invitation_token));
+        setLink(window.location.origin + demoBase + "/cabinet/partner-invitation#" + encodeURIComponent(out.invitation_token));
         await after();
       })}>Создать приглашение директору</button></>}
     {link && editable && <label>Ссылка для директора <input readOnly value={link} onFocus={e => e.target.select()} /></label>}

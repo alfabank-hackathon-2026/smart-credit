@@ -83,6 +83,14 @@ message Offer {
   int64 product_version = 9;
   string product_name = 10;
   CreditTerms credit_terms = 11;
+  // Present only on a final ordinary offer issued after agent review.
+  CounterofferSource source_counteroffer = 12;
+}
+
+message CounterofferSource {
+  string negotiation_id = 1;
+  int64 proposal_version = 2;
+  string decision_id = 3;
 }
 
 enum OfferKind {

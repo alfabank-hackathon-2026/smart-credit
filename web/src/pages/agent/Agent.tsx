@@ -6,7 +6,7 @@ import { demoAssistance } from "../../assistance/useDemo";
 import { Badge, Dl, ErrorNote, Loading, Select, useAction, useNow, useTitle } from "../../components/ui";
 import { dateTime, money, months, rub } from "../../lib/format";
 import { clientStatusLabel, clientStatusTone, documentLabel, purposeLabel, type Tone } from "../../lib/labels";
-import { useDemoAgentCases } from "./AgentLayout";
+import { useAssistanceCases } from "../../assistance/useDemo";
 import { agentStatus, awaitingPackage, offerExpired, remainingAssignmentTime, reservedPlaces } from "./agentWorkflow";
 import { PackageEditor } from "./PackageEditor";
 import { RecommendationEditor } from "./RecommendationEditor";
@@ -107,7 +107,7 @@ function OfferControls({ item, now, refresh }: { item: AssistanceCase; now: numb
 
 export function AgentPage() {
   useTitle("Кабинет агента");
-  const { cases, loading, error, refresh } = useDemoAgentCases();
+  const { cases, loading, error, refresh } = useAssistanceCases();
   const [status, setStatus] = useState("working");
   const [orgId, setOrgId] = useState("");
   const now = useNow(1_000);
@@ -235,7 +235,7 @@ function History({ entries }: { entries: HistoryEntry[] }) {
 
 export function AgentCasePage() {
   const { id = "" } = useParams();
-  const { cases, loading, error, refresh } = useDemoAgentCases();
+  const { cases, loading, error, refresh } = useAssistanceCases();
   const now = useNow(1_000);
   const item = cases.find((row) => row.id === id && row.stage !== "QUEUED");
   useTitle(item ? companyName(item) : "Сопровождение");
