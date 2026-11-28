@@ -79,8 +79,8 @@ test.describe("кабинеты: страницы и изоляция ролей
     const navBounds = (await nav.boundingBox())!;
     expect(walletBounds.y + walletBounds.height).toBeLessThanOrEqual(navBounds.y);
     await wallet.click();
-    await expect(page.getByText(/В автономном демо рублёвые начисления и банковские выплаты не поддерживаются/)).toBeVisible();
-    await page.getByRole("link", { name: "История монет прежней программы" }).click();
+    await expect(page.getByRole("heading", { name: "Рублёвый кошелёк" })).toBeVisible();
+    await page.getByRole("link", { name: "Исторические монеты" }).click();
     await expect(page.getByRole("heading", { name: "Монеты прежней программы", exact: true })).toBeVisible();
     await expect(page.getByText(/Они не переводятся в рубли и не входят в рублёвый кошелёк/)).toBeVisible();
     const coins = page.getByRole("button", { name: /^Исторические монеты/ });

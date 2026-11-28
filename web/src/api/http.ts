@@ -14,7 +14,9 @@ import type { paths as PartnerSettlementPaths } from "./generated/partner-settle
 import type { paths as PartnerOriginationPaths } from "./generated/agent-origination";
 import type { AccessToken } from "./types";
 
-const MOCK = import.meta.env.VITE_API_MOCK === "true";
+import { activeScenario } from "../demo/scenarios";
+
+const MOCK = !!activeScenario || import.meta.env.VITE_API_MOCK === "true";
 
 let mockFetch: Promise<(request: Request) => Promise<Response>> | null = null;
 

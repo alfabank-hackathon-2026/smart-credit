@@ -1,6 +1,5 @@
 import { lazy, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { isMock } from "./api/http";
 import { ApiError } from "./api/problem";
 import type { CurrentUser } from "./api/types";
 import { homeFor, useSession } from "./auth/session";
@@ -65,7 +64,7 @@ export function App() {
           </RequireRole>
         }
       >
-        {!isMock && <Route path="/cabinet/partner-invitation/:id?" element={<Invitation />} />}
+        <Route path="/cabinet/partner-invitation/:id?" element={<Invitation />} />
         <Route path="/cabinet" element={<ApplicationsPage />} />
         <Route path="/cabinet/loans" element={<LoansPage />} />
         <Route path="/cabinet/loans/:id" element={<LoanPage />} />
@@ -81,7 +80,7 @@ export function App() {
           </RequireRole>
         }
       >
-        {!isMock && <Route path="/bank/intakes/:id" element={<IntakePage />} />}
+        <Route path="/bank/intakes/:id" element={<IntakePage />} />
         <Route path="/bank" element={<QueuePage />} />
         <Route path="/bank/loans" element={<LoansPage bank />} />
         <Route path="/bank/loans/:id" element={<LoanPage bank />} />
@@ -92,10 +91,8 @@ export function App() {
         <Route path="/agent/wallet/cases/:id" element={<CaseCommission />} />
         <Route path="/agent/wallet/statements/:id" element={<PartnerStatement />} />
         <Route path="/agent/coins" element={<HistoricalCoins />} />
-        <Route path="/agent/portfolio" element={isMock
-          ? <><h1>Дела агентства</h1><p>Для работы с делами агентства войдите на стенд с подключённым API.</p></>
-          : <Portfolio />} />
-        {!isMock && <Route path="/agent/portfolio/:id" element={<PartnerCasePage />} />}
+        <Route path="/agent/portfolio" element={<Portfolio />} />
+        <Route path="/agent/portfolio/:id" element={<PartnerCasePage />} />
         <Route path="/agent/*" element={<Navigate to="/agent/portfolio" replace />} />
       </Route>
       <Route element={<RequireRole roles={["ADMIN"]}><Layout /></RequireRole>}>

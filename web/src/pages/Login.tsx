@@ -5,6 +5,7 @@ import { ApiError, errorMessage } from "../api/problem";
 import { homeFor, useSession } from "../auth/session";
 import { Field, Loading, useTitle } from "../components/ui";
 
+import { isPartnerScenario, scenarios, participantNames, activeScenario } from "../demo/scenarios";
 import { demoCompanies } from "../lib/demoCompanies";
 import servicingProfiles from "../../../pkg/demodata/servicing.json";
 
@@ -22,11 +23,11 @@ const heroPoints = [
 ];
 
 const demoClients = [
-  { email: "bakery@demo.local", who: "Северная пекарня", outcome: "Кабинет компании" },
-  { email: "warehouse@demo.local", who: "Балтийский склад", outcome: "Кабинет компании" },
-  { email: "service@demo.local", who: "Сибирский сервис", outcome: "Кабинет компании" },
-  { email: "workshop@demo.local", who: "Уральская мастерская", outcome: "Кабинет компании" },
-  { email: "closing@demo.local", who: "Закрытие", outcome: "Кабинет компании" },
+  { email: "bakery@demo.local", who: "Северная пекарня", outcome: "Заполнить профиль и подать первую заявку" },
+  { email: "warehouse@demo.local", who: "Балтийский склад", outcome: "Заявка на ручном разборе" },
+  { email: "service@demo.local", who: "Сибирский сервис", outcome: "После подачи банк запросит уточнение и выписку" },
+  { email: "workshop@demo.local", who: "Уральская мастерская", outcome: "Черновик на оборудование сверх лимита к выручке" },
+  { email: "closing@demo.local", who: "Закрытие", outcome: "Отказ при проверке статуса компании" },
   { email: "viewer@demo.local", who: "Мария Бухгалтер", outcome: "Сибирский сервис, без права отправки заявки" },
 ];
 
@@ -40,13 +41,13 @@ const seedAccounts = [
   ...seedStaff,
   { email: "colleague@smart-credit.test", who: "Коллега агента", outcome: "Приём переданного дела" },
   { email: "other-agency@smart-credit.test", who: "Сотрудник другого агентства", outcome: "Портфель второй компании" },
-  ...demoCompanies.map((c) => ({ email: c.email, who: c.name, outcome: "Кабинет компании" })),
+  ...demoCompanies.map((c) => ({ email: c.email, who: c.name, outcome: c.title })),
 ];
 
 const demoStaff = [{ email: "analyst@demo.local", who: "Анна Аналитик", outcome: "очередь дел и ручные решения" }];
 const demoAgents = [
-  { email: "agent@demo.local", who: "Елена Агент", outcome: "кабинет агента" },
-  { email: "agent2@demo.local", who: "Иван Агент", outcome: "кабинет второго агента" },
+  { email: "agent@demo.local", who: "Елена Агент", outcome: "Менеджер агентства: портфель, назначения и рублёвый кошелёк" },
+  { email: "agent2@demo.local", who: "Иван Агент", outcome: "Работа с переданными делами агентства" },
 ];
 
 export function LoginPage() {
@@ -210,6 +211,16 @@ export function LoginPage() {
             {busy ? "Входим…" : "Войти"}
           </button>
         </form>
+        <section className="demo-accounts" aria-labelledby="scenario-title">
+          <h2 id="scenario-title">Попробовать сценарий</h2>
+          <p>Учебные данные. Каждый запуск открывает новый пример в этой вкладке.</p>
+          {[false, true].map(partner => <details key={String(partner)} className="archive">
+            <summary>{partner ? "Кредит через агентство" : "Клиент и банк"}</summary>
+            <ul className="scenario-list">{scenarios.filter(s => isPartnerScenario(s) === partner).map(s =>
+              <li key={s.id}><a href={`/demo/${s.id}/start`}><strong>{s.title}</strong>
+                <span>{participantNames[s.start]} · {s.action}</span></a></li>)}</ul>
+          </details>)}
+        </section>
         {showLocalDemo && (
           <section className="demo-accounts" aria-labelledby="local-demo-title">
             <h3 id="local-demo-title">Демо-аккаунты</h3>
@@ -223,7 +234,7 @@ export function LoginPage() {
               <div className="demo-group">
                 <ul>{demoCompanies.map(company => (
                   <li key={company.email}>
-                    <button type="button" disabled={busy} onClick={() => void enterDemo(company.email)}>{company.name}</button>
+                    <button type="button" disabled={busy} onClick={() => void enterDemo(company.email)}><span><strong>{company.title}</strong><span>{company.name}. {company.description}</span></span></button>
                   </li>
                 ))}</ul>
               </div>
@@ -278,7 +289,7 @@ export function LoginPage() {
             </div>
           </div>
         )}
-        {isMock && (
+        {isMock && !activeScenario && (
           <div className="demo-accounts">
             <p>
               Демо-аккаунты

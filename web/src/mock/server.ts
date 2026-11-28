@@ -27,8 +27,15 @@ import { submitProblems } from "../assistance/rules";
 import { documentFileName, documentUploadError } from "../assistance/documentUpload";
 import { createAssistanceCommands, type StoredAssistance } from "./assistance";
 
+import { activeScenario, isPartnerScenario, type Scenario, type Participant } from "../demo/scenarios";
+import { openCase, prospect, invite, setOptions, linkCase, partnerRequest, type PartnerDemoCase } from "./partner";
+import type { components as PartnerComponents } from "../api/generated/partner-common";
+
 const STEP_MS = 1500;
-const KEY = "smart-credit-mock-v1";
+const KEY = activeScenario ? "scenario-state:" + activeScenario.id : "smart-credit-mock-v1";
+const storage = () => activeScenario ? sessionStorage : localStorage;
+
+type Loan = import("../api/generated/client-credit").components["schemas"]["Loan"];
 
 type User = CurrentUser & { password: string; orgId?: string };
 
@@ -194,11 +201,15 @@ type MockApp = {
   event?: ClientEvent;
   shownStatus?: ClientStatus;
   timeline: TimelineEntry[];
+  postingId?: string;
   assistancePreferences?: Pick<NeedFields, "max_payment_kopecks" | "minimum_useful_amount_kopecks">;
 };
 
 type State = {
   session: string | null;
+  partnerCases: PartnerDemoCase[];
+  prospects: PartnerComponents["schemas"]["Prospect"][];
+  focusId?: string;
   companies: Record<string, { version: number; profile: CompanyProfile }>;
   apps: MockApp[];
   assistances: StoredAssistance[];
@@ -206,10 +217,13 @@ type State = {
 
 function load(): State {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = storage().getItem(KEY);
     if (raw) {
       const stored = JSON.parse(raw) as State;
-      return { ...stored, assistances: stored.assistances ?? [] };
+      for (const m of stored.apps) {
+        if (m.bank?.status === "DISBURSED" && !m.app.loan_id) m.app.loan_id = m.app.id;
+      }
+      return { ...stored, assistances: stored.assistances ?? [], partnerCases: stored.partnerCases ?? [], prospects: stored.prospects ?? [] };
     }
   } catch {
   }
@@ -218,8 +232,12 @@ function load(): State {
 
 function save() {
   try {
-    localStorage.setItem(KEY, JSON.stringify(state));
+    storage().setItem(KEY, JSON.stringify(state));
   } catch {
+    if (activeScenario) {
+      state = load();
+      throw new ApiError(507, "Не удалось сохранить демо. Освободите место в браузере или выберите файл меньшего размера.");
+    }
   }
 }
 
@@ -236,7 +254,7 @@ function profile(inn: string, name: string, registered: string, okved: string, r
 
 function seed(): State {
   const s: State = {
-    session: null,
+    session: null, partnerCases: [], prospects: [],
     companies: {
       [ORG.warehouse]: { version: 1, profile: profile("7810755500", "ООО «Балтийский склад»", "2016-09-20", "52.10", 15_000_000, 1_800_000, 3_500_000) },
       [ORG.service]: { version: 1, profile: profile("5401010012", "ООО «Сибирский сервис»", "2021-02-10", "43.21", 5_200_000, 420_000, 900_000) },
@@ -359,6 +377,8 @@ function step(m: MockApp, now: number) {
       decide(m, persona, product);
       break;
     case "SIGNING":
+      m.app.loan_id = uuid();
+      m.postingId = uuid();
       move(m, "DISBURSED", "Демо-выдача после подписания (симуляция)");
       break;
   }
@@ -395,6 +415,10 @@ function decide(m: MockApp, persona: Persona, product: (typeof PRODUCTS)[number]
   if (rules.length) {
     b.triggered_rules = rules;
     b.recommendation = "COUNTER";
+    if (activeScenario?.id === "counter-apply" && m.app.id === state.focusId && rules.includes("LARGE_REQUEST")) {
+      m.app.offer = offer("COUNTER_OFFER", product, rub(4000000), 24, product.rates[persona.grade], "Банк предлагает уменьшить сумму и увеличить срок.");
+      return move(m, "COUNTER_OFFER", "Предложены изменённые условия");
+    }
     return move(m, "MANUAL_REVIEW", `Правила продукта не выполнены: ${rules.join(", ")}`);
   }
   b.recommendation = "APPROVE";
@@ -519,7 +543,7 @@ function view(m: MockApp): ClientApplication {
     if (m.bank?.status === "OFFER_ACCEPTED") allowed.push("SIGN");
     if (["SUBMITTED", "UNDER_REVIEW", "NEEDS_INFO", "OFFER_AVAILABLE"].includes(status) || m.bank?.status === "OFFER_ACCEPTED") allowed.push("CANCEL");
   }
-  const showOffer = m.bank && ["OFFER", "COUNTER_OFFER"].includes(m.bank.status);
+  const showOffer = m.bank && ["OFFER", "COUNTER_OFFER", "OFFER_ACCEPTED", "SIGNING", "DISBURSED"].includes(m.bank.status);
   const f = m.app.form;
   return {
     ...m.app,
@@ -554,6 +578,8 @@ function caseView(m: MockApp, me: User): BankCase {
   const form = m.app.form!;
   return {
     id: m.app.id,
+    loan_id: m.app.loan_id,
+    submission_channel: state.partnerCases.some(c => c.item.link?.application_id === m.app.id) ? "AGENT" : undefined,
     status: b.status,
     product_id: m.app.product_id,
     product_name: productOf(m).name,
@@ -765,7 +791,38 @@ type Handler = (request: Request, params: string[]) => Promise<Response> | Respo
 const A = "/api/client/applications/([0-9a-f-]{36})";
 const B = "/api/backoffice/applications/([0-9a-f-]{36})";
 
+function issuedLoans(request: Request, bank: boolean): Loan[] {
+  const viewer = bank ? requireAnalyst(request) : requireClient(request);
+  const org = viewer.orgId;
+  return state.apps.flatMap(({ app, orgId, bank: decision }) => {
+    if (decision?.status !== "DISBURSED" || !app.loan_id || !app.offer || (org && org !== orgId)) return [];
+    const amount = app.offer.amount;
+    const maturity = new Date(app.updated_at);
+    maturity.setUTCMonth(maturity.getUTCMonth() + app.offer.term_months);
+    return [{
+      id: app.loan_id, application_id: app.id, org_id: orgId, borrower_name: app.company.name,
+      status: "ACTIVE", rate_bps: app.offer.rate_bps, opened_at: app.updated_at, as_of_date: app.updated_at.slice(0, 10),
+      maturity_date: maturity.toISOString().slice(0, 10), version: 1, limit_amount: amount, total_disbursed: amount,
+      principal_outstanding: amount, available_limit: rub(0), accrued_interest: rub(0), overdue_principal: rub(0),
+      overdue_interest: rub(0), securities: [], terms: { financing_mode: "SINGLE", repayment_method: "DIFFERENTIATED",
+        interest_day_count: "ACT_365_FIXED", security_requirements: [] },
+    }];
+  });
+}
+
 const routes: [string, RegExp, Handler][] = [
+  ["GET", /^\/api\/(client|backoffice)\/loans(?:\/([0-9a-f-]{36})(?:\/(transactions|schedule|repayments|tranche-requests))?)?$/, (r, [role, id, section]) => {
+    const loans = issuedLoans(r, role === "backoffice");
+    const status = new URL(r.url).searchParams.get("status");
+    if (!id) return json(200, { items: loans.filter(l => !status || l.status === status) });
+    const loan = loans.find(l => l.id === id);
+    if (!loan) return problem(404, "NOT_FOUND", "Кредит не найден.");
+    const posting = state.apps.find(m => m.app.loan_id === loan.id)?.postingId ?? loan.application_id;
+    const items = section === "transactions" ? [{ id: posting, loan_id: loan.id, kind: "DISBURSEMENT",
+      amount: loan.total_disbursed, principal_component: loan.total_disbursed, interest_component: rub(0),
+      business_date: loan.as_of_date, posted_at: loan.opened_at }] : [];
+    return json(200, section ? { items } : loan, { ETag: '"1"' });
+  }],
   [
     "POST",
     /^\/api\/auth\/login$/,
@@ -944,6 +1001,8 @@ const routes: [string, RegExp, Handler][] = [
       const m = ownApp(u, id);
       if (!m.draft) return json(200, view(m));
       if (!u.can_submit) return problem(403, "SUBMIT_FORBIDDEN", "У вас нет права отправлять заявки.");
+      const collection = state.partnerCases.find(c => c.item.link?.application_id === id);
+      if (collection?.tasks.some(t => t.status === "OPEN")) return problem(422, "COLLECTION_OPEN", "Сначала ответьте на запросы по папке.");
       const p = productOf(m);
       const f = m.app.form;
       if (!f?.amount?.amount_kopecks || !f.term_months || !f.purpose) return problem(422, "FORM_INCOMPLETE", "Заполните сумму, срок и цель кредита.");
@@ -1165,6 +1224,156 @@ async function sha256(file: File): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+function partnerApplication(c: PartnerDemoCase, user: CurrentUser) {
+  const org = user.organization?.id;
+  const p = PRODUCTS.find(p => p.id === c.dossier.draft.product_id);
+  if (!org || !state.companies[org] || !p) throw new ApiError(422, "Заполните профиль компании и выберите продукт.");
+  const app = newApp(state, org, p);
+  app.app.form = structuredClone(c.dossier.draft.fields) as ClientApplication["form"];
+  app.app.documents = structuredClone(c.dossier.documents);
+  recordTimeline(app);
+  return app.app.id;
+}
+
+function partnerContext() {
+  return {
+    cases: state.partnerCases, prospects: state.prospects, products: PRODUCTS.map(publicProduct),
+    members: users.filter(u => u.role === "AGENT").map((u, i) => ({
+      agent_id: u.id, display_name: u.full_name, role: i === 0 ? "MANAGER" as const : "MEMBER" as const, active: true,
+    })),
+    createApplication: partnerApplication,
+    attach: (id: string, doc: DocumentMetadata) => {
+      const m = state.apps.find(v => v.app.id === id);
+      if (!m?.draft) throw new ApiError(409, "Заявка уже отправлена.");
+      m.app.documents = [...m.app.documents.filter(d => d.document_type !== doc.document_type), doc];
+      touch(m);
+    },
+    draft: (id: string) => state.apps.some(m => m.app.id === id && m.draft),
+    funding: (id: string) => {
+      const m = state.apps.find(m => m.app.id === id && m.bank?.status === "DISBURSED");
+      if (m?.app.offer && m.app.loan_id) return { amount: m.app.offer.amount.amount_kopecks, loan: m.app.loan_id,
+        posting: m.postingId ?? m.app.id, at: m.app.updated_at };
+    },
+  };
+}
+
+function processUntilDecision(m: MockApp) {
+  while (m.bank && autoStatuses.includes(m.bank.status)) {
+    m.bank.nextAt = 0;
+    step(m, Date.now());
+    recordTimeline(m);
+  }
+}
+
+function seedFunding(m: MockApp) {
+  for (const type of ["ACCEPT", "SIGN"] as const) {
+    m.event = { type, at: 0 };
+    deliver(m, Date.now());
+    recordTimeline(m);
+  }
+  processUntilDecision(m);
+}
+
+function scenarioBorrower(id: string) {
+  const org = ({ counter: ORG.workshop, "counter-apply": ORG.workshop, review: ORG.warehouse, info: ORG.service, rejected: ORG.closing })[id] ?? ORG.bakery;
+  return users.find(u => u.orgId === org)!;
+}
+
+function prepareScenario(scenario: Scenario) {
+  state = seed();
+  state.apps = [];
+  state.companies[ORG.bakery] = { version: 1, profile: profile("7707083893", "ООО «Северная пекарня»", "2019-04-15", "10.71", 12000000, 1500000, 1200000) };
+  const borrower = scenarioBorrower(scenario.id);
+  const org = borrower.orgId!;
+  const counter = ["counter", "counter-apply"].includes(scenario.id);
+  const product = PRODUCTS[counter ? 1 : 0];
+  const fields = { amount: rub(counter ? 7000000 : 1000000), term_months: 12, purpose: "WORKING_CAPITAL" as const };
+  if (isPartnerScenario(scenario)) {
+    const agent = users.find(u => u.role === "AGENT")!;
+    const lead = prospect({ company_name: borrower.organization!.name, inn: borrower.organization!.inn });
+    const c = openCase(lead, agent.id);
+    state.prospects.push(lead);
+    state.partnerCases.push(c);
+    c.item.assigned_agent_id = agent.id;
+    c.item.status = "IN_PROGRESS";
+    c.dossier.draft = { product_id: product.id, product_version: product.version, fields, request_from_client: [] };
+    if (!["private", "delegated"].includes(scenario.id)) {
+      const doc = demoDoc("BANK_STATEMENT", "demo-statement.txt", c.item.created_at);
+      doc.content_type = "text/plain";
+      c.dossier.documents.push(doc);
+      c.files[doc.id] = btoa("Demo account statement. RUB. Opening balance 500000, receipts 1000000, expenses 750000, closing balance 750000.");
+    }
+    setOptions(c.dossier, product);
+    if (scenario.id === "private") c.dossier.draft.request_from_client = c.dossier.collection_options.map(o => o.item);
+    if (["private", "delegated", "commission"].includes(scenario.id)) {
+      invite(c);
+      const id = partnerApplication(c, borrower);
+      linkCase(c, org, id, scenario.id === "delegated" ? ["BANK_STATEMENT"] : []);
+      if (scenario.id === "commission") {
+        const m = ownApp(borrower, id);
+        submitToBank(m, borrower);
+        processUntilDecision(m);
+        seedFunding(m);
+      }
+    }
+    state.focusId = c.item.id;
+    return;
+  }
+
+  const m = newApp(state, org, product);
+  state.focusId = m.app.id;
+  m.app.documents = product.required_document_types.map(t => demoDoc(t, t.toLowerCase() + ".txt", m.app.created_at));
+  recordTimeline(m);
+  if (scenario.id === "apply") return;
+  m.app.form = fields;
+  if (scenario.id === "counter-apply") return;
+  submitToBank(m, borrower);
+  processUntilDecision(m);
+  if (scenario.id === "counter") {
+    m.app.offer = offer("COUNTER_OFFER", product, rub(4000000), 24, product.rates.B, "Банк предлагает уменьшить сумму и увеличить срок.");
+    move(m, "COUNTER_OFFER", "Аналитик согласовал изменённые условия", "ANALYST", users.find(u => u.role === "ANALYST")!.id);
+  } else if (scenario.id === "cancelled") {
+    m.event = { type: "CANCEL", at: 0, reason: "Компания отложила закупку" };
+    deliver(m, Date.now());
+  } else if (scenario.id === "expired") {
+    m.app.offer!.expires_at = new Date(Date.now() - 1000).toISOString();
+    move(m, "EXPIRED", "Срок оферты истёк");
+    m.bank!.public_reason = "Срок предложения истёк.";
+  } else if (scenario.id === "sign") {
+    m.event = { type: "ACCEPT", at: 0 };
+    deliver(m, Date.now());
+  } else if (scenario.id === "funded") seedFunding(m);
+  recordTimeline(m);
+}
+
+// Entry links are full navigations so no reads or auth state survive a role switch.
+export function enterScenario(scenario: Scenario, path: string) {
+  const start = path === "/start";
+  const role = start ? scenario.start : path.match(/^\/as\/(\w+)$/)?.[1] as Participant | undefined;
+  if (!role || !scenario.participants.includes(role)) return;
+  if (start || !state.focusId) prepareScenario(scenario);
+  const borrower = scenarioBorrower(scenario.id);
+  const agents = users.filter(u => u.role === "AGENT");
+  const user = { client: borrower, analyst: users.find(u => u.role === "ANALYST")!, agent: agents[0], colleague: agents[1] }[role];
+  state.session = user.id;
+  save();
+  if (isPartnerScenario(scenario)) {
+    const c = state.partnerCases.find(c => c.item.id === state.focusId)!;
+    if (role === "analyst") {
+      const application = state.apps.find(m => m.app.id === c.item.link?.application_id);
+      return application ? (application.draft ? "/bank/intakes/" : "/bank/cases/") + application.app.id : "/bank";
+    }
+    if (role === "client") {
+      if (c.item.link) return "/cabinet/applications/" + c.item.link.application_id;
+      if (c.invitation) return "/cabinet/partner-invitation/" + c.invitation.invitation.id;
+      return "/cabinet";
+    }
+    if (role === "colleague" && c.item.assigned_agent_id !== user.id) return "/agent/portfolio";
+    return "/agent/portfolio/" + c.item.id;
+  }
+  return (role === "client" ? "/cabinet/applications/" : "/bank/cases/") + state.focusId;
+}
+
 let state: State = load();
 
 export const assistanceCommands = createAssistanceCommands({
@@ -1189,6 +1398,17 @@ export async function mockFetch(request: Request): Promise<Response> {
   const path = new URL(request.url).pathname;
   await new Promise((r) => setTimeout(r, 120));
   tick();
+  if (/^\/api\/(agent\/(partner(?:-products|-cases)?|prospects|wallet)|client\/partner-invitations|backoffice\/partner-intakes)(?:\/|$)/.test(path) ||
+      /^\/api\/(?:client|backoffice)\/applications\/[^/]+\/(?:partner-collection(?:\/|$)|documents\/[^/]+\/content$)/.test(path)) {
+    try {
+      const result = await partnerRequest(partnerContext(), principal(request), request);
+      if (request.method !== "GET") save();
+      return result instanceof Response ? result : json(200, result);
+    } catch (err) {
+      if (err instanceof Fail) return err.response;
+      return problem(err instanceof ApiError ? err.status : 500, "PARTNER_DEMO", err instanceof Error ? err.message : "Ошибка демо.");
+    }
+  }
   for (const [method, pattern, handler] of routes) {
     const match = pattern.exec(path);
     if (match && method === request.method) {
