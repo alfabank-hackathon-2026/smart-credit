@@ -182,14 +182,6 @@ function AssessmentChanges({ changes }: { changes: AssessmentResult["changes"] }
   </details>;
 }
 
-const historicalScoringStatus: Record<string, string> = {
-  PENDING: "Оценка выполняется",
-  ASSESSED: "Оценка выполнена",
-  INSUFFICIENT_DATA: "Недостаточно данных",
-  UNSUPPORTED_INPUT: "Исходные данные не подходят для расчёта",
-  TECHNICAL_ERROR: "Не удалось выполнить расчёт",
-};
-
 function AssessmentResultView({ result, requested, onUse, canUse }: {
   result: AssessmentResult; requested?: number; onUse?: (candidate: Candidate) => void; canUse?: boolean;
 }) {
@@ -348,10 +340,6 @@ export function BankAssessmentPanel({ kase, onUse, onChanged, onBasis }: { kase:
 
       {result && <AssessmentResultView key={result.assessment_id} result={result} requested={kase.application.amount.amount_kopecks} canUse={canUse} onUse={onUse} />}
 
-      {data?.baseline_v1 && <details className="assessment-details"><summary>Исторический скоринг v1</summary>
-        <p>Данные на {date(data.baseline_v1.as_of_date)}</p>
-        <p>{historicalScoringStatus[data.baseline_v1.status] ?? "Статус не указан"}</p>
-      </details>}
       {canRecheck && kase.status === "NEEDS_INFO" && <p className="field-hint">Пересчёт закроет текущий запрос данных клиенту и вернёт заявку на проверку.</p>}
       <ErrorNote error={recheck.error} />
       <div className="form-actions">

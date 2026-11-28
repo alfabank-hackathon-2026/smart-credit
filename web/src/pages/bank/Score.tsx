@@ -9,14 +9,26 @@ const bands = [
   { grade: "A", from: 800, to: 1000, note: "Оферта после проверки" },
 ];
 
-function ScoreVersion({ score }: { score: ScoreResult }) {
-  return <details className="assessment-details"><summary>Сведения о скоринге</summary>
-    <p>Модель {score.model_version} · схема признаков {score.feature_schema_version}</p>
-    {score.attempt_id && <p>Попытка {score.attempt_id}</p>}
-    {score.input_revision !== undefined && <p>Редакция данных {score.input_revision}</p>}
-    {score.as_of_date && <p>Данные на {score.as_of_date}</p>}
-    {score.config_checksum && <p>Контрольная сумма конфигурации · <code>{score.config_checksum}</code></p>}
-  </details>;
+const scoreInputLabel: Record<string, string> = {
+  "features.revenue_12m": "выручка за 12 месяцев",
+  "features.profit_12m": "прибыль за 12 месяцев",
+  "features.total_debt": "долг по данным БКИ",
+  "features.company_age_months": "срок работы компании",
+  "features.overdue_count_12m": "число просрочек за 12 месяцев",
+  "features.max_overdue_days": "максимальная длительность просрочки",
+};
+
+function dataIssueMessage({ code, field_path }: ScoreResult["data_issues"][number]): string {
+  switch (code) {
+    case "MISSING_VALUE":
+      return scoreInputLabel[field_path] ? `Нет данных по показателю «${scoreInputLabel[field_path]}».` : "Проверьте, все ли данные для оценки заполнены.";
+    case "ZERO_REVENUE":
+      return "Выручка за 12 месяцев равна нулю.";
+    case "INCONSISTENT_OVERDUE":
+      return "Число просрочек не согласуется с их длительностью. Проверьте сведения БКИ.";
+    default:
+      return "Проверьте данные для оценки риска.";
+  }
 }
 
 export function ScorePanel({ score }: { score: ScoreResult | undefined }) {
@@ -27,14 +39,9 @@ export function ScorePanel({ score }: { score: ScoreResult | undefined }) {
     return (
       <div className="note note-attention">
         Не удалось оценить заявку: {score.assessment_status === "INSUFFICIENT_DATA" ? "недостаточно данных" : "проверьте исходные данные"}.
-        <ScoreVersion score={score} />
         {score.data_issues.length > 0 && (
           <ul>
-            {score.data_issues.map((d) => (
-              <li key={d.code + d.field_path}>
-                {d.code}: <code>{d.field_path}</code>
-              </li>
-            ))}
+            {[...new Set(score.data_issues.map(dataIssueMessage))].map(message => <li key={message}>{message}</li>)}
           </ul>
         )}
       </div>
@@ -93,7 +100,7 @@ export function ScorePanel({ score }: { score: ScoreResult | undefined }) {
           </p>
           {score.factor_contributions.map((f) => (
             <div key={f.factor_name} className="factor">
-              <span>{factorLabel[f.factor_name] ?? f.factor_name}{f.description && <small className="field-hint">{f.description}</small>}</span>
+              <span>{factorLabel[f.factor_name] ?? "Фактор оценки"}{f.description && <small className="field-hint">{f.description}</small>}</span>
               <span className="factor-bar">
                 <span
                   className={f.points >= 0 ? "pos" : "neg"}
@@ -108,7 +115,6 @@ export function ScorePanel({ score }: { score: ScoreResult | undefined }) {
           ))}
         </div>
       )}
-      <ScoreVersion score={score} />
     </div>
   );
 }

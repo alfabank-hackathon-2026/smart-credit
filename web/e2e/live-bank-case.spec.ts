@@ -56,7 +56,7 @@ async function dossier(page: Page, options: { needsInfo?: boolean; assigned?: bo
         { id: "collateral", kind: "DOCUMENT", label: "Подтверждение залога", status: "PROVIDED", required_at: "SUBMIT", document_ids: [document], accepted_document_types: ["COLLATERAL_DOCUMENT"] },
         { id: "profit", kind: "FIELD", label: "Уточнение прибыли", status: "PROVIDED", required_at: "ASSESSMENT", document_ids: [], accepted_document_types: [] },
       ] } } : {}),
-    documents: [{ id: document, file_name: "Залог.pdf", document_type: "COLLATERAL_DOCUMENT", content_type: "application/pdf", size_bytes: documentPDF().length, uploaded_at: date }],
+    documents: [{ id: document, file_name: "Залог.pdf", document_type: "COLLATERAL_DOCUMENT", sha256: "a".repeat(64), content_type: "application/pdf", size_bytes: documentPDF().length, uploaded_at: date }],
     assignee_id: options.assigned === false ? product : employee, created_at: date, updated_at: date,
   };
   const assessment = {
@@ -130,6 +130,7 @@ test("risk score shows the bank's category and discloses the inclusive ranges on
   const scale = page.getByRole("table", { name: "Чем выше балл, тем ниже риск" });
   await expect(toggle).toContainText("650 из 1000 баллов");
   await expect(toggle).toContainText("Оферта после проверки");
+  await expect(page.getByText("Сведения о скоринге")).toHaveCount(0);
   await expect(scale).toBeHidden();
   await toggle.press("Enter");
   await expect(scale.locator('[aria-current="true"]')).toContainText("650–799");
@@ -140,6 +141,12 @@ test("risk score shows the bank's category and discloses the inclusive ranges on
   await dossier(page, { score: { ...score, score: 0, grade: "E" } });
   await expect(toggle).toContainText("0 из 1000 баллов");
   await expect(toggle).toContainText("Отказ");
+  await dossier(page, { score: {
+    assessment_status: "INSUFFICIENT_DATA", reasons: [], model_version: "v1", feature_schema_version: "v1",
+    data_issues: [{ code: "MISSING_VALUE", field_path: "features.revenue_12m" }],
+  } });
+  await expect(page.getByText("Нет данных по показателю «выручка за 12 месяцев».")).toBeVisible();
+  await expect(page.getByText(/Сведения о скоринге|MISSING_VALUE|features\.revenue_12m/)).toHaveCount(0);
   await dossier(page);
   await expect(page.getByText(/Оценки нет: скоринг ещё не выполнен/)).toBeVisible();
   await expect(toggle).toHaveCount(0);
@@ -162,18 +169,22 @@ test("the original channel and the agent's participation in individual responses
 
 test("an employee can inspect a bank document and send a secured line offer with the same payload on retry", async ({ page }) => {
   const state = await dossier(page);
-  await page.getByText("Файлы заявки (1)").click();
-  await page.getByText("Сведения о файле").click();
-  await expect(page.getByText("Формат · application/pdf")).toBeVisible();
-  await expect(page.getByText(`Размер · ${documentPDF().length} байт`)).toBeVisible();
-  await page.getByRole("button", { name: "Залог.pdf", exact: true }).click();
+  const files = page.locator(".case-files");
+  await files.getByText("Файлы заявки (1)").click();
+  const file = files.getByRole("listitem");
+  await expect(file.locator("time")).toHaveAttribute("datetime", date);
+  await expect(file.getByText(/Сведения о файле|SHA-256|application\/pdf/)).toHaveCount(0);
+  await page.setViewportSize({ width: 320, height: 812 });
+  expect(await files.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await file.getByRole("button", { name: "Залог.pdf", exact: true }).click();
   const preview = page.getByRole("dialog", { name: "Просмотр Залог.pdf", exact: true });
   await expect(preview).toBeVisible();
   await expect(preview.getByTitle("PDF: Залог.pdf", { exact: true })).toHaveAttribute("src", /^blob:/);
   await preview.getByRole("button", { name: "Закрыть просмотр", exact: true }).click();
   await expect(preview).toHaveCount(0);
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Скачать Залог.pdf", exact: true }).click();
+  await file.getByRole("button", { name: "Скачать Залог.pdf", exact: true }).click();
   const downloaded = await download;
   expect(downloaded.suggestedFilename()).toBe("Залог.pdf");
   const saved = await downloaded.path();

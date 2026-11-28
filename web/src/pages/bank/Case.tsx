@@ -148,7 +148,7 @@ function CaseWorkspace({ id }: { id: string }) {
               <h2>Проверки</h2>
               {kase.checks ? (
                 <>
-                  {kase.checks.bureau_error && <p className="note note-danger">Источник вернул ошибку: {kase.checks.bureau_error}</p>}
+                  {kase.checks.bureau_error && <p className="note note-danger">Не удалось получить данные БКИ.</p>}
                   <Dl
                     items={[
                       ["Статус компании (ЕГРЮЛ)", <StatusValue key="s" value={kase.checks.company_status} />],
@@ -340,7 +340,7 @@ function Audit({ id, refreshKey }: { id: string; refreshKey: number }) {
                 <strong>
                   {e.from_status && e.to_status
                     ? `${bankStatusLabel[e.from_status]} → ${bankStatusLabel[e.to_status]}`
-                    : (auditActionLabel[e.action] ?? (e.to_status ? bankStatusLabel[e.to_status] : e.action === "SECURITY_REVIEWED" ? "Проверено обеспечение" : e.action))}
+                    : (auditActionLabel[e.action] ?? (e.to_status ? bankStatusLabel[e.to_status] : e.action === "SECURITY_REVIEWED" ? "Проверено обеспечение" : "Событие по заявке"))}
                 </strong>
                 <p>{e.actor_type === "ANALYST" ? e.reason : systemMessage(e.reason)}</p>
                 {e.agent_participation === "CONFIRMED_PACKAGE" && (
@@ -350,7 +350,6 @@ function Audit({ id, refreshKey }: { id: string; refreshKey: number }) {
                 <small>
                   {actorLabel[e.actor_type]}
                 </small>
-                {e.actor_id && <details><summary>Идентификатор участника</summary><code>{e.actor_id}</code></details>}
               </div>
             </li>
           ))}

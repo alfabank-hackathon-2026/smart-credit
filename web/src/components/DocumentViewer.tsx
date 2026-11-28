@@ -19,8 +19,8 @@ export function DocumentViewer({ name, load, disabled = false }: { name: string;
     } else setURL(next);
   }
   return <span className="document-viewer">
-    <button type="button" className="btn btn-quiet btn-sm" disabled={disabled || action.busy} onClick={() => void action.run(() => open(false))}>{name}</button>
-    <button type="button" className="btn btn-quiet btn-sm" aria-label={`Скачать ${name}`} disabled={disabled || action.busy} onClick={() => void action.run(() => open(true))}>Скачать</button>
+    <button type="button" className="btn btn-quiet btn-sm document-viewer-name" disabled={disabled || action.busy} onClick={() => void action.run(() => open(false))}>{name}</button>
+    <button type="button" className="btn btn-quiet btn-sm document-viewer-download" aria-label={`Скачать ${name}`} disabled={disabled || action.busy} onClick={() => void action.run(() => open(true))}>Скачать</button>
     <ErrorNote error={action.error} />
     {url && <dialog ref={dialog} className="pdf-preview" aria-label={`Просмотр ${name}`} onCancel={() => setURL(undefined)}>
       <div><strong>{name}</strong><button type="button" className="btn btn-quiet" onClick={() => setURL(undefined)}>Закрыть просмотр</button></div>
