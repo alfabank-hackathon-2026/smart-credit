@@ -1,6 +1,0 @@
-2026-11-28T09:05:19.872069+00:00 cwd=/private/tmp/scredit-finance-review.CFgp3H/src
-cmd=python3 -c 'import json,hashlib; from pathlib import Path; dirs=[Path("demo/jury-documents"),Path("/private/tmp/scredit-finance-review.CFgp3H/november")]; print([(m["reference_date"],len(m["scenarios"]),len(m["documents"]),len(pairs),all(hashlib.sha256((d/k).read_bytes()).hexdigest()==v for k,v in pairs), (m["documents"][0]["coverage_from"],m["documents"][0]["coverage_to"])) for d in dirs for m in [json.loads((d/"manifest.json").read_text())] for pairs in [[(k,v) for item in m["documents"] for k,v in item["sha256"].items()]]]); assert all(hashlib.sha256((d/k).read_bytes()).hexdigest()==v for d in dirs for item in json.loads((d/"manifest.json").read_text())["documents"] for k,v in item["sha256"].items())'
-UV_CACHE_DIR=/private/tmp/scredit-finance-review.CFgp3H/uv-cache PYTHONPATH=proto/gen/python:ml/scoring/src:ml/telemetry PYTHONDONTWRITEBYTECODE=1 uv=/private/tmp/smart-credit-protogen.soxaxC/bin/uv
-[('2026-10-26', 14, 82, 150, True, ('2025-10-01', '2026-09-30')), ('2026-11-28', 14, 82, 150, True, ('2025-11-01', '2026-10-31'))]
-
-exit=0 duration=0.111s
