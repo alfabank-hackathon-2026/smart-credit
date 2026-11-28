@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +17,63 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assessment"
 	pb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistant"
 )
+
+func TestCoveredCompositionKeepsEvidenceAndUncoveredFacts(t *testing.T) {
+	facts := []*pb.Statement{}
+	canonical := &pb.Block{Kind: pb.BlockKind_BLOCK_KIND_DETAILS}
+	protected := map[string]bool{}
+	add := func(id, target, text string) {
+		facts = append(facts, &pb.Statement{Id: id, TargetId: target, EvidenceIds: []string{id}, Variants: []*pb.StatementVariant{{Id: variantConcise, Text: text}}})
+		canonical.Items = append(canonical.Items, &pb.BlockItem{StatementId: id, Text: text, EvidenceIds: []string{id}})
+		protected[id] = true
+	}
+	add("draft", "profile", "Заявка сохранена как черновик. Для продолжения откройте анкету.")
+	add("requirement", "document", "Нужна выписка за октябрь.")
+	add("warning", "document", "Документ загружен, но ещё не проверен.")
+	add("first", "one", "Условия первого предложения. Платёж — 500 ₽.")
+	add("second", "two", "Условия второго предложения. Платёж — 500 ₽.")
+	text := "Откройте анкету, чтобы продолжить. За октябрь нужна выписка. Документ загружен, но пока не проверен."
+	if !sourceBound(text, facts, nil, nil) {
+		t.Fatal("grounded grammatical variations rejected")
+	}
+	out := composedBlocks(text, []*pb.Block{canonical}, facts, protected)
+	got := []string{}
+	for _, block := range out {
+		for _, item := range block.Items {
+			got = append(got, item.Text)
+		}
+	}
+	want := []string{text, "Заявка сохранена как черновик.", canonical.Items[3].Text, canonical.Items[4].Text}
+	if !slices.Equal(want, got) || !slices.Equal(out[0].Items[0].EvidenceIds, []string{"draft", "requirement", "warning"}) {
+		t.Fatalf("coverage mismatch: %v", out)
+	}
+	for _, changed := range []string{"За ноябрь нужна выписка.", "За октябрь не нужна выписка.", "За октябрь нужна справка.", "Платёж — 500 ₽."} {
+		if sourceBound(changed, facts, nil, nil) {
+			t.Errorf("unproved statement accepted: %s", changed)
+		}
+	}
+}
+
+func TestCompositionBindsCoordinatedClaimsRublesAndDates(t *testing.T) {
+	fact := func(id, text string) *pb.Statement {
+		return &pb.Statement{Id: id, TargetId: "subject", Variants: []*pb.StatementVariant{{Id: variantConcise, Text: text}}}
+	}
+	facts := []*pb.Statement{fact("doc", "Нужна выписка за октябрь."), fact("warning", "Документ загружен, но ещё не проверен."),
+		fact("offer", "Сумма предложения — 3 000 000,01 руб. на 2026-11-28."), fact("payment", "Платёж — 100,00 руб.")}
+	for text, proven := range map[string]bool{
+		"За октябрь требуется выписка, а документ загружен, но ещё не проверен.": true,
+		"За октябрь требуется выписка, а документ загружен и проверен.":          false,
+		"Сумма предложения — 3000000.01 ₽ на 28.11.2026.":                        true,
+		"Платёж — 100 рублей.":                            true,
+		"Платёж — 3000000.01 ₽.":                          false,
+		"Сумма предложения — 3000000.10 ₽ на 28.11.2026.": false,
+		"Сумма предложения — 3000000.01 ₽ на 29.11.2026.": false,
+	} {
+		if got := sourceBound(text, facts, nil, nil); got != proven {
+			t.Errorf("proof=%v for %q, want %v", got, text, proven)
+		}
+	}
+}
 
 func TestCompositionIsPreservedOnlyAfterGatewayValidation(t *testing.T) {
 	now := time.Now().UTC()
@@ -30,7 +88,7 @@ func TestCompositionIsPreservedOnlyAfterGatewayValidation(t *testing.T) {
 		block.Kind = pb.BlockKind_BLOCK_KIND_DETAILS
 	}
 	reply := proto.Clone(canonical).(*pb.HelpResponse)
-	reply.PromptVersion = "help-compose-v2"
+	reply.PromptVersion = "help-compose-v3"
 	reply.Blocks = []*pb.Block{{Kind: pb.BlockKind_BLOCK_KIND_SUMMARY, Items: []*pb.BlockItem{{Text: "Проверьте сведения в заявке перед продолжением."}}}}
 	out, err := applyComposition(r, canonical, reply)
 	if err != nil {
@@ -42,7 +100,7 @@ func TestCompositionIsPreservedOnlyAfterGatewayValidation(t *testing.T) {
 	if !strings.Contains(out.String(), "Демонстрационный расчёт") {
 		t.Fatal("required caveat lost")
 	}
-	if out.PromptVersion != "help-compose-v2" {
+	if out.PromptVersion != "help-compose-v3" {
 		t.Fatal("version lost")
 	}
 	for _, text := range []string{"Откройте Т-Банк.", "Кредит одобрен.", "Ставка 2%.", "Нажмите Стандарты.", "Документ проверен.", "https://bank.test"} {
@@ -292,7 +350,7 @@ func TestRichCompositionLimitsOnlyVisibleProtectedFacts(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got.Source != pb.ResponseSource_RESPONSE_SOURCE_MODEL || got.PromptVersion != "help-compose-v2" {
+			if got.Source != pb.ResponseSource_RESPONSE_SOURCE_MODEL || got.PromptVersion != "help-compose-v3" {
 				t.Fatalf("short generated answer discarded: %v", got.Source)
 			}
 		})

@@ -100,7 +100,10 @@ export function ScorePanel({ score }: { score: ScoreResult | undefined }) {
           </p>
           {score.factor_contributions.map((f) => (
             <div key={f.factor_name} className="factor">
-              <span>{factorLabel[f.factor_name] ?? "Фактор оценки"}{f.description && <small className="field-hint">{f.description}</small>}</span>
+              <div className="factor-label">
+                <strong className="factor-name">{factorLabel[f.factor_name] ?? "Фактор оценки"}</strong>
+                {f.description && <small className="field-hint">{f.description}</small>}
+              </div>
               <span className="factor-bar">
                 <span
                   className={f.points >= 0 ? "pos" : "neg"}

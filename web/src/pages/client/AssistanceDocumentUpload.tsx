@@ -1,3 +1,4 @@
+import { uploadPeriodFits } from "../../lib/applicationValidation";
 import { useRef, useState } from "react";
 import { workflowApi } from "../../api/http";
 import type { components } from "../../api/generated/assistance-workflow";
@@ -44,11 +45,11 @@ function StageDocumentForm({ id, types, requirement, disabled, reload }: {
   const input = useRef<HTMLInputElement>(null);
   const [chosen, setChosen] = useState(types[0]);
   const kind = types.includes(chosen) ? chosen : types[0];
-  const [from, setFrom] = useState(requirement?.period?.from ?? "");
-  const [to, setTo] = useState(requirement?.period?.to ?? "");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const [selected, setSelected] = useState<{ file: File; key: string }>();
-  const badPeriod = !!requirement && (!from || !to || from > to ||
-    !!requirement.period && (from > requirement.period.from || to < requirement.period.to));
+  const cumulative = requirement?.code === "CASH_FLOW" && kind === "BANK_STATEMENT";
+  const badPeriod = !!requirement && (!from || !to || from > to || (!!requirement.period && !uploadPeriodFits(requirement.period, from, to, cumulative)));
   const enabled = !disabled && !upload.busy && !!kind && !badPeriod && !!selected;
   return <form onSubmit={event => {
     event.preventDefault();
@@ -70,6 +71,8 @@ function StageDocumentForm({ id, types, requirement, disabled, reload }: {
           body: { document_type: kind, file: selected.file as unknown as string }, bodySerializer: () => form,
         })));
       setSelected(undefined);
+      setFrom("");
+      setTo("");
       if (input.current) input.current.value = "";
       await reload();
     });
@@ -79,9 +82,9 @@ function StageDocumentForm({ id, types, requirement, disabled, reload }: {
         {types.map(type => <option key={type} value={type}>{documentLabel[type]}</option>)}
       </Select></Field>
       {requirement && <>
-        <Field label="Период с" htmlFor="agent-document-from"><input type="date" id="agent-document-from" value={from} max={requirement.period?.from ?? to} required onChange={e => setFrom(e.target.value)} /></Field>
-        <Field label="Период по" htmlFor="agent-document-to"><input type="date" id="agent-document-to" value={to} min={requirement.period?.to ?? from} required onChange={e => setTo(e.target.value)} /></Field>
-        {badPeriod && <p className="field-hint">Документ должен охватывать весь запрошенный период.</p>}
+        <Field label="Период с" htmlFor="agent-document-from"><input type="date" id="agent-document-from" value={from} max={to || undefined} required onChange={e => setFrom(e.target.value)} /></Field>
+        <Field label="Период по" htmlFor="agent-document-to"><input type="date" id="agent-document-to" value={to} min={from || undefined} required onChange={e => setTo(e.target.value)} /></Field>
+        {requirement.period && <p className="field-hint">Укажите фактические даты файла. Банк запросил период {requirement.period.from} — {requirement.period.to}.{cumulative && " Можно приложить несколько выписок за соседние периоды."}</p>}
       </>}
       <Field label="Файл документа" htmlFor="agent-document-file" hint="До 5 МиБ">
         <FilePicker ref={input} id="agent-document-file" fileName={selected?.file.name} accept={DOCUMENT_ACCEPT} onChange={event => {

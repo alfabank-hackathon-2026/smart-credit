@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 // Demo accounts exposed on the login screen, keyed by the visible name.
 export const DEMO = {
@@ -40,4 +40,10 @@ export async function loginAs(page: Page, who: string): Promise<void> {
 /** Exact code-point length of an input value, as the contracts count characters. */
 export function codePoints(text: string): number {
   return [...text].length;
+}
+
+
+export async function askAssistant(chat: Page | Locator, question: string) {
+  await chat.getByRole("textbox", { name: "Свой вопрос" }).fill(question);
+  await chat.getByRole("button", { name: "Отправить", exact: true }).click();
 }

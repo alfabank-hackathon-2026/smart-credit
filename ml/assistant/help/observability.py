@@ -8,6 +8,7 @@ from contextvars import ContextVar
 from opentelemetry import metrics, trace
 from proto.assistant import help_pb2
 from .prompts import POLICY
+from .provenance import source_category
 
 _METER = metrics.get_meter("smart-credit.assistant")
 _STAGE = _METER.create_histogram("smartcredit.assistant.stage.duration", unit="s",
@@ -18,7 +19,8 @@ _MODEL_CALLS = _METER.create_counter("smartcredit.assistant.model.calls")
 _MODEL_TOKENS = _METER.create_counter("smartcredit.assistant.model.tokens")
 _REPAIRS = _METER.create_counter("smartcredit.assistant.repairs")
 _VALIDATION_CODES = {
-    "Unsupported notification":"UNSUPPORTED_NOTIFICATION",
+    "Unsupported case claim": "UNSUPPORTED_CASE_CLAIM", "Missing inference model": "MODEL_IDENTITY_MISSING",
+    "Unexpected inference model": "MODEL_IDENTITY_MISMATCH", "Unsupported notification":"UNSUPPORTED_NOTIFICATION",
     "Contradictory purchase staging":"CONTRADICTORY_PURCHASE_STAGING",
     "Contradictory decision permission":"CONTRADICTORY_DECISION_PERMISSION",
     "Ungrounded vocabulary":"UNGROUNDED_VOCABULARY", "Implementation details":"IMPLEMENTATION_DETAILS",
@@ -33,18 +35,15 @@ _VALIDATION_CODES = {
 }
 _VALIDATION_CODES.update({code: code for code in POLICY["repair_codes"]})
 _CURRENT = ContextVar("assistant_measurements", default=None)
-_MODES = {name.removeprefix("HELP_MODE_") for name in help_pb2.HelpMode.keys()}
+_MODES = {name.removeprefix("HELP_MODE_") for name in help_pb2.HelpMode.keys()} | {"PARSE_QUESTION"}
 _STAGES = {"queue", "generation", "validation", "model_load", "prompt_eval", "decode", "model_first_token"}
 
 
-def response_kind(response):
+def response_kind(response, request):
     if response.fallback_reason not in (0, help_pb2.FALLBACK_REASON_NONE):
         return "fallback"
-    if response.source == help_pb2.RESPONSE_SOURCE_TEMPLATE:
-        return "rules"
-    if response.source == help_pb2.RESPONSE_SOURCE_MODEL and response.model_version == POLICY["model_version"]:
-        return {POLICY["version"]: "model_prose", POLICY["plan_version"]: "model_selection"}.get(response.prompt_version, "unknown")
-    return "unknown"
+    origin = source_category(response, request)
+    return {"template": "rules", "model_fact_selection": "model_selection"}.get(origin, origin)
 
 
 @contextmanager
@@ -91,12 +90,15 @@ def note_repair(outcome):
         _REPAIRS.add(1, {**labels, "outcome": outcome})
 
 
-def note_model_dispatch():
+def note_model_dispatch(requested=None):
     current = _CURRENT.get()
     if current is None:
         return
     labels, _, attempts = current
-    attempts.append({})
+    attempt = {}
+    if requested == POLICY["model_version"]:
+        attempt.update(requested=requested, identity="unobserved")
+    attempts.append(attempt)
     _MODEL_CALLS.add(1, {key: labels[key] for key in ("role", "mode")})
 
 
@@ -105,6 +107,10 @@ def note_model_usage(response):
     if current is None or not current[2] or not isinstance(response, dict):
         return
     labels, _, attempts = current
+    if "requested" in attempts[-1]:
+        reported = response.get("model")
+        attempts[-1]["identity"] = ("missing" if not reported else
+                                    "confirmed" if reported == attempts[-1]["requested"] else "mismatch")
     usage = response.get("usage")
     if isinstance(usage, dict):
         counts = (("prompt", usage.get("prompt_tokens")), ("completion", usage.get("completion_tokens")))
@@ -129,6 +135,9 @@ def _usage_trailers():
     span = trace.get_current_span()
     for key, value in totals.items():
         span.set_attribute("assistant." + key.replace("-", "_"), value)
+    if attempts and "requested" in attempts[-1]:
+        totals["requested-model"] = attempts[-1]["requested"]
+        totals["model-identity"] = attempts[-1]["identity"]
     return tuple(("assistant-" + name, str(value)) for name, value in totals.items())
 
 
@@ -154,6 +163,16 @@ def model_timings(result):
             current[1][name] = current[1].get(name, 0) + value / 1e9
 
 
+@contextmanager
+def observe_parse(audience, context):
+    role = {help_pb2.AUDIENCE_CLIENT: "client", help_pb2.AUDIENCE_ANALYST: "analyst"}.get(audience, "unknown")
+    with measure_request(role, "PARSE_QUESTION") as values:
+        try:
+            yield
+        finally:
+            context.set_trailing_metadata(_timing_trailers(values) + _usage_trailers())
+
+
 def observed_help(call):
     @functools.wraps(call)
     def invoke(self, request, context):
@@ -172,7 +191,7 @@ def observed_help(call):
                 validation_reason = _CURRENT.get()[0].get("validation.reason")
                 if validation_reason:
                     _VALIDATION_ERRORS.add(1, {**labels,"reason":validation_reason})
-                kind = response_kind(result) if result is not None else "error"
+                kind = response_kind(result, request) if result is not None else "error"
                 reason = help_pb2.FallbackReason.Name(result.fallback_reason) if result is not None and result.fallback_reason in help_pb2.FallbackReason.values() else _CURRENT.get()[0].get("failure.reason", "UNKNOWN")
                 _RESPONSES.add(1, {**labels, "response.kind":kind, "reason":reason})
     return invoke

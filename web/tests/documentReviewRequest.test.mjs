@@ -2,10 +2,30 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { replyDocuments } from '../src/lib/applicationValidation.ts';
 import { documentReviewContext, isDocumentReviewQuestion } from '../src/assistant/documentReviewRequest.ts';
+import { planQuestion } from '../src/assistant/advisorQuestion.ts';
+
+test('bank receipt and review status stay with the case even if its document is mentioned', () => {
+  const plan = text => planQuestion(text, true, () => false);
+  for (const text of [
+    'Банк уже получил выписку и успел её проверить или файл пока просто лежит в заявке?',
+    'Проверка выписки уже закончилась?',
+    'Проверь, получил ли банк мою выписку',
+    'Проверь статус банковской выписки',
+    'Смогли в банке проверить мой документ?',
+  ]) {
+    assert.equal(plan(text).documents, false, text);
+  }
+  for (const text of ['Можете проверить мою выписку?', 'Нужно проверить файл', 'Проверка документов', 'Проверить выписку за октябрь']) {
+    assert.equal(plan(text).documents, true, text);
+  }
+  const mixed = plan('Проверка выписки уже закончилась? Прочитай файл Север.txt');
+  assert.deepEqual(mixed.documentParts, ['Прочитай файл Север.txt']);
+  assert.equal(mixed.remaining, 'Проверка выписки уже закончилась');
+});
 
 test('document review questions start a read only for attachment analysis', () => {
   for (const text of ['Проверь прикреплённые документы', 'Проверьте выписку', 'Проверь выписку на расхождения с анкетой', 'Разбери вложения', 'Сравни с прошлой выпиской', 'Есть ли ошибки в документах?', 'Распарси отправленный файл', 'Подготовь запрос недостающих документов']) assert.ok(isDocumentReviewQuestion(text), text);
-  for (const text of ['Каких документов не хватает?', 'Что делать дальше?', 'Зачем эти документы?', 'Как загрузить новый файл?', 'Где открыть документ?', 'Какие расхождения между выручкой в анкете и выписке?', 'Сравни данные о выручке в анкете и выписке', 'Сравни варианты кредитов', 'Не проверяй документы', 'Сравни варианты без выписки', 'Как проверить документ?', 'Документ не открывай', 'Объясни решение банка']) assert.equal(isDocumentReviewQuestion(text), false, text);
+  for (const text of ['Каких документов не хватает?', 'Что делать дальше?', 'Зачем эти документы?', 'За какой период нужна выписка?', 'Какой период банк запрашивает по выписке?', 'Как загрузить новый файл?', 'Где открыть документ?', 'Какие расхождения между выручкой в анкете и выписке?', 'Сравни данные о выручке в анкете и выписке', 'Сравни варианты кредитов', 'Не проверяй документы', 'Сравни варианты без выписки', 'Как проверить документ?', 'Документ не открывай', 'Объясни решение банка']) assert.equal(isDocumentReviewQuestion(text), false, text);
 });
 
 const period = { from: '2026-01-01', to: '2026-01-31' };
@@ -35,14 +55,14 @@ test('compound questions preserve financial and knowledge work, and explicit ref
   const { planQuestion, isStatusQuestion } = await import('../src/assistant/advisorQuestion.ts');
   const plan = q => planQuestion(q, true, s => s === "Что делать дальше");
   assert.deepEqual(plan("Проверь выписку, посчитай покрытие и объясни правило"), {
-    documents: true, guidance: false, remaining: "посчитай покрытие? объясни правило по выписке",
+    documents: true, documentParts: ["Проверь выписку"], guidance: false, remaining: "посчитай покрытие? объясни правило по выписке",
   });
-  assert.deepEqual(plan("Что делать дальше и проверь договор"), { documents: true, guidance: true, remaining: "" });
-  assert.deepEqual(plan("Не открывай мои файлы, посчитай покрытие"), { documents: false, guidance: false, skipped: true, remaining: "посчитай покрытие" });
+  assert.deepEqual(plan("Что делать дальше и проверь договор"), { documents: true, documentParts: ["проверь договор"], guidance: true, remaining: "" });
+  assert.deepEqual(plan("Не открывай мои файлы, посчитай покрытие"), { documents: false, documentParts: [], guidance: false, skipped: true, remaining: "посчитай покрытие" });
   assert.equal(plan("Зачем банку выписка?").documents, false);
   assert.equal(plan("Каких документов не хватает?").documents, false);
   const legacy = q => planQuestion(q, true, s => s === "Что делать дальше", false);
-  assert.deepEqual(legacy("Проверь выписку, посчитай покрытие и объясни правило"), { documents: true, guidance: false, skipped: false, remaining: "" });
+  assert.deepEqual(legacy("Проверь выписку, посчитай покрытие и объясни правило"), { documents: true, documentParts: ["Проверь выписку, посчитай покрытие и объясни правило"], guidance: false, skipped: false, remaining: "" });
   assert.equal(legacy("Что делать дальше").guidance, true);
   assert.equal(legacy("Каких документов не хватает?").documents, true);
   assert.equal(isStatusQuestion("Почему статус не меняется?"), true);

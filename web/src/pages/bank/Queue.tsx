@@ -22,13 +22,10 @@ export function QueuePage() {
   const workingOnly = !params.has("status");
   const status = statuses.find((value) => value === params.get("status"));
   const assigneeParam = params.get("assignee") ?? "";
-  const assignedToAnalyst = isUuid(assigneeParam);
-  const assignee = assignedToAnalyst || assigneeParam === "me" || assigneeParam === "unassigned" ? assigneeParam : undefined;
+  const assignee = assigneeParam === "me" || assigneeParam === "unassigned" ? assigneeParam : undefined;
   const productParam = params.get("product_id") ?? "";
   const productId = isUuid(productParam) ? productParam : undefined;
   const stale = status === "MANUAL_REVIEW" && params.get("waiting") === "day";
-  const [choosingAnalyst, setChoosingAnalyst] = useState(false);
-  const [analystInput, setAnalystInput] = useState(assignee ?? "");
   const [overviewOpen, setOverviewOpen] = useState(false);
   const [products, setProducts] = useState<Product[] | null>(null);
   const [productError, setProductError] = useState<unknown>(null);
@@ -74,17 +71,10 @@ export function QueuePage() {
         </label>
         <label>
           Исполнитель
-          <Select value={choosingAnalyst ? "custom" : assignee ?? ""} onChange={e => {
-            const custom = e.target.value === "custom";
-            setChoosingAnalyst(custom);
-            if (custom) setAnalystInput("");
-            else filter("assignee", e.target.value);
-          }}>
+          <Select value={assignee ?? ""} onChange={(e) => filter("assignee", e.target.value)}>
             <option value="">Все</option>
             <option value="me">Мои</option>
             <option value="unassigned">Свободные</option>
-            {assignedToAnalyst && <option value={assigneeParam}>{assigneeParam}</option>}
-            <option value="custom">По ID аналитика…</option>
           </Select>
         </label>
         <label>
@@ -96,18 +86,10 @@ export function QueuePage() {
           </Select>
         </label>
       </div>
-      {choosingAnalyst && <form className="form-actions" onSubmit={e => {
-        e.preventDefault();
-        if (isUuid(analystInput.trim())) { filter("assignee", analystInput.trim()); setChoosingAnalyst(false); }
-      }}>
-        <label>ID аналитика<input value={analystInput} onChange={e => setAnalystInput(e.target.value)} /></label>
-        <button className="btn btn-secondary btn-sm" disabled={!isUuid(analystInput.trim())}>Применить</button>
-      </form>}
       <ErrorNote error={productError} onRetry={loadProducts} />
       <details className="queue-overview" onToggle={(event) => setOverviewOpen(event.currentTarget.open)}>
         <summary>Сводка очереди</summary>
         {overviewOpen && <QueueOverview me={user?.id} onFilter={f => {
-          setChoosingAnalyst(false);
           setParams({ ...(f.status ? { status: f.status } : {}), ...(f.assignee ? { assignee: f.assignee } : {}), ...(f.stale ? { waiting: "day" } : {}) });
         }} />}
       </details>
@@ -182,7 +164,7 @@ function QueueResults({ workingOnly, status, assignee, productId, stale, me }: {
                     <span className="queue-cell-label" aria-hidden="true">Этап</span>
                     <Badge tone={bankStatusTone[c.status]}>{bankStatusLabel[c.status]}</Badge>
                   </td>
-                  <td role="cell"><span className="queue-cell-label" aria-hidden="true">Исполнитель</span>{!c.assignee_id ? <span className="muted">свободно</span> : c.assignee_id === me ? "вы" : <Link to={`/bank?assignee=${encodeURIComponent(c.assignee_id)}`} title={c.assignee_id}>Дела аналитика</Link>}</td>
+                  <td role="cell"><span className="queue-cell-label" aria-hidden="true">Исполнитель</span>{!c.assignee_id ? <span className="muted">свободно</span> : c.assignee_id === me ? "вы" : <span className="muted">другой аналитик</span>}</td>
                   <td role="cell" className="num"><span className="queue-cell-label" aria-hidden="true">В работе</span>{age(c.created_at)}</td>
                 </tr>
               ))}

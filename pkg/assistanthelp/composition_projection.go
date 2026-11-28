@@ -24,6 +24,7 @@ func projectHelpRequest(original *pb.HelpRequest) *pb.HelpRequest {
 		blocked = decision == decisionDeny || decision == decisionClarify || questionPolicy.Definitions[questionKey(normalized)] != ""
 	}
 	topics := questionTopics(r.Question)
+	advisor := isAdvisorComposition(r)
 	statements := map[string]*pb.Statement{}
 	keep := map[string]bool{}
 	targets := map[string]bool{}
@@ -33,18 +34,18 @@ func projectHelpRequest(original *pb.HelpRequest) *pb.HelpRequest {
 	eligible := factorStatementEligibility(r)
 	for _, s := range c.Statements {
 		statements[s.Id] = s
-		if blocked || !eligible(s) || !relevant(s, r) || len(r.TargetIds) > 0 && s.TargetId != "" && !targets[s.TargetId] {
+		if blocked || !eligible(s) || !relevant(s, r) || !advisor && len(r.TargetIds) > 0 && s.TargetId != "" && !targets[s.TargetId] {
 			continue
 		}
-		if question && len(topics) == 0 && len(r.TargetIds) == 0 {
+		if question && !advisor && len(topics) == 0 && len(r.TargetIds) == 0 {
 			continue
 		}
-		if question && len(topics) > 0 && !slices.Contains(topics, topic(s)) && (!s.Required || topic(s) != topicDataQuality) {
+		if question && !advisor && len(topics) > 0 && !slices.Contains(topics, topic(s)) && (!s.Required || topic(s) != topicDataQuality) {
 			continue
 		}
 		keep[s.Id] = true
 	}
-	if question && !blocked {
+	if question && !blocked && !advisor {
 		includeRelatedTopics(r, topics, keep, targets, statements, eligible)
 	}
 	includeProjectionCompanions(keep, statements)
@@ -184,7 +185,7 @@ func controlPlan(r *pb.HelpRequest) *pb.AnswerPlan {
 		p.Status = pb.AnswerStatus_ANSWER_STATUS_OUT_OF_SCOPE
 		return p
 	}
-	if decision == decisionClarify || questionPolicy.Definitions[questionKey(r.Question)] != "" || len(questionTopics(r.Question)) == 0 && len(r.TargetIds) == 0 {
+	if decision == decisionClarify || questionPolicy.Definitions[questionKey(r.Question)] != "" || len(questionTopics(r.Question)) == 0 && len(r.TargetIds) == 0 && !isAdvisorComposition(r) {
 		for _, t := range r.Context.Targets {
 			if slices.Contains(r.TargetIds, t.Id) {
 				p.ClarifyTargetIds = append(p.ClarifyTargetIds, t.Id)
@@ -264,6 +265,9 @@ func compositionCandidates(r *pb.HelpRequest) map[string]bool {
 }
 
 func structuredTask(r *pb.HelpRequest) bool {
+	if isAdvisorComposition(r) {
+		return false
+	}
 	switch r.Mode {
 	case pb.HelpMode_HELP_MODE_COMPARE_OPTIONS, pb.HelpMode_HELP_MODE_CASE_SUMMARY:
 		return true

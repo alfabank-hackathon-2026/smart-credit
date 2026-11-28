@@ -12,15 +12,40 @@ export function validateInfoValue(field: InfoField, value: number | string | nul
   return null;
 }
 
+export function uploadPeriodFits(period: { from: string; to: string }, from: string, to: string, cumulative: boolean) {
+  return !!from && !!to && from <= to && (cumulative
+    ? from <= period.to && to >= period.from
+    : from <= period.from && to >= period.to);
+}
+
 export function replyDocuments(requirement: Requirement, documents: readonly DocumentMetadata[]): DocumentMetadata[] {
   const previous = requirement.status === "PROVIDED" ? documents.filter(doc => requirement.document_ids.includes(doc.id)) : [];
-  return documents.filter(doc => {
+  const eligible = documents.filter(doc => {
     if (previous.some(old => old.id === doc.id || (!!old.sha256 && old.sha256 === doc.sha256 && old.document_type === doc.document_type &&
       old.coverage_period?.from === doc.coverage_period?.from && old.coverage_period?.to === doc.coverage_period?.to))) return false;
-    if (doc.requirement_id !== requirement.id || !requirement.accepted_document_types.includes(doc.document_type)) return false;
-    const period = requirement.period;
-    return !period || (!!doc.coverage_period && doc.coverage_period.from <= period.from && doc.coverage_period.to >= period.to);
+    return doc.requirement_id === requirement.id && requirement.accepted_document_types.includes(doc.document_type);
   });
+  const period = requirement.period;
+  if (!period) return eligible;
+  const full = eligible.filter(doc => doc.coverage_period && uploadPeriodFits(period, doc.coverage_period.from, doc.coverage_period.to, false));
+  if (full.length || requirement.code !== "CASH_FLOW") return full;
+  const parts = eligible.filter(doc => doc.document_type === "BANK_STATEMENT" && doc.coverage_period &&
+    uploadPeriodFits(period, doc.coverage_period.from, doc.coverage_period.to, true))
+    .sort((a, b) => a.coverage_period!.from.localeCompare(b.coverage_period!.from) ||
+      b.coverage_period!.to.localeCompare(a.coverage_period!.to) || a.id.localeCompare(b.id));
+  const included: DocumentMetadata[] = [];
+  const hashes = new Set<string>(), ids = new Set<string>();
+  let nextDay = Date.parse(period.from);
+  for (const doc of parts) {
+    const range = doc.coverage_period!;
+    if (Date.parse(range.from) > nextDay) break;
+    if (Date.parse(range.to) < nextDay || ids.has(doc.id) || (doc.sha256 && hashes.has(doc.sha256))) continue;
+    included.push(doc);
+    if (doc.sha256) hashes.add(doc.sha256);
+    ids.add(doc.id);
+    nextDay = Date.parse(range.to) + 86400000;
+  }
+  return nextDay > Date.parse(period.to) ? included : [];
 }
 
 export function latestDocuments(documents: readonly DocumentMetadata[]): DocumentMetadata[] {

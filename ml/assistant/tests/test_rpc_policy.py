@@ -153,7 +153,12 @@ class DisabledServerTests(unittest.TestCase):
                     example.context.valid_until.FromDatetime(now + timedelta(seconds=50))
                     example.context.catalog_version = "smart-credit-help-v1"
                     self.assertEqual(guide.Help(example).source, help_pb2.RESPONSE_SOURCE_TEMPLATE)
+                    parse = help_pb2.ParseQuestionRequest(question="Сколько мне предложили?", audience=help_pb2.AUDIENCE_CLIENT)
+                    with self.assertRaises(grpc.RpcError) as unavailable:
+                        guide.ParseQuestion(parse, timeout=1)
+                    self.assertEqual(unavailable.exception.code(), grpc.StatusCode.UNAVAILABLE)
                     for call, message in (
+                        (help_pb2_grpc.AssistantHelpServiceStub(analyst).ParseQuestion, parse),
                         (assistant_pb2_grpc.AssistantServiceStub(customer).ExplainDecision, assistant_pb2.ExplainDecisionRequest(outcome="APPROVE")),
                         (help_pb2_grpc.AssistantHelpServiceStub(analyst).Help, example),
                         (guide.Guide, help_pb2.GuideRequest(options=help_pb2.GuideOptions())),

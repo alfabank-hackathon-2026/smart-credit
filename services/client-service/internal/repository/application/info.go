@@ -189,8 +189,8 @@ func (r *Repository) ProvideInfo(ctx context.Context, params model.ProvideInfoPa
 	}
 
 	accepted := model.ActionAccepted{ApplicationID: params.ApplicationID, PendingAction: "INFO_SENT"}
-	if err := markDocumentTransfers(ctx, tx, params.ApplicationID, eventID, selectedDocuments); err != nil {
-		return model.ActionAccepted{}, err
+	if err := markInfoTransfers(ctx, tx, params, eventID, selectedDocuments); err != nil {
+		return model.ActionAccepted{}, fmt.Errorf("record info response documents: %w", err)
 	}
 	responseBody, err := json.Marshal(accepted)
 	if err != nil {

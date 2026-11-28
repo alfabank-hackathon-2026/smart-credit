@@ -15,10 +15,28 @@ import (
 )
 
 const (
-	ProfileVersion   = "statement-checks-v1"
+	ProfileVersion   = "statement-checks-v2"
 	maxLines         = 65000
 	stateNeedsReview = "needs_review"
 	accountKey       = "account"
+)
+
+const (
+	stateReady      = "ready"
+	ownerKey        = "owner"
+	innKey          = "inn"
+	periodFromKey   = "period_from"
+	periodToKey     = "period_to"
+	currencyKey     = "currency"
+	openingKey      = "opening"
+	creditsKey      = "credits"
+	debitsKey       = "debits"
+	closingKey      = "closing"
+	currencyLabel   = "Валюта"
+	currencyRUB     = "RUB"
+	debitDirection  = "debit"
+	creditDirection = "credit"
+	numberKey       = "number"
 )
 
 type (
@@ -40,14 +58,16 @@ type Check struct {
 	Source  string `json:"source,omitempty"`
 }
 type Report struct {
-	State  string  `json:"state"`
-	Format string  `json:"format,omitempty"`
-	Fields []Field `json:"fields"`
-	Checks []Check `json:"checks"`
+	PaymentEvidence *PaymentEvidence `json:"payment_evidence,omitempty"`
+	ExtractedText   string           `json:"extracted_text,omitempty"`
+	State           string           `json:"state"`
+	Format          string           `json:"format,omitempty"`
+	Fields          []Field          `json:"fields"`
+	Checks          []Check          `json:"checks"`
 }
 
 func Analyze(content []byte, in Input) Report {
-	r := Report{State: "ready", Fields: []Field{}, Checks: []Check{}}
+	r := Report{State: stateReady, Fields: []Field{}, Checks: []Check{}}
 	if strings.TrimPrefix(in.DocumentType, "DOCUMENT_TYPE_") != "BANK_STATEMENT" {
 		r.unknown("profile", "Тип документа", "Для этого типа документа автоматическая проверка пока недоступна.")
 		return r
@@ -58,7 +78,7 @@ func Analyze(content []byte, in Input) Report {
 	}
 	if in.ContentType != "" {
 		media, _, err := mime.ParseMediaType(in.ContentType)
-		if err != nil || (media != "text/plain" && media != "text/csv" && media != "application/octet-stream") {
+		if err != nil || (media != plainMedia && media != csvMedia && media != "application/octet-stream") {
 			r.unknown("profile", "Формат документа", "Для этого формата требуется просмотр оригинала.")
 			return r
 		}
@@ -87,7 +107,7 @@ func Analyze(content []byte, in Input) Report {
 		r.unknown("profile", "Формат выписки", "Шаблон не распознан. Проверьте документ вручную.")
 	}
 	if r.Format != "" && r.State == stateNeedsReview {
-		for _, required := range []struct{ code, label string }{{"owner", "Принадлежность счёта"}, {"period", "Период документа"}, {"totals", "Остатки и операции"}} {
+		for _, required := range []struct{ code, label string }{{ownerKey, "Принадлежность счёта"}, {"period", "Период документа"}, {"totals", "Остатки и операции"}} {
 			found := false
 			for _, check := range r.Checks {
 				if check.Code == required.code {
@@ -107,7 +127,7 @@ func (r *Report) add(code, label, status, message, source string) {
 	r.Checks = append(r.Checks, Check{Code: code, Label: label, Status: status, Message: message, Source: source})
 	if status == "issue" {
 		r.State = stateNeedsReview
-	} else if status == "unknown" && r.State == "ready" {
+	} else if status == "unknown" && r.State == stateReady {
 		r.State = "partial"
 	}
 }
@@ -163,6 +183,14 @@ func (r *Report) demo(data []byte, lines []string, in Input) {
 			return
 		}
 	}
+	var ledger paymentLedger
+	for _, op := range result.Operations {
+		ledger.add(PaymentRow{
+			Number: op.ID, Date: op.Date.Format(time.DateOnly), Direction: strings.ToLower(string(op.Direction)),
+			Amount: moneyText(op.AmountKopecks), Counterparty: op.Counterparty, Purpose: op.Purpose, Line: op.Line, EndLine: op.EndLine,
+		}, "", "", "")
+	}
+	r.PaymentEvidence = ledger.evidence()
 	entries := map[string]entry{}
 	active := false
 	for i, s := range lines {
@@ -178,15 +206,15 @@ func (r *Report) demo(data []byte, lines []string, in Input) {
 	}
 	from, to := result.PeriodStart.Format(time.DateOnly), result.PeriodEnd.Format(time.DateOnly)
 	for _, f := range []struct{ key, label, value string }{
-		{"owner", "Владелец счёта", result.AccountOwner},
+		{ownerKey, "Владелец счёта", result.AccountOwner},
 		{accountKey, "Идентификатор счёта", result.AccountID},
-		{"period_from", "Начало периода", from},
-		{"period_to", "Конец периода", to},
-		{"currency", "Валюта", result.Currency},
-		{"opening", "Входящий остаток", moneyText(result.OpeningBalanceKopecks)},
-		{"credits", "Всего поступлений", moneyText(result.TotalCreditsKopecks)},
-		{"debits", "Всего списаний", moneyText(result.TotalDebitsKopecks)},
-		{"closing", "Исходящий остаток", moneyText(result.ClosingBalanceKopecks)},
+		{periodFromKey, "Начало периода", from},
+		{periodToKey, "Конец периода", to},
+		{currencyKey, currencyLabel, result.Currency},
+		{openingKey, "Входящий остаток", moneyText(result.OpeningBalanceKopecks)},
+		{creditsKey, "Всего поступлений", moneyText(result.TotalCreditsKopecks)},
+		{debitsKey, "Всего списаний", moneyText(result.TotalDebitsKopecks)},
+		{closingKey, "Исходящий остаток", moneyText(result.ClosingBalanceKopecks)},
 	} {
 		r.field(f.key, f.label, f.value, entries[f.label])
 	}
@@ -211,7 +239,7 @@ func (r *Report) demo(data []byte, lines []string, in Input) {
 		r.add("totals", "Остатки и операции", "issue", message, source)
 	}
 	r.period(in, from, to, entries["Начало периода"])
-	r.add("owner", "Принадлежность счёта", "unknown", "В демо-выписке нет ИНН владельца. Принадлежность счёта компании требует подтверждения.", entries["Владелец счёта"].source())
+	r.add(ownerKey, "Принадлежность счёта", "unknown", "В демо-выписке нет ИНН владельца. Принадлежность счёта компании требует подтверждения.", entries["Владелец счёта"].source())
 }
 
 func moneyText(v int64) string {

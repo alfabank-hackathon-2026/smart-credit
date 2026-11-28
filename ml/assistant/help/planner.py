@@ -1,6 +1,6 @@
 from proto.assistant import help_pb2
 
-from .context_selection import assessment_factor_question, project_request, source_review_question
+from .context_selection import advisor_composition, assessment_factor_question, project_request, source_review_question
 from .prompts import POLICY, selector_prompt
 from .render import expand_required, fallback_plan, question_topics
 from .validation import PRIMARY_TOPICS, PlanError, relevant_statement
@@ -41,6 +41,8 @@ FINANCIAL = {help_pb2.STATEMENT_TOPIC_AFFORDABILITY, help_pb2.STATEMENT_TOPIC_OP
 
 
 def structured_task(request):
+    if advisor_composition(request):
+        return False
     if request.mode in (help_pb2.HELP_MODE_COMPARE_OPTIONS, help_pb2.HELP_MODE_CASE_SUMMARY):
         return True
     if request.mode not in (help_pb2.HELP_MODE_QUESTION, help_pb2.HELP_MODE_ASSESSMENT, help_pb2.HELP_MODE_DECISION):

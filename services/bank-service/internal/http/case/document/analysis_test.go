@@ -41,6 +41,7 @@ func TestAnalysisRequiresMembershipAndCurrentSource(t *testing.T) {
 		upstream, want int
 	}{
 		{"ready", 200, 200},
+		{"extracted text", 200, 200},
 		{"intake analyst", 200, 200},
 		{"intake admin", 200, 403},
 		{"case without document", 200, 404},
@@ -61,6 +62,10 @@ func TestAnalysisRequiresMembershipAndCurrentSource(t *testing.T) {
 				w.WriteHeader(tc.upstream)
 				report := common.DocumentAnalysis{DocumentId: doc, Sha256: hash, ProfileVersion: "v1", State: common.Ready, Checks: []common.DocumentAnalysisCheck{}, Fields: []common.DocumentAnalysisField{}}
 				switch tc.name {
+				case "extracted text":
+					// The default JSON encoder needs six bytes for each of these characters.
+					extracted := strings.Repeat("&", 100000)
+					report.ExtractedText = &extracted
 				case "disabled":
 					_ = json.NewEncoder(w).Encode(map[string]string{"code": "DOCUMENT_ANALYSIS_DISABLED"})
 					return
@@ -112,6 +117,12 @@ func TestAnalysisRequiresMembershipAndCurrentSource(t *testing.T) {
 			}
 			if rec.Code == 200 && rec.Header().Get("Cache-Control") != "no-store" {
 				t.Fatal("cached personal result")
+			}
+			if tc.name == "extracted text" {
+				var got common.DocumentAnalysis
+				if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.ExtractedText == nil || *got.ExtractedText != strings.Repeat("&", 100000) {
+					t.Fatal("authorized response truncated extracted text")
+				}
 			}
 		})
 	}

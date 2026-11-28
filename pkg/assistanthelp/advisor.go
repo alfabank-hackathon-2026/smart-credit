@@ -8,10 +8,13 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assessment"
 	pb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistant"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 )
+
+const cashFlowCode = "CASH_FLOW"
 
 // Keep the identity of the authorized source snapshot, but only materialize
 // the context needed by this request. Historical scores and document archives
@@ -36,10 +39,10 @@ func selectedAdviceContext(v View, audience pb.Audience, now time.Time, topics [
 	if !slices.Contains(topics, workflowAdvice) {
 		v.Checks = nil
 	}
-	if !slices.Contains(topics, coverageAdvice) && !slices.Contains(topics, workflowAdvice) {
+	if !adviceNeedsOffer(topics) {
 		v.Offer = nil
 	}
-	if !slices.Contains(topics, ruleAdvice) && !slices.Contains(topics, statementRuleAdvice) && !slices.Contains(topics, documentsAdvice) {
+	if !slices.Contains(topics, ruleAdvice) && !slices.Contains(topics, statementRuleAdvice) && !slices.Contains(topics, documentsAdvice) && !slices.Contains(topics, statementPeriodAdvice) {
 		v.RequirementsPlan = nil
 	}
 	return buildContext(v, audience, now, id)
@@ -57,13 +60,13 @@ type adviceBuilder struct {
 
 func adviceStatementTopic(t adviceTopic) pb.StatementTopic {
 	switch t {
-	case statusAdvice, delayAdvice:
+	case statusAdvice, delayAdvice, decisionDateAdvice, offerAmountAdvice, offerTermAdvice, offerRateAdvice, offerExpiryAdvice, earlyRepaymentFeeAdvice, offerPaymentAdvice:
 		return pb.StatementTopic_STATEMENT_TOPIC_DECISION
 	case workflowAdvice:
 		return pb.StatementTopic_STATEMENT_TOPIC_NEXT_STEP
 	case coverageAdvice:
 		return pb.StatementTopic_STATEMENT_TOPIC_AFFORDABILITY
-	case unrecognizedAdvice, restrictedAdvice, fileAdvice:
+	case unrecognizedAdvice, restrictedAdvice, fileAdvice, outsideAdvice, callbackAdvice, qualifiedAdvice, periodClarification, amountClarification, offerTermClarification, offerFeeClarification:
 		return pb.StatementTopic_STATEMENT_TOPIC_DATA_QUALITY
 	default:
 		return pb.StatementTopic_STATEMENT_TOPIC_REQUIREMENT
@@ -74,7 +77,10 @@ func (b *adviceBuilder) add(topic adviceTopic, text string, partial bool, eviden
 	c := b.req.Context
 	id := "s:advice:" + string(topic)
 	target := targetApplication
-	if len(b.req.TargetIds) > 0 {
+	if action != nil {
+		target = action.TargetId
+	}
+	if (topic == ruleAdvice || topic == statementRuleAdvice) && len(b.req.TargetIds) > 0 {
 		target = b.req.TargetIds[0]
 	}
 	evidenceIDs := make([]string, 0, len(evidence))
@@ -152,13 +158,39 @@ func eventLabel(code string, audience pb.Audience) string {
 	}
 }
 
+func (b *adviceBuilder) addKnowledge(t adviceTopic) {
+	if slices.ContainsFunc(b.req.Context.Statements, func(s *pb.Statement) bool { return s.Id == "s:advice:"+string(t) }) {
+		return
+	}
+	card := knowledge.published(t, b.req.Context.Audience, b.now)
+	if card == nil {
+		b.add(t, "Пока не могу дать точный ответ на этот вопрос.", true, nil, nil)
+		return
+	}
+	ref := "rule:" + card.ID + "@" + card.Version
+	e := &pb.Evidence{Id: ref, SourceRef: ref, Label: card.Title, Kind: pb.EvidenceKind_EVIDENCE_KIND_POLICY, State: pb.EvidenceState_EVIDENCE_STATE_VERIFIED, ObservedAt: timestamppb.New(b.now)}
+	b.add(t, card.Explanation, false, []*pb.Evidence{e}, nil)
+}
+
 func (b *adviceBuilder) build(topics []adviceTopic) {
 	v := b.view
 	caseEvidence := []*pb.Evidence{b.fact(pb.EvidenceKind_EVIDENCE_KIND_PROFILE, "Карточка заявки")}
 	for _, t := range topics {
+		if t == knowledgeLookup {
+			b.add(t, "Эту часть вопроса стоит уточнить в банке.", true, nil, nil)
+			continue
+		}
+		if strings.HasPrefix(string(t), "knowledge-") {
+			b.addKnowledge(t)
+			continue
+		}
 		switch t {
 		case statusAdvice:
-			b.add(t, "Текущий статус заявки — "+statusLabel(v.Status)+".", false, caseEvidence, nil)
+			text := "Текущий статус заявки — " + statusLabel(v.Status) + "."
+			if v.Status == statusOfferAvailable && mentionsTerm(questionKey(b.req.Question), []string{"стадии", "этапе"}) {
+				text = "По вашей заявке уже есть предложение банка."
+			}
+			b.add(t, text, false, caseEvidence, nil)
 		case delayAdvice:
 			text := "Заявка сейчас в статусе " + statusLabel(v.Status) + "."
 			if v.LastEventAt != nil {
@@ -178,12 +210,30 @@ func (b *adviceBuilder) build(topics []adviceTopic) {
 		case workflowAdvice:
 			step := workflowStep(v, b.req.Context.Audience, b.now)
 			b.add(t, step.text, false, caseEvidence, b.action(actionOpenApplication))
+		case statementReceiptAdvice:
+			text := "В списке вложений этой заявки банковской выписки пока нет."
+			if slices.ContainsFunc(v.Documents, func(d *pb.DocumentContext) bool { return d.GetDocumentType() == "BANK_STATEMENT" }) {
+				text = "Банковская выписка есть во вложениях заявки."
+			}
+			b.add(t, text, false, []*pb.Evidence{b.fact(pb.EvidenceKind_EVIDENCE_KIND_DOCUMENT, "Вложения заявки")}, nil)
+		case statementReviewAdvice:
+			b.add(t, "В заявке нет подтверждения, что банк проверил банковскую выписку.", false, []*pb.Evidence{b.fact(pb.EvidenceKind_EVIDENCE_KIND_DOCUMENT, "Вложения заявки")}, nil)
+		case statementPeriodAdvice:
+			b.statementPeriod()
+		case decisionDateAdvice:
+			b.add(t, "В доступных сведениях о заявке дата решения банка не указана.", false, caseEvidence, nil)
 		case documentsAdvice:
 			b.missingDocuments(t)
 		case ruleAdvice, statementRuleAdvice:
 			b.rule(t)
+		case offerAmountAdvice, offerTermAdvice, offerRateAdvice, offerExpiryAdvice, earlyRepaymentFeeAdvice, offerPaymentAdvice:
+			b.offerField(t)
 		case coverageAdvice:
 			b.coverage(t)
+		case outsideAdvice, callbackAdvice:
+			b.add(t, outsideReply(t), true, nil, nil)
+		case qualifiedAdvice, periodClarification, amountClarification, offerTermClarification, offerFeeClarification:
+			b.add(t, clarificationReply(t), true, nil, nil)
 		case fileAdvice:
 			b.add(t, "Для проверки содержимого откройте раздел документов и выберите файл для разбора. Результаты проверки файла здесь ещё не получены.", true, caseEvidence, nil)
 		case restrictedAdvice:
@@ -192,6 +242,23 @@ func (b *adviceBuilder) build(topics []adviceTopic) {
 			b.add(t, "Одна из частей вопроса требует уточнения. Задайте её отдельным сообщением и укажите нужный документ, расчёт или этап.", true, nil, nil)
 		}
 	}
+}
+
+func (b *adviceBuilder) statementPeriod() {
+	var periods []string
+	for _, item := range b.view.RequirementsPlan.GetItems() {
+		if item.GetCode() == cashFlowCode && item.GetPeriod().GetFrom() != "" && item.GetPeriod().GetTo() != "" {
+			period := item.Period.From + " — " + item.Period.To
+			if !slices.Contains(periods, period) {
+				periods = append(periods, period)
+			}
+		}
+	}
+	text := "Период банковской выписки в плане заявки не указан."
+	if len(periods) > 0 {
+		text = "По плану заявки выписка нужна за период " + strings.Join(periods, ", ") + "."
+	}
+	b.add(statementPeriodAdvice, text, len(periods) == 0, []*pb.Evidence{b.fact(pb.EvidenceKind_EVIDENCE_KIND_REQUIREMENT, "План требований заявки")}, nil)
 }
 
 func (b *adviceBuilder) missingDocuments(t adviceTopic) {
@@ -306,20 +373,24 @@ func (b *adviceBuilder) rule(t adviceTopic) {
 	}
 	var candidates []*commonpb.Requirement
 	for _, q := range p.GetItems() {
-		if q.GetKind() != commonpb.RequirementKind_REQUIREMENT_KIND_DOCUMENT || target != "" && q.Id != target || t == statementRuleAdvice && q.Code != "CASH_FLOW" {
+		if q.GetKind() != commonpb.RequirementKind_REQUIREMENT_KIND_DOCUMENT || target != "" && q.Id != target || t == statementRuleAdvice && q.Code != cashFlowCode {
 			continue
 		}
 		candidates = append(candidates, q)
 	}
 	fact := b.fact(pb.EvidenceKind_EVIDENCE_KIND_REQUIREMENT, "План требований заявки")
 	if len(candidates) == 0 {
+		if target == "" && t == statementRuleAdvice && knowledge.searchTopic(questionKey(b.req.Question)) == adviceTopic("knowledge-cash_flow") {
+			b.addKnowledge(adviceTopic("knowledge-cash_flow"))
+			return
+		}
 		for _, item := range b.view.Requirements {
 			if item.ID == target {
-				b.add(t, "В запросе банка указан пункт «"+item.Label+"». "+item.Reason+" В базе для этого пункта нет отдельного пояснения.", true, []*pb.Evidence{fact}, b.action("open:requirement:"+item.ID))
+				b.add(t, "В запросе банка указан пункт «"+item.Label+"». "+item.Reason, true, []*pb.Evidence{fact}, b.action("open:requirement:"+item.ID))
 				return
 			}
 		}
-		b.add(t, "Для этого пункта в текущем плане заявки нет применимого объяснения правила.", true, []*pb.Evidence{fact}, nil)
+		b.add(t, "Не могу уточнить, зачем нужен этот документ.", true, []*pb.Evidence{fact}, nil)
 		return
 	}
 	if len(candidates) > 1 {
@@ -330,7 +401,7 @@ func (b *adviceBuilder) rule(t adviceTopic) {
 	card := knowledge.applicable(p, q, b.req.Context.Audience)
 	action := b.action("open:requirement:" + q.Id)
 	if card == nil {
-		b.add(t, "В плане указан пункт «"+q.Label+"». Для его версии или условий нет однозначного опубликованного пояснения.", true, []*pb.Evidence{fact}, action)
+		b.add(t, "В плане указан пункт «"+q.Label+"». Не могу уточнить, почему банк запрашивает этот документ.", true, []*pb.Evidence{fact}, action)
 		return
 	}
 	e := b.ruleEvidence(p, card)
@@ -338,7 +409,11 @@ func (b *adviceBuilder) rule(t adviceTopic) {
 	for _, kind := range q.AcceptedDocumentTypes {
 		accepted = append(accepted, documentLabel(strings.TrimPrefix(kind.String(), "DOCUMENT_TYPE_")))
 	}
-	text := card.Explanation + " По плану: " + strings.Join(accepted, " или ") + ". Период — " + q.Period.From + " — " + q.Period.To + ". Для отметки о предоставлении нужен один файл нужного типа, привязанный к этому пункту и покрывающий весь период. Содержание проверяется отдельно."
+	coverage := "Привяжите к этому пункту один файл нужного типа с заявленными датами за весь период."
+	if q.Code == cashFlowCode {
+		coverage = "Привяжите к этому пункту одну или несколько банковских выписок. Их заявленные даты должны покрывать весь период без пропусков."
+	}
+	text := card.Explanation + " По плану: " + strings.Join(accepted, " или ") + ". Период — " + q.Period.From + " — " + q.Period.To + ". " + coverage + " Содержание проверяется отдельно."
 	b.add(t, text, false, []*pb.Evidence{fact, e}, action)
 }
 
@@ -385,18 +460,85 @@ func (b *adviceBuilder) clarifyRules(t adviceTopic, plan *commonpb.RequirementsP
 		}
 	}
 	if len(descriptions) == 0 {
-		b.add(t, "Для этих пунктов плана пока нет опубликованных пояснений, подходящих к условиям заявки.", true, evidence, nil)
+		b.add(t, "Не могу уточнить, зачем банку нужны эти документы.", true, evidence, nil)
 		return
 	}
 	text := "Выберите требование, чтобы открыть пояснение к его периоду. " + strings.Join(descriptions, ". ") + "."
 	if len(items) > len(descriptions) {
-		picker := "Зачем эти документы"
-		if b.req.Context.Audience == pb.Audience_AUDIENCE_ANALYST {
-			picker = "Разобрать требование"
-		}
-		text += " Все пункты можно посмотреть через «" + picker + "»."
+		text += " Если вопрос о другом документе, напишите его название."
 	}
 	b.add(t, text, false, evidence, nil)
+}
+
+func outsideReply(topic adviceTopic) string {
+	if topic == callbackAdvice {
+		return "Заказать обратный звонок в этом чате нельзя. Могу показать, на каком этапе ваша заявка и что можно сделать дальше."
+	}
+	return "По этой теме я не могу подсказать. Могу объяснить, на каком этапе заявка, какие документы нужны или какую сумму предложил банк."
+}
+
+func (b *adviceBuilder) offerField(t adviceTopic) {
+	offer := b.original.CurrentOffer
+	switch b.view.Status {
+	case statusOfferAvailable, statusOffer, statusCounterOffer, statusFormalizing, string(common.BankStatusOFFERACCEPTED), string(common.BankStatusSIGNING):
+	default:
+		offer = nil
+	}
+	if b.view.Pending || offer == nil || offer.Id == "" {
+		text := "В текущей заявке пока нет подтверждённых условий действующего предложения банка."
+		switch t {
+		case offerAmountAdvice:
+			text = "Сумма действующего предложения банка по этой заявке не подтверждена."
+		case offerTermAdvice:
+			text = "Срок кредита по действующему предложению банка не подтверждён."
+		case offerRateAdvice:
+			text = "Ставка по действующему предложению банка не подтверждена."
+		case offerExpiryAdvice:
+			text = "Дата, до которой можно принять предложение банка, не подтверждена."
+		case earlyRepaymentFeeAdvice:
+			text = "В текущей заявке комиссия за досрочное погашение не указана."
+		}
+		b.add(t, text, true, []*pb.Evidence{b.fact(pb.EvidenceKind_EVIDENCE_KIND_PROFILE, "Карточка заявки")}, nil)
+		return
+	}
+	var text string
+	partial := false
+	switch t {
+	case offerAmountAdvice:
+		switch {
+		case offer.AmountKopecks <= 0:
+			text, partial = "В предложении не указана сумма финансирования.", true
+		case offer.FinancingMode == "NON_REVOLVING_LINE":
+			text = "Лимит кредитной линии по действующему предложению банка — " + money(offer.AmountKopecks) + " руб. Фактическая выдача зависит от выборки."
+		default:
+			text = "Сумма действующего предложения банка — " + money(offer.AmountKopecks) + " руб."
+		}
+	case offerTermAdvice:
+		if offer.TermMonths > 0 {
+			text = fmt.Sprintf("Срок кредита по предложению банка — %d мес.", offer.TermMonths)
+		} else {
+			text, partial = "В предложении не указан срок кредита.", true
+		}
+	case offerRateAdvice:
+		if offer.RateBps >= 0 {
+			text = "Ставка по предложению банка — " + percent(int64(offer.RateBps)) + " годовых."
+		} else {
+			text, partial = "В предложении не указана ставка.", true
+		}
+	case offerExpiryAdvice:
+		text = "Предложение банка действует до " + offer.ExpiresAt.AsTime().UTC().Format("02.01.2006 15:04 UTC") + "."
+	case earlyRepaymentFeeAdvice:
+		text, partial = "В доступных условиях предложения комиссия за досрочное погашение не указана. Уточните её в договоре или у банка.", true
+	case offerPaymentAdvice:
+		text, partial = "В данных для этого ответа нет суммы ежемесячного платежа. Если к предложению приложен график, суммы и даты указаны в нём.", true
+	}
+	b.add(t, text, partial, []*pb.Evidence{b.offerEvidence(offer)}, nil)
+}
+
+func (b *adviceBuilder) offerEvidence(offer *pb.OfferContext) *pb.Evidence {
+	e := b.fact(pb.EvidenceKind_EVIDENCE_KIND_DECISION, "Действующее предложение банка")
+	e.SourceRef = "offer:" + offer.Id
+	return e
 }
 
 func (b *adviceBuilder) coverage(t adviceTopic) {
@@ -408,9 +550,7 @@ func (b *adviceBuilder) coverage(t adviceTopic) {
 		b.add(t, "Покрытие закупки пока не рассчитано. В заявке нет подтверждённого действующего предложения на выдачу.", true, evidence, nil)
 		return
 	}
-	offerEvidence := b.fact(pb.EvidenceKind_EVIDENCE_KIND_DECISION, "Действующее предложение банка")
-	offerEvidence.SourceRef = "offer:" + offer.Id
-	evidence = append(evidence, offerEvidence)
+	evidence = append(evidence, b.offerEvidence(offer))
 	if offer.FinancingMode != financingSingle {
 		b.add(t, "Для расчёта покрытия по кредитной линии нужны сумма и дата фактической выдачи. Использовать весь лимит как деньги для закупки нельзя.", true, evidence, nil)
 		return
@@ -444,7 +584,7 @@ func advisorAnswer(req *pb.HelpRequest, v View, topics []adviceTopic, now time.T
 	if v.Pending {
 		c.Freshness = pb.Freshness_FRESHNESS_PENDING
 	}
-	if (slices.Contains(topics, coverageAdvice) || slices.Contains(topics, workflowAdvice)) && original.CurrentOffer != nil && original.CurrentOffer.ExpiresAt.AsTime().Before(c.ValidUntil.AsTime()) {
+	if adviceNeedsOffer(topics) && original.CurrentOffer != nil && original.CurrentOffer.ExpiresAt.AsTime().Before(c.ValidUntil.AsTime()) {
 		c.ValidUntil = original.CurrentOffer.ExpiresAt
 	}
 	for _, t := range original.Targets {

@@ -254,6 +254,7 @@ func validateProseClaims(text, source string) error {
 }
 
 func proseDocumentPurpose(text string) bool {
+	text = strings.ReplaceAll(text, ", чтобы ", " чтобы ")
 	for _, clause := range proseClause.Split(text, -1) {
 		match := prosePurpose.FindStringIndex(clause)
 		if match == nil || !proseDocument.MatchString(clause) {

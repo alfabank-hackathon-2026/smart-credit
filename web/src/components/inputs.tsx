@@ -5,7 +5,7 @@ import { clientApi, isMock } from "../api/http";
 import { ApiError, call } from "../api/problem";
 import type { DocumentMetadata, DocumentType, LegalForm, Requirement } from "../api/types";
 import { DOCUMENT_ACCEPT, documentMetadataError } from "../assistance/documentUpload";
-import { acceptsRawInput } from "../lib/applicationValidation";
+import { acceptsRawInput, uploadPeriodFits } from "../lib/applicationValidation";
 import { date, dateTime, MONEY_INPUT_MAX_LENGTH, parseRubles, readRubles, rublesInput, type MoneyInputIssue } from "../lib/format";
 import { documentSource } from "../lib/external";
 import { documentHint, documentLabel } from "../lib/labels";
@@ -173,13 +173,18 @@ export function DocumentSlot({ applicationId, type, requirement, anchorId, respo
   const attached = requirement
     ? documents.filter((d) => d.requirement_id === requirement.id || requirement.document_ids.includes(d.id))
     : documents.filter((d) => d.document_type === type);
-  const done = responseDocuments ? responseDocuments.length > 0 : attached.length > 0 || requirement?.status === "PROVIDED";
+  const done = responseDocuments ? responseDocuments.length > 0 : requirement ? requirement.status === "PROVIDED" : attached.length > 0;
+  const [periodFrom, setPeriodFrom] = useState("");
+  const [periodTo, setPeriodTo] = useState("");
+  const required = requirement?.period;
+  const cumulative = requirement?.code === "CASH_FLOW" && docType === "BANK_STATEMENT";
+  const periodValid = !required || uploadPeriodFits(required, periodFrom, periodTo, cumulative);
   const source = docType ? documentSource(docType, legalForm) : null;
 
   const attempt = useRef<{ file: File; scope: string; intent: Intent } | null>(null);
-  const scope = JSON.stringify([applicationId, docType, requirement?.id, requirement?.period]);
+  const scope = JSON.stringify([applicationId, docType, requirement?.id, required, periodFrom, periodTo]);
   async function send(file: File, retry = false) {
-    if (!docType || upload.busy) return;
+    if (!docType || upload.busy || !periodValid) return;
     if (!retry) attempt.current = null;
     const metadataError = documentMetadataError(file);
     if (metadataError) {
@@ -199,8 +204,8 @@ export function DocumentSlot({ applicationId, type, requirement, anchorId, respo
             if (requirement) {
               form.append("requirement_id", requirement.id);
               if (requirement.period) {
-                form.append("coverage_from", requirement.period.from);
-                form.append("coverage_to", requirement.period.to);
+                form.append("coverage_from", periodFrom);
+                form.append("coverage_to", periodTo);
               }
             }
             form.append("file", file, file.name);
@@ -209,7 +214,7 @@ export function DocumentSlot({ applicationId, type, requirement, anchorId, respo
         }),
       ));
     });
-    if (doc) { attempt.current = null; onUploaded(doc); }
+    if (doc) { attempt.current = null; setPeriodFrom(""); setPeriodTo(""); onUploaded(doc); }
   }
 
   return (
@@ -232,6 +237,12 @@ export function DocumentSlot({ applicationId, type, requirement, anchorId, respo
           </label>
         )}
         {types.length === 1 && requirement && documentLabel[types[0]] !== requirement.label && <span>Подойдёт: {documentLabel[types[0]]}</span>}
+        {enabled && required && <fieldset disabled={upload.busy}>
+          <legend>Период в загружаемом файле</legend>
+          <label>С <input type="date" value={periodFrom} onChange={event => setPeriodFrom(event.target.value)} /></label>
+          <label>По <input type="date" min={periodFrom || undefined} value={periodTo} onChange={event => setPeriodTo(event.target.value)} /></label>
+          <p>{cumulative ? "Выписки за соседние периоды можно приложить отдельно." : "Документ должен охватывать весь запрошенный период."}</p>
+        </fieldset>}
         {source && !done && (
           <span className="doc-source">
             {source.how}
@@ -269,8 +280,8 @@ export function DocumentSlot({ applicationId, type, requirement, anchorId, respo
               if (file) void send(file);
             }}
           />
-          <button type="button" className="btn btn-secondary btn-sm" disabled={upload.busy} onClick={() => input.current?.click()}>
-            {upload.busy ? "Загружаем…" : attached.length ? "Заменить файл" : "Приложить файл"}
+          <button type="button" className="btn btn-secondary btn-sm" disabled={upload.busy || !periodValid} onClick={() => input.current?.click()}>
+            {upload.busy ? "Загружаем…" : attached.length && cumulative ? "Добавить выписку" : attached.length ? "Заменить файл" : "Приложить файл"}
           </button>
         </>
       )}

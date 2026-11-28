@@ -117,8 +117,16 @@ def generate_json(system_prompt: str, facts: dict, output_format: dict, timeout:
     if not inference_allowed():
         raise ModelUnavailable("Inference disabled or unapproved")
     keys = set(output_format.get("properties", {}))
-    if keys == {"status", "text", "facts"}:
+    if keys == {"answers"}:
+        max_output_tokens = 1600
+    elif keys == {"parts"}:
+        max_output_tokens = 1400
+    elif keys == {"verified"}:
+        max_output_tokens = 180
+    elif keys == {"status", "text", "facts"}:
         max_output_tokens = 650
+    elif keys == {"article_id", "answer"}:
+        max_output_tokens = 480
     elif keys in ({"i"}, {"style"}):
         max_output_tokens = 24
     else:
@@ -162,7 +170,7 @@ def generate_json(system_prompt: str, facts: dict, output_format: dict, timeout:
     )
 
     raw = None
-    note_model_dispatch()
+    note_model_dispatch(LLM_MODEL)
     try:
         if LLM_PROVIDER == "ollama" and LLM_STREAM:
             result = read_ollama_stream(request, timeout)
@@ -195,9 +203,11 @@ def generate_json(system_prompt: str, facts: dict, output_format: dict, timeout:
         raise ModelOutputError("Invalid model JSON") from exc
     if not isinstance(data, dict):
         raise ModelOutputError("Model returned non-object JSON")
-    if result.get("model", LLM_MODEL) != LLM_MODEL:
+    if not result.get("model"):
+        raise ModelOutputError("Missing inference model")
+    if result["model"] != LLM_MODEL:
         raise ModelOutputError("Unexpected inference model")
-    return data, APPROVED_MODEL
+    return data, result["model"]
 
 
 def response(text: str, model_version: str, **selection):

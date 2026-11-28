@@ -28,6 +28,8 @@ const (
 )
 
 type Operation struct {
+	Line          int       `json:"-"`
+	EndLine       int       `json:"-"`
 	ID            string    `json:"id"`
 	Date          time.Time `json:"date"`
 	Direction     Direction `json:"direction"`
@@ -297,6 +299,7 @@ func (p *parser) operation(start, end time.Time) (Operation, error) {
 	if result.ID, err = p.field("Операция"); err != nil {
 		return Operation{}, err
 	}
+	result.Line = p.previousLine()
 	value, err := p.field("Дата")
 	if err != nil {
 		return Operation{}, err
@@ -332,6 +335,7 @@ func (p *parser) operation(start, end time.Time) (Operation, error) {
 	if result.Purpose, err = p.field("Назначение"); err != nil {
 		return Operation{}, err
 	}
+	result.EndLine = p.previousLine()
 	return result, nil
 }
 

@@ -1,5 +1,18 @@
 {
-  "version": "2026-11-28.1",
+  "version": "2026-11-28.3",
+  "advisor_statements": [
+    "s:advice:status", "s:advice:delay", "s:advice:decision-date", "s:advice:statement-receipt", "s:advice:statement-review", "s:advice:statement-period", "s:advice:workflow", "s:advice:missing-documents", "s:advice:rule",
+    "s:advice:knowledge-cash_flow", "s:advice:knowledge-business_result", "s:advice:knowledge-patent_right",
+    "s:advice:knowledge-app_draft_submission",
+    "s:advice:knowledge-app_information_request",
+    "s:advice:knowledge-app_contract_signing",
+    "s:advice:knowledge-doc_requirement_match",
+    "s:advice:knowledge-doc_statement_parts",
+    "s:advice:knowledge-offer_response_expiry",
+    "s:advice:knowledge-offer_line_limit",
+    "s:advice:knowledge-offer_payment_schedule", "s:advice:knowledge-offer_credit_terms",
+    "s:advice:statement-rule", "s:advice:coverage", "s:advice:offer-amount", "s:advice:offer-rate", "s:advice:offer-expiry", "s:advice:early-repayment-fee", "s:advice:offer-payment", "s:advice:offer-term"
+  ],
   "normalize": {
     "какой статсу заявки?": "Какой статус заявки?"
   },

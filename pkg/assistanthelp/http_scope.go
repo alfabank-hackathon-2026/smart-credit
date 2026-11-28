@@ -15,9 +15,11 @@ import (
 var questionPolicyBytes []byte
 
 const (
+	rateStem           = "ставк"
 	decisionDeny       = "DENY"
 	decisionClarify    = "CLARIFY"
 	decisionDefinition = "DEFINITION"
+	decisionOutside    = "OUTSIDE"
 	decisionAccept     = "ACCEPT"
 	decisionInvalid    = "INVALID"
 	targetAssessment   = "assessment"
@@ -25,6 +27,7 @@ const (
 )
 
 type questionRules struct {
+	AdvisorStatements      []string `json:"advisor_statements"`
 	Version                string
 	Normalize, Definitions map[string]string
 	Deny, Clarify          []string
@@ -79,17 +82,17 @@ func classifyHelpQuestion(question string) (decision, normalized string) {
 }
 
 func isLocalHelpDecision(decision string) bool {
-	return decision == decisionDeny || decision == decisionClarify || decision == decisionDefinition
+	return decision == decisionDeny || decision == decisionClarify || decision == decisionDefinition || decision == decisionOutside
 }
 
 // HelpScope is the data owner's read plan. A metadata-only read needs no
 // financial calculation, document archive or personal profile.
 type HelpScope struct {
-	List, SourceReview                                            bool
-	FinancialTask                                                 string
-	Events, Financial, Requirements, Workflow, Decision, Coverage bool
-	Picker                                                        pb.TargetKind
-	TargetIDs, QuoteFields                                        []string
+	List, SourceReview                                                   bool
+	FinancialTask                                                        string
+	Events, Financial, Requirements, Workflow, Decision, Coverage, Offer bool
+	Picker                                                               pb.TargetKind
+	TargetIDs, QuoteFields                                               []string
 }
 
 func isFinancialSourceReview(in SelectionRequest, audience pb.Audience, decision string, topics []adviceTopic) bool {
@@ -114,7 +117,7 @@ func financialSourceScope(in SelectionRequest) HelpScope {
 			}
 			clause = strings.ReplaceAll(clause, "ё", "е")
 			matched := false
-			for _, field := range []struct{ name, stem string }{{"rate", "ставк"}, {"term", "срок"}, {"monthly_payment", "платеж"}, {"amount", "сумм"}} {
+			for _, field := range []struct{ name, stem string }{{"rate", rateStem}, {"term", "срок"}, {"monthly_payment", "платеж"}, {"amount", "сумм"}} {
 				if strings.Contains(clause, field.stem) {
 					matched = true
 					if slices.Contains(scope.QuoteFields, field.name) {
@@ -144,8 +147,10 @@ func helpScope(in SelectionRequest, topics []adviceTopic, projection, method, de
 		switch topic {
 		case delayAdvice:
 			scope.Events = true
-		case documentsAdvice, ruleAdvice, statementRuleAdvice:
+		case documentsAdvice, ruleAdvice, statementRuleAdvice, statementPeriodAdvice, statementReceiptAdvice, statementReviewAdvice:
 			scope.Requirements = true
+		case offerAmountAdvice, offerTermAdvice, offerRateAdvice, offerExpiryAdvice, earlyRepaymentFeeAdvice, offerPaymentAdvice:
+			scope.Offer = true
 		case coverageAdvice:
 			scope.Coverage = true
 		case workflowAdvice:
@@ -273,7 +278,7 @@ func (s HelpScope) NeedsPurchase() bool {
 }
 
 func (s HelpScope) NeedsOffer() bool {
-	return !s.List && (s.Workflow || s.Decision || s.Coverage || s.FinancialTask == modeCaseSummary || slices.Contains(s.TargetIDs, "current-offer"))
+	return !s.List && (s.Offer || s.Workflow || s.Decision || s.Coverage || s.FinancialTask == modeCaseSummary || slices.Contains(s.TargetIDs, "current-offer"))
 }
 
 func validSelection(in SelectionRequest, audience pb.Audience) bool {

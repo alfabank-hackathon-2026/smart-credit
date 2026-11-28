@@ -51,7 +51,11 @@ func TestAnalysisHTTPReadsOnlyCurrentAuthorizedReport(t *testing.T) {
 				case "hidden while disabled":
 					return model.DocumentAnalysis{}, domain.ErrDocumentNotFound
 				case "analyst ready":
-					result.Report = json.RawMessage(`{"state":"ready","checks":[{"code":"owner","status":"passed","label":"Owner","message":"Confirmed"}],"fields":[]}`)
+					result.Report = json.RawMessage(`{"state":"ready","checks":[{"code":"owner","status":"passed","label":"Owner","message":"Confirmed"}],"fields":[],
+						"payment_evidence":{"complete":true,"count":1,"digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","rows":[{
+						"number":"101","fingerprint":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+						"date":"2025-11-10","direction":"credit","amount":"250000.00","counterparty":"Example","account_suffix":"0012",
+						"purpose":"Purchase","line":15,"end_line":24}]}}`)
 				case "obsolete identity":
 					result.DocumentID = uuid.New()
 				}
@@ -70,6 +74,9 @@ func TestAnalysisHTTPReadsOnlyCurrentAuthorizedReport(t *testing.T) {
 			}
 			if tc.want == 200 && (rec.Header().Get("Cache-Control") != "no-store" || !strings.Contains(rec.Body.String(), document.String())) {
 				t.Fatal("wrong report or cache policy")
+			}
+			if tc.name == "analyst ready" && !strings.Contains(rec.Body.String(), `"end_line":24`) {
+				t.Fatal("authorized response dropped the source row")
 			}
 		})
 	}

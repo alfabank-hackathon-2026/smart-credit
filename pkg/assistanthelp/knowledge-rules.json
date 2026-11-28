@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "release": "requirements-explanations-v1",
-  "source_revision": "0586194889ab2cc2efc494b863756820e416ddde",
+  "release": "smart-credit-help-v2",
+  "source_revision": "sha256:7425f2677e61a9d64880f9673858c43a893cacf1b448432c68a8892c0c3b0146",
   "published_on": "2026-11-28",
-  "owner": "pkg/requirements",
-  "review_basis": "Published requirement contract and executable source checks in advisor_test.go",
+  "owner": "smart-credit",
+  "review_basis": "Requirements engine, application workflow and offer sources. Source revision fingerprints sorted source paths, each followed by NUL and its binary SHA-256.",
   "sources": [
     "pkg/requirements/build.go#addDocumentRequirements",
     "pkg/requirements/documents.go#MatchDocuments"
@@ -26,11 +26,22 @@
       ],
       "audiences": [
         "CLIENT",
-        "ANALYST"
+        "ANALYST", "AGENT"
       ],
       "effective_from": null,
       "effective_to": null,
-      "tax_regime": "UNSPECIFIED"
+      "tax_regime": "UNSPECIFIED",
+      "search_terms": [
+        "выписк",
+        "движени денег",
+        "оборот по счет",
+        "cash_flow"
+      ],
+      "search_concepts": [
+        "оборот счет",
+        "движени счет",
+        "операци счет"
+      ]
     },
     {
       "id": "REQ.BUSINESS_RESULT.DOCUMENT",
@@ -49,11 +60,23 @@
       ],
       "audiences": [
         "CLIENT",
-        "ANALYST"
+        "ANALYST", "AGENT"
       ],
       "effective_from": null,
       "effective_to": null,
-      "tax_regime": "UNSPECIFIED"
+      "tax_regime": "UNSPECIFIED",
+      "search_terms": [
+        "финансов результат",
+        "финансов отчет",
+        "управленческ отчет",
+        "бухгалтерск отчет",
+        "отчет о прибыл",
+        "business_result"
+      ],
+      "search_concepts": [
+        "отчетност результат",
+        "отчет прибыл"
+      ]
     },
     {
       "id": "REQ.PATENT_RIGHT.DOCUMENT",
@@ -71,13 +94,259 @@
       ],
       "audiences": [
         "CLIENT",
-        "ANALYST"
+        "ANALYST", "AGENT"
       ],
       "effective_from": null,
       "effective_to": null,
-      "tax_regime": "PSN"
+      "tax_regime": "PSN",
+      "search_terms": [
+        "патент",
+        "псн",
+        "patent_right"
+      ]
     }
   ],
-  "reviewer_role": "Maintainer of the requirements engine",
-  "publication_kind": "technical_explanation"
+  "reviewer_role": "Project maintainers",
+  "publication_kind": "technical_explanation",
+  "articles": [
+    {
+      "id": "APP.DRAFT.SUBMISSION",
+      "version": "1",
+      "code": "APP_DRAFT_SUBMISSION",
+      "title": "Черновик и отправка заявки",
+      "explanation": "Черновик — это сохранённая заявка до отправки в банк. Когда обязательные поля и документы готовы, сотрудник с правом подачи может отправить её на рассмотрение.",
+      "audiences": [
+        "CLIENT",
+        "ANALYST", "AGENT"
+      ],
+      "search_terms": [
+        "черновик",
+        "сохранени черновик"
+      ],
+      "search_concepts": [
+        "заявк сохранен подач"
+      ],
+      "sources": [
+        "pkg/assistanthelp/workflow.go#draftWorkflowStep",
+        "services/client-service/internal/repository/application/submit.go#Submit"
+      ]
+    },
+    {
+      "id": "APP.INFORMATION.REQUEST",
+      "version": "1",
+      "code": "APP_INFORMATION_REQUEST",
+      "title": "Запрос дополнительных сведений",
+      "explanation": "Запрос дополнительных сведений означает, что банку нужно уточнение. В открытом запросе перечислены нужные сведения или документы. Ответ отправляет сотрудник с правом ответа.",
+      "audiences": [
+        "CLIENT",
+        "ANALYST", "AGENT"
+      ],
+      "search_terms": [
+        "дополнительн сведени",
+        "дополнительн информац",
+        "запрос уточнен",
+        "дозапрос"
+      ],
+      "search_concepts": [
+        "присла уточнен",
+        "просят уточнен",
+        "запрос досла",
+        "запрос дополн"
+      ],
+      "sources": [
+        "pkg/assistanthelp/workflow.go#informationWorkflowStep",
+        "services/client-service/internal/repository/application/info.go#ProvideInfo"
+      ]
+    },
+    {
+      "id": "APP.CONTRACT.SIGNING",
+      "version": "1",
+      "code": "APP_CONTRACT_SIGNING",
+      "title": "Оформление после принятия предложения",
+      "explanation": "После принятия предложения начинается оформление договора. На этапе подписания сотрудник с правом подписи проверяет условия договора и подписывает его.",
+      "audiences": [
+        "CLIENT",
+        "ANALYST"
+      ],
+      "search_terms": [
+        "оформлен договор",
+        "подписан договор",
+        "приняти предложени",
+        "приняти оферт"
+      ],
+      "search_concepts": [
+        "подпис договор",
+        "согласи предложен услов",
+        "принят предложен договор"
+      ],
+      "sources": [
+        "pkg/assistanthelp/workflow.go#workflowStep",
+        "services/client-service/internal/repository/application/sign.go#SignContract"
+      ]
+    },
+    {
+      "id": "DOC.REQUIREMENT.MATCH",
+      "version": "1",
+      "code": "DOC_REQUIREMENT_MATCH",
+      "title": "Привязка файла к требованию",
+      "explanation": "Файл учитывается по тому пункту плана, к которому он привязан. Система сверяет тип документа и указанные даты с условиями пункта. Содержание проверяется отдельно.",
+      "audiences": [
+        "CLIENT",
+        "ANALYST", "AGENT"
+      ],
+      "search_terms": [
+        "привязк файл",
+        "привязыва файл",
+        "привяз документ",
+        "привяз файл",
+        "привязыва документ"
+      ],
+      "search_concepts": [
+        "файл требован",
+        "файл пункт",
+        "документ привяз"
+      ],
+      "sources": [
+        "pkg/requirements/documents.go#DocumentPeriodMatches",
+        "pkg/assistanthelp/advisor.go#rule"
+      ]
+    },
+    {
+      "id": "DOC.STATEMENT.PARTS",
+      "version": "1",
+      "code": "DOC_STATEMENT_PARTS",
+      "title": "Несколько выписок за один период",
+      "explanation": "Несколько банковских выписок засчитываются вместе, только если они привязаны к одному требованию и покрывают весь запрошенный период без пропусков.",
+      "audiences": [
+        "CLIENT",
+        "ANALYST", "AGENT"
+      ],
+      "search_terms": [
+        "нескольк выпис",
+        "двумя выписк",
+        "две выписк",
+        "частям выписк",
+        "выписк по част"
+      ],
+      "search_concepts": [
+        "выпис пропущ",
+        "выпис пропуск",
+        "выпис пробел",
+        "выпис разрыв",
+        "выпис перерыв",
+        "выпис промежут",
+        "выпис отрезк",
+        "выпис част",
+        "выпис непрерыв"
+      ],
+      "sources": [
+        "pkg/requirements/documents.go#MatchDocuments"
+      ]
+    },
+    {
+      "id": "OFFER.RESPONSE.EXPIRY",
+      "version": "1",
+      "code": "OFFER_RESPONSE_EXPIRY",
+      "title": "Срок действия предложения",
+      "explanation": "У предложения есть дата и время окончания. До этого момента клиент может ответить на действующее предложение в карточке заявки. Просроченное предложение принять нельзя.",
+      "audiences": [
+        "CLIENT",
+        "ANALYST"
+      ],
+      "search_terms": [
+        "срок действи предложени",
+        "срок действи оферт",
+        "истечен срок",
+        "просроченн предложени",
+        "просроченн оферт"
+      ],
+      "search_concepts": [
+        "окончан срок ответ",
+        "истек предложен",
+        "опозда ответ предложен",
+        "после срок предложен"
+      ],
+      "sources": [
+        "services/client-service/internal/repository/application/offer.go#offerAction"
+      ]
+    },
+    {
+      "id": "OFFER.LINE.LIMIT",
+      "version": "3",
+      "code": "OFFER_LINE_LIMIT",
+      "title": "Лимит кредитной линии",
+      "explanation": "Кредитная линия позволяет получать деньги частями — траншами — в пределах установленного лимита. По невозобновляемой линии погашение долга не восстанавливает доступный лимит.",
+      "audiences": [
+        "CLIENT",
+        "ANALYST"
+      ],
+      "search_terms": [
+        "кредитн лини",
+        "кредитно лини",
+        "невозобновляем",
+        "выборк средств",
+        "лимит лини"
+      ],
+      "search_concepts": [
+        "транш лимит",
+        "транш погаш",
+        "транш возвращ"
+      ],
+      "sources": [
+        "pkg/assistanthelp/advisor.go#offerField",
+        "pkg/assistanthelp/advisor.go#coverage",
+        "services/bank-service/internal/domain/loan/model.go#Refresh"
+      ]
+    },
+    {
+      "id": "OFFER.PAYMENT.SCHEDULE",
+      "version": "1",
+      "code": "OFFER_PAYMENT_SCHEDULE",
+      "title": "Суммы и даты платежей",
+      "explanation": "Если к предложению приложен график платежей, в нём указаны даты и суммы погашения. Платёж по графику включает погашение основного долга и начисленные проценты.",
+      "audiences": [
+        "CLIENT",
+        "ANALYST"
+      ],
+      "search_terms": [
+        "график платеж",
+        "график погашени",
+        "состав платеж",
+        "платеж по график"
+      ],
+      "search_concepts": [
+        "график платеж",
+        "график погаш"
+      ],
+      "sources": [
+        "pkg/assistanthelp/advisor.go#offerField",
+        "pkg/creditcalc/schedule.go#Project"
+      ]
+    },
+    {
+      "id": "OFFER.CREDIT.TERMS",
+      "version": "1",
+      "code": "OFFER_CREDIT_TERMS",
+      "title": "Срок кредита и годовая ставка",
+      "explanation": "Срок кредита показывает, на сколько месяцев банк предлагает финансирование. Ставка указывается в процентах годовых. Конкретные значения указаны в действующем предложении заявки.",
+      "audiences": [
+        "CLIENT",
+        "ANALYST"
+      ],
+      "search_terms": [
+        "срок кредит",
+        "годов ставк",
+        "процентн ставк"
+      ],
+      "search_concepts": [
+        "длительност финансирован",
+        "продолжительност кредит",
+        "измеря ставк",
+        "единиц ставк"
+      ],
+      "sources": [
+        "pkg/assistanthelp/advisor.go#offerField"
+      ]
+    }
+  ]
 }

@@ -113,57 +113,93 @@ async function pdfText(bytes: Uint8Array, signal?: AbortSignal): Promise<Extract
   }
 }
 
+// The workbook reader fills gaps between cells. Bound its rectangular output before allocating it.
+function checkWorksheet(xml: Document) {
+  let maxRow = 0, maxColumn = 0;
+  let inferred = false;
+  for (const row of xml.getElementsByTagNameNS("*", "row")) {
+    const index = row.getAttribute("r");
+    maxRow = Math.max(maxRow + 1, index === null ? 0 : Number(index));
+    let column = 0;
+    for (const cell of row.getElementsByTagNameNS("*", "c")) {
+      const address = cell.getAttribute("r");
+      if (!address) {
+        // The XLSX reader requires the cell reference even when Excel stores it implicitly.
+        column++;
+        let name = "";
+        for (let i = column; i > 0; i = Math.floor((i - 1) / 26)) name = String.fromCharCode(65 + (i - 1) % 26) + name;
+        cell.setAttribute("r", name + maxRow);
+        inferred = true;
+        continue;
+      }
+      const match = /^([A-Z]{1,3})([1-9]\d{0,6})$/u.exec(address);
+      if (!match) throw new Error(sizeMessage);
+      maxRow = Math.max(maxRow, Number(match[2]));
+      column = [...match[1]].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
+      maxColumn = Math.max(maxColumn, column);
+    }
+    maxColumn = Math.max(maxColumn, column);
+  }
+  const cells = maxRow * Math.max(maxColumn, 1);
+  if (!Number.isSafeInteger(cells) || cells < 0 || cells > MAX_TEXT) throw new Error(sizeMessage);
+  return { cells, inferred };
+}
+
 async function officeText(bytes: Uint8Array, word: boolean): Promise<Extraction> {
-  const { Unzip, UnzipInflate } = await import("fflate");
-  const xml = new Map<string, Document>();
-  const wanted = word ? /^word\/document\.xml$/ : /^xl\/(?:worksheets\/sheet\d+|sharedStrings)\.xml$/;
-  let inflated = 0;
-  let entries = 0;
+  const { Unzip, UnzipInflate, zipSync, strToU8 } = await import("fflate");
+  const parts: Record<string, Uint8Array> = Object.create(null);
+  let inflated = 0, entries = 0, cells = 0;
   const unzip = new Unzip(file => {
     if (++entries > 2500) throw new Error(sizeMessage);
-    if (!wanted.test(file.name)) return;
-    const parts: string[] = [];
+    // Pass only checked, textual package parts to the reader, excluding embedded binaries.
+    if (file.name !== "[Content_Types].xml" && file.name !== "_rels/.rels" &&
+        !(file.name.startsWith(word ? "word/" : "xl/") && /\.(xml|rels)$/u.test(file.name))) return;
+    if (file.name.split("/").includes("..") || Object.hasOwn(parts, file.name)) throw new Error(sizeMessage);
     const decoder = new TextDecoder("utf-8", { fatal: true });
+    const chunks: string[] = [];
     file.ondata = (err, data, final) => {
       if (err) throw err;
       inflated += data.length;
       if (inflated > MAX_TEXT * 4) throw new Error(sizeMessage);
-      parts.push(decoder.decode(data, { stream: !final }));
+      chunks.push(decoder.decode(data, { stream: !final }));
       if (!final) return;
-      const source = parts.join("");
-      if (/<!DOCTYPE/i.test(source)) throw new Error("XML с внешними определениями требует ручной проверки.");
-      const document = new DOMParser().parseFromString(source, "application/xml");
-      if (document.getElementsByTagName("parsererror").length) throw new Error("Не удалось прочитать структуру документа Office.");
-      xml.set(file.name, document);
+      let xml = chunks.join("");
+      if (/<!DOCTYPE/iu.test(xml)) throw new Error(sizeMessage);
+      if (!word && /sheetData/u.test(xml)) {
+        const tree = new DOMParser().parseFromString(xml, "application/xml");
+        if (tree.getElementsByTagName("parsererror").length) throw new Error(sizeMessage);
+        const sheet = checkWorksheet(tree);
+        cells += sheet.cells;
+        if (cells > MAX_TEXT) throw new Error(sizeMessage);
+        if (sheet.inferred) xml = new XMLSerializer().serializeToString(tree);
+      }
+      parts[file.name] = strToU8(xml);
     };
     file.start();
   });
   unzip.register(UnzipInflate);
-  for (let i = 0; i < bytes.length; i += 2048) {
-    unzip.push(bytes.subarray(i, i + 2048), i + 2048 >= bytes.length);
+  for (let i = 0; i < bytes.length; i += 2048) unzip.push(bytes.subarray(i, i + 2048), i + 2048 >= bytes.length);
+  // Earlier uploads can have numbered worksheet parts without a workbook index.
+  // Keep their original sheet numbers as labels when no display names are available.
+  if (!word && !parts["xl/workbook.xml"] && !parts["xl/_rels/workbook.xml.rels"]) {
+    const numbers = Object.keys(parts).flatMap(path => /^xl\/worksheets\/sheet(\d+)\.xml$/u.exec(path)?.slice(1) ?? []);
+    const rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    parts["xl/workbook.xml"] = strToU8(`<workbook xmlns:r="${rel}"><sheets>${numbers.map(n =>
+      `<sheet name="sheet${n}" sheetId="${n}" r:id="rId${n}"/>`).join("")}</sheets></workbook>`);
+    const shared = parts["xl/sharedStrings.xml"] ? `<Relationship Id="shared" Type="${rel}/sharedStrings" Target="sharedStrings.xml"/>` : "";
+    parts["xl/_rels/workbook.xml.rels"] = strToU8(`<Relationships>${shared}${numbers.map(n =>
+      `<Relationship Id="rId${n}" Type="${rel}/worksheet" Target="worksheets/sheet${n}.xml"/>`).join("")}</Relationships>`);
   }
-  const elements = (root: Document | Element, tag: string) => Array.from(root.getElementsByTagNameNS("*", tag));
-  const texts = (node: Element) => elements(node, "t").map(el => el.textContent ?? "").join("");
+  const safe = zipSync(parts, { level: 0 });
   if (word) {
-    const document = xml.get("word/document.xml");
-    if (!document) throw new Error("Не найдена текстовая часть DOCX.");
-    const paragraphs = elements(document, "p").map(texts);
-    return { pages: [{ place: "DOCX", text: paragraphs.join("\n") }], warnings: [] };
+    const { default: mammoth } = await import("mammoth");
+    const { value } = await mammoth.extractRawText({ arrayBuffer: new Uint8Array(safe).buffer });
+    return { pages: [{ place: "DOCX", text: value.replaceAll("\n\n", "\n") }], warnings: [] };
   }
-  const shared = xml.get("xl/sharedStrings.xml");
-  const strings = shared ? elements(shared, "si").map(texts) : [];
-  const pages: TextPage[] = [];
-  for (const [name, sheet] of xml) {
-    const number = /^xl\/worksheets\/sheet(\d+)\.xml$/.exec(name)?.[1];
-    if (!number) continue;
-    const rows = elements(sheet, "row").map(row => elements(row, "c").map(cell => {
-      const raw = elements(cell, "v")[0]?.textContent ?? "";
-      if (cell.getAttribute("t") === "s") return strings[Number(raw)] ?? "";
-      if (cell.getAttribute("t") === "inlineStr") return texts(cell);
-      return raw;
-    }).join(" | "));
-    pages.push({ place: `XLSX · sheet${number}`, text: rows.join("\n") });
-  }
+  const { default: readWorkbook } = await import("read-excel-file/universal");
+  const sheets = await readWorkbook(safe, { parseNumber: raw => raw });
+  const pages = sheets.map(({ sheet, data }) => ({ place: `XLSX · ${sheet}`, text: data.map(row =>
+    row.map(cell => cell instanceof Date ? cell.toISOString().slice(0, 10) : cell ?? "").join(" | ")).join("\n") }));
   return { pages, warnings: [] };
 }
 
@@ -217,12 +253,12 @@ export async function extractDocumentText(name: string, blob: Blob, signal?: Abo
     }
     if (text.length > MAX_TEXT) throw new Error(sizeMessage);
     if (ext === "csv") {
-      // Recognize a labelled two-column row while keeping quoted decimal commas intact.
-      const pair = /^\s*(?:"((?:[^"]|"")*)"|([^,;"\r\n]+))\s*([,;])\s*(?:"((?:[^"]|"")*)"|([^,;"\r\n]+))\s*$/u;
-      text = text.split(/\r?\n/).map(line => {
-        const match = pair.exec(line);
-        return match ? `${(match[1] ?? match[2]).replaceAll('""', '"').trim()} | ${(match[4] ?? match[5]).replaceAll('""', '"').trim()}` : line;
-      }).join("\n");
+      const { default: papa } = await import("papaparse");
+      const parsed = papa.parse<string[]>(text, { delimitersToGuess: [",", ";", "\t"] });
+      if (parsed.errors.some(error => error.type === "Quotes")) throw new Error("Не удалось прочитать кавычки в CSV.");
+      if (!parsed.errors.some(error => error.code === "UndetectableDelimiter")) {
+        text = parsed.data.map(row => row.join(" | ")).join("\n");
+      }
     }
     extracted = { pages: [{ place: ext === "csv" ? "CSV" : "файл", text }], warnings: [] };
   } else {

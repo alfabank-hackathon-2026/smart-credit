@@ -2250,7 +2250,7 @@ main .score-categories > summary::after {
 
 .factors {
   display: grid;
-  gap: 8px;
+  gap: 14px;
   border-top: 1px solid var(--line);
   padding-top: 14px;
   font-size: 0.9rem;
@@ -2258,9 +2258,27 @@ main .score-categories > summary::after {
 
 .factor {
   display: grid;
-  grid-template-columns: 200px 1fr 48px;
-  gap: 12px;
+  grid-template-columns: minmax(0, 260px) minmax(120px, 1fr) 52px;
+  gap: 16px;
   align-items: center;
+}
+
+.factor-label {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.factor-name {
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+.factor-label .field-hint {
+  display: block;
+  font-size: 0.8rem;
+  line-height: 1.35;
 }
 
 .factor-bar {
@@ -2297,6 +2315,7 @@ main .score-categories > summary::after {
 
 .factor .num {
   text-align: right;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
@@ -2455,6 +2474,29 @@ main .score-categories > summary::after {
     font-size: 0.92rem;
   }
 
+  .app-agent .brand {
+    grid-area: 1 / 1;
+    overflow-wrap: anywhere;
+  }
+
+  .app-agent .whoami {
+    display: contents;
+  }
+
+  .app-agent .agent-wallet-link {
+    grid-area: 1 / 2;
+    justify-self: end;
+  }
+
+  .app-agent .nav {
+    grid-area: 2 / 1;
+  }
+
+  .app-agent .whoami > .btn-quiet {
+    grid-area: 2 / 2;
+    justify-self: end;
+  }
+
   .product-summary {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(96px, 36%);
@@ -2549,7 +2591,12 @@ main .score-categories > summary::after {
   }
 
   .factor {
-    grid-template-columns: 1fr 1fr 40px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 12px;
+  }
+
+  .factor-bar {
+    grid-column: 1 / -1;
   }
 
   .doc-slot {
@@ -3970,6 +4017,24 @@ fieldset.group > legend {
   cursor: pointer;
 }
 
+.review-next-step, .review-draft, .review-file {
+  border-block-start: 1px solid var(--line);
+  padding-block-start: 0.6rem;
+}
+
+.review-next-step p, .review-draft > p {
+  margin-block: 0.25rem;
+}
+
+.review-file > summary {
+  color: var(--ink-2);
+  font-size: 0.9rem;
+}
+
+.document-review-answer .review-sources {
+  font-size: 0.85rem;
+}
+
 .helper-field-link {
   color: var(--info);
   text-decoration: underline;
@@ -4014,32 +4079,6 @@ fieldset.group > legend {
 
 .helper-head h2 {
   margin-bottom: 2px;
-}
-
-.helper-modes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.chip {
-  font: 500 0.88rem/1.2 var(--text);
-  border: 1px solid var(--line-strong);
-  background: var(--paper);
-  color: var(--ink);
-  border-radius: 999px;
-  padding: 8px 14px;
-  cursor: pointer;
-}
-
-.chip:hover {
-  border-color: var(--ink-2);
-}
-
-.chip-on {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: #fff;
 }
 
 .helper-question {
@@ -4102,18 +4141,6 @@ fieldset.group > legend {
 
   .helper-bubble {
     max-width: 94%;
-  }
-
-  .helper .helper-modes {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    padding: 4px;
-    margin: -4px 0;
-    scrollbar-width: thin;
-  }
-
-  .helper-modes .chip {
-    flex: none;
   }
 
   .helper-question .btn {
@@ -4314,30 +4341,11 @@ fieldset.panel > legend + *,
   white-space: pre-line;
 }
 
-@media (max-width: 720px) {
-  .app-agent .brand {
-    grid-area: 1 / 1;
-    overflow-wrap: anywhere;
-  }
-
-  .app-agent .whoami {
-    display: contents;
-  }
-
-  .app-agent .agent-wallet-link {
-    grid-area: 1 / 2;
-    justify-self: end;
-  }
-
-  .app-agent .nav {
-    grid-area: 2 / 1;
-  }
-
-  .app-agent .whoami > .btn-quiet {
-    grid-area: 2 / 2;
-    justify-self: end;
-  }
-}
+.review-sources { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; margin-block: .35rem; }
+.review-source-preview { flex-basis: 100%; min-width: 0; overflow-wrap: anywhere; }
+.review-source-preview ol { margin-block: .35rem; padding-inline-start: 3rem; }
+.review-source-preview li { white-space: pre-wrap; }
+.review-source-preview mark { background: #fff0a9; color: #28251a; }
 
 .scenario-list { list-style: none; padding: 0; }
 .scenario-list a { display: grid; gap: .25rem; padding: .65rem .25rem; text-decoration: none; }
