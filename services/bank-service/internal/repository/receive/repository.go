@@ -248,7 +248,7 @@ func (r *Repository) applyCancellation(ctx context.Context, q transaction.Querye
 func cancellableStatus(status string) bool {
 	switch status {
 	case "SUBMITTED", statusValidation, statusNeedsInfo, "ENRICHMENT", "SCORING",
-		"DECISION", statusManualReview, "OFFER", "COUNTER_OFFER", statusOfferAccepted:
+		"DECISION", statusManualReview, "AGENT_NEGOTIATION", "OFFER", "COUNTER_OFFER", statusOfferAccepted:
 		return true
 	default:
 		return false

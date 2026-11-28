@@ -33,6 +33,14 @@ func topicFor(e *partnerpb.PartnerEvent) string {
 		return "partner.intake.client"
 	case *partnerpb.PartnerEvent_CollectionRequested:
 		return "partner.intake.bank"
+	case *partnerpb.PartnerEvent_CounterofferStatePublished:
+		return "partner.counteroffer.bank"
+	case *partnerpb.PartnerEvent_CounterofferRouted:
+		return "partner.counteroffer.client"
+	case *partnerpb.PartnerEvent_CounterofferDecisionAuthorized:
+		return "partner.counteroffer.decisions"
+	case *partnerpb.PartnerEvent_CounterofferAvailabilityChanged:
+		return "partner.counteroffer.agent"
 	default:
 		return ""
 	}

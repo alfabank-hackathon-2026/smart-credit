@@ -9,21 +9,22 @@ var purposeDescriptions = map[string]string{
 }
 
 var statusDescriptions = map[model.CaseStatus]string{
-	model.CaseStatusSubmitted:     "Заявка получена",
-	model.CaseStatusValidation:    "Проверка полноты данных",
-	model.CaseStatusNeedsInfo:     "Запрошены дополнительные данные",
-	model.CaseStatusEnrichment:    "Проверка внешних источников",
-	model.CaseStatusScoring:       "Расчёт скоринговой оценки",
-	model.CaseStatusDecision:      "Применение банковских правил",
-	model.CaseStatusManualReview:  "Ручное рассмотрение",
-	model.CaseStatusOffer:         "Сформирована оферта",
-	model.CaseStatusCounterOffer:  "Подготовлено встречное предложение",
-	model.CaseStatusOfferAccepted: "Оферта принята клиентом",
-	model.CaseStatusSigning:       "Подписание документов",
-	model.CaseStatusDisbursed:     "Выдача завершена",
-	model.CaseStatusRejected:      "Принято решение об отказе",
-	model.CaseStatusCancelled:     "Заявка отменена",
-	model.CaseStatusExpired:       "Срок действия истёк",
+	model.CaseStatusAgentNegotiation: "Условия согласовываются с агентом",
+	model.CaseStatusSubmitted:        "Заявка получена",
+	model.CaseStatusValidation:       "Проверка полноты данных",
+	model.CaseStatusNeedsInfo:        "Запрошены дополнительные данные",
+	model.CaseStatusEnrichment:       "Проверка внешних источников",
+	model.CaseStatusScoring:          "Расчёт скоринговой оценки",
+	model.CaseStatusDecision:         "Применение банковских правил",
+	model.CaseStatusManualReview:     "Ручное рассмотрение",
+	model.CaseStatusOffer:            "Сформирована оферта",
+	model.CaseStatusCounterOffer:     "Подготовлено встречное предложение",
+	model.CaseStatusOfferAccepted:    "Оферта принята клиентом",
+	model.CaseStatusSigning:          "Подписание документов",
+	model.CaseStatusDisbursed:        "Выдача завершена",
+	model.CaseStatusRejected:         "Принято решение об отказе",
+	model.CaseStatusCancelled:        "Заявка отменена",
+	model.CaseStatusExpired:          "Срок действия истёк",
 }
 
 var ruleDescriptions = map[string]string{
