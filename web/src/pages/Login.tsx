@@ -31,7 +31,7 @@ const demoClients = [
 ];
 
 const seedStaff = [
-  { role: "Агент", email: "agent@smart-credit.test", who: "Кредитный агент", outcome: "Сопровождения, рекомендации и подготовка документов" },
+  { role: "Агент", email: "agent@smart-credit.test", who: "Кредитный агент", outcome: "Дела агентства и подготовка документов" },
   { role: "Аналитик", email: "analyst@smart-credit.test", who: "Кредитный аналитик", outcome: "Очередь компаний, решения и история" },
   { role: "Администратор", email: "admin@smart-credit.test", who: "Администратор", outcome: "Управление заявками" },
 ];
@@ -45,8 +45,8 @@ const seedAccounts = [
 
 const demoStaff = [{ email: "analyst@demo.local", who: "Анна Аналитик", outcome: "очередь дел и ручные решения" }];
 const demoAgents = [
-  { email: "agent@demo.local", who: "Елена Агент", outcome: "сопровождение кредитных заявок" },
-  { email: "agent2@demo.local", who: "Иван Агент", outcome: "второй агент для проверки назначений" },
+  { email: "agent@demo.local", who: "Елена Агент", outcome: "кабинет агента" },
+  { email: "agent2@demo.local", who: "Иван Агент", outcome: "кабинет второго агента" },
 ];
 
 export function LoginPage() {
@@ -64,8 +64,9 @@ export function LoginPage() {
   if (loading) return <Loading label="Проверяем сессию…" />;
   if (user) {
     const home = homeFor(user);
+    const root = user.role === "AGENT" ? "/agent" : home;
     const path = from?.split(/[?#]/, 1)[0];
-    return <Navigate to={path === home || path?.startsWith(`${home}/`) ? from! : home} replace />;
+    return <Navigate to={path === root || path?.startsWith(`${root}/`) ? from! : home} replace />;
   }
 
   async function signIn(address: string, secret: string) {

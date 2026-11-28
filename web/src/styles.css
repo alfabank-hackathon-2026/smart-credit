@@ -4268,3 +4268,28 @@ fieldset.panel > legend + *,
   overflow-wrap: anywhere;
   white-space: pre-line;
 }
+
+@media (max-width: 720px) {
+  .app-agent .brand {
+    grid-area: 1 / 1;
+    overflow-wrap: anywhere;
+  }
+
+  .app-agent .whoami {
+    display: contents;
+  }
+
+  .app-agent .agent-wallet-link {
+    grid-area: 1 / 2;
+    justify-self: end;
+  }
+
+  .app-agent .nav {
+    grid-area: 2 / 1;
+  }
+
+  .app-agent .whoami > .btn-quiet {
+    grid-area: 2 / 2;
+    justify-self: end;
+  }
+}

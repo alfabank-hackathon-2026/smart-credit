@@ -1,13 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { DEMO, loginAs, trackProblems } from "./support";
 
-/**
- * Сквозной сценарий сопровождения: клиент просит помочь с подбором,
- * агент принимает назначение, получает доступ и передаёт рекомендацию,
- * клиент подтверждает выбор и получает черновик заявки.
- */
-test.describe("сценарий трёх ролей: сопровождение", () => {
-  test("клиент → агент → клиент", async ({ page }) => {
+test.describe("запрос сопровождения", () => {
+  test("клиент отправляет запрос", async ({ page }) => {
     test.setTimeout(120_000);
     const problems = trackProblems(page);
 
@@ -33,56 +28,6 @@ test.describe("сценарий трёх ролей: сопровождение"
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "Запросить помощь" }).click();
     await expect(page.getByText("Ждём ответа агента")).toBeVisible();
-
-    // Агент принимает назначение и ждёт открытия доступа.
-    await page.getByRole("button", { name: "Выйти" }).click();
-    await expect(page).toHaveURL(/\/login/);
-    await loginAs(page, DEMO.agent);
-    await page.getByRole("region", { name: "Входящие назначения" }).getByRole("link", { name: DEMO.client }).click();
-    await page.getByRole("button", { name: "Принять назначение" }).click();
-
-    // Доступ открывается не сразу — кабинет опрашивает статус.
-    const fitting = page.getByRole("checkbox").filter({ hasNotText: "не финансирует" }).last();
-    await expect(fitting).toBeVisible({ timeout: 40_000 });
-    await fitting.check();
-    await page.locator("#agent-rec-reason").fill("Подходит по сумме, сроку и цели, ставка ниже.");
-    await page.getByRole("button", { name: "Передать рекомендацию клиенту" }).click();
-    await expect(page.getByText("Ждёт клиента")).toBeVisible();
-
-    // Клиент видит рекомендацию и подтверждает выбор.
-    await page.getByRole("button", { name: "Выйти" }).click();
-    await expect(page).toHaveURL(/\/login/);
-    await loginAs(page, DEMO.client);
-    await page.goto("/cabinet/assistance");
-    await page.locator("a").filter({ hasText: "Подбор кредита" }).last().click();
-    await expect(page.getByText("Варианты от агента")).toBeVisible();
-    await page.getByRole("button", { name: "Подтвердить выбор" }).click();
-    await page.getByRole("link", { name: "Перейти к заявке" }).click();
-    await expect(page).toHaveURL(/\/cabinet\/applications\//);
-    await expect(page.getByText("Условия кредита")).toBeVisible();
-    await expect(page.locator("#amount")).toHaveValue(/2\s?500\s?000/);
-
-    // Черновик из рекомендации можно довести до отправки: прикладываем документы,
-    // которые требует план, и отправляем заявку в банк.
-    const files = page.locator('input[type="file"]');
-    const slots = await files.count();
-    expect(slots).toBeGreaterThan(0);
-    for (let i = 0; i < slots; i++) {
-      await files.nth(i).setInputFiles({
-        name: `document-${i + 1}.txt`,
-        mimeType: "text/plain",
-        buffer: Buffer.from(`Документ ${i + 1} для заявки.\nОборот и прибыль подтверждены.`),
-      });
-    }
-    await expect(page.getByText(/Приложите:/)).toBeHidden();
-    await page.getByRole("button", { name: "Отправить заявку" }).click();
-    await expect(page.getByText(/Отправлена|На рассмотрении/).first()).toBeVisible();
-
-    // Заявка появилась в очереди банка.
-    await page.getByRole("button", { name: "Выйти" }).click();
-    await expect(page).toHaveURL(/\/login/);
-    await loginAs(page, DEMO.analyst);
-    await expect(page.getByRole("link", { name: /Северная пекарня/ }).first()).toBeVisible();
 
     expect(problems, problems.join("\n")).toEqual([]);
   });

@@ -71,7 +71,7 @@ test.describe("кабинеты: страницы и изоляция ролей
     const problems = trackProblems(page);
     await page.setViewportSize({ width: 320, height: 800 });
     await loginAs(page, DEMO.agent);
-    await expect(page.getByRole("heading", { level: 1, name: "Кабинет агента" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Дела агентства" })).toBeVisible();
     const wallet = page.getByRole("banner").getByRole("link", { name: "Кошелёк · ₽" });
     await expect(wallet).toBeVisible();
     const nav = page.getByRole("navigation", { name: "Разделы" });
@@ -103,8 +103,8 @@ test.describe("кабинеты: страницы и изоляция ролей
     await expect(page).toHaveURL(/\/login/);
     await loginAs(page, DEMO.agent);
     await page.goto("/cabinet");
-    await expect(page).toHaveURL(/\/agent$/);
+    await expect(page).toHaveURL(/\/agent\/portfolio$/);
     await page.goto("/bank");
-    await expect(page).toHaveURL(/\/agent$/);
+    await expect(page).toHaveURL(/\/agent\/portfolio$/);
   });
 });
