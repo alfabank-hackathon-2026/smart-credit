@@ -2,7 +2,7 @@ name: Bank service CI
 
 on:
   push:
-    branches: [main, vps-ci, "feat/bank-*"]
+    branches: [main]
     paths:
       - ".github/workflows/bank.yml"
       - ".env.example"
@@ -38,6 +38,10 @@ on:
       - "seed/**"
       - "services/bank-service/**"
       - "services/bureau-mocks/**"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

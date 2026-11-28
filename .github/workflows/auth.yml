@@ -3,6 +3,7 @@ name: Auth service
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     paths:
       - ".github/workflows/auth.yml"
       - ".dockerignore"
@@ -46,6 +47,10 @@ on:
       - "scripts/gateway_docker_smoke.py"
       - "services/auth/**"
       - "services/client-service/**"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

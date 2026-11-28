@@ -2,10 +2,14 @@ name: Assistant
 
 on:
   push:
-    branches: [main, vps-ci, feat/ml-assistant]
+    branches: [main]
     paths: ["ml/assistant/**", "proto/assistant/**", "proto/gen/python/proto/assistant/**", "scripts/assistant_smoke.py", "scripts/assistant_help_eval.py", "pkg/assistanthelp/composition-policy.json", "pkg/assistanthelp/testdata/**", "deploy/docker/assistant.Dockerfile", "deploy/docker-compose.yml", "Makefile", ".dockerignore", ".env.example", ".github/workflows/assistant.yml"]
   pull_request:
     paths: ["ml/assistant/**", "proto/assistant/**", "proto/gen/python/proto/assistant/**", "scripts/assistant_smoke.py", "scripts/assistant_help_eval.py", "pkg/assistanthelp/composition-policy.json", "pkg/assistanthelp/testdata/**", "deploy/docker/assistant.Dockerfile", "deploy/docker-compose.yml", "Makefile", ".dockerignore", ".env.example", ".github/workflows/assistant.yml"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

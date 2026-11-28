@@ -2,10 +2,14 @@ name: Scoring
 
 on:
   push:
-    branches: [main, vps-ci, feat/ml-scoring]
+    branches: [main]
     paths: ["ml/scoring/**", "proto/**", "scripts/**", "seed/scoring/**", "cmd/scoring-smoke/**", "go.mod", "go.sum", ".env.example", "Makefile", ".dockerignore", "deploy/docker/scoring.Dockerfile", "deploy/docker-compose.yml", ".github/workflows/scoring.yml"]
   pull_request:
     paths: ["ml/scoring/**", "proto/**", "scripts/**", "seed/scoring/**", "cmd/scoring-smoke/**", "go.mod", "go.sum", ".env.example", "Makefile", ".dockerignore", "deploy/docker/scoring.Dockerfile", "deploy/docker-compose.yml", ".github/workflows/scoring.yml"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
