@@ -179,8 +179,10 @@ func TestActivateMalformedHTTP(t *testing.T) {
 }
 
 func TestActivateDeadlineAndServiceIdentity(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { time.Sleep(50 * time.Millisecond) }))
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
 	defer server.Close()
+	defer close(release)
 	client := New(server.URL, 20*time.Millisecond, &ServiceIdentityMock{TokenFunc: func() (string, error) { return "service", nil }})
 	if _, err := client.Activate(context.Background(), activationJobFixture()); !errors.Is(err, domain.ErrActivationUnavailable) {
 		t.Fatal(err)
@@ -190,5 +192,21 @@ func TestActivateDeadlineAndServiceIdentity(t *testing.T) {
 		if _, err := client.Activate(t.Context(), activationJobFixture()); !errors.Is(err, domain.ErrActivationUnavailable) {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestActivateTimeoutReadingGrant(t *testing.T) {
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		w.(http.Flusher).Flush()
+		<-release
+	}))
+	defer server.Close()
+	defer close(release)
+	client := New(server.URL, 100*time.Millisecond, &ServiceIdentityMock{TokenFunc: func() (string, error) { return "service", nil }})
+	if _, err := client.Activate(t.Context(), activationJobFixture()); !errors.Is(err, domain.ErrActivationUnavailable) {
+		t.Fatal(err)
 	}
 }
