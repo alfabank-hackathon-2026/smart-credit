@@ -2474,6 +2474,29 @@ main .score-categories > summary::after {
     font-size: 0.92rem;
   }
 
+  .app-agent .brand {
+    grid-area: 1 / 1;
+    overflow-wrap: anywhere;
+  }
+
+  .app-agent .whoami {
+    display: contents;
+  }
+
+  .app-agent .agent-wallet-link {
+    grid-area: 1 / 2;
+    justify-self: end;
+  }
+
+  .app-agent .nav {
+    grid-area: 2 / 1;
+  }
+
+  .app-agent .whoami > .btn-quiet {
+    grid-area: 2 / 2;
+    justify-self: end;
+  }
+
   .product-summary {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(96px, 36%);
