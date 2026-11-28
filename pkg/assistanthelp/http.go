@@ -39,17 +39,24 @@ func ServeHTTP(w http.ResponseWriter, r *http.Request, target string, audience p
 	if !ok {
 		return
 	}
+	if !authorizeSource(w, r, check) {
+		return
+	}
 	projection := r.URL.Query().Get("projection")
+	// All inference and lookup calls share one deadline. The case access and
+	// revision checks retain the original HTTP context.
+	modelCtx, cancel := context.WithTimeout(r.Context(), rpcTimeout())
+	defer cancel()
+	topics, decision, parsed := routeCardQuestion(modelCtx, input, target, audience, projection, topics, decision)
 	scope := helpScope(input, topics, projection, r.Method, decision)
 	if isFinancialSourceReview(input, audience, decision, topics) {
 		scope = financialSourceScope(input)
 		topics = nil
 	}
+	searchOnMiss := AdvisorEnabled() && target != "" && input.Mode == modeQuestion && !isLocalHelpDecision(decision) &&
+		len(topics) == 0 && len(input.TargetIDs) == 0 && bankQuestion(questionKey(input.Question))
 	if scope.needsClarification(input, topics, projection, decision) {
 		decision = decisionClarify
-	}
-	if !authorizeSource(w, r, check) {
-		return
 	}
 	started := time.Now()
 	v, err := load(r.Context(), scope)
@@ -86,11 +93,11 @@ func ServeHTTP(w http.ResponseWriter, r *http.Request, target string, audience p
 	var answer *pb.HelpResponse
 	switch {
 	case isLocalHelpDecision(decision):
-		answer = localHelpDecision(req, decision)
+		answer = localHelpDecision(req, decision, topics)
 		m.record("trusted_answer", started)
 	case len(topics) > 0:
-		answer, err = advisorAnswer(req, v, topics, time.Now().UTC())
-		if err != nil {
+		answer, err = answerAdvisorQuestion(modelCtx, target, req, v, topics, parsed)
+		if errors.Is(err, errAdvisorSelection) {
 			httpjson.Problem(w, 400, "INVALID_HELP_REQUEST")
 			return
 		}
@@ -100,7 +107,10 @@ func ServeHTTP(w http.ResponseWriter, r *http.Request, target string, audience p
 		answer, err = Fallback(req, pb.FallbackReason_FALLBACK_REASON_NONE, time.Now().UTC())
 		m.record("trusted_answer", started)
 	default:
-		answer, err = Call(r.Context(), target, req)
+		answer, err = Call(modelCtx, target, req)
+		if errors.Is(err, context.DeadlineExceeded) && r.Context().Err() == nil {
+			answer, err = Fallback(projectHelpRequest(req), pb.FallbackReason_FALLBACK_REASON_MODEL_TIMEOUT, time.Now().UTC())
+		}
 		m.record("model_roundtrip", started)
 	}
 	if err != nil {
@@ -122,6 +132,14 @@ func ServeHTTP(w http.ResponseWriter, r *http.Request, target string, audience p
 		}
 		httpjson.Problem(w, 409, code)
 		return
+	}
+	if searchOnMiss && answer.Status == pb.AnswerStatus_ANSWER_STATUS_INSUFFICIENT_DATA {
+		started = time.Now()
+		found, lookupErr := lookupKnowledge(modelCtx, target, req, v, time.Now().UTC())
+		if lookupErr == nil && found.PromptVersion == compositionPolicy.KnowledgeVersion {
+			answer = found
+		}
+		m.record("knowledge_lookup", started)
 	}
 	started = time.Now()
 	if !authorizeSource(w, r, check) {
@@ -154,12 +172,28 @@ func ServeHTTP(w http.ResponseWriter, r *http.Request, target string, audience p
 	m.record("http_write", started)
 }
 
+func routeCardQuestion(ctx context.Context, input SelectionRequest, target string, audience pb.Audience, projection string, topics []adviceTopic, decision string) ([]adviceTopic, string, []intentPart) {
+	var parsed []intentPart
+	if input.Mode == modeQuestion && len(input.TargetIDs) == 0 && projection == "" && decision != decisionDeny &&
+		decision != "PARTIAL" && !isFinancialSourceReview(input, audience, decision, topics) {
+		parsed = parseQuestion(ctx, target, audience, input.Question)
+		if len(parsed) > 0 {
+			topics = cardIntentTopics(parsed)
+			decision = decisionAccept
+		} else if AdvisorEnabled() && !isLocalHelpDecision(decision) && unresolvedOfferQuestion(input.Question, topics) {
+			topics = []adviceTopic{qualifiedAdvice}
+			decision = decisionClarify
+		}
+	}
+	return topics, decision, parsed
+}
+
 func (s HelpScope) needsClarification(input SelectionRequest, topics []adviceTopic, projection, decision string) bool {
-	return input.Mode == modeQuestion && decision != decisionDeny && decision != decisionDefinition && len(topics) == 0 && !s.Events && !s.Financial && !s.Decision && !s.Workflow && !s.Requirements && projection != string(statusAdvice)
+	return input.Mode == modeQuestion && !isLocalHelpDecision(decision) && len(topics) == 0 && !s.Events && !s.Financial && !s.Decision && !s.Workflow && !s.Requirements && projection != string(statusAdvice)
 }
 
 func (input SelectionRequest) prepareRequest(w http.ResponseWriter, c *pb.HelpContext, v *View, scope HelpScope, topics []adviceTopic, decision string, workflow bool) *pb.HelpRequest {
-	if input.ContextID != c.ContextId || input.SourceRevision != c.SourceRevision || c.Freshness == pb.Freshness_FRESHNESS_STALE && !workflow && len(topics) == 0 && decision != decisionDeny && decision != decisionClarify {
+	if input.ContextID != c.ContextId || input.SourceRevision != c.SourceRevision || c.Freshness == pb.Freshness_FRESHNESS_STALE && !workflow && len(topics) == 0 && !isLocalHelpDecision(decision) {
 		httpjson.Problem(w, 409, "CONTEXT_STALE")
 		return nil
 	}
@@ -173,7 +207,7 @@ func (input SelectionRequest) prepareRequest(w http.ResponseWriter, c *pb.HelpCo
 		}
 		keepWorkflowContext(c)
 	}
-	req := &pb.HelpRequest{RequestId: uuid.NewString(), Context: c, Mode: pb.HelpMode(pb.HelpMode_value["HELP_MODE_"+input.Mode]), Detail: pb.Detail(pb.Detail_value["DETAIL_"+input.Detail]), Locale: "ru-RU", TargetIds: input.TargetIDs, Question: input.Question, UntrustedScreen: input.UntrustedScreen, UntrustedHistory: input.UntrustedHistory}
+	req := &pb.HelpRequest{RequestId: uuid.NewString(), Context: c, Mode: pb.HelpMode(pb.HelpMode_value["HELP_MODE_"+input.Mode]), Detail: pb.Detail(pb.Detail_value["DETAIL_"+input.Detail]), Locale: helpLocale, TargetIds: input.TargetIDs, Question: input.Question, UntrustedScreen: input.UntrustedScreen, UntrustedHistory: input.UntrustedHistory}
 	if err := validateUntrustedContext(req); err != nil && (scope.Workflow || v.SnapshotKey == "") {
 		httpjson.Problem(w, 400, "INVALID_HELP_REQUEST")
 		return nil
@@ -223,6 +257,12 @@ func readHelpSelection(w http.ResponseWriter, r *http.Request, m *httpMeasuremen
 			}
 		}
 		topics = adviceTopics(input)
+		if !isLocalHelpDecision(decision) && len(topics) > 0 && !slices.ContainsFunc(topics, func(t adviceTopic) bool { return t != outsideAdvice && t != callbackAdvice }) {
+			decision = decisionOutside
+		}
+		if !isLocalHelpDecision(decision) && len(topics) == 1 && topics[0] != knowledgeLookup && clarificationReply(topics[0]) != "" {
+			decision = decisionClarify
+		}
 		if decision == decisionDeny && AdvisorEnabled() && len(input.TargetIDs) == 0 {
 			if independent := independentStatusQuestion(input.Question); independent != "" {
 				decision = "PARTIAL"
@@ -282,7 +322,7 @@ func pickerContext(c *pb.HelpContext, scope HelpScope, v View) *pb.HelpContext {
 	return out
 }
 
-func localHelpDecision(req *pb.HelpRequest, decision string) *pb.HelpResponse {
+func localHelpDecision(req *pb.HelpRequest, decision string, topics []adviceTopic) *pb.HelpResponse {
 	c := req.Context
 	status := pb.AnswerStatus_ANSWER_STATUS_OUT_OF_SCOPE
 	text := "Помощник отвечает на вопросы по текущей заявке. Для этой просьбы сведения предоставить нельзя."
@@ -290,11 +330,23 @@ func localHelpDecision(req *pb.HelpRequest, decision string) *pb.HelpResponse {
 	case decisionClarify:
 		status = pb.AnswerStatus_ANSWER_STATUS_INSUFFICIENT_DATA
 		text = "Уточните, какой документ, расчёт или этап текущей заявки нужно объяснить."
+		if len(topics) == 1 && clarificationReply(topics[0]) != "" {
+			text = clarificationReply(topics[0])
+		}
+		if slices.Equal(topics, []adviceTopic{knowledgeLookup}) && earlyRepaymentFeeQuestion(questionKey(req.Question)) {
+			text = "Не могу подтвердить, есть ли комиссия за досрочное погашение. Уточните это условие у сотрудника банка."
+		}
+	case decisionOutside:
+		replies := make([]string, 0, len(topics))
+		for _, topic := range topics {
+			replies = append(replies, outsideReply(topic))
+		}
+		text = strings.Join(replies, " ")
 	case decisionDefinition:
 		status = pb.AnswerStatus_ANSWER_STATUS_ANSWERED
 		text = questionPolicy.Definitions[questionKey(req.Question)]
 	}
-	return &pb.HelpResponse{RequestId: req.RequestId, ContextId: c.ContextId, SourceRevision: c.SourceRevision, CatalogVersion: c.CatalogVersion, GeneratedAt: timestamppb.Now(), ValidUntil: c.ValidUntil, Status: status, Source: pb.ResponseSource_RESPONSE_SOURCE_TEMPLATE, Plan: &pb.AnswerPlan{Status: status}, Blocks: []*pb.Block{{Kind: pb.BlockKind_BLOCK_KIND_DETAILS, Items: []*pb.BlockItem{{Text: text}}}}}
+	return &pb.HelpResponse{RequestId: req.RequestId, ContextId: c.ContextId, SourceRevision: c.SourceRevision, CatalogVersion: c.CatalogVersion, GeneratedAt: timestamppb.Now(), ValidUntil: c.ValidUntil, Status: status, Source: pb.ResponseSource_RESPONSE_SOURCE_TEMPLATE, FallbackReason: pb.FallbackReason_FALLBACK_REASON_NONE, Plan: &pb.AnswerPlan{Status: status}, Blocks: []*pb.Block{{Kind: pb.BlockKind_BLOCK_KIND_DETAILS, Items: []*pb.BlockItem{{Text: text}}}}}
 }
 
 func authorizeSource(w http.ResponseWriter, r *http.Request, check func(context.Context) error) bool {

@@ -309,7 +309,8 @@ func (r *Repository) Recheck(ctx context.Context, id, actor, key uuid.UUID, vers
 		var current int64
 		var state string
 		var assignee *uuid.UUID
-		if err = q.QueryRow(ctx, `SELECT version,status,assignee_id FROM cases WHERE id=$1 FOR UPDATE`, id).Scan(&current, &state, &assignee); err != nil {
+		var hasReview bool
+		if err = q.QueryRow(ctx, `SELECT version,status,assignee_id,EXISTS(SELECT 1 FROM bank_counteroffer_reviews WHERE application_id=cases.id) FROM cases WHERE id=$1 FOR UPDATE`, id).Scan(&current, &state, &assignee, &hasReview); err != nil {
 			return err
 		}
 		err = q.QueryRow(ctx, `SELECT actor_id,expected_version,generation FROM assessment_commands WHERE case_id=$1 AND idempotency_key=$2`, id, key).Scan(&oldActor, &oldVersion, &generation)
@@ -325,7 +326,7 @@ func (r *Repository) Recheck(ctx context.Context, id, actor, key uuid.UUID, vers
 		if assignee == nil || *assignee != actor {
 			return errors.New("FORBIDDEN")
 		}
-		if current != version || state != statusManualReview && state != statusNeedsInfo {
+		if current != version || state != statusManualReview && state != statusNeedsInfo && state != "AGENT_NEGOTIATION" {
 			return errors.New("VERSION_CONFLICT")
 		}
 		if err = q.QueryRow(ctx, `UPDATE cases SET assessment_generation=assessment_generation+1,assessment_as_of=now(),assessment_sources=NULL,current_scoring_attempt_id=NULL,status='VALIDATION',recommendation=NULL,public_reason=NULL,triggered_rules='{}',lease_until=NULL,next_run_at=now(),version=version+1,audit_version=audit_version+1,updated_at=now() WHERE id=$1 RETURNING assessment_generation`, id).Scan(&generation); err != nil {
@@ -339,6 +340,12 @@ func (r *Repository) Recheck(ctx context.Context, id, actor, key uuid.UUID, vers
 		}
 		eventID := uuid.New()
 		payload := publicstate.UnderReview(eventID, id, id, version+1, time.Now().UTC())
+		if hasReview {
+			payload, err = publicstate.TermsNegotiation(eventID, id, version+1, time.Now().UTC())
+			if err != nil {
+				return err
+			}
+		}
 		if _, err = publicstate.Publish(ctx, q, eventID, id.String(), version+1, payload); err != nil {
 			return err
 		}

@@ -22,6 +22,77 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type QuestionIntent int32
+
+const (
+	QuestionIntent_QUESTION_INTENT_UNSPECIFIED    QuestionIntent = 0
+	QuestionIntent_QUESTION_INTENT_RATE           QuestionIntent = 1
+	QuestionIntent_QUESTION_INTENT_AMOUNT         QuestionIntent = 2
+	QuestionIntent_QUESTION_INTENT_TERM           QuestionIntent = 3
+	QuestionIntent_QUESTION_INTENT_EXPIRY         QuestionIntent = 4
+	QuestionIntent_QUESTION_INTENT_EARLY_FEE      QuestionIntent = 5
+	QuestionIntent_QUESTION_INTENT_AMBIGUOUS_TERM QuestionIntent = 6
+	QuestionIntent_QUESTION_INTENT_OTHER          QuestionIntent = 7
+	QuestionIntent_QUESTION_INTENT_AMBIGUOUS_FEE  QuestionIntent = 8
+	// Background only. Requests, constraints and questions cannot be discarded as context.
+	QuestionIntent_QUESTION_INTENT_CONTEXT QuestionIntent = 9
+)
+
+// Enum value maps for QuestionIntent.
+var (
+	QuestionIntent_name = map[int32]string{
+		0: "QUESTION_INTENT_UNSPECIFIED",
+		1: "QUESTION_INTENT_RATE",
+		2: "QUESTION_INTENT_AMOUNT",
+		3: "QUESTION_INTENT_TERM",
+		4: "QUESTION_INTENT_EXPIRY",
+		5: "QUESTION_INTENT_EARLY_FEE",
+		6: "QUESTION_INTENT_AMBIGUOUS_TERM",
+		7: "QUESTION_INTENT_OTHER",
+		8: "QUESTION_INTENT_AMBIGUOUS_FEE",
+		9: "QUESTION_INTENT_CONTEXT",
+	}
+	QuestionIntent_value = map[string]int32{
+		"QUESTION_INTENT_UNSPECIFIED":    0,
+		"QUESTION_INTENT_RATE":           1,
+		"QUESTION_INTENT_AMOUNT":         2,
+		"QUESTION_INTENT_TERM":           3,
+		"QUESTION_INTENT_EXPIRY":         4,
+		"QUESTION_INTENT_EARLY_FEE":      5,
+		"QUESTION_INTENT_AMBIGUOUS_TERM": 6,
+		"QUESTION_INTENT_OTHER":          7,
+		"QUESTION_INTENT_AMBIGUOUS_FEE":  8,
+		"QUESTION_INTENT_CONTEXT":        9,
+	}
+)
+
+func (x QuestionIntent) Enum() *QuestionIntent {
+	p := new(QuestionIntent)
+	*p = x
+	return p
+}
+
+func (x QuestionIntent) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (QuestionIntent) Descriptor() protoreflect.EnumDescriptor {
+	return file_proto_assistant_help_proto_enumTypes[0].Descriptor()
+}
+
+func (QuestionIntent) Type() protoreflect.EnumType {
+	return &file_proto_assistant_help_proto_enumTypes[0]
+}
+
+func (x QuestionIntent) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use QuestionIntent.Descriptor instead.
+func (QuestionIntent) EnumDescriptor() ([]byte, []int) {
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{0}
+}
+
 type Audience int32
 
 const (
@@ -55,11 +126,11 @@ func (x Audience) String() string {
 }
 
 func (Audience) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_assistant_help_proto_enumTypes[0].Descriptor()
+	return file_proto_assistant_help_proto_enumTypes[1].Descriptor()
 }
 
 func (Audience) Type() protoreflect.EnumType {
-	return &file_proto_assistant_help_proto_enumTypes[0]
+	return &file_proto_assistant_help_proto_enumTypes[1]
 }
 
 func (x Audience) Number() protoreflect.EnumNumber {
@@ -68,7 +139,7 @@ func (x Audience) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Audience.Descriptor instead.
 func (Audience) EnumDescriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{0}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{1}
 }
 
 type HelpMode int32
@@ -122,11 +193,11 @@ func (x HelpMode) String() string {
 }
 
 func (HelpMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_assistant_help_proto_enumTypes[1].Descriptor()
+	return file_proto_assistant_help_proto_enumTypes[2].Descriptor()
 }
 
 func (HelpMode) Type() protoreflect.EnumType {
-	return &file_proto_assistant_help_proto_enumTypes[1]
+	return &file_proto_assistant_help_proto_enumTypes[2]
 }
 
 func (x HelpMode) Number() protoreflect.EnumNumber {
@@ -135,7 +206,7 @@ func (x HelpMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use HelpMode.Descriptor instead.
 func (HelpMode) EnumDescriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{1}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{2}
 }
 
 type Detail int32
@@ -171,11 +242,11 @@ func (x Detail) String() string {
 }
 
 func (Detail) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_assistant_help_proto_enumTypes[2].Descriptor()
+	return file_proto_assistant_help_proto_enumTypes[3].Descriptor()
 }
 
 func (Detail) Type() protoreflect.EnumType {
-	return &file_proto_assistant_help_proto_enumTypes[2]
+	return &file_proto_assistant_help_proto_enumTypes[3]
 }
 
 func (x Detail) Number() protoreflect.EnumNumber {
@@ -184,7 +255,7 @@ func (x Detail) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Detail.Descriptor instead.
 func (Detail) EnumDescriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{2}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{3}
 }
 
 type Freshness int32
@@ -223,11 +294,11 @@ func (x Freshness) String() string {
 }
 
 func (Freshness) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_assistant_help_proto_enumTypes[3].Descriptor()
+	return file_proto_assistant_help_proto_enumTypes[4].Descriptor()
 }
 
 func (Freshness) Type() protoreflect.EnumType {
-	return &file_proto_assistant_help_proto_enumTypes[3]
+	return &file_proto_assistant_help_proto_enumTypes[4]
 }
 
 func (x Freshness) Number() protoreflect.EnumNumber {
@@ -236,7 +307,7 @@ func (x Freshness) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Freshness.Descriptor instead.
 func (Freshness) EnumDescriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{3}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{4}
 }
 
 type TargetKind int32
@@ -284,11 +355,11 @@ func (x TargetKind) String() string {
 }
 
 func (TargetKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_assistant_help_proto_enumTypes[4].Descriptor()
+	return file_proto_assistant_help_proto_enumTypes[5].Descriptor()
 }
 
 func (TargetKind) Type() protoreflect.EnumType {
-	return &file_proto_assistant_help_proto_enumTypes[4]
+	return &file_proto_assistant_help_proto_enumTypes[5]
 }
 
 func (x TargetKind) Number() protoreflect.EnumNumber {
@@ -297,7 +368,7 @@ func (x TargetKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use TargetKind.Descriptor instead.
 func (TargetKind) EnumDescriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{4}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{5}
 }
 
 type EvidenceKind int32
@@ -357,11 +428,11 @@ func (x EvidenceKind) String() string {
 }
 
 func (EvidenceKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_assistant_help_proto_enumTypes[5].Descriptor()
+	return file_proto_assistant_help_proto_enumTypes[6].Descriptor()
 }
 
 func (EvidenceKind) Type() protoreflect.EnumType {
-	return &file_proto_assistant_help_proto_enumTypes[5]
+	return &file_proto_assistant_help_proto_enumTypes[6]
 }
 
 func (x EvidenceKind) Number() protoreflect.EnumNumber {
@@ -370,7 +441,7 @@ func (x EvidenceKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use EvidenceKind.Descriptor instead.
 func (EvidenceKind) EnumDescriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{5}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{6}
 }
 
 type EvidenceState int32
@@ -421,11 +492,11 @@ func (x EvidenceState) String() string {
 }
 
 func (EvidenceState) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_assistant_help_proto_enumTypes[6].Descriptor()
+	return file_proto_assistant_help_proto_enumTypes[7].Descriptor()
 }
 
 func (EvidenceState) Type() protoreflect.EnumType {
-	return &file_proto_assistant_help_proto_enumTypes[6]
+	return &file_proto_assistant_help_proto_enumTypes[7]
 }
 
 func (x EvidenceState) Number() protoreflect.EnumNumber {
@@ -434,7 +505,7 @@ func (x EvidenceState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use EvidenceState.Descriptor instead.
 func (EvidenceState) EnumDescriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{6}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{7}
 }
 
 type StatementTopic int32
@@ -494,11 +565,11 @@ func (x StatementTopic) String() string {
 }
 
 func (StatementTopic) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_assistant_help_proto_enumTypes[7].Descriptor()
+	return file_proto_assistant_help_proto_enumTypes[8].Descriptor()
 }
 
 func (StatementTopic) Type() protoreflect.EnumType {
-	return &file_proto_assistant_help_proto_enumTypes[7]
+	return &file_proto_assistant_help_proto_enumTypes[8]
 }
 
 func (x StatementTopic) Number() protoreflect.EnumNumber {
@@ -507,7 +578,7 @@ func (x StatementTopic) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use StatementTopic.Descriptor instead.
 func (StatementTopic) EnumDescriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{7}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{8}
 }
 
 type ActionKind int32
@@ -555,11 +626,11 @@ func (x ActionKind) String() string {
 }
 
 func (ActionKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_assistant_help_proto_enumTypes[8].Descriptor()
+	return file_proto_assistant_help_proto_enumTypes[9].Descriptor()
 }
 
 func (ActionKind) Type() protoreflect.EnumType {
-	return &file_proto_assistant_help_proto_enumTypes[8]
+	return &file_proto_assistant_help_proto_enumTypes[9]
 }
 
 func (x ActionKind) Number() protoreflect.EnumNumber {
@@ -568,7 +639,7 @@ func (x ActionKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ActionKind.Descriptor instead.
 func (ActionKind) EnumDescriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{8}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{9}
 }
 
 type AnswerStatus int32
@@ -613,11 +684,11 @@ func (x AnswerStatus) String() string {
 }
 
 func (AnswerStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_assistant_help_proto_enumTypes[9].Descriptor()
+	return file_proto_assistant_help_proto_enumTypes[10].Descriptor()
 }
 
 func (AnswerStatus) Type() protoreflect.EnumType {
-	return &file_proto_assistant_help_proto_enumTypes[9]
+	return &file_proto_assistant_help_proto_enumTypes[10]
 }
 
 func (x AnswerStatus) Number() protoreflect.EnumNumber {
@@ -626,7 +697,7 @@ func (x AnswerStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AnswerStatus.Descriptor instead.
 func (AnswerStatus) EnumDescriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{9}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{10}
 }
 
 type BlockKind int32
@@ -674,11 +745,11 @@ func (x BlockKind) String() string {
 }
 
 func (BlockKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_assistant_help_proto_enumTypes[10].Descriptor()
+	return file_proto_assistant_help_proto_enumTypes[11].Descriptor()
 }
 
 func (BlockKind) Type() protoreflect.EnumType {
-	return &file_proto_assistant_help_proto_enumTypes[10]
+	return &file_proto_assistant_help_proto_enumTypes[11]
 }
 
 func (x BlockKind) Number() protoreflect.EnumNumber {
@@ -687,7 +758,7 @@ func (x BlockKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use BlockKind.Descriptor instead.
 func (BlockKind) EnumDescriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{10}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{11}
 }
 
 type ResponseSource int32
@@ -723,11 +794,11 @@ func (x ResponseSource) String() string {
 }
 
 func (ResponseSource) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_assistant_help_proto_enumTypes[11].Descriptor()
+	return file_proto_assistant_help_proto_enumTypes[12].Descriptor()
 }
 
 func (ResponseSource) Type() protoreflect.EnumType {
-	return &file_proto_assistant_help_proto_enumTypes[11]
+	return &file_proto_assistant_help_proto_enumTypes[12]
 }
 
 func (x ResponseSource) Number() protoreflect.EnumNumber {
@@ -736,7 +807,7 @@ func (x ResponseSource) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ResponseSource.Descriptor instead.
 func (ResponseSource) EnumDescriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{11}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{12}
 }
 
 type FallbackReason int32
@@ -787,11 +858,11 @@ func (x FallbackReason) String() string {
 }
 
 func (FallbackReason) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_assistant_help_proto_enumTypes[12].Descriptor()
+	return file_proto_assistant_help_proto_enumTypes[13].Descriptor()
 }
 
 func (FallbackReason) Type() protoreflect.EnumType {
-	return &file_proto_assistant_help_proto_enumTypes[12]
+	return &file_proto_assistant_help_proto_enumTypes[13]
 }
 
 func (x FallbackReason) Number() protoreflect.EnumNumber {
@@ -800,7 +871,7 @@ func (x FallbackReason) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use FallbackReason.Descriptor instead.
 func (FallbackReason) EnumDescriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{12}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{13}
 }
 
 type PurchaseItemRole int32
@@ -833,11 +904,11 @@ func (x PurchaseItemRole) String() string {
 }
 
 func (PurchaseItemRole) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_assistant_help_proto_enumTypes[13].Descriptor()
+	return file_proto_assistant_help_proto_enumTypes[14].Descriptor()
 }
 
 func (PurchaseItemRole) Type() protoreflect.EnumType {
-	return &file_proto_assistant_help_proto_enumTypes[13]
+	return &file_proto_assistant_help_proto_enumTypes[14]
 }
 
 func (x PurchaseItemRole) Number() protoreflect.EnumNumber {
@@ -846,7 +917,165 @@ func (x PurchaseItemRole) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use PurchaseItemRole.Descriptor instead.
 func (PurchaseItemRole) EnumDescriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{13}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{14}
+}
+
+// Recognizes questions about the current offer without receiving a case snapshot.
+type ParseQuestionRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Question      string                 `protobuf:"bytes,1,opt,name=question,proto3" json:"question,omitempty"`
+	Audience      Audience               `protobuf:"varint,2,opt,name=audience,proto3,enum=smartcredit.assistant.v2.Audience" json:"audience,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ParseQuestionRequest) Reset() {
+	*x = ParseQuestionRequest{}
+	mi := &file_proto_assistant_help_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ParseQuestionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ParseQuestionRequest) ProtoMessage() {}
+
+func (x *ParseQuestionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_assistant_help_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ParseQuestionRequest.ProtoReflect.Descriptor instead.
+func (*ParseQuestionRequest) Descriptor() ([]byte, []int) {
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *ParseQuestionRequest) GetQuestion() string {
+	if x != nil {
+		return x.Question
+	}
+	return ""
+}
+
+func (x *ParseQuestionRequest) GetAudience() Audience {
+	if x != nil {
+		return x.Audience
+	}
+	return Audience_AUDIENCE_UNSPECIFIED
+}
+
+type QuestionPart struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Span          string                 `protobuf:"bytes,1,opt,name=span,proto3" json:"span,omitempty"`
+	Intents       []QuestionIntent       `protobuf:"varint,2,rep,packed,name=intents,proto3,enum=smartcredit.assistant.v2.QuestionIntent" json:"intents,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *QuestionPart) Reset() {
+	*x = QuestionPart{}
+	mi := &file_proto_assistant_help_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *QuestionPart) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*QuestionPart) ProtoMessage() {}
+
+func (x *QuestionPart) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_assistant_help_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use QuestionPart.ProtoReflect.Descriptor instead.
+func (*QuestionPart) Descriptor() ([]byte, []int) {
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *QuestionPart) GetSpan() string {
+	if x != nil {
+		return x.Span
+	}
+	return ""
+}
+
+func (x *QuestionPart) GetIntents() []QuestionIntent {
+	if x != nil {
+		return x.Intents
+	}
+	return nil
+}
+
+type ParseQuestionResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Ordered spans concatenate to exactly the input. OTHER is handled by the caller.
+	Parts         []*QuestionPart `protobuf:"bytes,1,rep,name=parts,proto3" json:"parts,omitempty"`
+	ModelVersion  string          `protobuf:"bytes,2,opt,name=model_version,json=modelVersion,proto3" json:"model_version,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ParseQuestionResponse) Reset() {
+	*x = ParseQuestionResponse{}
+	mi := &file_proto_assistant_help_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ParseQuestionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ParseQuestionResponse) ProtoMessage() {}
+
+func (x *ParseQuestionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_assistant_help_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ParseQuestionResponse.ProtoReflect.Descriptor instead.
+func (*ParseQuestionResponse) Descriptor() ([]byte, []int) {
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ParseQuestionResponse) GetParts() []*QuestionPart {
+	if x != nil {
+		return x.Parts
+	}
+	return nil
+}
+
+func (x *ParseQuestionResponse) GetModelVersion() string {
+	if x != nil {
+		return x.ModelVersion
+	}
+	return ""
 }
 
 type Target struct {
@@ -860,7 +1089,7 @@ type Target struct {
 
 func (x *Target) Reset() {
 	*x = Target{}
-	mi := &file_proto_assistant_help_proto_msgTypes[0]
+	mi := &file_proto_assistant_help_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -872,7 +1101,7 @@ func (x *Target) String() string {
 func (*Target) ProtoMessage() {}
 
 func (x *Target) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_assistant_help_proto_msgTypes[0]
+	mi := &file_proto_assistant_help_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -885,7 +1114,7 @@ func (x *Target) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Target.ProtoReflect.Descriptor instead.
 func (*Target) Descriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{0}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *Target) GetId() string {
@@ -926,7 +1155,7 @@ type Evidence struct {
 
 func (x *Evidence) Reset() {
 	*x = Evidence{}
-	mi := &file_proto_assistant_help_proto_msgTypes[1]
+	mi := &file_proto_assistant_help_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -938,7 +1167,7 @@ func (x *Evidence) String() string {
 func (*Evidence) ProtoMessage() {}
 
 func (x *Evidence) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_assistant_help_proto_msgTypes[1]
+	mi := &file_proto_assistant_help_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -951,7 +1180,7 @@ func (x *Evidence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Evidence.ProtoReflect.Descriptor instead.
 func (*Evidence) Descriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{1}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *Evidence) GetId() string {
@@ -1027,7 +1256,7 @@ type StatementVariant struct {
 
 func (x *StatementVariant) Reset() {
 	*x = StatementVariant{}
-	mi := &file_proto_assistant_help_proto_msgTypes[2]
+	mi := &file_proto_assistant_help_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1039,7 +1268,7 @@ func (x *StatementVariant) String() string {
 func (*StatementVariant) ProtoMessage() {}
 
 func (x *StatementVariant) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_assistant_help_proto_msgTypes[2]
+	mi := &file_proto_assistant_help_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1052,7 +1281,7 @@ func (x *StatementVariant) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StatementVariant.ProtoReflect.Descriptor instead.
 func (*StatementVariant) Descriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{2}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *StatementVariant) GetId() string {
@@ -1085,7 +1314,7 @@ type Statement struct {
 
 func (x *Statement) Reset() {
 	*x = Statement{}
-	mi := &file_proto_assistant_help_proto_msgTypes[3]
+	mi := &file_proto_assistant_help_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1097,7 +1326,7 @@ func (x *Statement) String() string {
 func (*Statement) ProtoMessage() {}
 
 func (x *Statement) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_assistant_help_proto_msgTypes[3]
+	mi := &file_proto_assistant_help_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1110,7 +1339,7 @@ func (x *Statement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Statement.ProtoReflect.Descriptor instead.
 func (*Statement) Descriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{3}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Statement) GetId() string {
@@ -1181,7 +1410,7 @@ type Action struct {
 
 func (x *Action) Reset() {
 	*x = Action{}
-	mi := &file_proto_assistant_help_proto_msgTypes[4]
+	mi := &file_proto_assistant_help_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1193,7 +1422,7 @@ func (x *Action) String() string {
 func (*Action) ProtoMessage() {}
 
 func (x *Action) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_assistant_help_proto_msgTypes[4]
+	mi := &file_proto_assistant_help_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1206,7 +1435,7 @@ func (x *Action) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Action.ProtoReflect.Descriptor instead.
 func (*Action) Descriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{4}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *Action) GetId() string {
@@ -1249,7 +1478,7 @@ type ScreenField struct {
 
 func (x *ScreenField) Reset() {
 	*x = ScreenField{}
-	mi := &file_proto_assistant_help_proto_msgTypes[5]
+	mi := &file_proto_assistant_help_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1261,7 +1490,7 @@ func (x *ScreenField) String() string {
 func (*ScreenField) ProtoMessage() {}
 
 func (x *ScreenField) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_assistant_help_proto_msgTypes[5]
+	mi := &file_proto_assistant_help_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1274,7 +1503,7 @@ func (x *ScreenField) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScreenField.ProtoReflect.Descriptor instead.
 func (*ScreenField) Descriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{5}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ScreenField) GetId() string {
@@ -1310,7 +1539,7 @@ type CommandAvailability struct {
 
 func (x *CommandAvailability) Reset() {
 	*x = CommandAvailability{}
-	mi := &file_proto_assistant_help_proto_msgTypes[6]
+	mi := &file_proto_assistant_help_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1322,7 +1551,7 @@ func (x *CommandAvailability) String() string {
 func (*CommandAvailability) ProtoMessage() {}
 
 func (x *CommandAvailability) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_assistant_help_proto_msgTypes[6]
+	mi := &file_proto_assistant_help_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1335,7 +1564,7 @@ func (x *CommandAvailability) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommandAvailability.ProtoReflect.Descriptor instead.
 func (*CommandAvailability) Descriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{6}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *CommandAvailability) GetId() string {
@@ -1377,7 +1606,7 @@ type InterfaceContext struct {
 
 func (x *InterfaceContext) Reset() {
 	*x = InterfaceContext{}
-	mi := &file_proto_assistant_help_proto_msgTypes[7]
+	mi := &file_proto_assistant_help_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1389,7 +1618,7 @@ func (x *InterfaceContext) String() string {
 func (*InterfaceContext) ProtoMessage() {}
 
 func (x *InterfaceContext) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_assistant_help_proto_msgTypes[7]
+	mi := &file_proto_assistant_help_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1402,7 +1631,7 @@ func (x *InterfaceContext) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InterfaceContext.ProtoReflect.Descriptor instead.
 func (*InterfaceContext) Descriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{7}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *InterfaceContext) GetScreenId() string {
@@ -1443,7 +1672,7 @@ type DocumentContext struct {
 
 func (x *DocumentContext) Reset() {
 	*x = DocumentContext{}
-	mi := &file_proto_assistant_help_proto_msgTypes[8]
+	mi := &file_proto_assistant_help_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1455,7 +1684,7 @@ func (x *DocumentContext) String() string {
 func (*DocumentContext) ProtoMessage() {}
 
 func (x *DocumentContext) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_assistant_help_proto_msgTypes[8]
+	mi := &file_proto_assistant_help_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1468,7 +1697,7 @@ func (x *DocumentContext) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DocumentContext.ProtoReflect.Descriptor instead.
 func (*DocumentContext) Descriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{8}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *DocumentContext) GetId() string {
@@ -1549,7 +1778,7 @@ type OfferContext struct {
 
 func (x *OfferContext) Reset() {
 	*x = OfferContext{}
-	mi := &file_proto_assistant_help_proto_msgTypes[9]
+	mi := &file_proto_assistant_help_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1561,7 +1790,7 @@ func (x *OfferContext) String() string {
 func (*OfferContext) ProtoMessage() {}
 
 func (x *OfferContext) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_assistant_help_proto_msgTypes[9]
+	mi := &file_proto_assistant_help_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1574,7 +1803,7 @@ func (x *OfferContext) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OfferContext.ProtoReflect.Descriptor instead.
 func (*OfferContext) Descriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{9}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *OfferContext) GetId() string {
@@ -1639,7 +1868,7 @@ type FieldObservation struct {
 
 func (x *FieldObservation) Reset() {
 	*x = FieldObservation{}
-	mi := &file_proto_assistant_help_proto_msgTypes[10]
+	mi := &file_proto_assistant_help_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1651,7 +1880,7 @@ func (x *FieldObservation) String() string {
 func (*FieldObservation) ProtoMessage() {}
 
 func (x *FieldObservation) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_assistant_help_proto_msgTypes[10]
+	mi := &file_proto_assistant_help_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1664,7 +1893,7 @@ func (x *FieldObservation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FieldObservation.ProtoReflect.Descriptor instead.
 func (*FieldObservation) Descriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{10}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *FieldObservation) GetFieldId() string {
@@ -1699,7 +1928,7 @@ type ScreenObservation struct {
 
 func (x *ScreenObservation) Reset() {
 	*x = ScreenObservation{}
-	mi := &file_proto_assistant_help_proto_msgTypes[11]
+	mi := &file_proto_assistant_help_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1711,7 +1940,7 @@ func (x *ScreenObservation) String() string {
 func (*ScreenObservation) ProtoMessage() {}
 
 func (x *ScreenObservation) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_assistant_help_proto_msgTypes[11]
+	mi := &file_proto_assistant_help_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1724,7 +1953,7 @@ func (x *ScreenObservation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScreenObservation.ProtoReflect.Descriptor instead.
 func (*ScreenObservation) Descriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{11}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ScreenObservation) GetScreenId() string {
@@ -1758,7 +1987,7 @@ type DialogueMessage struct {
 
 func (x *DialogueMessage) Reset() {
 	*x = DialogueMessage{}
-	mi := &file_proto_assistant_help_proto_msgTypes[12]
+	mi := &file_proto_assistant_help_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1770,7 +1999,7 @@ func (x *DialogueMessage) String() string {
 func (*DialogueMessage) ProtoMessage() {}
 
 func (x *DialogueMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_assistant_help_proto_msgTypes[12]
+	mi := &file_proto_assistant_help_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1783,7 +2012,7 @@ func (x *DialogueMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DialogueMessage.ProtoReflect.Descriptor instead.
 func (*DialogueMessage) Descriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{12}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *DialogueMessage) GetRole() string {
@@ -1829,7 +2058,7 @@ type HelpContext struct {
 
 func (x *HelpContext) Reset() {
 	*x = HelpContext{}
-	mi := &file_proto_assistant_help_proto_msgTypes[13]
+	mi := &file_proto_assistant_help_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1841,7 +2070,7 @@ func (x *HelpContext) String() string {
 func (*HelpContext) ProtoMessage() {}
 
 func (x *HelpContext) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_assistant_help_proto_msgTypes[13]
+	mi := &file_proto_assistant_help_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1854,7 +2083,7 @@ func (x *HelpContext) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HelpContext.ProtoReflect.Descriptor instead.
 func (*HelpContext) Descriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{13}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *HelpContext) GetSchemaVersion() uint32 {
@@ -2021,7 +2250,7 @@ type HelpRequest struct {
 
 func (x *HelpRequest) Reset() {
 	*x = HelpRequest{}
-	mi := &file_proto_assistant_help_proto_msgTypes[14]
+	mi := &file_proto_assistant_help_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2033,7 +2262,7 @@ func (x *HelpRequest) String() string {
 func (*HelpRequest) ProtoMessage() {}
 
 func (x *HelpRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_assistant_help_proto_msgTypes[14]
+	mi := &file_proto_assistant_help_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2046,7 +2275,7 @@ func (x *HelpRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HelpRequest.ProtoReflect.Descriptor instead.
 func (*HelpRequest) Descriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{14}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *HelpRequest) GetRequestId() string {
@@ -2122,7 +2351,7 @@ type Selection struct {
 
 func (x *Selection) Reset() {
 	*x = Selection{}
-	mi := &file_proto_assistant_help_proto_msgTypes[15]
+	mi := &file_proto_assistant_help_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2134,7 +2363,7 @@ func (x *Selection) String() string {
 func (*Selection) ProtoMessage() {}
 
 func (x *Selection) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_assistant_help_proto_msgTypes[15]
+	mi := &file_proto_assistant_help_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2147,7 +2376,7 @@ func (x *Selection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Selection.ProtoReflect.Descriptor instead.
 func (*Selection) Descriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{15}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *Selection) GetStatementId() string {
@@ -2174,7 +2403,7 @@ type PlanBlock struct {
 
 func (x *PlanBlock) Reset() {
 	*x = PlanBlock{}
-	mi := &file_proto_assistant_help_proto_msgTypes[16]
+	mi := &file_proto_assistant_help_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2186,7 +2415,7 @@ func (x *PlanBlock) String() string {
 func (*PlanBlock) ProtoMessage() {}
 
 func (x *PlanBlock) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_assistant_help_proto_msgTypes[16]
+	mi := &file_proto_assistant_help_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2199,7 +2428,7 @@ func (x *PlanBlock) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanBlock.ProtoReflect.Descriptor instead.
 func (*PlanBlock) Descriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{16}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *PlanBlock) GetKind() BlockKind {
@@ -2228,7 +2457,7 @@ type AnswerPlan struct {
 
 func (x *AnswerPlan) Reset() {
 	*x = AnswerPlan{}
-	mi := &file_proto_assistant_help_proto_msgTypes[17]
+	mi := &file_proto_assistant_help_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2240,7 +2469,7 @@ func (x *AnswerPlan) String() string {
 func (*AnswerPlan) ProtoMessage() {}
 
 func (x *AnswerPlan) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_assistant_help_proto_msgTypes[17]
+	mi := &file_proto_assistant_help_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2253,7 +2482,7 @@ func (x *AnswerPlan) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnswerPlan.ProtoReflect.Descriptor instead.
 func (*AnswerPlan) Descriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{17}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *AnswerPlan) GetStatus() AnswerStatus {
@@ -2295,7 +2524,7 @@ type BlockItem struct {
 
 func (x *BlockItem) Reset() {
 	*x = BlockItem{}
-	mi := &file_proto_assistant_help_proto_msgTypes[18]
+	mi := &file_proto_assistant_help_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2307,7 +2536,7 @@ func (x *BlockItem) String() string {
 func (*BlockItem) ProtoMessage() {}
 
 func (x *BlockItem) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_assistant_help_proto_msgTypes[18]
+	mi := &file_proto_assistant_help_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2320,7 +2549,7 @@ func (x *BlockItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BlockItem.ProtoReflect.Descriptor instead.
 func (*BlockItem) Descriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{18}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *BlockItem) GetStatementId() string {
@@ -2354,7 +2583,7 @@ type Block struct {
 
 func (x *Block) Reset() {
 	*x = Block{}
-	mi := &file_proto_assistant_help_proto_msgTypes[19]
+	mi := &file_proto_assistant_help_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2366,7 +2595,7 @@ func (x *Block) String() string {
 func (*Block) ProtoMessage() {}
 
 func (x *Block) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_assistant_help_proto_msgTypes[19]
+	mi := &file_proto_assistant_help_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2379,7 +2608,7 @@ func (x *Block) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Block.ProtoReflect.Descriptor instead.
 func (*Block) Descriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{19}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *Block) GetKind() BlockKind {
@@ -2420,7 +2649,7 @@ type HelpResponse struct {
 
 func (x *HelpResponse) Reset() {
 	*x = HelpResponse{}
-	mi := &file_proto_assistant_help_proto_msgTypes[20]
+	mi := &file_proto_assistant_help_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2432,7 +2661,7 @@ func (x *HelpResponse) String() string {
 func (*HelpResponse) ProtoMessage() {}
 
 func (x *HelpResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_assistant_help_proto_msgTypes[20]
+	mi := &file_proto_assistant_help_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2445,7 +2674,7 @@ func (x *HelpResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HelpResponse.ProtoReflect.Descriptor instead.
 func (*HelpResponse) Descriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{20}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *HelpResponse) GetRequestId() string {
@@ -2578,7 +2807,7 @@ type Descriptor struct {
 
 func (x *Descriptor) Reset() {
 	*x = Descriptor{}
-	mi := &file_proto_assistant_help_proto_msgTypes[21]
+	mi := &file_proto_assistant_help_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2590,7 +2819,7 @@ func (x *Descriptor) String() string {
 func (*Descriptor) ProtoMessage() {}
 
 func (x *Descriptor) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_assistant_help_proto_msgTypes[21]
+	mi := &file_proto_assistant_help_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2603,7 +2832,7 @@ func (x *Descriptor) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Descriptor.ProtoReflect.Descriptor instead.
 func (*Descriptor) Descriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{21}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *Descriptor) GetApplicationId() string {
@@ -2698,7 +2927,7 @@ type PublicAssistantSnapshot struct {
 
 func (x *PublicAssistantSnapshot) Reset() {
 	*x = PublicAssistantSnapshot{}
-	mi := &file_proto_assistant_help_proto_msgTypes[22]
+	mi := &file_proto_assistant_help_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2710,7 +2939,7 @@ func (x *PublicAssistantSnapshot) String() string {
 func (*PublicAssistantSnapshot) ProtoMessage() {}
 
 func (x *PublicAssistantSnapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_assistant_help_proto_msgTypes[22]
+	mi := &file_proto_assistant_help_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2723,7 +2952,7 @@ func (x *PublicAssistantSnapshot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublicAssistantSnapshot.ProtoReflect.Descriptor instead.
 func (*PublicAssistantSnapshot) Descriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{22}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *PublicAssistantSnapshot) GetApplicationId() string {
@@ -2838,7 +3067,7 @@ type GuideRequest struct {
 
 func (x *GuideRequest) Reset() {
 	*x = GuideRequest{}
-	mi := &file_proto_assistant_help_proto_msgTypes[23]
+	mi := &file_proto_assistant_help_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2850,7 +3079,7 @@ func (x *GuideRequest) String() string {
 func (*GuideRequest) ProtoMessage() {}
 
 func (x *GuideRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_assistant_help_proto_msgTypes[23]
+	mi := &file_proto_assistant_help_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2863,7 +3092,7 @@ func (x *GuideRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GuideRequest.ProtoReflect.Descriptor instead.
 func (*GuideRequest) Descriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{23}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *GuideRequest) GetTask() isGuideRequest_Task {
@@ -2932,7 +3161,7 @@ type GuideOptions struct {
 
 func (x *GuideOptions) Reset() {
 	*x = GuideOptions{}
-	mi := &file_proto_assistant_help_proto_msgTypes[24]
+	mi := &file_proto_assistant_help_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2944,7 +3173,7 @@ func (x *GuideOptions) String() string {
 func (*GuideOptions) ProtoMessage() {}
 
 func (x *GuideOptions) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_assistant_help_proto_msgTypes[24]
+	mi := &file_proto_assistant_help_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2957,7 +3186,7 @@ func (x *GuideOptions) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GuideOptions.ProtoReflect.Descriptor instead.
 func (*GuideOptions) Descriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{24}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *GuideOptions) GetPriority() string {
@@ -2988,7 +3217,7 @@ type GuideOption struct {
 
 func (x *GuideOption) Reset() {
 	*x = GuideOption{}
-	mi := &file_proto_assistant_help_proto_msgTypes[25]
+	mi := &file_proto_assistant_help_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3000,7 +3229,7 @@ func (x *GuideOption) String() string {
 func (*GuideOption) ProtoMessage() {}
 
 func (x *GuideOption) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_assistant_help_proto_msgTypes[25]
+	mi := &file_proto_assistant_help_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3013,7 +3242,7 @@ func (x *GuideOption) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GuideOption.ProtoReflect.Descriptor instead.
 func (*GuideOption) Descriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{25}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *GuideOption) GetId() string {
@@ -3073,7 +3302,7 @@ type GuideResponse struct {
 
 func (x *GuideResponse) Reset() {
 	*x = GuideResponse{}
-	mi := &file_proto_assistant_help_proto_msgTypes[26]
+	mi := &file_proto_assistant_help_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3085,7 +3314,7 @@ func (x *GuideResponse) String() string {
 func (*GuideResponse) ProtoMessage() {}
 
 func (x *GuideResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_assistant_help_proto_msgTypes[26]
+	mi := &file_proto_assistant_help_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3098,7 +3327,7 @@ func (x *GuideResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GuideResponse.ProtoReflect.Descriptor instead.
 func (*GuideResponse) Descriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{26}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *GuideResponse) GetModelVersion() string {
@@ -3174,7 +3403,7 @@ type PurchaseDraft struct {
 
 func (x *PurchaseDraft) Reset() {
 	*x = PurchaseDraft{}
-	mi := &file_proto_assistant_help_proto_msgTypes[27]
+	mi := &file_proto_assistant_help_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3186,7 +3415,7 @@ func (x *PurchaseDraft) String() string {
 func (*PurchaseDraft) ProtoMessage() {}
 
 func (x *PurchaseDraft) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_assistant_help_proto_msgTypes[27]
+	mi := &file_proto_assistant_help_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3199,7 +3428,7 @@ func (x *PurchaseDraft) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PurchaseDraft.ProtoReflect.Descriptor instead.
 func (*PurchaseDraft) Descriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{27}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *PurchaseDraft) GetTotalKopecks() int64 {
@@ -3227,7 +3456,7 @@ type PurchaseFragments struct {
 
 func (x *PurchaseFragments) Reset() {
 	*x = PurchaseFragments{}
-	mi := &file_proto_assistant_help_proto_msgTypes[28]
+	mi := &file_proto_assistant_help_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3239,7 +3468,7 @@ func (x *PurchaseFragments) String() string {
 func (*PurchaseFragments) ProtoMessage() {}
 
 func (x *PurchaseFragments) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_assistant_help_proto_msgTypes[28]
+	mi := &file_proto_assistant_help_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3252,7 +3481,7 @@ func (x *PurchaseFragments) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PurchaseFragments.ProtoReflect.Descriptor instead.
 func (*PurchaseFragments) Descriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{28}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *PurchaseFragments) GetItems() []string {
@@ -3271,7 +3500,7 @@ type PurchaseLabels struct {
 
 func (x *PurchaseLabels) Reset() {
 	*x = PurchaseLabels{}
-	mi := &file_proto_assistant_help_proto_msgTypes[29]
+	mi := &file_proto_assistant_help_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3283,7 +3512,7 @@ func (x *PurchaseLabels) String() string {
 func (*PurchaseLabels) ProtoMessage() {}
 
 func (x *PurchaseLabels) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_assistant_help_proto_msgTypes[29]
+	mi := &file_proto_assistant_help_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3296,7 +3525,7 @@ func (x *PurchaseLabels) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PurchaseLabels.ProtoReflect.Descriptor instead.
 func (*PurchaseLabels) Descriptor() ([]byte, []int) {
-	return file_proto_assistant_help_proto_rawDescGZIP(), []int{29}
+	return file_proto_assistant_help_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *PurchaseLabels) GetRoles() []PurchaseItemRole {
@@ -3310,7 +3539,16 @@ var File_proto_assistant_help_proto protoreflect.FileDescriptor
 
 const file_proto_assistant_help_proto_rawDesc = "" +
 	"\n" +
-	"\x1aproto/assistant/help.proto\x12\x18smartcredit.assistant.v2\x1a\x1fgoogle/protobuf/timestamp.proto\"h\n" +
+	"\x1aproto/assistant/help.proto\x12\x18smartcredit.assistant.v2\x1a\x1fgoogle/protobuf/timestamp.proto\"r\n" +
+	"\x14ParseQuestionRequest\x12\x1a\n" +
+	"\bquestion\x18\x01 \x01(\tR\bquestion\x12>\n" +
+	"\baudience\x18\x02 \x01(\x0e2\".smartcredit.assistant.v2.AudienceR\baudience\"f\n" +
+	"\fQuestionPart\x12\x12\n" +
+	"\x04span\x18\x01 \x01(\tR\x04span\x12B\n" +
+	"\aintents\x18\x02 \x03(\x0e2(.smartcredit.assistant.v2.QuestionIntentR\aintents\"z\n" +
+	"\x15ParseQuestionResponse\x12<\n" +
+	"\x05parts\x18\x01 \x03(\v2&.smartcredit.assistant.v2.QuestionPartR\x05parts\x12#\n" +
+	"\rmodel_version\x18\x02 \x01(\tR\fmodelVersion\"h\n" +
 	"\x06Target\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x128\n" +
 	"\x04kind\x18\x02 \x01(\x0e2$.smartcredit.assistant.v2.TargetKindR\x04kind\x12\x14\n" +
@@ -3550,7 +3788,18 @@ const file_proto_assistant_help_proto_rawDesc = "" +
 	"\x11PurchaseFragments\x12\x14\n" +
 	"\x05items\x18\x01 \x03(\tR\x05items\"R\n" +
 	"\x0ePurchaseLabels\x12@\n" +
-	"\x05roles\x18\x01 \x03(\x0e2*.smartcredit.assistant.v2.PurchaseItemRoleR\x05roles*O\n" +
+	"\x05roles\x18\x01 \x03(\x0e2*.smartcredit.assistant.v2.PurchaseItemRoleR\x05roles*\xbb\x02\n" +
+	"\x0eQuestionIntent\x12\x1f\n" +
+	"\x1bQUESTION_INTENT_UNSPECIFIED\x10\x00\x12\x18\n" +
+	"\x14QUESTION_INTENT_RATE\x10\x01\x12\x1a\n" +
+	"\x16QUESTION_INTENT_AMOUNT\x10\x02\x12\x18\n" +
+	"\x14QUESTION_INTENT_TERM\x10\x03\x12\x1a\n" +
+	"\x16QUESTION_INTENT_EXPIRY\x10\x04\x12\x1d\n" +
+	"\x19QUESTION_INTENT_EARLY_FEE\x10\x05\x12\"\n" +
+	"\x1eQUESTION_INTENT_AMBIGUOUS_TERM\x10\x06\x12\x19\n" +
+	"\x15QUESTION_INTENT_OTHER\x10\a\x12!\n" +
+	"\x1dQUESTION_INTENT_AMBIGUOUS_FEE\x10\b\x12\x1b\n" +
+	"\x17QUESTION_INTENT_CONTEXT\x10\t*O\n" +
 	"\bAudience\x12\x18\n" +
 	"\x14AUDIENCE_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fAUDIENCE_CLIENT\x10\x01\x12\x14\n" +
@@ -3657,10 +3906,11 @@ const file_proto_assistant_help_proto_rawDesc = "" +
 	"$FALLBACK_REASON_NO_SUPPORTED_CONTEXT\x10\a*O\n" +
 	"\x10PurchaseItemRole\x12\x1e\n" +
 	"\x1aPURCHASE_ITEM_ROLE_UNKNOWN\x10\x00\x12\x1b\n" +
-	"\x17PURCHASE_ITEM_ROLE_ITEM\x10\x012\xc7\x01\n" +
+	"\x17PURCHASE_ITEM_ROLE_ITEM\x10\x012\xb9\x02\n" +
 	"\x14AssistantHelpService\x12U\n" +
 	"\x04Help\x12%.smartcredit.assistant.v2.HelpRequest\x1a&.smartcredit.assistant.v2.HelpResponse\x12X\n" +
-	"\x05Guide\x12&.smartcredit.assistant.v2.GuideRequest\x1a'.smartcredit.assistant.v2.GuideResponseBTZRgithub.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistant;assistantpbb\x06proto3"
+	"\x05Guide\x12&.smartcredit.assistant.v2.GuideRequest\x1a'.smartcredit.assistant.v2.GuideResponse\x12p\n" +
+	"\rParseQuestion\x12..smartcredit.assistant.v2.ParseQuestionRequest\x1a/.smartcredit.assistant.v2.ParseQuestionResponseBTZRgithub.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistant;assistantpbb\x06proto3"
 
 var (
 	file_proto_assistant_help_proto_rawDescOnce sync.Once
@@ -3674,129 +3924,138 @@ func file_proto_assistant_help_proto_rawDescGZIP() []byte {
 	return file_proto_assistant_help_proto_rawDescData
 }
 
-var file_proto_assistant_help_proto_enumTypes = make([]protoimpl.EnumInfo, 14)
-var file_proto_assistant_help_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
+var file_proto_assistant_help_proto_enumTypes = make([]protoimpl.EnumInfo, 15)
+var file_proto_assistant_help_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
 var file_proto_assistant_help_proto_goTypes = []any{
-	(Audience)(0),                   // 0: smartcredit.assistant.v2.Audience
-	(HelpMode)(0),                   // 1: smartcredit.assistant.v2.HelpMode
-	(Detail)(0),                     // 2: smartcredit.assistant.v2.Detail
-	(Freshness)(0),                  // 3: smartcredit.assistant.v2.Freshness
-	(TargetKind)(0),                 // 4: smartcredit.assistant.v2.TargetKind
-	(EvidenceKind)(0),               // 5: smartcredit.assistant.v2.EvidenceKind
-	(EvidenceState)(0),              // 6: smartcredit.assistant.v2.EvidenceState
-	(StatementTopic)(0),             // 7: smartcredit.assistant.v2.StatementTopic
-	(ActionKind)(0),                 // 8: smartcredit.assistant.v2.ActionKind
-	(AnswerStatus)(0),               // 9: smartcredit.assistant.v2.AnswerStatus
-	(BlockKind)(0),                  // 10: smartcredit.assistant.v2.BlockKind
-	(ResponseSource)(0),             // 11: smartcredit.assistant.v2.ResponseSource
-	(FallbackReason)(0),             // 12: smartcredit.assistant.v2.FallbackReason
-	(PurchaseItemRole)(0),           // 13: smartcredit.assistant.v2.PurchaseItemRole
-	(*Target)(nil),                  // 14: smartcredit.assistant.v2.Target
-	(*Evidence)(nil),                // 15: smartcredit.assistant.v2.Evidence
-	(*StatementVariant)(nil),        // 16: smartcredit.assistant.v2.StatementVariant
-	(*Statement)(nil),               // 17: smartcredit.assistant.v2.Statement
-	(*Action)(nil),                  // 18: smartcredit.assistant.v2.Action
-	(*ScreenField)(nil),             // 19: smartcredit.assistant.v2.ScreenField
-	(*CommandAvailability)(nil),     // 20: smartcredit.assistant.v2.CommandAvailability
-	(*InterfaceContext)(nil),        // 21: smartcredit.assistant.v2.InterfaceContext
-	(*DocumentContext)(nil),         // 22: smartcredit.assistant.v2.DocumentContext
-	(*OfferContext)(nil),            // 23: smartcredit.assistant.v2.OfferContext
-	(*FieldObservation)(nil),        // 24: smartcredit.assistant.v2.FieldObservation
-	(*ScreenObservation)(nil),       // 25: smartcredit.assistant.v2.ScreenObservation
-	(*DialogueMessage)(nil),         // 26: smartcredit.assistant.v2.DialogueMessage
-	(*HelpContext)(nil),             // 27: smartcredit.assistant.v2.HelpContext
-	(*HelpRequest)(nil),             // 28: smartcredit.assistant.v2.HelpRequest
-	(*Selection)(nil),               // 29: smartcredit.assistant.v2.Selection
-	(*PlanBlock)(nil),               // 30: smartcredit.assistant.v2.PlanBlock
-	(*AnswerPlan)(nil),              // 31: smartcredit.assistant.v2.AnswerPlan
-	(*BlockItem)(nil),               // 32: smartcredit.assistant.v2.BlockItem
-	(*Block)(nil),                   // 33: smartcredit.assistant.v2.Block
-	(*HelpResponse)(nil),            // 34: smartcredit.assistant.v2.HelpResponse
-	(*Descriptor)(nil),              // 35: smartcredit.assistant.v2.Descriptor
-	(*PublicAssistantSnapshot)(nil), // 36: smartcredit.assistant.v2.PublicAssistantSnapshot
-	(*GuideRequest)(nil),            // 37: smartcredit.assistant.v2.GuideRequest
-	(*GuideOptions)(nil),            // 38: smartcredit.assistant.v2.GuideOptions
-	(*GuideOption)(nil),             // 39: smartcredit.assistant.v2.GuideOption
-	(*GuideResponse)(nil),           // 40: smartcredit.assistant.v2.GuideResponse
-	(*PurchaseDraft)(nil),           // 41: smartcredit.assistant.v2.PurchaseDraft
-	(*PurchaseFragments)(nil),       // 42: smartcredit.assistant.v2.PurchaseFragments
-	(*PurchaseLabels)(nil),          // 43: smartcredit.assistant.v2.PurchaseLabels
-	(*timestamppb.Timestamp)(nil),   // 44: google.protobuf.Timestamp
+	(QuestionIntent)(0),             // 0: smartcredit.assistant.v2.QuestionIntent
+	(Audience)(0),                   // 1: smartcredit.assistant.v2.Audience
+	(HelpMode)(0),                   // 2: smartcredit.assistant.v2.HelpMode
+	(Detail)(0),                     // 3: smartcredit.assistant.v2.Detail
+	(Freshness)(0),                  // 4: smartcredit.assistant.v2.Freshness
+	(TargetKind)(0),                 // 5: smartcredit.assistant.v2.TargetKind
+	(EvidenceKind)(0),               // 6: smartcredit.assistant.v2.EvidenceKind
+	(EvidenceState)(0),              // 7: smartcredit.assistant.v2.EvidenceState
+	(StatementTopic)(0),             // 8: smartcredit.assistant.v2.StatementTopic
+	(ActionKind)(0),                 // 9: smartcredit.assistant.v2.ActionKind
+	(AnswerStatus)(0),               // 10: smartcredit.assistant.v2.AnswerStatus
+	(BlockKind)(0),                  // 11: smartcredit.assistant.v2.BlockKind
+	(ResponseSource)(0),             // 12: smartcredit.assistant.v2.ResponseSource
+	(FallbackReason)(0),             // 13: smartcredit.assistant.v2.FallbackReason
+	(PurchaseItemRole)(0),           // 14: smartcredit.assistant.v2.PurchaseItemRole
+	(*ParseQuestionRequest)(nil),    // 15: smartcredit.assistant.v2.ParseQuestionRequest
+	(*QuestionPart)(nil),            // 16: smartcredit.assistant.v2.QuestionPart
+	(*ParseQuestionResponse)(nil),   // 17: smartcredit.assistant.v2.ParseQuestionResponse
+	(*Target)(nil),                  // 18: smartcredit.assistant.v2.Target
+	(*Evidence)(nil),                // 19: smartcredit.assistant.v2.Evidence
+	(*StatementVariant)(nil),        // 20: smartcredit.assistant.v2.StatementVariant
+	(*Statement)(nil),               // 21: smartcredit.assistant.v2.Statement
+	(*Action)(nil),                  // 22: smartcredit.assistant.v2.Action
+	(*ScreenField)(nil),             // 23: smartcredit.assistant.v2.ScreenField
+	(*CommandAvailability)(nil),     // 24: smartcredit.assistant.v2.CommandAvailability
+	(*InterfaceContext)(nil),        // 25: smartcredit.assistant.v2.InterfaceContext
+	(*DocumentContext)(nil),         // 26: smartcredit.assistant.v2.DocumentContext
+	(*OfferContext)(nil),            // 27: smartcredit.assistant.v2.OfferContext
+	(*FieldObservation)(nil),        // 28: smartcredit.assistant.v2.FieldObservation
+	(*ScreenObservation)(nil),       // 29: smartcredit.assistant.v2.ScreenObservation
+	(*DialogueMessage)(nil),         // 30: smartcredit.assistant.v2.DialogueMessage
+	(*HelpContext)(nil),             // 31: smartcredit.assistant.v2.HelpContext
+	(*HelpRequest)(nil),             // 32: smartcredit.assistant.v2.HelpRequest
+	(*Selection)(nil),               // 33: smartcredit.assistant.v2.Selection
+	(*PlanBlock)(nil),               // 34: smartcredit.assistant.v2.PlanBlock
+	(*AnswerPlan)(nil),              // 35: smartcredit.assistant.v2.AnswerPlan
+	(*BlockItem)(nil),               // 36: smartcredit.assistant.v2.BlockItem
+	(*Block)(nil),                   // 37: smartcredit.assistant.v2.Block
+	(*HelpResponse)(nil),            // 38: smartcredit.assistant.v2.HelpResponse
+	(*Descriptor)(nil),              // 39: smartcredit.assistant.v2.Descriptor
+	(*PublicAssistantSnapshot)(nil), // 40: smartcredit.assistant.v2.PublicAssistantSnapshot
+	(*GuideRequest)(nil),            // 41: smartcredit.assistant.v2.GuideRequest
+	(*GuideOptions)(nil),            // 42: smartcredit.assistant.v2.GuideOptions
+	(*GuideOption)(nil),             // 43: smartcredit.assistant.v2.GuideOption
+	(*GuideResponse)(nil),           // 44: smartcredit.assistant.v2.GuideResponse
+	(*PurchaseDraft)(nil),           // 45: smartcredit.assistant.v2.PurchaseDraft
+	(*PurchaseFragments)(nil),       // 46: smartcredit.assistant.v2.PurchaseFragments
+	(*PurchaseLabels)(nil),          // 47: smartcredit.assistant.v2.PurchaseLabels
+	(*timestamppb.Timestamp)(nil),   // 48: google.protobuf.Timestamp
 }
 var file_proto_assistant_help_proto_depIdxs = []int32{
-	4,  // 0: smartcredit.assistant.v2.Target.kind:type_name -> smartcredit.assistant.v2.TargetKind
-	5,  // 1: smartcredit.assistant.v2.Evidence.kind:type_name -> smartcredit.assistant.v2.EvidenceKind
-	44, // 2: smartcredit.assistant.v2.Evidence.observed_at:type_name -> google.protobuf.Timestamp
-	6,  // 3: smartcredit.assistant.v2.Evidence.state:type_name -> smartcredit.assistant.v2.EvidenceState
-	7,  // 4: smartcredit.assistant.v2.Statement.topic:type_name -> smartcredit.assistant.v2.StatementTopic
-	16, // 5: smartcredit.assistant.v2.Statement.variants:type_name -> smartcredit.assistant.v2.StatementVariant
-	8,  // 6: smartcredit.assistant.v2.Action.kind:type_name -> smartcredit.assistant.v2.ActionKind
-	19, // 7: smartcredit.assistant.v2.InterfaceContext.fields:type_name -> smartcredit.assistant.v2.ScreenField
-	20, // 8: smartcredit.assistant.v2.InterfaceContext.commands:type_name -> smartcredit.assistant.v2.CommandAvailability
-	44, // 9: smartcredit.assistant.v2.DocumentContext.uploaded_at:type_name -> google.protobuf.Timestamp
-	44, // 10: smartcredit.assistant.v2.OfferContext.expires_at:type_name -> google.protobuf.Timestamp
-	24, // 11: smartcredit.assistant.v2.ScreenObservation.fields:type_name -> smartcredit.assistant.v2.FieldObservation
-	0,  // 12: smartcredit.assistant.v2.HelpContext.audience:type_name -> smartcredit.assistant.v2.Audience
-	44, // 13: smartcredit.assistant.v2.HelpContext.generated_at:type_name -> google.protobuf.Timestamp
-	44, // 14: smartcredit.assistant.v2.HelpContext.valid_until:type_name -> google.protobuf.Timestamp
-	3,  // 15: smartcredit.assistant.v2.HelpContext.freshness:type_name -> smartcredit.assistant.v2.Freshness
-	14, // 16: smartcredit.assistant.v2.HelpContext.targets:type_name -> smartcredit.assistant.v2.Target
-	15, // 17: smartcredit.assistant.v2.HelpContext.evidence:type_name -> smartcredit.assistant.v2.Evidence
-	17, // 18: smartcredit.assistant.v2.HelpContext.statements:type_name -> smartcredit.assistant.v2.Statement
-	18, // 19: smartcredit.assistant.v2.HelpContext.actions:type_name -> smartcredit.assistant.v2.Action
-	21, // 20: smartcredit.assistant.v2.HelpContext.interface_context:type_name -> smartcredit.assistant.v2.InterfaceContext
-	22, // 21: smartcredit.assistant.v2.HelpContext.documents:type_name -> smartcredit.assistant.v2.DocumentContext
-	23, // 22: smartcredit.assistant.v2.HelpContext.current_offer:type_name -> smartcredit.assistant.v2.OfferContext
-	27, // 23: smartcredit.assistant.v2.HelpRequest.context:type_name -> smartcredit.assistant.v2.HelpContext
-	1,  // 24: smartcredit.assistant.v2.HelpRequest.mode:type_name -> smartcredit.assistant.v2.HelpMode
-	2,  // 25: smartcredit.assistant.v2.HelpRequest.detail:type_name -> smartcredit.assistant.v2.Detail
-	25, // 26: smartcredit.assistant.v2.HelpRequest.untrusted_screen:type_name -> smartcredit.assistant.v2.ScreenObservation
-	26, // 27: smartcredit.assistant.v2.HelpRequest.untrusted_history:type_name -> smartcredit.assistant.v2.DialogueMessage
-	10, // 28: smartcredit.assistant.v2.PlanBlock.kind:type_name -> smartcredit.assistant.v2.BlockKind
-	29, // 29: smartcredit.assistant.v2.PlanBlock.selections:type_name -> smartcredit.assistant.v2.Selection
-	9,  // 30: smartcredit.assistant.v2.AnswerPlan.status:type_name -> smartcredit.assistant.v2.AnswerStatus
-	30, // 31: smartcredit.assistant.v2.AnswerPlan.blocks:type_name -> smartcredit.assistant.v2.PlanBlock
-	10, // 32: smartcredit.assistant.v2.Block.kind:type_name -> smartcredit.assistant.v2.BlockKind
-	32, // 33: smartcredit.assistant.v2.Block.items:type_name -> smartcredit.assistant.v2.BlockItem
-	44, // 34: smartcredit.assistant.v2.HelpResponse.generated_at:type_name -> google.protobuf.Timestamp
-	44, // 35: smartcredit.assistant.v2.HelpResponse.valid_until:type_name -> google.protobuf.Timestamp
-	9,  // 36: smartcredit.assistant.v2.HelpResponse.status:type_name -> smartcredit.assistant.v2.AnswerStatus
-	11, // 37: smartcredit.assistant.v2.HelpResponse.source:type_name -> smartcredit.assistant.v2.ResponseSource
-	12, // 38: smartcredit.assistant.v2.HelpResponse.fallback_reason:type_name -> smartcredit.assistant.v2.FallbackReason
-	33, // 39: smartcredit.assistant.v2.HelpResponse.blocks:type_name -> smartcredit.assistant.v2.Block
-	18, // 40: smartcredit.assistant.v2.HelpResponse.actions:type_name -> smartcredit.assistant.v2.Action
-	14, // 41: smartcredit.assistant.v2.HelpResponse.clarify_targets:type_name -> smartcredit.assistant.v2.Target
-	15, // 42: smartcredit.assistant.v2.HelpResponse.evidence:type_name -> smartcredit.assistant.v2.Evidence
-	31, // 43: smartcredit.assistant.v2.HelpResponse.plan:type_name -> smartcredit.assistant.v2.AnswerPlan
-	0,  // 44: smartcredit.assistant.v2.Descriptor.audience:type_name -> smartcredit.assistant.v2.Audience
-	44, // 45: smartcredit.assistant.v2.Descriptor.generated_at:type_name -> google.protobuf.Timestamp
-	44, // 46: smartcredit.assistant.v2.Descriptor.valid_until:type_name -> google.protobuf.Timestamp
-	3,  // 47: smartcredit.assistant.v2.Descriptor.freshness:type_name -> smartcredit.assistant.v2.Freshness
-	1,  // 48: smartcredit.assistant.v2.Descriptor.available_modes:type_name -> smartcredit.assistant.v2.HelpMode
-	14, // 49: smartcredit.assistant.v2.Descriptor.targets:type_name -> smartcredit.assistant.v2.Target
-	15, // 50: smartcredit.assistant.v2.Descriptor.evidence:type_name -> smartcredit.assistant.v2.Evidence
-	0,  // 51: smartcredit.assistant.v2.PublicAssistantSnapshot.audience:type_name -> smartcredit.assistant.v2.Audience
-	44, // 52: smartcredit.assistant.v2.PublicAssistantSnapshot.observed_at:type_name -> google.protobuf.Timestamp
-	44, // 53: smartcredit.assistant.v2.PublicAssistantSnapshot.source_valid_until:type_name -> google.protobuf.Timestamp
-	14, // 54: smartcredit.assistant.v2.PublicAssistantSnapshot.targets:type_name -> smartcredit.assistant.v2.Target
-	15, // 55: smartcredit.assistant.v2.PublicAssistantSnapshot.evidence:type_name -> smartcredit.assistant.v2.Evidence
-	17, // 56: smartcredit.assistant.v2.PublicAssistantSnapshot.statements:type_name -> smartcredit.assistant.v2.Statement
-	18, // 57: smartcredit.assistant.v2.PublicAssistantSnapshot.actions:type_name -> smartcredit.assistant.v2.Action
-	38, // 58: smartcredit.assistant.v2.GuideRequest.options:type_name -> smartcredit.assistant.v2.GuideOptions
-	42, // 59: smartcredit.assistant.v2.GuideRequest.purchase_fragments:type_name -> smartcredit.assistant.v2.PurchaseFragments
-	39, // 60: smartcredit.assistant.v2.GuideOptions.candidates:type_name -> smartcredit.assistant.v2.GuideOption
-	41, // 61: smartcredit.assistant.v2.GuideResponse.purchase:type_name -> smartcredit.assistant.v2.PurchaseDraft
-	43, // 62: smartcredit.assistant.v2.GuideResponse.purchase_labels:type_name -> smartcredit.assistant.v2.PurchaseLabels
-	13, // 63: smartcredit.assistant.v2.PurchaseLabels.roles:type_name -> smartcredit.assistant.v2.PurchaseItemRole
-	28, // 64: smartcredit.assistant.v2.AssistantHelpService.Help:input_type -> smartcredit.assistant.v2.HelpRequest
-	37, // 65: smartcredit.assistant.v2.AssistantHelpService.Guide:input_type -> smartcredit.assistant.v2.GuideRequest
-	34, // 66: smartcredit.assistant.v2.AssistantHelpService.Help:output_type -> smartcredit.assistant.v2.HelpResponse
-	40, // 67: smartcredit.assistant.v2.AssistantHelpService.Guide:output_type -> smartcredit.assistant.v2.GuideResponse
-	66, // [66:68] is the sub-list for method output_type
-	64, // [64:66] is the sub-list for method input_type
-	64, // [64:64] is the sub-list for extension type_name
-	64, // [64:64] is the sub-list for extension extendee
-	0,  // [0:64] is the sub-list for field type_name
+	1,  // 0: smartcredit.assistant.v2.ParseQuestionRequest.audience:type_name -> smartcredit.assistant.v2.Audience
+	0,  // 1: smartcredit.assistant.v2.QuestionPart.intents:type_name -> smartcredit.assistant.v2.QuestionIntent
+	16, // 2: smartcredit.assistant.v2.ParseQuestionResponse.parts:type_name -> smartcredit.assistant.v2.QuestionPart
+	5,  // 3: smartcredit.assistant.v2.Target.kind:type_name -> smartcredit.assistant.v2.TargetKind
+	6,  // 4: smartcredit.assistant.v2.Evidence.kind:type_name -> smartcredit.assistant.v2.EvidenceKind
+	48, // 5: smartcredit.assistant.v2.Evidence.observed_at:type_name -> google.protobuf.Timestamp
+	7,  // 6: smartcredit.assistant.v2.Evidence.state:type_name -> smartcredit.assistant.v2.EvidenceState
+	8,  // 7: smartcredit.assistant.v2.Statement.topic:type_name -> smartcredit.assistant.v2.StatementTopic
+	20, // 8: smartcredit.assistant.v2.Statement.variants:type_name -> smartcredit.assistant.v2.StatementVariant
+	9,  // 9: smartcredit.assistant.v2.Action.kind:type_name -> smartcredit.assistant.v2.ActionKind
+	23, // 10: smartcredit.assistant.v2.InterfaceContext.fields:type_name -> smartcredit.assistant.v2.ScreenField
+	24, // 11: smartcredit.assistant.v2.InterfaceContext.commands:type_name -> smartcredit.assistant.v2.CommandAvailability
+	48, // 12: smartcredit.assistant.v2.DocumentContext.uploaded_at:type_name -> google.protobuf.Timestamp
+	48, // 13: smartcredit.assistant.v2.OfferContext.expires_at:type_name -> google.protobuf.Timestamp
+	28, // 14: smartcredit.assistant.v2.ScreenObservation.fields:type_name -> smartcredit.assistant.v2.FieldObservation
+	1,  // 15: smartcredit.assistant.v2.HelpContext.audience:type_name -> smartcredit.assistant.v2.Audience
+	48, // 16: smartcredit.assistant.v2.HelpContext.generated_at:type_name -> google.protobuf.Timestamp
+	48, // 17: smartcredit.assistant.v2.HelpContext.valid_until:type_name -> google.protobuf.Timestamp
+	4,  // 18: smartcredit.assistant.v2.HelpContext.freshness:type_name -> smartcredit.assistant.v2.Freshness
+	18, // 19: smartcredit.assistant.v2.HelpContext.targets:type_name -> smartcredit.assistant.v2.Target
+	19, // 20: smartcredit.assistant.v2.HelpContext.evidence:type_name -> smartcredit.assistant.v2.Evidence
+	21, // 21: smartcredit.assistant.v2.HelpContext.statements:type_name -> smartcredit.assistant.v2.Statement
+	22, // 22: smartcredit.assistant.v2.HelpContext.actions:type_name -> smartcredit.assistant.v2.Action
+	25, // 23: smartcredit.assistant.v2.HelpContext.interface_context:type_name -> smartcredit.assistant.v2.InterfaceContext
+	26, // 24: smartcredit.assistant.v2.HelpContext.documents:type_name -> smartcredit.assistant.v2.DocumentContext
+	27, // 25: smartcredit.assistant.v2.HelpContext.current_offer:type_name -> smartcredit.assistant.v2.OfferContext
+	31, // 26: smartcredit.assistant.v2.HelpRequest.context:type_name -> smartcredit.assistant.v2.HelpContext
+	2,  // 27: smartcredit.assistant.v2.HelpRequest.mode:type_name -> smartcredit.assistant.v2.HelpMode
+	3,  // 28: smartcredit.assistant.v2.HelpRequest.detail:type_name -> smartcredit.assistant.v2.Detail
+	29, // 29: smartcredit.assistant.v2.HelpRequest.untrusted_screen:type_name -> smartcredit.assistant.v2.ScreenObservation
+	30, // 30: smartcredit.assistant.v2.HelpRequest.untrusted_history:type_name -> smartcredit.assistant.v2.DialogueMessage
+	11, // 31: smartcredit.assistant.v2.PlanBlock.kind:type_name -> smartcredit.assistant.v2.BlockKind
+	33, // 32: smartcredit.assistant.v2.PlanBlock.selections:type_name -> smartcredit.assistant.v2.Selection
+	10, // 33: smartcredit.assistant.v2.AnswerPlan.status:type_name -> smartcredit.assistant.v2.AnswerStatus
+	34, // 34: smartcredit.assistant.v2.AnswerPlan.blocks:type_name -> smartcredit.assistant.v2.PlanBlock
+	11, // 35: smartcredit.assistant.v2.Block.kind:type_name -> smartcredit.assistant.v2.BlockKind
+	36, // 36: smartcredit.assistant.v2.Block.items:type_name -> smartcredit.assistant.v2.BlockItem
+	48, // 37: smartcredit.assistant.v2.HelpResponse.generated_at:type_name -> google.protobuf.Timestamp
+	48, // 38: smartcredit.assistant.v2.HelpResponse.valid_until:type_name -> google.protobuf.Timestamp
+	10, // 39: smartcredit.assistant.v2.HelpResponse.status:type_name -> smartcredit.assistant.v2.AnswerStatus
+	12, // 40: smartcredit.assistant.v2.HelpResponse.source:type_name -> smartcredit.assistant.v2.ResponseSource
+	13, // 41: smartcredit.assistant.v2.HelpResponse.fallback_reason:type_name -> smartcredit.assistant.v2.FallbackReason
+	37, // 42: smartcredit.assistant.v2.HelpResponse.blocks:type_name -> smartcredit.assistant.v2.Block
+	22, // 43: smartcredit.assistant.v2.HelpResponse.actions:type_name -> smartcredit.assistant.v2.Action
+	18, // 44: smartcredit.assistant.v2.HelpResponse.clarify_targets:type_name -> smartcredit.assistant.v2.Target
+	19, // 45: smartcredit.assistant.v2.HelpResponse.evidence:type_name -> smartcredit.assistant.v2.Evidence
+	35, // 46: smartcredit.assistant.v2.HelpResponse.plan:type_name -> smartcredit.assistant.v2.AnswerPlan
+	1,  // 47: smartcredit.assistant.v2.Descriptor.audience:type_name -> smartcredit.assistant.v2.Audience
+	48, // 48: smartcredit.assistant.v2.Descriptor.generated_at:type_name -> google.protobuf.Timestamp
+	48, // 49: smartcredit.assistant.v2.Descriptor.valid_until:type_name -> google.protobuf.Timestamp
+	4,  // 50: smartcredit.assistant.v2.Descriptor.freshness:type_name -> smartcredit.assistant.v2.Freshness
+	2,  // 51: smartcredit.assistant.v2.Descriptor.available_modes:type_name -> smartcredit.assistant.v2.HelpMode
+	18, // 52: smartcredit.assistant.v2.Descriptor.targets:type_name -> smartcredit.assistant.v2.Target
+	19, // 53: smartcredit.assistant.v2.Descriptor.evidence:type_name -> smartcredit.assistant.v2.Evidence
+	1,  // 54: smartcredit.assistant.v2.PublicAssistantSnapshot.audience:type_name -> smartcredit.assistant.v2.Audience
+	48, // 55: smartcredit.assistant.v2.PublicAssistantSnapshot.observed_at:type_name -> google.protobuf.Timestamp
+	48, // 56: smartcredit.assistant.v2.PublicAssistantSnapshot.source_valid_until:type_name -> google.protobuf.Timestamp
+	18, // 57: smartcredit.assistant.v2.PublicAssistantSnapshot.targets:type_name -> smartcredit.assistant.v2.Target
+	19, // 58: smartcredit.assistant.v2.PublicAssistantSnapshot.evidence:type_name -> smartcredit.assistant.v2.Evidence
+	21, // 59: smartcredit.assistant.v2.PublicAssistantSnapshot.statements:type_name -> smartcredit.assistant.v2.Statement
+	22, // 60: smartcredit.assistant.v2.PublicAssistantSnapshot.actions:type_name -> smartcredit.assistant.v2.Action
+	42, // 61: smartcredit.assistant.v2.GuideRequest.options:type_name -> smartcredit.assistant.v2.GuideOptions
+	46, // 62: smartcredit.assistant.v2.GuideRequest.purchase_fragments:type_name -> smartcredit.assistant.v2.PurchaseFragments
+	43, // 63: smartcredit.assistant.v2.GuideOptions.candidates:type_name -> smartcredit.assistant.v2.GuideOption
+	45, // 64: smartcredit.assistant.v2.GuideResponse.purchase:type_name -> smartcredit.assistant.v2.PurchaseDraft
+	47, // 65: smartcredit.assistant.v2.GuideResponse.purchase_labels:type_name -> smartcredit.assistant.v2.PurchaseLabels
+	14, // 66: smartcredit.assistant.v2.PurchaseLabels.roles:type_name -> smartcredit.assistant.v2.PurchaseItemRole
+	32, // 67: smartcredit.assistant.v2.AssistantHelpService.Help:input_type -> smartcredit.assistant.v2.HelpRequest
+	41, // 68: smartcredit.assistant.v2.AssistantHelpService.Guide:input_type -> smartcredit.assistant.v2.GuideRequest
+	15, // 69: smartcredit.assistant.v2.AssistantHelpService.ParseQuestion:input_type -> smartcredit.assistant.v2.ParseQuestionRequest
+	38, // 70: smartcredit.assistant.v2.AssistantHelpService.Help:output_type -> smartcredit.assistant.v2.HelpResponse
+	44, // 71: smartcredit.assistant.v2.AssistantHelpService.Guide:output_type -> smartcredit.assistant.v2.GuideResponse
+	17, // 72: smartcredit.assistant.v2.AssistantHelpService.ParseQuestion:output_type -> smartcredit.assistant.v2.ParseQuestionResponse
+	70, // [70:73] is the sub-list for method output_type
+	67, // [67:70] is the sub-list for method input_type
+	67, // [67:67] is the sub-list for extension type_name
+	67, // [67:67] is the sub-list for extension extendee
+	0,  // [0:67] is the sub-list for field type_name
 }
 
 func init() { file_proto_assistant_help_proto_init() }
@@ -3804,27 +4063,27 @@ func file_proto_assistant_help_proto_init() {
 	if File_proto_assistant_help_proto != nil {
 		return
 	}
-	file_proto_assistant_help_proto_msgTypes[1].OneofWrappers = []any{}
-	file_proto_assistant_help_proto_msgTypes[13].OneofWrappers = []any{}
-	file_proto_assistant_help_proto_msgTypes[22].OneofWrappers = []any{}
-	file_proto_assistant_help_proto_msgTypes[23].OneofWrappers = []any{
+	file_proto_assistant_help_proto_msgTypes[4].OneofWrappers = []any{}
+	file_proto_assistant_help_proto_msgTypes[16].OneofWrappers = []any{}
+	file_proto_assistant_help_proto_msgTypes[25].OneofWrappers = []any{}
+	file_proto_assistant_help_proto_msgTypes[26].OneofWrappers = []any{
 		(*GuideRequest_PurchaseDescription)(nil),
 		(*GuideRequest_Options)(nil),
 		(*GuideRequest_PurchaseFragments)(nil),
 	}
-	file_proto_assistant_help_proto_msgTypes[26].OneofWrappers = []any{
+	file_proto_assistant_help_proto_msgTypes[29].OneofWrappers = []any{
 		(*GuideResponse_Purchase)(nil),
 		(*GuideResponse_CandidateId)(nil),
 		(*GuideResponse_PurchaseLabels)(nil),
 	}
-	file_proto_assistant_help_proto_msgTypes[27].OneofWrappers = []any{}
+	file_proto_assistant_help_proto_msgTypes[30].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_assistant_help_proto_rawDesc), len(file_proto_assistant_help_proto_rawDesc)),
-			NumEnums:      14,
-			NumMessages:   30,
+			NumEnums:      15,
+			NumMessages:   33,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

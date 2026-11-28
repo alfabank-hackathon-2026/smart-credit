@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/counteroffer"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/events/publicstate"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 	assessmentrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/assessment"
@@ -28,6 +29,12 @@ func (r *Repository) RunOnce(ctx context.Context) (bool, error) {
 	var expired bool
 	err := r.transactions.WithinTransaction(ctx, func(ctx context.Context) error {
 		q := transaction.QueryerFromContext(ctx, r.db)
+		if changed, err := counteroffer.ExpireOne(ctx, q, time.Now().UTC()); err != nil {
+			return err
+		} else if changed {
+			expired = true
+			return nil
+		}
 		var caseID, offerID uuid.UUID
 		var version int64
 		var now time.Time

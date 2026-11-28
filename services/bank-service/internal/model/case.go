@@ -12,21 +12,22 @@ import (
 type CaseStatus string
 
 const (
-	CaseStatusSubmitted     CaseStatus = "SUBMITTED"
-	CaseStatusValidation    CaseStatus = "VALIDATION"
-	CaseStatusNeedsInfo     CaseStatus = "NEEDS_INFO"
-	CaseStatusEnrichment    CaseStatus = "ENRICHMENT"
-	CaseStatusScoring       CaseStatus = "SCORING"
-	CaseStatusDecision      CaseStatus = "DECISION"
-	CaseStatusManualReview  CaseStatus = "MANUAL_REVIEW"
-	CaseStatusOffer         CaseStatus = "OFFER"
-	CaseStatusCounterOffer  CaseStatus = "COUNTER_OFFER"
-	CaseStatusOfferAccepted CaseStatus = "OFFER_ACCEPTED"
-	CaseStatusSigning       CaseStatus = "SIGNING"
-	CaseStatusDisbursed     CaseStatus = "DISBURSED"
-	CaseStatusRejected      CaseStatus = "REJECTED"
-	CaseStatusCancelled     CaseStatus = "CANCELLED"
-	CaseStatusExpired       CaseStatus = "EXPIRED"
+	CaseStatusAgentNegotiation CaseStatus = "AGENT_NEGOTIATION"
+	CaseStatusSubmitted        CaseStatus = "SUBMITTED"
+	CaseStatusValidation       CaseStatus = "VALIDATION"
+	CaseStatusNeedsInfo        CaseStatus = "NEEDS_INFO"
+	CaseStatusEnrichment       CaseStatus = "ENRICHMENT"
+	CaseStatusScoring          CaseStatus = "SCORING"
+	CaseStatusDecision         CaseStatus = "DECISION"
+	CaseStatusManualReview     CaseStatus = "MANUAL_REVIEW"
+	CaseStatusOffer            CaseStatus = "OFFER"
+	CaseStatusCounterOffer     CaseStatus = "COUNTER_OFFER"
+	CaseStatusOfferAccepted    CaseStatus = "OFFER_ACCEPTED"
+	CaseStatusSigning          CaseStatus = "SIGNING"
+	CaseStatusDisbursed        CaseStatus = "DISBURSED"
+	CaseStatusRejected         CaseStatus = "REJECTED"
+	CaseStatusCancelled        CaseStatus = "CANCELLED"
+	CaseStatusExpired          CaseStatus = "EXPIRED"
 )
 
 type CaseListItem struct {
@@ -165,17 +166,20 @@ type InfoRequest struct {
 type InfoField string
 
 type Offer struct {
-	CreditTerms    *domain.Terms
-	ID             uuid.UUID
-	Kind           OfferKind
-	ProductID      uuid.UUID
-	ProductVersion int64
-	ProductName    string
-	AmountKopecks  int64
-	TermMonths     int
-	RateBPS        int
-	ExpiresAt      time.Time
-	Explanation    string
+	SourceNegotiationID   *uuid.UUID
+	SourceProposalVersion *int64
+	SourceDecisionID      *uuid.UUID
+	CreditTerms           *domain.Terms
+	ID                    uuid.UUID
+	Kind                  OfferKind
+	ProductID             uuid.UUID
+	ProductVersion        int64
+	ProductName           string
+	AmountKopecks         int64
+	TermMonths            int
+	RateBPS               int
+	ExpiresAt             time.Time
+	Explanation           string
 }
 
 type OfferKind string

@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { analysisAccessLost, type DocumentAccessNotice } from "../../assistant/documentAnalysis";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { bankApi, getSessionEpoch, isMock } from "../../api/http";
 import { ApiError, assertPage, call } from "../../api/problem";
-import type { AnalystDecisionRequest, BankCase, Candidate, CaseSummary, DocumentType, InfoField, Product } from "../../api/types";
+import type { AnalystDecisionRequest, BankCase, Candidate, DocumentType, InfoField, Product } from "../../api/types";
+import { ReviewSourceLinks } from "../../assistant/ReviewSourceLinks";
 import type { DocumentRequestDraft } from "../../assistant/documentReviewRequest";
 import { CreditRecommendation } from "./CreditRecommendation";
 import { ClientCommunication } from "./ClientCommunication";
 import { MoneyInput, BoundedInput, TERM_INPUT_LIMIT } from "../../components/inputs";
-import { HelpPanel, analystModes } from "../../components/HelpPanel";
+import { PageHelp, PageHelpError } from "../../components/AssistantDock";
+import { HelpPanel } from "../../components/HelpPanel";
 import { FormGuidance, FormGuidanceScope, openFormStep } from "../../assistant/formGuidance";
 import { BankAssessmentPanel, type OfferBasis } from "./AssessmentPanel";
 import { BankPipeline } from "../../components/Pipeline";
@@ -63,6 +66,19 @@ function CaseWorkspace({ id }: { id: string }) {
   const [basis, setBasis] = useState<OfferBasis>(null);
   const [documentDraft, setDocumentDraft] = useState<DocumentRequestDraft | null>(null);
 
+  const [decisionReset, setDecisionReset] = useState(0);
+  useEffect(() => {
+    if (!documentDraft) return;
+    function invalidateDraft(event: Event) {
+      const detail = (event as CustomEvent<DocumentAccessNotice>).detail;
+      if (detail.audience !== "analyst" || detail.applicationId !== id) return;
+      setDocumentDraft(null);
+      setDecisionReset(n => n + 1);
+    }
+    window.addEventListener(analysisAccessLost, invalidateDraft);
+    return () => window.removeEventListener(analysisAccessLost, invalidateDraft);
+  }, [documentDraft, id]);
+
   const apply = useCallback((next: BankCase) => {
     setDocumentDraft(draft => draft && draft.version < next.version ? null : draft);
     // A slow poll answer must not roll back a newer case, e.g. the one a decision just returned.
@@ -86,7 +102,7 @@ function CaseWorkspace({ id }: { id: string }) {
   usePolling(load, 4000, !!kase && !settled.has(kase.status));
   useTitle(kase ? kase.company.name : "Дело");
 
-  if (error && !kase) return <ErrorNote error={error} onRetry={load} />;
+  if (error && !kase) return <><ErrorNote error={error} onRetry={load} /><PageHelpError error={error} onRetry={load} /></>;
   if (!kase) return <Loading />;
   const communication = clientCommunication(kase);
 
@@ -118,7 +134,7 @@ function CaseWorkspace({ id }: { id: string }) {
               <Badge tone={clientStatusTone[communication.status]}>{clientStatusLabel[communication.status]}</Badge>
             </p>
           </section>
-          <Actions key={kase.version} documentDraft={documentDraft?.version === kase.version ? documentDraft : null} kase={kase} onUpdated={apply} reload={load} prefill={prefill} basis={basis} />
+          <Actions key={`${kase.version}-${decisionReset}`} documentDraft={documentDraft?.version === kase.version ? documentDraft : null} kase={kase} onUpdated={apply} reload={load} prefill={prefill} basis={basis} />
         </aside>
 
         <div className="case-main">
@@ -216,119 +232,11 @@ function StatusValue({ value }: { value: string }) {
   return <span className={bad ? "text-danger" : undefined}>{companyStatusLabel[value] ?? "Требует проверки"}</span>;
 }
 
-function isHelpBackdrop(event: MouseEvent<HTMLDialogElement>) {
-  if (event.target !== event.currentTarget) return false;
-  const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect();
-  return event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom;
-}
-
 function CaseAssistant({ kase, onDraft, onAccessLost }: { onAccessLost: () => void; kase: BankCase; onDraft: (draft: DocumentRequestDraft) => void }) {
-  const { id, version } = kase;
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [open, setOpen] = useState(false);
-  const [size, setSize] = useState<{ width: number; height: number }>();
-  const drag = useRef<{ pointerId: number; x: number; y: number; width: number; height: number } | null>(null);
-  const pressedBackdrop = useRef(false);
-  const close = () => dialog.current?.close();
-
-  function startResize(event: PointerEvent<HTMLButtonElement>) {
-    if (!event.isPrimary || event.button !== 0 || !dialog.current) return;
-    const { width, height } = dialog.current.getBoundingClientRect();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, width, height };
-  }
-
-  function resize(event: PointerEvent<HTMLButtonElement>) {
-    if (drag.current?.pointerId !== event.pointerId) return;
-    const { x, y, width, height } = drag.current;
-    setSize({
-      width: Math.max(0, width + x - event.clientX),
-      height: Math.max(0, height + y - event.clientY),
-    });
-  }
-
-  function resizeWithKeyboard(event: KeyboardEvent<HTMLButtonElement>) {
-    if (!dialog.current) return;
-    const { width, height } = dialog.current.getBoundingClientRect();
-    const step = 24;
-    switch (event.key) {
-      case "ArrowLeft": setSize({ width: width + step, height }); break;
-      case "ArrowRight": setSize({ width: Math.max(0, width - step), height }); break;
-      case "ArrowUp": setSize({ width, height: height + step }); break;
-      case "ArrowDown": setSize({ width, height: Math.max(0, height - step) }); break;
-      default: return;
-    }
-    event.preventDefault();
-  }
-
-  return (
-    <>
-      <button type="button" className="btn btn-secondary case-help-trigger" aria-haspopup="dialog" aria-controls="case-help"
-        onClick={event => {
-          event.currentTarget.focus({ preventScroll: true });
-          dialog.current?.showModal();
-          setOpen(true);
-        }}>
-        Помощник
-      </button>
-      <dialog ref={dialog} id="case-help" className="case-help-dialog" aria-label="Помощник" data-resized={size ? "" : undefined}
-        style={size ? { "--case-help-width": `${size.width}px`, "--case-help-height": `${size.height}px` } as CSSProperties : undefined}
-        onPointerDown={event => { pressedBackdrop.current = event.isPrimary && event.button === 0 && isHelpBackdrop(event); }}
-        onClick={event => {
-          if (pressedBackdrop.current && isHelpBackdrop(event)) close();
-          pressedBackdrop.current = false;
-        }}
-        onClose={() => { drag.current = null; pressedBackdrop.current = false; setOpen(false); }}>
-        <div className="case-help-content">
-          {isMock ? (
-            <div className="case-help-demo">
-              <div className="case-help-header">
-                <h2>Помощник</h2>
-                <button type="button" className="btn btn-quiet case-help-close" aria-label="Закрыть" onClick={close}>×</button>
-              </div>
-              <AssistantSummary key={version} id={id} />
-            </div>
-          ) : (
-            <HelpPanel applicationId={id} onAccessLost={onAccessLost} record={kase} onDocumentDraft={draft => { close(); onDraft(draft); }} audience="analyst" modes={analystModes} dialog={{ open, onClose: close }} />
-          )}
-        </div>
-        <button type="button" className="case-help-resize" aria-label="Изменить размер окна" aria-describedby="case-help-resize-hint"
-          title="Изменить размер окна" onPointerDown={startResize} onPointerMove={resize}
-          onLostPointerCapture={event => { if (drag.current?.pointerId === event.pointerId) drag.current = null; }}
-          onKeyDown={resizeWithKeyboard} />
-        <span id="case-help-resize-hint" className="visually-hidden">
-          Стрелки влево и вправо меняют ширину, вверх и вниз — высоту.
-        </span>
-      </dialog>
-    </>
-  );
-}
-
-function AssistantSummary({ id }: { id: string }) {
-  const [summary, setSummary] = useState<CaseSummary | null>(null);
-  const act = useAction();
-  async function generate() {
-    const result = await act.run(() => call(bankApi.POST("/backoffice/applications/{application_id}/summary", { params: { path: { application_id: id } } })));
-    if (result) setSummary(result);
-  }
-  return (
-    <section className="panel assistant">
-      <div className="assistant-head">
-        <h2>Резюме дела</h2>
-        <button type="button" className="btn btn-secondary btn-sm" disabled={act.busy} onClick={() => void generate()}>
-          {act.busy ? "Готовим…" : summary ? "Обновить" : "Сформировать"}
-        </button>
-      </div>
-      {!summary && !act.busy && <p className="muted">Краткий обзор заявки, результатов проверок и условий кредита.</p>}
-      <ErrorNote error={act.error} />
-      {summary && (
-        <>
-          <p className="assistant-text">{systemMessage(summary.text)}</p>
-          <p className="assistant-source">{summary.source === "assistant" ? "Подготовлено помощником" : "Подготовлено по шаблону банка"}</p>
-        </>
-      )}
-    </section>
-  );
+  return <PageHelp>{dialog =>
+    <HelpPanel applicationId={kase.id} onAccessLost={onAccessLost} record={kase} onDocumentDraft={draft => { dialog.onClose(); onDraft(draft); }}
+      audience="analyst" dialog={dialog} />
+  }</PageHelp>;
 }
 
 function Audit({ id, refreshKey }: { id: string; refreshKey: number }) {
@@ -750,6 +658,8 @@ function DecisionForm({ documentDraft, kase, onUpdated, reload, prefill, basis }
               placeholder="Пришлите, пожалуйста, выписку за последние 12 месяцев"
             />
           </Field>
+          {appliedDocumentDraft?.version === kase.version && <ReviewSourceLinks audience="analyst" applicationId={kase.id}
+            documents={kase.documents} sources={appliedDocumentDraft.sources} />}
           <div
             id="d-requirements"
             className="checks"

@@ -48,3 +48,22 @@ test("reads uploaded PDF, DOCX and XLSX content in the browser without external 
   expect(output.findings.some(f => f.message.includes("12 мес.") && f.documentIds.includes("plan.pdf"))).toBeTruthy();
   expect(transfers).toEqual([]);
 });
+
+test("spreadsheet references preserve sheet names, blank rows and exact bank account digits", async ({ page }) => {
+  const rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const xlsx = zipSync({
+    "xl/workbook.xml": strToU8(`<workbook xmlns:r="${rel}"><sheets><sheet name="Обороты" sheetId="1" r:id="rId9"/></sheets></workbook>`),
+    "xl/_rels/workbook.xml.rels": strToU8(`<Relationships><Relationship Id="rId9" Type="${rel}/worksheet" Target="worksheets/sheet4.xml"/></Relationships>`),
+    "xl/worksheets/sheet4.xml": strToU8('<worksheet><sheetData><row r="3"><c r="A3" t="inlineStr"><is><t>Счёт</t></is></c><c r="B3"><v>40702810000000000001</v></c></row></sheetData></worksheet>'),
+  });
+  await page.goto("/");
+  const pages = await page.evaluate(async raw => {
+    const path = "/src/assistant/documentText.ts";
+    const { extractDocumentText } = await import(path) as typeof import("../src/assistant/documentText");
+    const workbook = new Blob([Uint8Array.from(atob(raw), c => c.charCodeAt(0))]);
+    return (await extractDocumentText("accounts.xlsx", workbook)).pages;
+  }, Buffer.from(xlsx).toString("base64"));
+  expect(pages).toHaveLength(1);
+  expect(pages[0].place).toBe("XLSX · Обороты");
+  expect(pages[0].text.split("\n")[2]).toBe("Счёт | 40702810000000000001");
+});

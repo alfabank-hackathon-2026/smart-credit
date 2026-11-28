@@ -30,6 +30,9 @@ class CallerAccess(grpc.ServerInterceptor):
             elif isinstance(request, help_pb2.HelpRequest):
                 expected = help_pb2.AUDIENCE_CLIENT if self.role == "client" else help_pb2.AUDIENCE_ANALYST
                 allowed = request.context.audience == expected
+            elif isinstance(request, help_pb2.ParseQuestionRequest):
+                roles = {"client": help_pb2.AUDIENCE_CLIENT, "bank": help_pb2.AUDIENCE_ANALYST}
+                allowed = self.role in roles and roles[self.role] == request.audience
             elif isinstance(request, help_pb2.GuideRequest):
                 tasks = ("purchase_description", "purchase_fragments") if self.role == "client" else ("options",)
                 allowed = request.WhichOneof("task") in tasks

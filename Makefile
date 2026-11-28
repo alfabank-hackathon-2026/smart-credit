@@ -296,6 +296,7 @@ scoring-evaluate:
 	PYTHONPATH=proto/gen/python $(SCORING_PY) python scripts/evaluate_scoring.py --target $(SCORING_TARGET) --output /tmp/smart-credit-scoring-evaluation.json
 
 gen-openapi:
+	@mkdir -p services/agent-service/internal/generated/counteroffer services/client-service/internal/generated/counteroffer services/bank-service/internal/generated/counteroffer
 	@mkdir -p pkg/api/partner services/agent-service/internal/generated/origination \
 		services/client-service/internal/generated/origination services/bank-service/internal/generated/origination services/agent-service/internal/generated/settlements
 	@mkdir -p pkg/api/workflow
@@ -316,6 +317,9 @@ gen-openapi:
 	$(OAPI_CODEGEN) -config api/codegen/agent-origination.yaml api/agent-origination.yaml
 	$(OAPI_CODEGEN) -config api/codegen/client-origination.yaml api/agent-origination.yaml
 	$(OAPI_CODEGEN) -config api/codegen/bank-origination.yaml api/agent-origination.yaml
+	$(OAPI_CODEGEN) -config api/codegen/agent-counteroffer.yaml api/agent-origination.yaml
+	$(OAPI_CODEGEN) -config api/codegen/client-counteroffer.yaml api/agent-origination.yaml
+	$(OAPI_CODEGEN) -config api/codegen/bank-counteroffer.yaml api/agent-origination.yaml
 	$(OAPI_CODEGEN) -config api/codegen/partner-settlements.yaml api/partner-settlements.yaml
 
 lint:

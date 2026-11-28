@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Smart Credit partner-channel types
-  version: 1.1.0
+  version: 1.2.0
 paths: {}
 components:
   schemas:
@@ -779,3 +779,460 @@ components:
         - delta
         - reason
       description: Nonzero signed correction. The original item and paid report remain immutable.
+    CounterofferStatus:
+      type: string
+      enum:
+      - PENDING_AGENT
+      - CHANGES_REQUESTED
+      - APPROVED
+      - SUPERSEDED
+      - EXPIRED
+    CounterofferAction:
+      type: string
+      enum:
+      - APPROVE
+      - REQUEST_CHANGES
+    CounterofferDecisionResult:
+      type: string
+      enum:
+      - PENDING
+      - APPLIED
+      - STALE_VERSION
+      - EXPIRED
+      - STATE_CONFLICT
+      - TERMS_STALE
+    CounterofferBlockReason:
+      type: string
+      enum:
+      - NO_ASSIGNEE
+      - MEMBERSHIP_INACTIVE
+      - GRANT_REVOKED
+      - ACCESS_CHECK_UNAVAILABLE
+    CounterofferOriginalTerms:
+      type: object
+      additionalProperties: false
+      required:
+      - product_id
+      - product_version
+      - product_name
+      - amount
+      - term_months
+      properties:
+        product_id:
+          $ref: ./common.yaml#/components/schemas/Id
+        product_version:
+          type: integer
+          format: int64
+          minimum: 1
+        product_name:
+          type: string
+          minLength: 1
+          maxLength: 256
+        amount:
+          $ref: ./common.yaml#/components/schemas/Money
+        term_months:
+          type: integer
+          minimum: 1
+        financing_mode:
+          $ref: ./common.yaml#/components/schemas/FinancingMode
+        security_kinds:
+          type: array
+          items:
+            $ref: ./common.yaml#/components/schemas/SecurityKind
+      description: Immutable original borrower request. No assessment, private documents
+        or servicing data. No invented original interest rate.
+    CounterofferTerms:
+      type: object
+      additionalProperties: false
+      required:
+      - product_id
+      - product_version
+      - product_name
+      - amount
+      - term_months
+      - rate_bps
+      - credit_terms
+      properties:
+        product_id:
+          $ref: ./common.yaml#/components/schemas/Id
+        product_version:
+          type: integer
+          format: int64
+          minimum: 1
+        product_name:
+          type: string
+          minLength: 1
+          maxLength: 256
+        amount:
+          $ref: ./common.yaml#/components/schemas/Money
+        term_months:
+          type: integer
+          minimum: 1
+        rate_bps:
+          type: integer
+          minimum: 0
+        credit_terms:
+          $ref: ./common.yaml#/components/schemas/CreditTerms
+      description: Bank-approved immutable snapshot, including the full payment schedule
+        and security requirements. Agency commission and bonus never change these terms.
+    CounterofferDecisionInput:
+      type: object
+      additionalProperties: false
+      required:
+      - negotiation_id
+      - proposal_version
+      - action
+      properties:
+        negotiation_id:
+          $ref: ./common.yaml#/components/schemas/Id
+        proposal_version:
+          type: integer
+          format: int64
+          minimum: 1
+        action:
+          $ref: '#/components/schemas/CounterofferAction'
+        comment:
+          type: string
+          minLength: 1
+          maxLength: 1000
+      description: REQUEST_CHANGES requires a non-blank comment; APPROVE cannot supply replacement
+        terms. If-Match is the bank review version, not a case, assignment or stream version.
+    CounterofferDecision:
+      type: object
+      additionalProperties: false
+      required:
+      - decision_id
+      - negotiation_id
+      - proposal_version
+      - agent_id
+      - action
+      - decided_at
+      - result
+      properties:
+        decision_id:
+          $ref: ./common.yaml#/components/schemas/Id
+        negotiation_id:
+          $ref: ./common.yaml#/components/schemas/Id
+        proposal_version:
+          type: integer
+          format: int64
+          minimum: 1
+        agent_id:
+          $ref: ./common.yaml#/components/schemas/Id
+        action:
+          $ref: '#/components/schemas/CounterofferAction'
+        comment:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        decided_at:
+          $ref: ./common.yaml#/components/schemas/Timestamp
+        result:
+          $ref: '#/components/schemas/CounterofferDecisionResult'
+        final_offer_id:
+          $ref: ./common.yaml#/components/schemas/Id
+      description: Durable receipt. PENDING means authorised and queued, not bank agreement.
+        Final offer ID exists only after applied approval. Terminal conflicts are retained
+        and acknowledged, not retried forever.
+    CounterofferRevision:
+      type: object
+      additionalProperties: false
+      required:
+      - negotiation_id
+      - application_id
+      - case_id
+      - partner_id
+      - proposal_version
+      - status
+      - original_terms
+      - proposed_terms
+      - bank_explanation
+      - created_at
+      - expires_at
+      properties:
+        negotiation_id:
+          $ref: ./common.yaml#/components/schemas/Id
+        application_id:
+          $ref: ./common.yaml#/components/schemas/Id
+        case_id:
+          $ref: ./common.yaml#/components/schemas/Id
+        partner_id:
+          $ref: ./common.yaml#/components/schemas/Id
+        proposal_version:
+          type: integer
+          format: int64
+          minimum: 1
+        status:
+          $ref: '#/components/schemas/CounterofferStatus'
+        original_terms:
+          $ref: '#/components/schemas/CounterofferOriginalTerms'
+        proposed_terms:
+          $ref: '#/components/schemas/CounterofferTerms'
+        bank_explanation:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        created_at:
+          $ref: ./common.yaml#/components/schemas/Timestamp
+        expires_at:
+          $ref: ./common.yaml#/components/schemas/Timestamp
+        source_offer_id:
+          $ref: ./common.yaml#/components/schemas/Id
+        final_offer_id:
+          $ref: ./common.yaml#/components/schemas/Id
+      description: case_id is the agency case, application_id is also the bank case ID.
+        source_offer_id links a migrated legacy counteroffer. Final offer is a distinct
+        ordinary OFFER on unchanged terms and with no extension of expires_at. No internal
+        bank comment or document identifiers.
+    CounterofferRoute:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      - recipient
+      - checked_at
+      properties:
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+        recipient:
+          type: string
+          enum:
+          - PENDING
+          - ASSIGNED_AGENT
+          - BLOCKED
+        assigned_agent_id:
+          $ref: ./common.yaml#/components/schemas/Id
+        block_reason:
+          $ref: '#/components/schemas/CounterofferBlockReason'
+        checked_at:
+          $ref: ./common.yaml#/components/schemas/Timestamp
+      description: Client-owned monotonic routing version. ASSIGNED_AGENT requires assigned_agent_id
+        and no block_reason. BLOCKED requires block_reason. PENDING is unresolved and never
+        authorises a decision. No borrower-direct fallback. Routing snapshots do not replace
+        live command access checks.
+    CounterofferReview:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      - current
+      - revisions
+      - decisions
+      - route
+      properties:
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+        current:
+          $ref: '#/components/schemas/CounterofferRevision'
+        revisions:
+          type: array
+          items:
+            $ref: '#/components/schemas/CounterofferRevision'
+        decisions:
+          type: array
+          items:
+            $ref: '#/components/schemas/CounterofferDecision'
+        route:
+          $ref: '#/components/schemas/CounterofferRoute'
+      description: Safe complete review snapshot. version is the monotonic bank review version
+        used in ETag/If-Match. proposal_version changes only for replacement terms. History
+        is immutable; snapshots may skip older transport versions.
+    BankCounterofferReview:
+      type: object
+      additionalProperties: false
+      required:
+      - review
+      - case_version
+      - next_action
+      properties:
+        review:
+          $ref: '#/components/schemas/CounterofferReview'
+        case_version:
+          type: integer
+          format: int64
+          minimum: 1
+        next_action:
+          type: string
+          enum:
+          - WAIT_FOR_AGENT
+          - REVISE_TERMS
+          - RESTORE_AGENT_ACCESS
+          - WAIT_FOR_ROUTING
+          - OFFER_ISSUED
+      description: Bank view. Route/availability is a last-checked projection; a decision
+        still requires live authorisation. Original bank case assignment controls all bank
+        mutations.
+    CounterofferReplacement:
+      type: object
+      additionalProperties: false
+      required:
+      - negotiation_id
+      - proposal_version
+      - offer
+      - bank_explanation
+      properties:
+        negotiation_id:
+          $ref: ./common.yaml#/components/schemas/Id
+        proposal_version:
+          type: integer
+          format: int64
+          minimum: 1
+        offer:
+          $ref: '#/components/schemas/CounterofferBankOfferInput'
+        bank_explanation:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        internal_comment:
+          type: string
+          minLength: 1
+          maxLength: 4000
+      description: Only the assigned analyst can replace a PENDING_AGENT or CHANGES_REQUESTED
+        revision. proposal_version identifies the current revision being replaced; server
+        allocates the next. Validate with the existing bank assessment rules and calculate
+        the immutable schedule. internal_comment never leaves bank storage/audit.
+    CounterofferBankOfferInput:
+      type: object
+      additionalProperties: false
+      required:
+      - product_id
+      - amount
+      - term_months
+      - rate_bps
+      properties:
+        product_id:
+          $ref: ./common.yaml#/components/schemas/Id
+        amount:
+          $ref: ./common.yaml#/components/schemas/Money
+        term_months:
+          type: integer
+          minimum: 1
+        rate_bps:
+          type: integer
+          minimum: 0
+        credit_terms:
+          $ref: ./common.yaml#/components/schemas/CreditTerms
+      description: Same input semantics as bank OfferTerms. Product version, expiry and
+        calculated schedule are resolved and validated by bank-service, never by the agent.
+    CounterofferAgentIdentity:
+      type: object
+      additionalProperties: false
+      required:
+      - agent_id
+      - partner_id
+      - assignment_id
+      - grant_id
+      - grant_version
+      - access_revision
+      properties:
+        agent_id:
+          $ref: ./common.yaml#/components/schemas/Id
+        partner_id:
+          $ref: ./common.yaml#/components/schemas/Id
+        assignment_id:
+          $ref: ./common.yaml#/components/schemas/Id
+        grant_id:
+          $ref: ./common.yaml#/components/schemas/Id
+        grant_version:
+          type: integer
+          format: int64
+          minimum: 1
+        access_revision:
+          type: integer
+          format: int64
+          minimum: 0
+      description: Attested by authenticated agent-service while holding live membership/case
+        locks. Client-service compares with its own active grant and linked-case revision.
+        Not a bearer permission and never accepted from a public caller.
+    InternalCounterofferDecision:
+      type: object
+      additionalProperties: false
+      required:
+      - identity
+      - decision
+      properties:
+        identity:
+          $ref: '#/components/schemas/CounterofferAgentIdentity'
+        decision:
+          $ref: '#/components/schemas/CounterofferDecisionInput'
+    CounterofferAccess:
+      type: object
+      additionalProperties: false
+      required:
+      - application_id
+      - case_id
+      - partner_id
+      - access_revision
+      - active
+      - checked_at
+      properties:
+        application_id:
+          $ref: ./common.yaml#/components/schemas/Id
+        case_id:
+          $ref: ./common.yaml#/components/schemas/Id
+        partner_id:
+          $ref: ./common.yaml#/components/schemas/Id
+        access_revision:
+          type: integer
+          format: int64
+          minimum: 0
+        active:
+          type: boolean
+        assignment_id:
+          $ref: ./common.yaml#/components/schemas/Id
+        assigned_agent_id:
+          $ref: ./common.yaml#/components/schemas/Id
+        grant_id:
+          $ref: ./common.yaml#/components/schemas/Id
+        grant_version:
+          type: integer
+          format: int64
+          minimum: 1
+        block_reason:
+          $ref: '#/components/schemas/CounterofferBlockReason'
+        checked_at:
+          $ref: ./common.yaml#/components/schemas/Timestamp
+      description: Read only under agent-service case lock. An active grant is required
+        for review, without new borrower consent. Public read and decision endpoints never
+        expose this record. Active requires assignment, agent and grant fields; inactive
+        requires block_reason.
+    CounterofferAvailability:
+      type: object
+      additionalProperties: false
+      required:
+      - case_id
+      - application_id
+      - partner_id
+      - access_revision
+      - version
+      - available
+      - checked_at
+      properties:
+        case_id:
+          $ref: ./common.yaml#/components/schemas/Id
+        application_id:
+          $ref: ./common.yaml#/components/schemas/Id
+        partner_id:
+          $ref: ./common.yaml#/components/schemas/Id
+        access_revision:
+          type: integer
+          format: int64
+          minimum: 0
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+        assigned_agent_id:
+          $ref: ./common.yaml#/components/schemas/Id
+        available:
+          type: boolean
+        block_reason:
+          $ref: '#/components/schemas/CounterofferBlockReason'
+        checked_at:
+          $ref: ./common.yaml#/components/schemas/Timestamp
+      description: Agent-owned monotonic availability version. Unavailable requires block_reason.
+        Late events cannot restore an obsolete assignment; client-service still owns grants.

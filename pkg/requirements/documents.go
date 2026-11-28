@@ -4,60 +4,104 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 )
 
+// DocumentPeriodMatches accepts a full period, or a contributing bank statement for a cash-flow requirement.
+func DocumentPeriodMatches(req *commonpb.Requirement, d *commonpb.DocumentMetadata) bool {
+	if req.GetKind() != commonpb.RequirementKind_REQUIREMENT_KIND_DOCUMENT || d.GetRequirementId() != req.GetId() || !slices.Contains(req.GetAcceptedDocumentTypes(), d.GetDocumentType()) {
+		return false
+	}
+	from, okFrom := day(d.GetCoveragePeriod().GetFrom())
+	to, okTo := day(d.GetCoveragePeriod().GetTo())
+	start, okStart := day(req.GetPeriod().GetFrom())
+	end, okEnd := day(req.GetPeriod().GetTo())
+	if !okFrom || !okTo || !okStart || !okEnd || from.After(to) || start.After(end) {
+		return false
+	}
+	if req.GetCode() == "CASH_FLOW" && d.GetDocumentType() == commonpb.DocumentType_DOCUMENT_TYPE_BANK_STATEMENT {
+		return !from.After(end) && !to.Before(start)
+	}
+	return !from.After(start) && !to.Before(end)
+}
+
 func MatchDocuments(req *commonpb.Requirement, documents []*commonpb.DocumentMetadata) []string {
-	if req == nil || req.GetKind() != commonpb.RequirementKind_REQUIREMENT_KIND_DOCUMENT || req.GetPeriod() == nil {
+	if req.GetPeriod() == nil {
 		return nil
 	}
-	type match struct {
-		id    string
-		nanos int64
-	}
-	var matches []match
+	var full, parts []*commonpb.DocumentMetadata
 	for _, d := range documents {
-		if d == nil || d.GetDocumentId() == "" || d.GetRequirementId() != req.GetId() || d.GetCoveragePeriod() == nil {
+		if d.GetDocumentId() == "" || !DocumentPeriodMatches(req, d) {
 			continue
 		}
-		allowed := false
-		for _, typ := range req.GetAcceptedDocumentTypes() {
-			if d.GetDocumentType() == typ {
-				allowed = true
+		if d.GetCoveragePeriod().From <= req.GetPeriod().From && d.GetCoveragePeriod().To >= req.GetPeriod().To {
+			full = append(full, d)
+		} else {
+			parts = append(parts, d)
+		}
+	}
+	matches := full
+	if len(full) == 0 {
+		if len(parts) == 0 {
+			return nil
+		}
+		// Only count intervals from distinct documents, without a gap between consecutive days.
+		sort.SliceStable(parts, func(i, j int) bool {
+			a, b := parts[i], parts[j]
+			if a.CoveragePeriod.From != b.CoveragePeriod.From {
+				return a.CoveragePeriod.From < b.CoveragePeriod.From
+			}
+			if a.CoveragePeriod.To != b.CoveragePeriod.To {
+				return a.CoveragePeriod.To > b.CoveragePeriod.To
+			}
+			return a.DocumentId < b.DocumentId
+		})
+		next, _ := day(req.Period.From)
+		end, _ := day(req.Period.To)
+		usedIDs, usedHashes := map[string]bool{}, map[string]bool{}
+		for _, d := range parts {
+			if usedIDs[d.DocumentId] || (d.Sha256 != "" && usedHashes[d.Sha256]) {
+				continue
+			}
+			from, _ := day(d.CoveragePeriod.From)
+			to, _ := day(d.CoveragePeriod.To)
+			if from.After(next) {
 				break
 			}
+			if to.Before(next) {
+				continue
+			}
+			matches = append(matches, d)
+			usedIDs[d.DocumentId], usedHashes[d.Sha256] = true, true
+			next = to.AddDate(0, 0, 1)
 		}
-		if !allowed {
-			continue
+		if !next.After(end) {
+			return nil
 		}
-		from, ok1 := day(d.GetCoveragePeriod().GetFrom())
-		to, ok2 := day(d.GetCoveragePeriod().GetTo())
-		needFrom, ok3 := day(req.GetPeriod().GetFrom())
-		needTo, ok4 := day(req.GetPeriod().GetTo())
-		if !ok1 || !ok2 || !ok3 || !ok4 || from.After(needFrom) || to.Before(needTo) {
-			continue
+	}
+	stamp := func(d *commonpb.DocumentMetadata) time.Time {
+		if d.UploadedAt == nil {
+			return time.Time{}
 		}
-		var nanos int64
-		if d.GetUploadedAt() != nil {
-			nanos = d.GetUploadedAt().AsTime().UnixNano()
-		}
-		matches = append(matches, match{d.GetDocumentId(), nanos})
+		return d.UploadedAt.AsTime()
 	}
 	sort.Slice(matches, func(i, j int) bool {
-		if matches[i].nanos == matches[j].nanos {
-			return matches[i].id > matches[j].id
+		a, b := stamp(matches[i]), stamp(matches[j])
+		if a.Equal(b) {
+			return matches[i].DocumentId > matches[j].DocumentId
 		}
-		return matches[i].nanos > matches[j].nanos
+		return a.After(b)
 	})
 	ids := make([]string, 0, len(matches))
 	seen := map[string]bool{}
-	for _, m := range matches {
-		if !seen[m.id] {
-			ids = append(ids, m.id)
-			seen[m.id] = true
+	for _, d := range matches {
+		if !seen[d.DocumentId] {
+			ids = append(ids, d.DocumentId)
+			seen[d.DocumentId] = true
 		}
 	}
 	return ids
@@ -119,6 +163,17 @@ func DocumentReplyProvided(requested, current *commonpb.Requirement, documents .
 		if slices.Contains(requested.GetDocumentIds(), doc.GetDocumentId()) {
 			previous[key] = true
 		}
+	}
+	if requested.GetCode() == "CASH_FLOW" && slices.ContainsFunc(documents, func(d *commonpb.DocumentMetadata) bool {
+		return d.GetRequirementId() == requested.GetId() && d.GetCoveragePeriod() != nil
+	}) {
+		var replacements []*commonpb.DocumentMetadata
+		for _, d := range documents {
+			if !slices.Contains(requested.GetDocumentIds(), d.GetDocumentId()) && !previous[byID[d.GetDocumentId()]] {
+				replacements = append(replacements, d)
+			}
+		}
+		return len(MatchDocuments(requested, replacements)) > 0
 	}
 	for _, id := range current.GetDocumentIds() {
 		if id != "" && !slices.Contains(requested.GetDocumentIds(), id) && !previous[byID[id]] {

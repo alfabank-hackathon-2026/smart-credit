@@ -14,14 +14,20 @@ export function tidyBlocks(blocks: Block[]): { block: Block; title?: string }[] 
   const merged: Block[] = [];
   const limits: NonNullable<Block["items"]> = [];
   const seenText = new Set<string>();
+  const limitText = new Set<string>();
+  for (const block of blocks) {
+    for (const item of block.items ?? []) {
+      if (item.statement_id !== "limitations" && block.kind !== "BLOCK_KIND_LIMITATIONS") continue;
+      if (item.text && !limitText.has(item.text)) {
+        limits.push(item);
+        limitText.add(item.text);
+      }
+    }
+  }
   for (const b of blocks) {
     const items = (b.items ?? []).filter((item) => {
-      if (item.statement_id === "limitations" || b.kind === "BLOCK_KIND_LIMITATIONS") {
-        if (!limits.some((l) => l.text === item.text)) limits.push(item);
-        return false;
-      }
-      if (item.text && seenText.has(item.text)) return false;
-      if (item.text) seenText.add(item.text);
+      if (!item.text || limitText.has(item.text) || seenText.has(item.text)) return false;
+      seenText.add(item.text);
       return true;
     });
     if (!items.length) continue;

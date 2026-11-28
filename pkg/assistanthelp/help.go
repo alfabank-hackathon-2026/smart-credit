@@ -25,6 +25,7 @@ import (
 )
 
 const (
+	helpLocale         = "ru-RU"
 	topicNextStep      = "NEXT_STEP"
 	modeRequirement    = "REQUIREMENT"
 	modeAssessment     = "ASSESSMENT"
@@ -202,7 +203,7 @@ func validateHelpMetadata(r *pb.HelpRequest, now time.Time) error {
 	if err := validateHelpFreshness(c, now); err != nil {
 		return err
 	}
-	if r.Mode < 1 || r.Mode > 8 || r.Detail < 1 || r.Detail > 2 || r.Locale != "ru-RU" || len(r.TargetIds) > 3 {
+	if r.Mode < 1 || r.Mode > 8 || r.Detail < 1 || r.Detail > 2 || r.Locale != helpLocale || len(r.TargetIds) > 3 {
 		return errors.New("INVALID_MODE")
 	}
 	if len(c.Statements) > 80 || len(c.Evidence) > 120 || len(c.Targets) > 120 {
@@ -422,6 +423,9 @@ func questionTopics(question string) []string {
 func FallbackPlan(r *pb.HelpRequest) *pb.AnswerPlan {
 	if p := controlPlan(r); p != nil {
 		return p
+	}
+	if isAdvisorComposition(r) {
+		return advisorCompositionPlan(r)
 	}
 	p := &pb.AnswerPlan{Status: pb.AnswerStatus_ANSWER_STATUS_INSUFFICIENT_DATA}
 	if r.Context.InterfaceContext != nil && isWorkflowSelection(mode(r), r.Question, r.TargetIds) {
@@ -915,7 +919,7 @@ func validatedRemoteResponse(r *pb.HelpRequest, received *pb.HelpResponse, now t
 	if received.GeneratedAt.CheckValid() != nil || received.GeneratedAt.AsTime().Before(r.Context.GeneratedAt.AsTime()) || received.GeneratedAt.AsTime().After(now) || !proto.Equal(received.ValidUntil, r.Context.ValidUntil) {
 		return nil, ErrModelRejected
 	}
-	composing := received.PromptVersion == compositionPolicy.Version
+	composing := compositionVersion(received.PromptVersion)
 	switch received.Source {
 	case pb.ResponseSource_RESPONSE_SOURCE_MODEL:
 		if !composing && received.PromptVersion != compositionPolicy.PlanVersion || received.FallbackReason != pb.FallbackReason_FALLBACK_REASON_NONE || received.ModelVersion != compositionPolicy.ModelVersion {

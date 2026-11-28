@@ -53,6 +53,16 @@ func RequireStaff(verifier Verifier, next http.Handler) http.Handler {
 }
 
 func RequireClient(verifier Verifier, next http.Handler) http.Handler {
+	return requireRole(verifier, "CLIENT", next)
+}
+
+// RequireAgent only wraps the public cabinet-help route. Case data still goes
+// through the existing grant and assignment checks.
+func RequireAgent(verifier Verifier, next http.Handler) http.Handler {
+	return requireRole(verifier, "AGENT", next)
+}
+
+func requireRole(verifier Verifier, role string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		authorization := strings.Fields(r.Header.Get("Authorization"))
 		if len(authorization) != 2 || !strings.EqualFold(authorization[0], "Bearer") || verifier == nil {
@@ -69,11 +79,11 @@ func RequireClient(verifier Verifier, next http.Handler) http.Handler {
 			unauthorized(w, r)
 			return
 		}
-		if p.Role != "CLIENT" {
-			domainerror.Write(w, domainerror.Problem(r.Context(), http.StatusForbidden, "FORBIDDEN", "Требуется роль CLIENT."))
+		if p.Role != role {
+			domainerror.Write(w, domainerror.Problem(r.Context(), http.StatusForbidden, "FORBIDDEN", "Требуется роль "+role+"."))
 			return
 		}
-		if p.OrgID == uuid.Nil {
+		if role == "CLIENT" && p.OrgID == uuid.Nil {
 			unauthorized(w, r)
 			return
 		}

@@ -130,6 +130,41 @@ components:
           type: array
           items:
             "$ref": "#/components/schemas/DocumentAnalysisCheck"
+        payment_evidence:
+          "$ref": "#/components/schemas/DocumentPaymentEvidence"
+        reply_to_document_ids:
+          type: array
+          description: Previously supplied documents that this original was sent to replace in a client response.
+          items: {type: string, format: uuid}
+        extracted_text:
+          type: string
+          maxLength: 100000
+          description: Extracted plain text with source line breaks.
+    DocumentPaymentEvidence:
+      type: object
+      required: [count, digest, complete, rows]
+      properties:
+        count: {type: integer, minimum: 0}
+        digest: {type: string, pattern: '^[0-9a-f]{64}$'}
+        complete: {type: boolean, description: Whether the response includes all payment rows.}
+        rows:
+          type: array
+          maxItems: 256
+          items: {"$ref": "#/components/schemas/DocumentPaymentRow"}
+    DocumentPaymentRow:
+      type: object
+      required: [fingerprint, number, date, direction, amount, counterparty, account_suffix, purpose, line, end_line]
+      properties:
+        fingerprint: {type: string, pattern: '^[0-9a-f]{64}$'}
+        number: {type: string}
+        date: {type: string, description: Booking date in YYYY-MM-DD format.}
+        direction: {type: string, enum: [credit, debit]}
+        amount: {type: string, description: Exact ruble amount with two decimal places.}
+        counterparty: {type: string}
+        account_suffix: {type: string}
+        purpose: {type: string}
+        line: {type: integer, minimum: 1}
+        end_line: {type: integer, minimum: 1}
     DocumentAnalysisField:
       type: object
       required: [key, label, value, source]
@@ -376,6 +411,7 @@ components:
       - UNDER_REVIEW
       - NEEDS_INFO
       - OFFER_AVAILABLE
+      - TERMS_NEGOTIATION
       - FORMALIZING
       - DISBURSED
       - REJECTED
@@ -392,6 +428,7 @@ components:
       - MANUAL_REVIEW
       - OFFER
       - COUNTER_OFFER
+      - AGENT_NEGOTIATION
       - OFFER_ACCEPTED
       - SIGNING
       - DISBURSED
@@ -608,6 +645,15 @@ components:
       - APPLICATION_AMOUNT
       - APPLICATION_TERM_MONTHS
       - APPLICATION_PURPOSE
+    CounterofferSource:
+      type: object
+      additionalProperties: false
+      required: [negotiation_id, proposal_version, decision_id]
+      properties:
+        negotiation_id: {$ref: "#/components/schemas/Id"}
+        proposal_version: {type: integer, format: int64, minimum: 1}
+        decision_id: {$ref: "#/components/schemas/Id"}
+      description: Bank-issued final offer provenance. Agent approval is not borrower acceptance.
     Offer:
       type: object
       additionalProperties: false
@@ -651,6 +697,8 @@ components:
           "$ref": "#/components/schemas/Timestamp"
         explanation:
           type: string
+        source_counteroffer:
+          $ref: "#/components/schemas/CounterofferSource"
         credit_terms:
           $ref: '#/components/schemas/CreditTerms'
     LegalForm:

@@ -86,12 +86,64 @@ class CompositionTests(unittest.TestCase):
     def result(self, text, ids=None):
         return {"status": "ANSWERED", "text": text, "facts": [1] if ids is None else ids}
 
+    def test_period_first_and_status_are_grounded_and_displayed_once(self):
+        item = request()
+        text = "За октябрь нужна выписка. Документ загружен, но пока не проверен."
+        provider = Mock(return_value=(self.result(text, [1, 2]), "qwen2.5:7b"))
+        reply = self.service(provider).Help(item, Context())
+        self.assertEqual([i.text for b in reply.blocks for i in b.items], [text])
+        self.assertEqual(list(reply.blocks[0].items[0].evidence_ids), ["ev-1"])
+        self.assertEqual([a.id for a in reply.actions], ["open-req"])
+        for changed in ("За ноябрь нужна выписка.", "За октябрь не нужна выписка.",
+                        "За октябрь нужна справка.", "Документ загружен и проверен."):
+            with self.subTest(changed=changed):
+                reply = self.service(Mock(return_value=(self.result(changed), "qwen2.5:7b"))).Help(item, Context())
+                self.assertEqual(reply.source, help_pb2.RESPONSE_SOURCE_TEMPLATE)
+
+    def test_uncovered_claims_and_financial_associations_survive_composition(self):
+        from help.composition import composed_blocks
+        facts = [
+            ("draft", "application", "Заявка сохранена как черновик. Для продолжения откройте анкету."),
+            ("offer", "one", "Условия первого предложения. Платёж — 500 ₽."),
+            ("other", "two", "Условия второго предложения. Платёж — 500 ₽."),
+        ]
+        statements = {}
+        canonical = help_pb2.Block(kind=help_pb2.BLOCK_KIND_DETAILS)
+        for key, target, fact in facts:
+            statements[key] = help_pb2.Statement(id=key, target_id=target, evidence_ids=[key])
+            statements[key].variants.add(id="concise", text=fact)
+            canonical.items.add(statement_id=key, text=fact, evidence_ids=[key])
+        summary = "Откройте анкету, чтобы продолжить."
+        blocks = composed_blocks(summary, [canonical], statements, set(statements))
+        self.assertEqual([i.text for b in blocks for i in b.items],
+                         [summary, "Заявка сохранена как черновик.", facts[1][2], facts[2][2]])
+        self.assertEqual(list(blocks[0].items[0].evidence_ids), ["draft"])
+
+    def test_compound_wording_and_financial_typography_preserve_claims(self):
+        from help.prompts import POLICY
+        from help.prose_validation import source_bound
+        item = request()
+        facts = item.context.statements
+        joined = "За октябрь требуется выписка, а документ загружен, но ещё не проверен."
+        self.assertTrue(source_bound(joined, facts, [], [], POLICY))
+        self.assertFalse(source_bound(joined.replace("не проверен", "проверен"), facts, [], [], POLICY))
+        for fact, value in zip(facts, ["Сумма предложения — 3 000 000,01 руб. на 2026-11-28.",
+                                       "Платёж — 100,00 руб."]):
+            for v in fact.variants:
+                v.text = value
+        proof = lambda text: source_bound(text, facts, [], [], POLICY)
+        self.assertTrue(proof("Сумма предложения — 3000000.01 ₽ на 28.11.2026."))
+        self.assertTrue(proof("Платёж — 100 рублей."))
+        for changed in ["Платёж — 3000000.01 ₽.", "Сумма предложения — 3000000.10 ₽ на 28.11.2026.",
+                        "Сумма предложения — 3000000.01 ₽ на 29.11.2026."]:
+            self.assertFalse(proof(changed))
+
     def test_client_receives_original_prose_and_canonical_warning(self):
         text = "Для продолжения рассмотрения нужна выписка за октябрь."
         provider = Mock(return_value=(self.result(text), "qwen2.5:7b"))
         reply = self.service(provider).Help(request(), Context())
         self.assertEqual(reply.source, help_pb2.RESPONSE_SOURCE_MODEL)
-        self.assertEqual(reply.prompt_version, "help-compose-v2")
+        self.assertEqual(reply.prompt_version, "help-compose-v3")
         self.assertEqual(reply.blocks[0].items[0].text, text)
         self.assertIn("Документ загружен, но ещё не проверен.", [i.text for b in reply.blocks for i in b.items])
         self.assertEqual([a.id for a in reply.actions], ["open-req"])
@@ -161,7 +213,7 @@ class CompositionTests(unittest.TestCase):
         item.context.audience = help_pb2.AUDIENCE_ANALYST
         provider = Mock(return_value=(self.result("Для продолжения рассмотрения нужна выписка за октябрь."), "qwen2.5:7b"))
         reply = HelpService(provider, CATALOG, clock=lambda: NOW, generation=True).Help(item, Context())
-        self.assertEqual(reply.prompt_version, "help-compose-v2")
+        self.assertEqual(reply.prompt_version, "help-compose-v3")
         self.assertEqual(reply.source, help_pb2.RESPONSE_SOURCE_MODEL)
         self.assertEqual(reply.blocks[0].items[0].text, "Для продолжения рассмотрения нужна выписка за октябрь.")
         self.assertIn("аналитику",provider.call_args.args[0])
@@ -453,7 +505,7 @@ class CompositionLengthTests(unittest.TestCase):
         provider=Mock(return_value=({"status":"ANSWERED","text":"Проверьте сведения в заявке перед продолжением.","facts":list(range(1,10))},"qwen2.5:7b"))
         reply=HelpService(provider,CATALOG,clock=lambda:NOW,generation=True).Help(item,Context())
         self.assertEqual(reply.source,help_pb2.RESPONSE_SOURCE_MODEL)
-        self.assertEqual(reply.prompt_version,"help-compose-v2")
+        self.assertEqual(reply.prompt_version,"help-compose-v3")
         self.assertEqual(reply.blocks[0].items[0].text,"Проверьте сведения в заявке перед продолжением.")
         self.assertLess(sum(len(i.text) for b in reply.blocks for i in b.items),1800)
 

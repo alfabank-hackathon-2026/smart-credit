@@ -1,3 +1,4 @@
+import { askAssistant } from "./support";
 import { expect, test } from "@playwright/test";
 
 for (const audience of ["client", "analyst"] as const) {
@@ -10,14 +11,16 @@ for (const audience of ["client", "analyst"] as const) {
         source: "RESPONSE_SOURCE_TEMPLATE", blocks: [
           { kind: "BLOCK_KIND_DETAILS", items: [{ statement_id: "next-step", text: "Ожидайте решения банка." }] },
           { kind: "BLOCK_KIND_LIMITATIONS", items: [{ statement_id: "document-warning", text: "Документ загружен, но ещё не проверен." }] },
-        ], evidence: [{ id: "ev1", label: "Следующий шаг", source_ref: "snapshot:r1" }],
+        ], evidence: [{ id: "ev1", label: "Следующий шаг", source_ref: "snapshot:r1" },
+          { id: "rule:APP.DRAFT.SUBMISSION@1", label: "База знаний · Черновик · v1", source_ref: "rule:APP.DRAFT.SUBMISSION@1" }],
       };
       await route.fulfill({ json: body });
     });
     await page.goto(`/e2e/fixtures/help-panel.html?audience=${audience}`);
-    await page.getByRole("button", { name: "Что делать дальше", exact: true }).click();
+    await askAssistant(page, "Что делать дальше?");
     await expect(page.getByText("Ожидайте решения банка.", { exact: true })).toBeVisible();
     await expect(page.getByText("Документ загружен, но ещё не проверен.", { exact: true })).toBeVisible();
+    await expect(page.getByText(/База знаний/)).toHaveCount(0);
     if (audience === "client") {
       await expect(page.getByText("На чём основан ответ", { exact: true })).toHaveCount(0);
       await expect(page.getByText("Ответ по шаблону банка", { exact: true })).toHaveCount(0);
@@ -89,7 +92,7 @@ test("assistant opens the exact application form before the company profile fall
   actions:[{id:"open-application",kind:"ACTION_KIND_OPEN_PROFILE",target_id:"application",label:"Открыть анкету заявки"}]
  }}));
  await page.goto("/e2e/fixtures/help-panel.html?view=navigation");
- await page.getByRole("button",{name:"Что делать дальше",exact:true}).click();
+ await askAssistant(page, "Что делать дальше?");
  await page.getByRole("button",{name:"Открыть анкету заявки",exact:true}).click();
  await expect(page.locator("#help-target-application")).toBeFocused();
  await expect(page.getByText("Профиль компании не открывался",{exact:true})).toBeVisible();
@@ -109,11 +112,34 @@ test("a delayed picker from the previous application is discarded", async ({ pag
   });
   await page.goto("/e2e/fixtures/help-panel.html?view=switch");
   const started = page.waitForRequest(req => req.url().includes(first) && req.url().includes("/help?"));
-  await page.getByRole("button", { name:"Разобрать требование" }).click();
+  await askAssistant(page, "Объясните требование банка");
   await started;
   await page.getByRole("button", { name:"Другая заявка" }).click();
   release();
-  await page.getByRole("button", { name:"Разобрать требование" }).click();
+  await askAssistant(page, "Объясните требование банка");
   await expect(page.getByText("Текущее требование")).toBeVisible();
   await expect(page.getByText("Прежнее требование")).toHaveCount(0);
+});
+
+test("a description without amounts cannot silently reuse the last confirmed purchase", async ({ page }) => {
+  await page.route("**/assessment-input", route => route.fulfill({ json: { version: 42, assessment_input: {
+    schema_version: 1, preferences: { purchase_need: { confirmed: true, mode: "STAGED", total_kopecks: 500000000, required_now_kopecks: 280000000, own_funds_kopecks: 0 } },
+  } } }));
+  const requests: unknown[] = [];
+  await page.route("**/credit-guidance", route => {
+    requests.push(route.request().postDataJSON());
+    return route.fulfill({ json: { source: "rules", suggestion: {} } });
+  });
+  await page.goto("/e2e/fixtures/help-panel.html?view=purchase");
+  await page.getByText("Хватит ли кредита на закупку?").click();
+  const calculate = page.getByRole("button", { name: "Проверить покрытие расходов" });
+  await expect(calculate).toBeEnabled();
+  await page.getByLabel("Опишите закупку").fill("Станок сейчас, линия позже");
+  await page.getByRole("button", { name: "Заполнить суммы из описания" }).click();
+  await expect(page.getByRole("status")).toContainText("не нашлись суммы");
+  await expect(calculate).toBeDisabled();
+  await expect(page.getByLabel("Вся закупка", { exact: true })).toHaveValue("");
+  await expect(page.getByLabel("Расходы, которые нужны сейчас")).toHaveValue("");
+  expect(requests).toHaveLength(1);
+  expect(requests[0]).not.toHaveProperty("budget");
 });

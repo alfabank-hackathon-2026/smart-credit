@@ -40,7 +40,7 @@ export function CreditRequestEditor({ product, request, documents, applicationId
   onChange: (request: Request, valid: boolean) => void;
 } & UploadProps) {
   const [editor, setEditor] = useState<Editor>(() => ({
-    mode: request?.financing_mode ?? "SINGLE",
+    mode: request?.financing_mode ?? product?.financing_modes?.[0] ?? "SINGLE",
     rows: (request?.securities ?? []).map((item, key) => ({ key, item })),
   }));
   const latest = useRef(editor);
@@ -58,10 +58,11 @@ export function CreditRequestEditor({ product, request, documents, applicationId
       update({ ...current, rows: current.rows.map(row => row.key === key ? change(row) : row) });
     }
   }
-  const modes = product?.financing_modes ?? ["SINGLE"];
+  const modes = product?.financing_modes?.length ? product.financing_modes : ["SINGLE" as const];
+  const activeMode = modes.includes(editor.mode) ? editor.mode : modes[0];
   const kinds = product?.security_kinds ?? [];
   return <fieldset className="draft-step" id="credit-security" data-help-fields><legend>Режим финансирования и обеспечение</legend>
-    <Field label="Режим" htmlFor="financing-mode"><Select id="financing-mode" value={editor.mode} onChange={(e) => update({ ...editor, mode: e.target.value as Request["financing_mode"] })}>
+    <Field label="Режим" htmlFor="financing-mode"><Select id="financing-mode" value={activeMode} onChange={(e) => update({ ...editor, mode: e.target.value as Request["financing_mode"] })}>
       {modes.map((mode) => <option key={mode} value={mode}>{mode === "SINGLE" ? "Разовый кредит" : "Невозобновляемая кредитная линия"}</option>)}
     </Select></Field>
     {editor.mode === "NON_REVOLVING_LINE" && <p>Банк утверждает окончательный лимит и срок выборки в предложении. Погашение не восстанавливает лимит.</p>}

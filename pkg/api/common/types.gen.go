@@ -11,26 +11,29 @@ import (
 
 // Defines values for BankStatus.
 const (
-	BankStatusCANCELLED     BankStatus = "CANCELLED"
-	BankStatusCOUNTEROFFER  BankStatus = "COUNTER_OFFER"
-	BankStatusDECISION      BankStatus = "DECISION"
-	BankStatusDISBURSED     BankStatus = "DISBURSED"
-	BankStatusENRICHMENT    BankStatus = "ENRICHMENT"
-	BankStatusEXPIRED       BankStatus = "EXPIRED"
-	BankStatusMANUALREVIEW  BankStatus = "MANUAL_REVIEW"
-	BankStatusNEEDSINFO     BankStatus = "NEEDS_INFO"
-	BankStatusOFFER         BankStatus = "OFFER"
-	BankStatusOFFERACCEPTED BankStatus = "OFFER_ACCEPTED"
-	BankStatusREJECTED      BankStatus = "REJECTED"
-	BankStatusSCORING       BankStatus = "SCORING"
-	BankStatusSIGNING       BankStatus = "SIGNING"
-	BankStatusSUBMITTED     BankStatus = "SUBMITTED"
-	BankStatusVALIDATION    BankStatus = "VALIDATION"
+	BankStatusAGENTNEGOTIATION BankStatus = "AGENT_NEGOTIATION"
+	BankStatusCANCELLED        BankStatus = "CANCELLED"
+	BankStatusCOUNTEROFFER     BankStatus = "COUNTER_OFFER"
+	BankStatusDECISION         BankStatus = "DECISION"
+	BankStatusDISBURSED        BankStatus = "DISBURSED"
+	BankStatusENRICHMENT       BankStatus = "ENRICHMENT"
+	BankStatusEXPIRED          BankStatus = "EXPIRED"
+	BankStatusMANUALREVIEW     BankStatus = "MANUAL_REVIEW"
+	BankStatusNEEDSINFO        BankStatus = "NEEDS_INFO"
+	BankStatusOFFER            BankStatus = "OFFER"
+	BankStatusOFFERACCEPTED    BankStatus = "OFFER_ACCEPTED"
+	BankStatusREJECTED         BankStatus = "REJECTED"
+	BankStatusSCORING          BankStatus = "SCORING"
+	BankStatusSIGNING          BankStatus = "SIGNING"
+	BankStatusSUBMITTED        BankStatus = "SUBMITTED"
+	BankStatusVALIDATION       BankStatus = "VALIDATION"
 )
 
 // Valid indicates whether the value is a known member of the BankStatus enum.
 func (e BankStatus) Valid() bool {
 	switch e {
+	case BankStatusAGENTNEGOTIATION:
+		return true
 	case BankStatusCANCELLED:
 		return true
 	case BankStatusCOUNTEROFFER:
@@ -134,15 +137,16 @@ func (e ClientApplicationPendingAction) Valid() bool {
 
 // Defines values for ClientStatus.
 const (
-	ClientStatusCLOSED         ClientStatus = "CLOSED"
-	ClientStatusDISBURSED      ClientStatus = "DISBURSED"
-	ClientStatusDRAFT          ClientStatus = "DRAFT"
-	ClientStatusFORMALIZING    ClientStatus = "FORMALIZING"
-	ClientStatusNEEDSINFO      ClientStatus = "NEEDS_INFO"
-	ClientStatusOFFERAVAILABLE ClientStatus = "OFFER_AVAILABLE"
-	ClientStatusREJECTED       ClientStatus = "REJECTED"
-	ClientStatusSUBMITTED      ClientStatus = "SUBMITTED"
-	ClientStatusUNDERREVIEW    ClientStatus = "UNDER_REVIEW"
+	ClientStatusCLOSED           ClientStatus = "CLOSED"
+	ClientStatusDISBURSED        ClientStatus = "DISBURSED"
+	ClientStatusDRAFT            ClientStatus = "DRAFT"
+	ClientStatusFORMALIZING      ClientStatus = "FORMALIZING"
+	ClientStatusNEEDSINFO        ClientStatus = "NEEDS_INFO"
+	ClientStatusOFFERAVAILABLE   ClientStatus = "OFFER_AVAILABLE"
+	ClientStatusREJECTED         ClientStatus = "REJECTED"
+	ClientStatusSUBMITTED        ClientStatus = "SUBMITTED"
+	ClientStatusTERMSNEGOTIATION ClientStatus = "TERMS_NEGOTIATION"
+	ClientStatusUNDERREVIEW      ClientStatus = "UNDER_REVIEW"
 )
 
 // Valid indicates whether the value is a known member of the ClientStatus enum.
@@ -163,6 +167,8 @@ func (e ClientStatus) Valid() bool {
 	case ClientStatusREJECTED:
 		return true
 	case ClientStatusSUBMITTED:
+		return true
+	case ClientStatusTERMSNEGOTIATION:
 		return true
 	case ClientStatusUNDERREVIEW:
 		return true
@@ -288,6 +294,24 @@ func (e DocumentAnalysisCheckStatus) Valid() bool {
 	case Passed:
 		return true
 	case Unknown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DocumentPaymentRowDirection.
+const (
+	Credit DocumentPaymentRowDirection = "credit"
+	Debit  DocumentPaymentRowDirection = "debit"
+)
+
+// Valid indicates whether the value is a known member of the DocumentPaymentRowDirection enum.
+func (e DocumentPaymentRowDirection) Valid() bool {
+	switch e {
+	case Credit:
+		return true
+	case Debit:
 		return true
 	default:
 		return false
@@ -1027,6 +1051,13 @@ type CompanyProfileFinancialBasis string
 // CompanyProfileProfileSchemaVersion defines model for CompanyProfile.ProfileSchemaVersion.
 type CompanyProfileProfileSchemaVersion int
 
+// CounterofferSource Bank-issued final offer provenance. Agent approval is not borrower acceptance.
+type CounterofferSource struct {
+	DecisionId      Id    `json:"decision_id"`
+	NegotiationId   Id    `json:"negotiation_id"`
+	ProposalVersion int64 `json:"proposal_version"`
+}
+
 // CreditPayment defines model for CreditPayment.
 type CreditPayment struct {
 	BalanceKopecks   int64              `json:"balance_kopecks"`
@@ -1076,16 +1107,23 @@ type DatePeriod struct {
 
 // DocumentAnalysis defines model for DocumentAnalysis.
 type DocumentAnalysis struct {
-	Checks         []DocumentAnalysisCheck `json:"checks"`
-	CompletedAt    *time.Time              `json:"completed_at,omitempty"`
-	DocumentId     Id                      `json:"document_id"`
-	ErrorCode      *string                 `json:"error_code,omitempty"`
-	Fields         []DocumentAnalysisField `json:"fields"`
-	Format         *string                 `json:"format,omitempty"`
-	ProfileVersion string                  `json:"profile_version"`
-	Revision       int64                   `json:"revision"`
-	Sha256         string                  `json:"sha256"`
-	State          DocumentAnalysisState   `json:"state"`
+	Checks      []DocumentAnalysisCheck `json:"checks"`
+	CompletedAt *time.Time              `json:"completed_at,omitempty"`
+	DocumentId  Id                      `json:"document_id"`
+	ErrorCode   *string                 `json:"error_code,omitempty"`
+
+	// ExtractedText Extracted plain text with source line breaks.
+	ExtractedText   *string                  `json:"extracted_text,omitempty"`
+	Fields          []DocumentAnalysisField  `json:"fields"`
+	Format          *string                  `json:"format,omitempty"`
+	PaymentEvidence *DocumentPaymentEvidence `json:"payment_evidence,omitempty"`
+	ProfileVersion  string                   `json:"profile_version"`
+
+	// ReplyToDocumentIds Previously supplied documents that this original was sent to replace in a client response.
+	ReplyToDocumentIds *[]openapi_types.UUID `json:"reply_to_document_ids,omitempty"`
+	Revision           int64                 `json:"revision"`
+	Sha256             string                `json:"sha256"`
+	State              DocumentAnalysisState `json:"state"`
 }
 
 // DocumentAnalysisState defines model for DocumentAnalysis.State.
@@ -1128,6 +1166,36 @@ type DocumentMetadata struct {
 	// UploadedAt RFC 3339, UTC.
 	UploadedAt Timestamp `json:"uploaded_at"`
 }
+
+// DocumentPaymentEvidence defines model for DocumentPaymentEvidence.
+type DocumentPaymentEvidence struct {
+	// Complete Whether the response includes all payment rows.
+	Complete bool                 `json:"complete"`
+	Count    int                  `json:"count"`
+	Digest   string               `json:"digest"`
+	Rows     []DocumentPaymentRow `json:"rows"`
+}
+
+// DocumentPaymentRow defines model for DocumentPaymentRow.
+type DocumentPaymentRow struct {
+	AccountSuffix string `json:"account_suffix"`
+
+	// Amount Exact ruble amount with two decimal places.
+	Amount       string `json:"amount"`
+	Counterparty string `json:"counterparty"`
+
+	// Date Booking date in YYYY-MM-DD format.
+	Date        string                      `json:"date"`
+	Direction   DocumentPaymentRowDirection `json:"direction"`
+	EndLine     int                         `json:"end_line"`
+	Fingerprint string                      `json:"fingerprint"`
+	Line        int                         `json:"line"`
+	Number      string                      `json:"number"`
+	Purpose     string                      `json:"purpose"`
+}
+
+// DocumentPaymentRowDirection defines model for DocumentPaymentRow.Direction.
+type DocumentPaymentRowDirection string
 
 // DocumentType defines model for DocumentType.
 type DocumentType string
@@ -1245,7 +1313,10 @@ type Offer struct {
 	ProductName    string `json:"product_name"`
 	ProductVersion int64  `json:"product_version"`
 	RateBps        int    `json:"rate_bps"`
-	TermMonths     int    `json:"term_months"`
+
+	// SourceCounteroffer Bank-issued final offer provenance. Agent approval is not borrower acceptance.
+	SourceCounteroffer *CounterofferSource `json:"source_counteroffer,omitempty"`
+	TermMonths         int                 `json:"term_months"`
 }
 
 // OfferKind defines model for Offer.Kind.

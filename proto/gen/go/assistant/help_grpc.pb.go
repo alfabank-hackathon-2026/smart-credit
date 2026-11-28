@@ -19,8 +19,9 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	AssistantHelpService_Help_FullMethodName  = "/smartcredit.assistant.v2.AssistantHelpService/Help"
-	AssistantHelpService_Guide_FullMethodName = "/smartcredit.assistant.v2.AssistantHelpService/Guide"
+	AssistantHelpService_Help_FullMethodName          = "/smartcredit.assistant.v2.AssistantHelpService/Help"
+	AssistantHelpService_Guide_FullMethodName         = "/smartcredit.assistant.v2.AssistantHelpService/Guide"
+	AssistantHelpService_ParseQuestion_FullMethodName = "/smartcredit.assistant.v2.AssistantHelpService/ParseQuestion"
 )
 
 // AssistantHelpServiceClient is the client API for AssistantHelpService service.
@@ -29,6 +30,7 @@ const (
 type AssistantHelpServiceClient interface {
 	Help(ctx context.Context, in *HelpRequest, opts ...grpc.CallOption) (*HelpResponse, error)
 	Guide(ctx context.Context, in *GuideRequest, opts ...grpc.CallOption) (*GuideResponse, error)
+	ParseQuestion(ctx context.Context, in *ParseQuestionRequest, opts ...grpc.CallOption) (*ParseQuestionResponse, error)
 }
 
 type assistantHelpServiceClient struct {
@@ -59,12 +61,23 @@ func (c *assistantHelpServiceClient) Guide(ctx context.Context, in *GuideRequest
 	return out, nil
 }
 
+func (c *assistantHelpServiceClient) ParseQuestion(ctx context.Context, in *ParseQuestionRequest, opts ...grpc.CallOption) (*ParseQuestionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ParseQuestionResponse)
+	err := c.cc.Invoke(ctx, AssistantHelpService_ParseQuestion_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AssistantHelpServiceServer is the server API for AssistantHelpService service.
 // All implementations must embed UnimplementedAssistantHelpServiceServer
 // for forward compatibility.
 type AssistantHelpServiceServer interface {
 	Help(context.Context, *HelpRequest) (*HelpResponse, error)
 	Guide(context.Context, *GuideRequest) (*GuideResponse, error)
+	ParseQuestion(context.Context, *ParseQuestionRequest) (*ParseQuestionResponse, error)
 	mustEmbedUnimplementedAssistantHelpServiceServer()
 }
 
@@ -80,6 +93,9 @@ func (UnimplementedAssistantHelpServiceServer) Help(context.Context, *HelpReques
 }
 func (UnimplementedAssistantHelpServiceServer) Guide(context.Context, *GuideRequest) (*GuideResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Guide not implemented")
+}
+func (UnimplementedAssistantHelpServiceServer) ParseQuestion(context.Context, *ParseQuestionRequest) (*ParseQuestionResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ParseQuestion not implemented")
 }
 func (UnimplementedAssistantHelpServiceServer) mustEmbedUnimplementedAssistantHelpServiceServer() {}
 func (UnimplementedAssistantHelpServiceServer) testEmbeddedByValue()                              {}
@@ -138,6 +154,24 @@ func _AssistantHelpService_Guide_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AssistantHelpService_ParseQuestion_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ParseQuestionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AssistantHelpServiceServer).ParseQuestion(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AssistantHelpService_ParseQuestion_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AssistantHelpServiceServer).ParseQuestion(ctx, req.(*ParseQuestionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AssistantHelpService_ServiceDesc is the grpc.ServiceDesc for AssistantHelpService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -152,6 +186,10 @@ var AssistantHelpService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Guide",
 			Handler:    _AssistantHelpService_Guide_Handler,
+		},
+		{
+			MethodName: "ParseQuestion",
+			Handler:    _AssistantHelpService_ParseQuestion_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

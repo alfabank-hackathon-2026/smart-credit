@@ -97,7 +97,11 @@ func (r *Repository) GetHelp(ctx context.Context, org, id uuid.UUID, needRequire
 		return app, err
 	}
 	if app.Status == statusDraft {
-		app.RequirementsPlan, err = buildPlan(app.Company, snapshot, app.Form, app.Documents, app.RequirementsReferenceDate)
+		planForm := app.Form
+		if planForm == nil {
+			planForm = draftPlanForm(amount, term, purpose, app.PurposeDescription, nil)
+		}
+		app.RequirementsPlan, err = buildPlan(app.Company, snapshot, planForm, app.Documents, app.RequirementsReferenceDate)
 	}
 	return app, err
 }

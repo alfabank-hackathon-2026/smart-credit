@@ -38,8 +38,23 @@ func New(db *pgxpool.Pool, target string, loaders ...applicationLoader) *Handler
 	return h
 }
 
+// Cabinet serves only published client-facing guidance. The router authenticates
+// the precise client or agent role before invoking this handler.
+func (h *Handler) Cabinet(w http.ResponseWriter, r *http.Request) {
+	telemetry.SetRoute(r.Context(), r.URL.Path)
+	role := "CLIENT"
+	if r.URL.Path == "/agent/help" {
+		role = "AGENT"
+	}
+	assistanthelp.ServeCabinet(w, r, h.assistant, role)
+}
+
 func (h *Handler) Wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/client/help" {
+			h.Cabinet(w, r)
+			return
+		}
 		parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 		if len(parts) != 4 || parts[0] != "client" || parts[1] != "applications" || (parts[3] != "assessment-input" && parts[3] != "assessment" && parts[3] != "help" && parts[3] != "credit-guidance") {
 			next.ServeHTTP(w, r)

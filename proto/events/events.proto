@@ -67,6 +67,9 @@ message ContractSigned {
 }
 message ApplicationCancelled { string reason = 1; }
 
+// For agency-originated intermediate counteroffers publish TERMS_NEGOTIATION
+// with stage_label="Условия согласовываются", no active_offer and no private reason.
+// Only a final bank OFFER carries source_counteroffer and becomes OFFER_AVAILABLE.
 message ApplicationPublicStatePublished {
   ClientStatus status = 1;
   string stage_label = 2;
@@ -90,6 +93,8 @@ enum ClientStatus {
   CLIENT_STATUS_DISBURSED = 6;
   CLIENT_STATUS_REJECTED = 7;
   CLIENT_STATUS_CLOSED = 8;
+  // Neutral waiting state. No active_offer and no borrower acceptance/sign action.
+  CLIENT_STATUS_TERMS_NEGOTIATION = 9;
 }
 
 message ProductCatalogPublished {

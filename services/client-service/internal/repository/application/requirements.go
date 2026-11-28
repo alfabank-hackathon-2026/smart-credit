@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
@@ -27,6 +28,26 @@ func coverageProto(from, to *time.Time) *commonpb.DatePeriod {
 		return nil
 	}
 	return &commonpb.DatePeriod{From: referenceDateString(from), To: referenceDateString(to)}
+}
+
+func draftPlanForm(amount *int64, termMonths *int, purpose *string, purposeDescription string, creditRequest *common.CreditRequest) *model.ApplicationForm {
+	if amount == nil && termMonths == nil && purpose == nil && purposeDescription == "" && creditRequest == nil {
+		return nil
+	}
+	form := &model.ApplicationForm{
+		PurposeDescription: purposeDescription,
+		CreditRequest:      creditRequest,
+	}
+	if amount != nil {
+		form.AmountKopecks = *amount
+	}
+	if termMonths != nil {
+		form.TermMonths = *termMonths
+	}
+	if purpose != nil {
+		form.Purpose = *purpose
+	}
+	return form
 }
 
 func buildPlan(c model.Company, p productSnapshotJSON, f *model.ApplicationForm, docs []model.ApplicationDocument, ref *time.Time) (*commonpb.RequirementsPlan, error) {

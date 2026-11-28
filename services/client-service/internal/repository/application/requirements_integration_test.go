@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -521,5 +523,136 @@ func assertV2ProjectionOrder(t *testing.T, f applicationFixture, appID uuid.UUID
 	}
 	if got.RequirementsPlan != nil || got.InfoRequest != nil {
 		t.Fatal("stale plan/request survived full state")
+	}
+}
+
+func TestDocumentReplyEvidenceAfterReopenIntegration(t *testing.T) {
+	for _, ambiguous := range []bool{false, true} {
+		t.Run(map[bool]string{false: "single", true: "selected from multiple"}[ambiguous], func(t *testing.T) {
+			f := newV2Fixture(t)
+			ctx := t.Context()
+			app := f.completeV2(t)
+			var req *commonpb.Requirement
+			for _, item := range app.RequirementsPlan.Items {
+				if item.Kind == commonpb.RequirementKind_REQUIREMENT_KIND_DOCUMENT && item.Period != nil {
+					req = item
+					break
+				}
+			}
+			if req == nil {
+				t.Fatal("missing document requirement")
+			}
+			old := f.uploadV2(t, req)
+			if _, err := f.repo.Submit(ctx, model.SubmitApplicationParams{OrgID: f.params.OrgID, UserID: f.params.UserID, ApplicationID: app.ID, IdempotencyID: uuid.New()}); err != nil {
+				t.Fatal(err)
+			}
+			req.Status = commonpb.RequirementStatus_REQUIREMENT_STATUS_PROVIDED
+			req.DocumentIds = []string{old.ID.String()}
+			request, _ := f.requestV2(t, 1, app.RequirementsPlan, []*commonpb.Requirement{req})
+			upload := func(content string) uuid.UUID {
+				t.Helper()
+				doc, err := f.repo.AddDocument(ctx, model.AddApplicationDocumentParams{
+					OrgID: f.params.OrgID, UserID: f.params.UserID, ApplicationID: app.ID,
+					IdempotencyKey: uuid.New(), DocumentType: old.DocumentType, FileName: "reply.txt", Content: []byte(content),
+					RequirementID: old.RequirementID, CoverageFrom: old.CoverageFrom, CoverageTo: old.CoverageTo,
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return doc.ID
+			}
+			reply := upload("clarified payment")
+			unselected := old.ID
+			if ambiguous {
+				unselected = upload("another revision")
+			}
+			read := func(org, doc uuid.UUID, expected ...uuid.UUID) {
+				t.Helper()
+				r, err := New(Adapt(f.db)).WithDocumentAnalysis("on").GetDocumentAnalysis(ctx, model.GetDocumentContentParams{ApplicationID: app.ID, OrgID: org, DocumentID: doc})
+				if err != nil || !slices.Equal(r.ReplyToDocumentIDs, expected) {
+					t.Fatalf("reply links=%v want %v err=%v", r.ReplyToDocumentIDs, expected, err)
+				}
+			}
+			read(f.params.OrgID, reply)
+			params := f.infoParams(request)
+			params.DocumentIDs = []uuid.UUID{reply}
+			for range 2 {
+				if _, err := f.repo.ProvideInfo(ctx, params); err != nil {
+					t.Fatal(err)
+				}
+			}
+			read(f.params.OrgID, reply, old.ID)
+			read(f.params.OrgID, unselected)
+			if _, err := f.db.Exec(ctx, `UPDATE info_requests SET is_active=false,responded_at=now() WHERE id=$1`, params.RequestID); err != nil {
+				t.Fatal(err)
+			}
+			read(uuid.Nil, reply, old.ID)
+			// Reapply migration 26 to an existing database: historical events contain the whole dossier.
+			migration, err := os.ReadFile("../../../migrations/00026_document_reply_evidence.sql")
+			if err != nil {
+				t.Fatal(err)
+			}
+			up, down, _ := strings.Cut(string(migration), "-- +goose Down")
+			if _, err := f.db.Exec(ctx, down); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.db.Exec(ctx, up); err != nil {
+				t.Fatal(err)
+			}
+			if ambiguous {
+				read(uuid.Nil, reply)
+			} else {
+				read(uuid.Nil, reply, old.ID)
+			}
+			read(uuid.Nil, unselected)
+		})
+	}
+}
+
+func TestCashFlowPartialUploadsCompleteDeclaredPeriod(t *testing.T) {
+	f := newV2Fixture(t)
+	app := f.completeV2(t)
+	var cash *commonpb.Requirement
+	for _, item := range app.RequirementsPlan.Items {
+		if item.Code == "CASH_FLOW" {
+			cash = item
+			break
+		}
+	}
+	if cash == nil {
+		t.Fatal("cash-flow requirement missing from fixture")
+	}
+	from, err := time.Parse(time.DateOnly, cash.Period.From)
+	if err != nil {
+		t.Fatal(err)
+	}
+	to, err := time.Parse(time.DateOnly, cash.Period.To)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstEnd := from.AddDate(0, 1, -1)
+	restStart := firstEnd.AddDate(0, 0, 1)
+	for _, part := range []struct {
+		name       string
+		start, end time.Time
+		want       commonpb.RequirementStatus
+	}{
+		{"first.txt", from, firstEnd, commonpb.RequirementStatus_REQUIREMENT_STATUS_MISSING},
+		{"rest.txt", restStart, to, commonpb.RequirementStatus_REQUIREMENT_STATUS_PROVIDED},
+	} {
+		_, err := f.repo.AddDocument(t.Context(), model.AddApplicationDocumentParams{OrgID: f.params.OrgID, UserID: f.params.UserID,
+			ApplicationID: app.ID, IdempotencyKey: uuid.New(), DocumentType: "BANK_STATEMENT", FileName: part.name, Content: []byte(part.name),
+			RequirementID: profile.Ptr(cash.Id), CoverageFrom: &part.start, CoverageTo: &part.end})
+		if err != nil {
+			t.Fatal(err)
+		}
+		updated, err := f.repo.Get(t.Context(), f.params.OrgID, app.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		idx := slices.IndexFunc(updated.RequirementsPlan.Items, func(item *commonpb.Requirement) bool { return item.Id == cash.Id })
+		if idx < 0 || updated.RequirementsPlan.Items[idx].Status != part.want {
+			t.Fatalf("unexpected requirement status after %s", part.name)
+		}
 	}
 }

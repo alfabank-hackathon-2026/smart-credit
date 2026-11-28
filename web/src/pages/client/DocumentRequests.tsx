@@ -1,3 +1,4 @@
+import { uploadPeriodFits } from "../../lib/applicationValidation";
 import { useState } from "react";
 import type { components } from "../../api/generated/assistance-workflow";
 import { workflowApi } from "../../api/http";
@@ -56,26 +57,35 @@ function RequestItem({ request, item, id, agent, busy, mutate, reload }: { reque
   const [selected, setSelected] = useState<{ file: File; key: string }>();
   const [reason, setReason] = useState("");
   const current = item.documents.at(-1);
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const periodValid = !item.coverage_period || uploadPeriodFits(item.coverage_period, from, to, false);
   return <div className="panel"><h3>{documentLabel[item.document_type]}</h3><p>{item.description}</p>
     {item.coverage_period && <p>Период: {item.coverage_period.from} — {item.coverage_period.to}</p>}
     <p role="status">{stateLabel[item.status]}</p>{item.reason && <p>Причина возврата: {item.reason}</p>}
     {current && <p>Текущий файл: {current.file_name}. Версий: {item.documents.length}</p>}
     {!agent && ["REQUESTED", "REJECTED", "EXPIRED"].includes(item.status) && <form onSubmit={event => {
-      event.preventDefault(); if (!selected) return;
+      event.preventDefault(); if (!selected || !periodValid) return;
       void upload.run(async () => {
         const issue = await requestedPDFError(selected.file);
         if (issue) throw new Error(issue);
         const form = new FormData(); form.append("file", selected.file); form.append("document_type", item.document_type);
         if (item.requirement_id) form.append("requirement_id", item.requirement_id);
-        if (item.coverage_period) { form.append("coverage_from", item.coverage_period.from); form.append("coverage_to", item.coverage_period.to); }
-        await intents(`${selected.key}:${request.version}`).send(key => call(workflowApi.POST("/client/assistances/{assistance_id}/workspace/document-requests/{request_id}/items/{item_id}/documents", {
+        if (item.coverage_period) { form.append("coverage_from", from); form.append("coverage_to", to); }
+        await intents(`${selected.key}:${request.version}:${from}:${to}`).send(key => call(workflowApi.POST("/client/assistances/{assistance_id}/workspace/document-requests/{request_id}/items/{item_id}/documents", {
           params: { path: { assistance_id: id, request_id: request.id, item_id: item.id }, header: { "Idempotency-Key": key, "If-Match": etag(request.version) } },
           body: { document_type: item.document_type, file: selected.file as unknown as string }, bodySerializer: () => form,
         })));
         setSelected(undefined);
+        setFrom("");
+        setTo("");
       }).finally(() => { void reload(); });
     }}><Field label="PDF для требования" htmlFor={`requested-file-${item.id}`} hint="До 5 МиБ. Неподтверждённый файл хранится 24 часа."><FilePicker id={`requested-file-${item.id}`} disabled={busy || upload.busy} accept=".pdf,application/pdf" fileName={selected?.file.name} onChange={event => { const file = event.target.files?.[0]; setSelected(file ? { file, key: uuid() } : undefined); }} /></Field>
-      <button className="btn btn-secondary" disabled={!selected || busy || upload.busy}>Загрузить PDF</button><ErrorNote error={upload.error} />
+      {item.coverage_period && <fieldset disabled={busy || upload.busy}><legend>Период в файле</legend>
+        <label>С <input type="date" value={from} onChange={event => setFrom(event.target.value)} /></label>
+        <label>По <input type="date" min={from || undefined} value={to} onChange={event => setTo(event.target.value)} /></label>
+      </fieldset>}
+      <button className="btn btn-secondary" disabled={!selected || !periodValid || busy || upload.busy}>Загрузить PDF</button><ErrorNote error={upload.error} />
     </form>}
     {agent && current && item.status === "UPLOADED" && <div>
       <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void mutate("document-review", request.version, { request_id: request.id, item_id: item.id, document_id: current.id, decision: "ACCEPTED" })}>Принять документ</button>

@@ -333,3 +333,34 @@ GET/POST `/backoffice/applications/{application_id}/help` используют �
 Help ограничен 70 секундами по умолчанию; `BANK_ASSISTANT_TIMEOUT` для legacy RPC
 имеет кодовый default 5s, а поставляемый пример окружения задаёт 70s. Таймаут
 должен быть меньше `BANK_HTTP_WRITE_TIMEOUT` (в примере 90s); nginx ждёт 95s.
+
+## Counteroffer review — stage 2
+
+`COUNTEROFFER_REVIEW_ENABLED=false` by default. With the flag enabled, an analyst's
+COUNTER for persisted AGENT attribution starts AGENT_NEGOTIATION and safe bank
+snapshots on `partner.counteroffer.bank`. The bank consumes route projections on
+`partner.counteroffer.client` and authorized commands on
+`partner.counteroffer.decisions`; client-service remains the access authority.
+The HTTP operations declared in the separate generated counteroffer package are
+registered. Replacement requires the bank assignee and review ETag; case version,
+proposal version and transport sequences are separate. An expired/stale version
+requires new bank-approved terms; an assigned analyst can run the existing recheck.
+
+Apply migrations 19 and 20 first. Keep the flag disabled until Agent-service,
+Client-service, colleague's screens, and controlled data migration are ready.
+The bank always rejects acceptance/decline of AVAILABLE AGENT COUNTER offers,
+including legacy ones. Existing accepted/signed legacy offers retain their old
+signing path. Consequently this deployment is **not behavior-neutral** for active
+legacy counters: coordinate client protection/draining before exposing that flow.
+A flag-off bank deployment does not establish readiness of the end-to-end feature.
+
+`counteroffer.BackfillOne` is a prepared, explicit single-application operation,
+not a startup task or migration hook. It requires a caller-owned SQL transaction,
+a locked case version, client-protection and command-drained readiness assertions.
+The operator must fence client writes until commit and resolve ACCEPT_PENDING /
+SIGN_PENDING first. No endpoint or background worker invokes it. Only unaccepted
+AGENT COUNTER sources are eligible; contracts and accepted/signed offers are
+rejected. Expired sources become EXPIRED review revisions without closing the
+application. Sources without a saved schedule/assessment need fresh bank review.
+Repeated transfer of an already reviewed application has no effect. No bulk
+transfer has been run in stage 2.

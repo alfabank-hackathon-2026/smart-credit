@@ -12,7 +12,8 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/domainerror"
 )
 
-const maxAnalysisBytes = 512 * 1024
+// Extracted text can contain up to 100,000 JSON-escaped characters.
+const maxAnalysisBytes = 1024 * 1024
 
 func (h *Handler) HandleAnalysis(ctx context.Context, req generated.GetCaseDocumentAnalysisRequestObject) (generated.GetCaseDocumentAnalysisResponseObject, error) {
 	document, token, err := h.authorizedDocument(ctx, req.ApplicationId, req.DocumentId)

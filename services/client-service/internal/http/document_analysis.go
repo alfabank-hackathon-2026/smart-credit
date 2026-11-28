@@ -106,6 +106,9 @@ func (s *server) readAnalysis(ctx context.Context, params model.GetDocumentConte
 		return analysisReply{}, &analysisProblem{domainerror.Map(ctx, errors.New("unknown analysis state"))}
 	}
 	a.DocumentId = result.DocumentID
+	if len(result.ReplyToDocumentIDs) > 0 {
+		a.ReplyToDocumentIds = &result.ReplyToDocumentIDs
+	}
 	a.Sha256 = result.SHA256
 	a.ProfileVersion = result.ProfileVersion
 	a.Revision = result.Revision

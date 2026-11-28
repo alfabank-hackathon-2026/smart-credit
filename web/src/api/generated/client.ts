@@ -434,6 +434,7 @@ export interface components {
             fields?: components["schemas"]["LoanFieldsPatch"];
             document_ids?: components["schemas"]["Id"][];
         };
+        /** @description Only a current final offer may be accepted or declined for an agency-originated application. Intermediate counteroffers are rejected server-side even before waiting-state projection arrives. Direct COUNTER_OFFER behaviour is unchanged. */
         OfferActionRequest: {
             offer_id: components["schemas"]["Id"];
         };
@@ -471,6 +472,28 @@ export interface components {
             message: string;
             source?: string;
         };
+        DocumentPaymentRow: {
+            fingerprint: string;
+            number: string;
+            /** @description Booking date in YYYY-MM-DD format. */
+            date: string;
+            /** @enum {string} */
+            direction: "credit" | "debit";
+            /** @description Exact ruble amount with two decimal places. */
+            amount: string;
+            counterparty: string;
+            account_suffix: string;
+            purpose: string;
+            line: number;
+            end_line: number;
+        };
+        DocumentPaymentEvidence: {
+            count: number;
+            digest: string;
+            /** @description Whether the response includes all payment rows. */
+            complete: boolean;
+            rows: components["schemas"]["DocumentPaymentRow"][];
+        };
         DocumentAnalysis: {
             document_id: components["schemas"]["Id"];
             sha256: string;
@@ -485,6 +508,11 @@ export interface components {
             error_code?: string;
             fields: components["schemas"]["DocumentAnalysisField"][];
             checks: components["schemas"]["DocumentAnalysisCheck"][];
+            payment_evidence?: components["schemas"]["DocumentPaymentEvidence"];
+            /** @description Previously supplied documents that this original was sent to replace in a client response. */
+            reply_to_document_ids?: string[];
+            /** @description Extracted plain text with source line breaks. */
+            extracted_text?: string;
         };
         Problem: {
             /**
@@ -585,7 +613,7 @@ export interface components {
             security_kinds?: components["schemas"]["SecurityKind"][];
         };
         /** @enum {string} */
-        ClientStatus: "DRAFT" | "SUBMITTED" | "UNDER_REVIEW" | "NEEDS_INFO" | "OFFER_AVAILABLE" | "FORMALIZING" | "DISBURSED" | "REJECTED" | "CLOSED";
+        ClientStatus: "DRAFT" | "SUBMITTED" | "UNDER_REVIEW" | "NEEDS_INFO" | "OFFER_AVAILABLE" | "TERMS_NEGOTIATION" | "FORMALIZING" | "DISBURSED" | "REJECTED" | "CLOSED";
         /**
          * Format: date-time
          * @description RFC 3339, UTC.
@@ -649,6 +677,13 @@ export interface components {
             created_at: components["schemas"]["Timestamp"];
             requirements?: components["schemas"]["Requirement"][];
         };
+        /** @description Bank-issued final offer provenance. Agent approval is not borrower acceptance. */
+        CounterofferSource: {
+            negotiation_id: components["schemas"]["Id"];
+            /** Format: int64 */
+            proposal_version: number;
+            decision_id: components["schemas"]["Id"];
+        };
         CreditPayment: {
             number: number;
             period: string;
@@ -705,6 +740,7 @@ export interface components {
             rate_bps: number;
             expires_at: components["schemas"]["Timestamp"];
             explanation: string;
+            source_counteroffer?: components["schemas"]["CounterofferSource"];
             credit_terms?: components["schemas"]["CreditTerms"];
         };
         RequirementsPlan: {

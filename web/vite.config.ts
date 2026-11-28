@@ -14,7 +14,8 @@ export default defineConfig(({ mode }) => {
     ?? `http://127.0.0.1:${root.AGENT_GATEWAY_PORT || "8002"}`;
   return {
     plugins: [react(), documentOcrAssets()],
-    optimizeDeps: { include: ["fflate", "pdfjs-dist", "tesseract.js"] },
+    optimizeDeps: { include: ["fflate", "mammoth", "papaparse", "pdfjs-dist", "read-excel-file/universal", "tesseract.js"] },
+    build: { license: { fileName: "assets/third-party-licenses.txt" } },
     cacheDir: mode === "mock" ? "node_modules/.vite-mock" : "node_modules/.vite",
     server: {
       port: 5173,

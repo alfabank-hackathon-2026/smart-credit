@@ -49,7 +49,9 @@ try {
   const client = await authenticatedPage(clientToken);
   await client.goto("/cabinet/applications/" + draftId);
   const navigationStarted = performance.now();
-  await client.getByRole("button", { name: "Что делать дальше", exact: true }).click();
+  await client.getByRole("button", { name: "Помощник", exact: true }).click();
+  await client.getByRole("textbox", { name: "Свой вопрос" }).fill("Что делать дальше");
+  await client.getByRole("button", { name: "Отправить", exact: true }).click();
   const fieldLink = client.getByRole("log").getByRole("link").first();
   observations.clientHint = (await fieldLink.innerText()).trim();
   await fieldLink.click();
@@ -77,14 +79,17 @@ try {
   await analyst.getByRole("button", { name: "Помощник", exact: true }).click();
   const dialog = analyst.getByRole("dialog", { name: "Помощник" });
   const reviewStarted = performance.now();
-  await dialog.getByRole("button", { name: "Проверить документы", exact: true }).click();
-  await expect(dialog.getByText("Сравнение документов", { exact: true })).toBeVisible();
-  await expect(dialog.getByRole("listitem").filter({ hasText: /одному счёту.*строка \d+/iu }).first()).toBeVisible();
+  await dialog.getByRole("textbox", { name: "Свой вопрос" }).fill("Проверить документы");
+  await dialog.getByRole("button", { name: "Отправить", exact: true }).click();
+  const comparison = dialog.getByRole("listitem")
+    .filter({ has: analyst.getByRole("link", { name: /statement-v1\.txt · строка \d+/u }) })
+    .filter({ has: analyst.getByRole("link", { name: /statement-v2\.txt · строка \d+/u }) }).first();
+  await expect(comparison).toBeVisible();
   await expect(dialog.getByText("Черновик запроса клиенту", { exact: true })).toBeVisible();
   observations.comparisonAndSources = true;
   observations.reviewMs = Math.round(performance.now() - reviewStarted);
   if (evidenceDir) {
-    await dialog.getByRole("listitem").filter({ hasText: /одному счёту.*строка \d+/iu }).first().scrollIntoViewIfNeeded();
+    await comparison.scrollIntoViewIfNeeded();
     await dialog.screenshot({ path: join(evidenceDir, "analyst-comparison.png") });
   }
 

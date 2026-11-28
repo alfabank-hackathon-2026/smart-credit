@@ -24,6 +24,236 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// Counteroffer review streams are isolated from private intake and settlement:
+// partner.counteroffer.bank: bank -> client (CounterofferStatePublished).
+// partner.counteroffer.client: client -> bank/agent (CounterofferRouted).
+// partner.counteroffer.decisions: client -> bank (DecisionAuthorized).
+// partner.counteroffer.agent: agent -> client (AvailabilityChanged).
+// Envelope aggregate_id is application_id; envelope version belongs to the
+// topic, not to the proposal, bank case, review or access authority.
+type CounterofferStatus int32
+
+const (
+	CounterofferStatus_COUNTEROFFER_STATUS_UNSPECIFIED       CounterofferStatus = 0
+	CounterofferStatus_COUNTEROFFER_STATUS_PENDING_AGENT     CounterofferStatus = 1
+	CounterofferStatus_COUNTEROFFER_STATUS_CHANGES_REQUESTED CounterofferStatus = 2
+	CounterofferStatus_COUNTEROFFER_STATUS_APPROVED          CounterofferStatus = 3
+	CounterofferStatus_COUNTEROFFER_STATUS_SUPERSEDED        CounterofferStatus = 4
+	CounterofferStatus_COUNTEROFFER_STATUS_EXPIRED           CounterofferStatus = 5
+)
+
+// Enum value maps for CounterofferStatus.
+var (
+	CounterofferStatus_name = map[int32]string{
+		0: "COUNTEROFFER_STATUS_UNSPECIFIED",
+		1: "COUNTEROFFER_STATUS_PENDING_AGENT",
+		2: "COUNTEROFFER_STATUS_CHANGES_REQUESTED",
+		3: "COUNTEROFFER_STATUS_APPROVED",
+		4: "COUNTEROFFER_STATUS_SUPERSEDED",
+		5: "COUNTEROFFER_STATUS_EXPIRED",
+	}
+	CounterofferStatus_value = map[string]int32{
+		"COUNTEROFFER_STATUS_UNSPECIFIED":       0,
+		"COUNTEROFFER_STATUS_PENDING_AGENT":     1,
+		"COUNTEROFFER_STATUS_CHANGES_REQUESTED": 2,
+		"COUNTEROFFER_STATUS_APPROVED":          3,
+		"COUNTEROFFER_STATUS_SUPERSEDED":        4,
+		"COUNTEROFFER_STATUS_EXPIRED":           5,
+	}
+)
+
+func (x CounterofferStatus) Enum() *CounterofferStatus {
+	p := new(CounterofferStatus)
+	*p = x
+	return p
+}
+
+func (x CounterofferStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (CounterofferStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_proto_partner_partner_proto_enumTypes[0].Descriptor()
+}
+
+func (CounterofferStatus) Type() protoreflect.EnumType {
+	return &file_proto_partner_partner_proto_enumTypes[0]
+}
+
+func (x CounterofferStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use CounterofferStatus.Descriptor instead.
+func (CounterofferStatus) EnumDescriptor() ([]byte, []int) {
+	return file_proto_partner_partner_proto_rawDescGZIP(), []int{0}
+}
+
+type CounterofferAction int32
+
+const (
+	CounterofferAction_COUNTEROFFER_ACTION_UNSPECIFIED     CounterofferAction = 0
+	CounterofferAction_COUNTEROFFER_ACTION_APPROVE         CounterofferAction = 1
+	CounterofferAction_COUNTEROFFER_ACTION_REQUEST_CHANGES CounterofferAction = 2
+)
+
+// Enum value maps for CounterofferAction.
+var (
+	CounterofferAction_name = map[int32]string{
+		0: "COUNTEROFFER_ACTION_UNSPECIFIED",
+		1: "COUNTEROFFER_ACTION_APPROVE",
+		2: "COUNTEROFFER_ACTION_REQUEST_CHANGES",
+	}
+	CounterofferAction_value = map[string]int32{
+		"COUNTEROFFER_ACTION_UNSPECIFIED":     0,
+		"COUNTEROFFER_ACTION_APPROVE":         1,
+		"COUNTEROFFER_ACTION_REQUEST_CHANGES": 2,
+	}
+)
+
+func (x CounterofferAction) Enum() *CounterofferAction {
+	p := new(CounterofferAction)
+	*p = x
+	return p
+}
+
+func (x CounterofferAction) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (CounterofferAction) Descriptor() protoreflect.EnumDescriptor {
+	return file_proto_partner_partner_proto_enumTypes[1].Descriptor()
+}
+
+func (CounterofferAction) Type() protoreflect.EnumType {
+	return &file_proto_partner_partner_proto_enumTypes[1]
+}
+
+func (x CounterofferAction) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use CounterofferAction.Descriptor instead.
+func (CounterofferAction) EnumDescriptor() ([]byte, []int) {
+	return file_proto_partner_partner_proto_rawDescGZIP(), []int{1}
+}
+
+type CounterofferDecisionResult int32
+
+const (
+	CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_UNSPECIFIED    CounterofferDecisionResult = 0
+	CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_PENDING        CounterofferDecisionResult = 1
+	CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_APPLIED        CounterofferDecisionResult = 2
+	CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_STALE_VERSION  CounterofferDecisionResult = 3
+	CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_EXPIRED        CounterofferDecisionResult = 4
+	CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_STATE_CONFLICT CounterofferDecisionResult = 5
+	CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_TERMS_STALE    CounterofferDecisionResult = 6
+)
+
+// Enum value maps for CounterofferDecisionResult.
+var (
+	CounterofferDecisionResult_name = map[int32]string{
+		0: "COUNTEROFFER_DECISION_RESULT_UNSPECIFIED",
+		1: "COUNTEROFFER_DECISION_RESULT_PENDING",
+		2: "COUNTEROFFER_DECISION_RESULT_APPLIED",
+		3: "COUNTEROFFER_DECISION_RESULT_STALE_VERSION",
+		4: "COUNTEROFFER_DECISION_RESULT_EXPIRED",
+		5: "COUNTEROFFER_DECISION_RESULT_STATE_CONFLICT",
+		6: "COUNTEROFFER_DECISION_RESULT_TERMS_STALE",
+	}
+	CounterofferDecisionResult_value = map[string]int32{
+		"COUNTEROFFER_DECISION_RESULT_UNSPECIFIED":    0,
+		"COUNTEROFFER_DECISION_RESULT_PENDING":        1,
+		"COUNTEROFFER_DECISION_RESULT_APPLIED":        2,
+		"COUNTEROFFER_DECISION_RESULT_STALE_VERSION":  3,
+		"COUNTEROFFER_DECISION_RESULT_EXPIRED":        4,
+		"COUNTEROFFER_DECISION_RESULT_STATE_CONFLICT": 5,
+		"COUNTEROFFER_DECISION_RESULT_TERMS_STALE":    6,
+	}
+)
+
+func (x CounterofferDecisionResult) Enum() *CounterofferDecisionResult {
+	p := new(CounterofferDecisionResult)
+	*p = x
+	return p
+}
+
+func (x CounterofferDecisionResult) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (CounterofferDecisionResult) Descriptor() protoreflect.EnumDescriptor {
+	return file_proto_partner_partner_proto_enumTypes[2].Descriptor()
+}
+
+func (CounterofferDecisionResult) Type() protoreflect.EnumType {
+	return &file_proto_partner_partner_proto_enumTypes[2]
+}
+
+func (x CounterofferDecisionResult) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use CounterofferDecisionResult.Descriptor instead.
+func (CounterofferDecisionResult) EnumDescriptor() ([]byte, []int) {
+	return file_proto_partner_partner_proto_rawDescGZIP(), []int{2}
+}
+
+type CounterofferBlockReason int32
+
+const (
+	CounterofferBlockReason_COUNTEROFFER_BLOCK_REASON_UNSPECIFIED              CounterofferBlockReason = 0
+	CounterofferBlockReason_COUNTEROFFER_BLOCK_REASON_NO_ASSIGNEE              CounterofferBlockReason = 1
+	CounterofferBlockReason_COUNTEROFFER_BLOCK_REASON_MEMBERSHIP_INACTIVE      CounterofferBlockReason = 2
+	CounterofferBlockReason_COUNTEROFFER_BLOCK_REASON_GRANT_REVOKED            CounterofferBlockReason = 3
+	CounterofferBlockReason_COUNTEROFFER_BLOCK_REASON_ACCESS_CHECK_UNAVAILABLE CounterofferBlockReason = 4
+)
+
+// Enum value maps for CounterofferBlockReason.
+var (
+	CounterofferBlockReason_name = map[int32]string{
+		0: "COUNTEROFFER_BLOCK_REASON_UNSPECIFIED",
+		1: "COUNTEROFFER_BLOCK_REASON_NO_ASSIGNEE",
+		2: "COUNTEROFFER_BLOCK_REASON_MEMBERSHIP_INACTIVE",
+		3: "COUNTEROFFER_BLOCK_REASON_GRANT_REVOKED",
+		4: "COUNTEROFFER_BLOCK_REASON_ACCESS_CHECK_UNAVAILABLE",
+	}
+	CounterofferBlockReason_value = map[string]int32{
+		"COUNTEROFFER_BLOCK_REASON_UNSPECIFIED":              0,
+		"COUNTEROFFER_BLOCK_REASON_NO_ASSIGNEE":              1,
+		"COUNTEROFFER_BLOCK_REASON_MEMBERSHIP_INACTIVE":      2,
+		"COUNTEROFFER_BLOCK_REASON_GRANT_REVOKED":            3,
+		"COUNTEROFFER_BLOCK_REASON_ACCESS_CHECK_UNAVAILABLE": 4,
+	}
+)
+
+func (x CounterofferBlockReason) Enum() *CounterofferBlockReason {
+	p := new(CounterofferBlockReason)
+	*p = x
+	return p
+}
+
+func (x CounterofferBlockReason) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (CounterofferBlockReason) Descriptor() protoreflect.EnumDescriptor {
+	return file_proto_partner_partner_proto_enumTypes[3].Descriptor()
+}
+
+func (CounterofferBlockReason) Type() protoreflect.EnumType {
+	return &file_proto_partner_partner_proto_enumTypes[3]
+}
+
+func (x CounterofferBlockReason) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use CounterofferBlockReason.Descriptor instead.
+func (CounterofferBlockReason) EnumDescriptor() ([]byte, []int) {
+	return file_proto_partner_partner_proto_rawDescGZIP(), []int{3}
+}
+
 type Attribution_Channel int32
 
 const (
@@ -54,11 +284,11 @@ func (x Attribution_Channel) String() string {
 }
 
 func (Attribution_Channel) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_partner_partner_proto_enumTypes[0].Descriptor()
+	return file_proto_partner_partner_proto_enumTypes[4].Descriptor()
 }
 
 func (Attribution_Channel) Type() protoreflect.EnumType {
-	return &file_proto_partner_partner_proto_enumTypes[0]
+	return &file_proto_partner_partner_proto_enumTypes[4]
 }
 
 func (x Attribution_Channel) Number() protoreflect.EnumNumber {
@@ -103,11 +333,11 @@ func (x CollectionRouted_Recipient) String() string {
 }
 
 func (CollectionRouted_Recipient) Descriptor() protoreflect.EnumDescriptor {
-	return file_proto_partner_partner_proto_enumTypes[1].Descriptor()
+	return file_proto_partner_partner_proto_enumTypes[5].Descriptor()
 }
 
 func (CollectionRouted_Recipient) Type() protoreflect.EnumType {
-	return &file_proto_partner_partner_proto_enumTypes[1]
+	return &file_proto_partner_partner_proto_enumTypes[5]
 }
 
 func (x CollectionRouted_Recipient) Number() protoreflect.EnumNumber {
@@ -117,6 +347,58 @@ func (x CollectionRouted_Recipient) Number() protoreflect.EnumNumber {
 // Deprecated: Use CollectionRouted_Recipient.Descriptor instead.
 func (CollectionRouted_Recipient) EnumDescriptor() ([]byte, []int) {
 	return file_proto_partner_partner_proto_rawDescGZIP(), []int{14, 0}
+}
+
+type CounterofferRoute_Recipient int32
+
+const (
+	CounterofferRoute_RECIPIENT_UNSPECIFIED CounterofferRoute_Recipient = 0
+	CounterofferRoute_PENDING               CounterofferRoute_Recipient = 1
+	CounterofferRoute_ASSIGNED_AGENT        CounterofferRoute_Recipient = 2
+	CounterofferRoute_BLOCKED               CounterofferRoute_Recipient = 3
+)
+
+// Enum value maps for CounterofferRoute_Recipient.
+var (
+	CounterofferRoute_Recipient_name = map[int32]string{
+		0: "RECIPIENT_UNSPECIFIED",
+		1: "PENDING",
+		2: "ASSIGNED_AGENT",
+		3: "BLOCKED",
+	}
+	CounterofferRoute_Recipient_value = map[string]int32{
+		"RECIPIENT_UNSPECIFIED": 0,
+		"PENDING":               1,
+		"ASSIGNED_AGENT":        2,
+		"BLOCKED":               3,
+	}
+)
+
+func (x CounterofferRoute_Recipient) Enum() *CounterofferRoute_Recipient {
+	p := new(CounterofferRoute_Recipient)
+	*p = x
+	return p
+}
+
+func (x CounterofferRoute_Recipient) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (CounterofferRoute_Recipient) Descriptor() protoreflect.EnumDescriptor {
+	return file_proto_partner_partner_proto_enumTypes[6].Descriptor()
+}
+
+func (CounterofferRoute_Recipient) Type() protoreflect.EnumType {
+	return &file_proto_partner_partner_proto_enumTypes[6]
+}
+
+func (x CounterofferRoute_Recipient) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use CounterofferRoute_Recipient.Descriptor instead.
+func (CounterofferRoute_Recipient) EnumDescriptor() ([]byte, []int) {
+	return file_proto_partner_partner_proto_rawDescGZIP(), []int{21, 0}
 }
 
 // New streams only. Current bank.events and client.events consumers continue to
@@ -143,6 +425,10 @@ type PartnerEvent struct {
 	//	*PartnerEvent_CollectionAnswered
 	//	*PartnerEvent_AcquisitionQualified
 	//	*PartnerEvent_CollectionRouted
+	//	*PartnerEvent_CounterofferStatePublished
+	//	*PartnerEvent_CounterofferRouted
+	//	*PartnerEvent_CounterofferDecisionAuthorized
+	//	*PartnerEvent_CounterofferAvailabilityChanged
 	Payload       isPartnerEvent_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -337,6 +623,42 @@ func (x *PartnerEvent) GetCollectionRouted() *CollectionRouted {
 	return nil
 }
 
+func (x *PartnerEvent) GetCounterofferStatePublished() *CounterofferStatePublished {
+	if x != nil {
+		if x, ok := x.Payload.(*PartnerEvent_CounterofferStatePublished); ok {
+			return x.CounterofferStatePublished
+		}
+	}
+	return nil
+}
+
+func (x *PartnerEvent) GetCounterofferRouted() *CounterofferRouted {
+	if x != nil {
+		if x, ok := x.Payload.(*PartnerEvent_CounterofferRouted); ok {
+			return x.CounterofferRouted
+		}
+	}
+	return nil
+}
+
+func (x *PartnerEvent) GetCounterofferDecisionAuthorized() *CounterofferDecisionAuthorized {
+	if x != nil {
+		if x, ok := x.Payload.(*PartnerEvent_CounterofferDecisionAuthorized); ok {
+			return x.CounterofferDecisionAuthorized
+		}
+	}
+	return nil
+}
+
+func (x *PartnerEvent) GetCounterofferAvailabilityChanged() *CounterofferAvailabilityChanged {
+	if x != nil {
+		if x, ok := x.Payload.(*PartnerEvent_CounterofferAvailabilityChanged); ok {
+			return x.CounterofferAvailabilityChanged
+		}
+	}
+	return nil
+}
+
 type isPartnerEvent_Payload interface {
 	isPartnerEvent_Payload()
 }
@@ -393,6 +715,22 @@ type PartnerEvent_CollectionRouted struct {
 	CollectionRouted *CollectionRouted `protobuf:"bytes,22,opt,name=collection_routed,json=collectionRouted,proto3,oneof"`
 }
 
+type PartnerEvent_CounterofferStatePublished struct {
+	CounterofferStatePublished *CounterofferStatePublished `protobuf:"bytes,23,opt,name=counteroffer_state_published,json=counterofferStatePublished,proto3,oneof"`
+}
+
+type PartnerEvent_CounterofferRouted struct {
+	CounterofferRouted *CounterofferRouted `protobuf:"bytes,24,opt,name=counteroffer_routed,json=counterofferRouted,proto3,oneof"`
+}
+
+type PartnerEvent_CounterofferDecisionAuthorized struct {
+	CounterofferDecisionAuthorized *CounterofferDecisionAuthorized `protobuf:"bytes,25,opt,name=counteroffer_decision_authorized,json=counterofferDecisionAuthorized,proto3,oneof"`
+}
+
+type PartnerEvent_CounterofferAvailabilityChanged struct {
+	CounterofferAvailabilityChanged *CounterofferAvailabilityChanged `protobuf:"bytes,26,opt,name=counteroffer_availability_changed,json=counterofferAvailabilityChanged,proto3,oneof"`
+}
+
 func (*PartnerEvent_InvitationConfirmed) isPartnerEvent_Payload() {}
 
 func (*PartnerEvent_CaseLinked) isPartnerEvent_Payload() {}
@@ -418,6 +756,14 @@ func (*PartnerEvent_CollectionAnswered) isPartnerEvent_Payload() {}
 func (*PartnerEvent_AcquisitionQualified) isPartnerEvent_Payload() {}
 
 func (*PartnerEvent_CollectionRouted) isPartnerEvent_Payload() {}
+
+func (*PartnerEvent_CounterofferStatePublished) isPartnerEvent_Payload() {}
+
+func (*PartnerEvent_CounterofferRouted) isPartnerEvent_Payload() {}
+
+func (*PartnerEvent_CounterofferDecisionAuthorized) isPartnerEvent_Payload() {}
+
+func (*PartnerEvent_CounterofferAvailabilityChanged) isPartnerEvent_Payload() {}
 
 // Immutable commercial origin of one application. Independent of current grant.
 type Attribution struct {
@@ -1792,11 +2138,964 @@ func (x *AcquisitionQualified) GetFixedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+// Only original credit request terms; no scoring, documents or bank history.
+type CounterofferOriginalTerms struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	ProductId      string                 `protobuf:"bytes,1,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
+	ProductVersion int64                  `protobuf:"varint,2,opt,name=product_version,json=productVersion,proto3" json:"product_version,omitempty"`
+	ProductName    string                 `protobuf:"bytes,3,opt,name=product_name,json=productName,proto3" json:"product_name,omitempty"`
+	Amount         *common.Money          `protobuf:"bytes,4,opt,name=amount,proto3" json:"amount,omitempty"`
+	TermMonths     int32                  `protobuf:"varint,5,opt,name=term_months,json=termMonths,proto3" json:"term_months,omitempty"`
+	FinancingMode  common.FinancingMode   `protobuf:"varint,6,opt,name=financing_mode,json=financingMode,proto3,enum=smartcredit.common.FinancingMode" json:"financing_mode,omitempty"`
+	SecurityKinds  []common.SecurityKind  `protobuf:"varint,7,rep,packed,name=security_kinds,json=securityKinds,proto3,enum=smartcredit.common.SecurityKind" json:"security_kinds,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *CounterofferOriginalTerms) Reset() {
+	*x = CounterofferOriginalTerms{}
+	mi := &file_proto_partner_partner_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CounterofferOriginalTerms) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CounterofferOriginalTerms) ProtoMessage() {}
+
+func (x *CounterofferOriginalTerms) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_partner_partner_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CounterofferOriginalTerms.ProtoReflect.Descriptor instead.
+func (*CounterofferOriginalTerms) Descriptor() ([]byte, []int) {
+	return file_proto_partner_partner_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *CounterofferOriginalTerms) GetProductId() string {
+	if x != nil {
+		return x.ProductId
+	}
+	return ""
+}
+
+func (x *CounterofferOriginalTerms) GetProductVersion() int64 {
+	if x != nil {
+		return x.ProductVersion
+	}
+	return 0
+}
+
+func (x *CounterofferOriginalTerms) GetProductName() string {
+	if x != nil {
+		return x.ProductName
+	}
+	return ""
+}
+
+func (x *CounterofferOriginalTerms) GetAmount() *common.Money {
+	if x != nil {
+		return x.Amount
+	}
+	return nil
+}
+
+func (x *CounterofferOriginalTerms) GetTermMonths() int32 {
+	if x != nil {
+		return x.TermMonths
+	}
+	return 0
+}
+
+func (x *CounterofferOriginalTerms) GetFinancingMode() common.FinancingMode {
+	if x != nil {
+		return x.FinancingMode
+	}
+	return common.FinancingMode(0)
+}
+
+func (x *CounterofferOriginalTerms) GetSecurityKinds() []common.SecurityKind {
+	if x != nil {
+		return x.SecurityKinds
+	}
+	return nil
+}
+
+type CounterofferTerms struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	ProductId      string                 `protobuf:"bytes,1,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
+	ProductVersion int64                  `protobuf:"varint,2,opt,name=product_version,json=productVersion,proto3" json:"product_version,omitempty"`
+	ProductName    string                 `protobuf:"bytes,3,opt,name=product_name,json=productName,proto3" json:"product_name,omitempty"`
+	Amount         *common.Money          `protobuf:"bytes,4,opt,name=amount,proto3" json:"amount,omitempty"`
+	TermMonths     int32                  `protobuf:"varint,5,opt,name=term_months,json=termMonths,proto3" json:"term_months,omitempty"`
+	RateBps        int32                  `protobuf:"varint,6,opt,name=rate_bps,json=rateBps,proto3" json:"rate_bps,omitempty"`
+	CreditTerms    *common.CreditTerms    `protobuf:"bytes,7,opt,name=credit_terms,json=creditTerms,proto3" json:"credit_terms,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *CounterofferTerms) Reset() {
+	*x = CounterofferTerms{}
+	mi := &file_proto_partner_partner_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CounterofferTerms) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CounterofferTerms) ProtoMessage() {}
+
+func (x *CounterofferTerms) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_partner_partner_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CounterofferTerms.ProtoReflect.Descriptor instead.
+func (*CounterofferTerms) Descriptor() ([]byte, []int) {
+	return file_proto_partner_partner_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *CounterofferTerms) GetProductId() string {
+	if x != nil {
+		return x.ProductId
+	}
+	return ""
+}
+
+func (x *CounterofferTerms) GetProductVersion() int64 {
+	if x != nil {
+		return x.ProductVersion
+	}
+	return 0
+}
+
+func (x *CounterofferTerms) GetProductName() string {
+	if x != nil {
+		return x.ProductName
+	}
+	return ""
+}
+
+func (x *CounterofferTerms) GetAmount() *common.Money {
+	if x != nil {
+		return x.Amount
+	}
+	return nil
+}
+
+func (x *CounterofferTerms) GetTermMonths() int32 {
+	if x != nil {
+		return x.TermMonths
+	}
+	return 0
+}
+
+func (x *CounterofferTerms) GetRateBps() int32 {
+	if x != nil {
+		return x.RateBps
+	}
+	return 0
+}
+
+func (x *CounterofferTerms) GetCreditTerms() *common.CreditTerms {
+	if x != nil {
+		return x.CreditTerms
+	}
+	return nil
+}
+
+type CounterofferRevision struct {
+	state           protoimpl.MessageState     `protogen:"open.v1"`
+	NegotiationId   string                     `protobuf:"bytes,1,opt,name=negotiation_id,json=negotiationId,proto3" json:"negotiation_id,omitempty"`
+	ApplicationId   string                     `protobuf:"bytes,2,opt,name=application_id,json=applicationId,proto3" json:"application_id,omitempty"`
+	CaseId          string                     `protobuf:"bytes,3,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"` // Agency case, not bank application ID.
+	PartnerId       string                     `protobuf:"bytes,4,opt,name=partner_id,json=partnerId,proto3" json:"partner_id,omitempty"`
+	ProposalVersion int64                      `protobuf:"varint,5,opt,name=proposal_version,json=proposalVersion,proto3" json:"proposal_version,omitempty"`
+	Status          CounterofferStatus         `protobuf:"varint,6,opt,name=status,proto3,enum=smartcredit.partner.v1.CounterofferStatus" json:"status,omitempty"`
+	OriginalTerms   *CounterofferOriginalTerms `protobuf:"bytes,7,opt,name=original_terms,json=originalTerms,proto3" json:"original_terms,omitempty"`
+	ProposedTerms   *CounterofferTerms         `protobuf:"bytes,8,opt,name=proposed_terms,json=proposedTerms,proto3" json:"proposed_terms,omitempty"`
+	BankExplanation string                     `protobuf:"bytes,9,opt,name=bank_explanation,json=bankExplanation,proto3" json:"bank_explanation,omitempty"` // Explicit safe explanation, never internal_comment.
+	CreatedAt       *timestamppb.Timestamp     `protobuf:"bytes,10,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	ExpiresAt       *timestamppb.Timestamp     `protobuf:"bytes,11,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	SourceOfferId   *string                    `protobuf:"bytes,12,opt,name=source_offer_id,json=sourceOfferId,proto3,oneof" json:"source_offer_id,omitempty"` // Legacy migration provenance only.
+	FinalOfferId    *string                    `protobuf:"bytes,13,opt,name=final_offer_id,json=finalOfferId,proto3,oneof" json:"final_offer_id,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *CounterofferRevision) Reset() {
+	*x = CounterofferRevision{}
+	mi := &file_proto_partner_partner_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CounterofferRevision) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CounterofferRevision) ProtoMessage() {}
+
+func (x *CounterofferRevision) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_partner_partner_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CounterofferRevision.ProtoReflect.Descriptor instead.
+func (*CounterofferRevision) Descriptor() ([]byte, []int) {
+	return file_proto_partner_partner_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *CounterofferRevision) GetNegotiationId() string {
+	if x != nil {
+		return x.NegotiationId
+	}
+	return ""
+}
+
+func (x *CounterofferRevision) GetApplicationId() string {
+	if x != nil {
+		return x.ApplicationId
+	}
+	return ""
+}
+
+func (x *CounterofferRevision) GetCaseId() string {
+	if x != nil {
+		return x.CaseId
+	}
+	return ""
+}
+
+func (x *CounterofferRevision) GetPartnerId() string {
+	if x != nil {
+		return x.PartnerId
+	}
+	return ""
+}
+
+func (x *CounterofferRevision) GetProposalVersion() int64 {
+	if x != nil {
+		return x.ProposalVersion
+	}
+	return 0
+}
+
+func (x *CounterofferRevision) GetStatus() CounterofferStatus {
+	if x != nil {
+		return x.Status
+	}
+	return CounterofferStatus_COUNTEROFFER_STATUS_UNSPECIFIED
+}
+
+func (x *CounterofferRevision) GetOriginalTerms() *CounterofferOriginalTerms {
+	if x != nil {
+		return x.OriginalTerms
+	}
+	return nil
+}
+
+func (x *CounterofferRevision) GetProposedTerms() *CounterofferTerms {
+	if x != nil {
+		return x.ProposedTerms
+	}
+	return nil
+}
+
+func (x *CounterofferRevision) GetBankExplanation() string {
+	if x != nil {
+		return x.BankExplanation
+	}
+	return ""
+}
+
+func (x *CounterofferRevision) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *CounterofferRevision) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+func (x *CounterofferRevision) GetSourceOfferId() string {
+	if x != nil && x.SourceOfferId != nil {
+		return *x.SourceOfferId
+	}
+	return ""
+}
+
+func (x *CounterofferRevision) GetFinalOfferId() string {
+	if x != nil && x.FinalOfferId != nil {
+		return *x.FinalOfferId
+	}
+	return ""
+}
+
+type CounterofferDecision struct {
+	state           protoimpl.MessageState     `protogen:"open.v1"`
+	DecisionId      string                     `protobuf:"bytes,1,opt,name=decision_id,json=decisionId,proto3" json:"decision_id,omitempty"`
+	NegotiationId   string                     `protobuf:"bytes,2,opt,name=negotiation_id,json=negotiationId,proto3" json:"negotiation_id,omitempty"`
+	ProposalVersion int64                      `protobuf:"varint,3,opt,name=proposal_version,json=proposalVersion,proto3" json:"proposal_version,omitempty"`
+	AgentId         string                     `protobuf:"bytes,4,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	Action          CounterofferAction         `protobuf:"varint,5,opt,name=action,proto3,enum=smartcredit.partner.v1.CounterofferAction" json:"action,omitempty"`
+	Comment         *string                    `protobuf:"bytes,6,opt,name=comment,proto3,oneof" json:"comment,omitempty"` // Non-blank for REQUEST_CHANGES.
+	DecidedAt       *timestamppb.Timestamp     `protobuf:"bytes,7,opt,name=decided_at,json=decidedAt,proto3" json:"decided_at,omitempty"`
+	Result          CounterofferDecisionResult `protobuf:"varint,8,opt,name=result,proto3,enum=smartcredit.partner.v1.CounterofferDecisionResult" json:"result,omitempty"`
+	FinalOfferId    *string                    `protobuf:"bytes,9,opt,name=final_offer_id,json=finalOfferId,proto3,oneof" json:"final_offer_id,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *CounterofferDecision) Reset() {
+	*x = CounterofferDecision{}
+	mi := &file_proto_partner_partner_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CounterofferDecision) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CounterofferDecision) ProtoMessage() {}
+
+func (x *CounterofferDecision) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_partner_partner_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CounterofferDecision.ProtoReflect.Descriptor instead.
+func (*CounterofferDecision) Descriptor() ([]byte, []int) {
+	return file_proto_partner_partner_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *CounterofferDecision) GetDecisionId() string {
+	if x != nil {
+		return x.DecisionId
+	}
+	return ""
+}
+
+func (x *CounterofferDecision) GetNegotiationId() string {
+	if x != nil {
+		return x.NegotiationId
+	}
+	return ""
+}
+
+func (x *CounterofferDecision) GetProposalVersion() int64 {
+	if x != nil {
+		return x.ProposalVersion
+	}
+	return 0
+}
+
+func (x *CounterofferDecision) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
+func (x *CounterofferDecision) GetAction() CounterofferAction {
+	if x != nil {
+		return x.Action
+	}
+	return CounterofferAction_COUNTEROFFER_ACTION_UNSPECIFIED
+}
+
+func (x *CounterofferDecision) GetComment() string {
+	if x != nil && x.Comment != nil {
+		return *x.Comment
+	}
+	return ""
+}
+
+func (x *CounterofferDecision) GetDecidedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.DecidedAt
+	}
+	return nil
+}
+
+func (x *CounterofferDecision) GetResult() CounterofferDecisionResult {
+	if x != nil {
+		return x.Result
+	}
+	return CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_UNSPECIFIED
+}
+
+func (x *CounterofferDecision) GetFinalOfferId() string {
+	if x != nil && x.FinalOfferId != nil {
+		return *x.FinalOfferId
+	}
+	return ""
+}
+
+type CounterofferRoute struct {
+	state           protoimpl.MessageState      `protogen:"open.v1"`
+	Version         int64                       `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"` // Client-owned monotonic routing version.
+	Recipient       CounterofferRoute_Recipient `protobuf:"varint,2,opt,name=recipient,proto3,enum=smartcredit.partner.v1.CounterofferRoute_Recipient" json:"recipient,omitempty"`
+	AssignedAgentId *string                     `protobuf:"bytes,3,opt,name=assigned_agent_id,json=assignedAgentId,proto3,oneof" json:"assigned_agent_id,omitempty"`
+	BlockReason     CounterofferBlockReason     `protobuf:"varint,4,opt,name=block_reason,json=blockReason,proto3,enum=smartcredit.partner.v1.CounterofferBlockReason" json:"block_reason,omitempty"` // Only for BLOCKED.
+	CheckedAt       *timestamppb.Timestamp      `protobuf:"bytes,5,opt,name=checked_at,json=checkedAt,proto3" json:"checked_at,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *CounterofferRoute) Reset() {
+	*x = CounterofferRoute{}
+	mi := &file_proto_partner_partner_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CounterofferRoute) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CounterofferRoute) ProtoMessage() {}
+
+func (x *CounterofferRoute) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_partner_partner_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CounterofferRoute.ProtoReflect.Descriptor instead.
+func (*CounterofferRoute) Descriptor() ([]byte, []int) {
+	return file_proto_partner_partner_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *CounterofferRoute) GetVersion() int64 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *CounterofferRoute) GetRecipient() CounterofferRoute_Recipient {
+	if x != nil {
+		return x.Recipient
+	}
+	return CounterofferRoute_RECIPIENT_UNSPECIFIED
+}
+
+func (x *CounterofferRoute) GetAssignedAgentId() string {
+	if x != nil && x.AssignedAgentId != nil {
+		return *x.AssignedAgentId
+	}
+	return ""
+}
+
+func (x *CounterofferRoute) GetBlockReason() CounterofferBlockReason {
+	if x != nil {
+		return x.BlockReason
+	}
+	return CounterofferBlockReason_COUNTEROFFER_BLOCK_REASON_UNSPECIFIED
+}
+
+func (x *CounterofferRoute) GetCheckedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CheckedAt
+	}
+	return nil
+}
+
+type CounterofferReview struct {
+	state         protoimpl.MessageState  `protogen:"open.v1"`
+	Version       int64                   `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"` // Bank-owned monotonic review version, HTTP ETag.
+	Current       *CounterofferRevision   `protobuf:"bytes,2,opt,name=current,proto3" json:"current,omitempty"`
+	Revisions     []*CounterofferRevision `protobuf:"bytes,3,rep,name=revisions,proto3" json:"revisions,omitempty"`
+	Decisions     []*CounterofferDecision `protobuf:"bytes,4,rep,name=decisions,proto3" json:"decisions,omitempty"`
+	Route         *CounterofferRoute      `protobuf:"bytes,5,opt,name=route,proto3" json:"route,omitempty"` // Projection; client retains routing authority.
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CounterofferReview) Reset() {
+	*x = CounterofferReview{}
+	mi := &file_proto_partner_partner_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CounterofferReview) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CounterofferReview) ProtoMessage() {}
+
+func (x *CounterofferReview) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_partner_partner_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CounterofferReview.ProtoReflect.Descriptor instead.
+func (*CounterofferReview) Descriptor() ([]byte, []int) {
+	return file_proto_partner_partner_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *CounterofferReview) GetVersion() int64 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *CounterofferReview) GetCurrent() *CounterofferRevision {
+	if x != nil {
+		return x.Current
+	}
+	return nil
+}
+
+func (x *CounterofferReview) GetRevisions() []*CounterofferRevision {
+	if x != nil {
+		return x.Revisions
+	}
+	return nil
+}
+
+func (x *CounterofferReview) GetDecisions() []*CounterofferDecision {
+	if x != nil {
+		return x.Decisions
+	}
+	return nil
+}
+
+func (x *CounterofferReview) GetRoute() *CounterofferRoute {
+	if x != nil {
+		return x.Route
+	}
+	return nil
+}
+
+// Full safe bank snapshot and durable decision results. Stale/expired commands
+// get terminal results in this snapshot and must not poison consumer retries.
+// Approval creates exactly one distinct ordinary Offer with source_counteroffer;
+// it never creates OfferAccepted, ContractSigned or a loan.
+type CounterofferStatePublished struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Review        *CounterofferReview    `protobuf:"bytes,1,opt,name=review,proto3" json:"review,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CounterofferStatePublished) Reset() {
+	*x = CounterofferStatePublished{}
+	mi := &file_proto_partner_partner_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CounterofferStatePublished) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CounterofferStatePublished) ProtoMessage() {}
+
+func (x *CounterofferStatePublished) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_partner_partner_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CounterofferStatePublished.ProtoReflect.Descriptor instead.
+func (*CounterofferStatePublished) Descriptor() ([]byte, []int) {
+	return file_proto_partner_partner_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *CounterofferStatePublished) GetReview() *CounterofferReview {
+	if x != nil {
+		return x.Review
+	}
+	return nil
+}
+
+// Client -> bank and agency. Identity fields must match the stored attribution.
+// review is present only for ASSIGNED_AGENT with live grant; blocked/PENDING
+// routes carry no terms. A new client routing version invalidates older access.
+// Bank applies only routing metadata, never financial terms from this message.
+type CounterofferRouted struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	ApplicationId   string                 `protobuf:"bytes,1,opt,name=application_id,json=applicationId,proto3" json:"application_id,omitempty"`
+	CaseId          string                 `protobuf:"bytes,2,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`
+	PartnerId       string                 `protobuf:"bytes,3,opt,name=partner_id,json=partnerId,proto3" json:"partner_id,omitempty"`
+	ProposalVersion int64                  `protobuf:"varint,4,opt,name=proposal_version,json=proposalVersion,proto3" json:"proposal_version,omitempty"`
+	ReviewVersion   int64                  `protobuf:"varint,5,opt,name=review_version,json=reviewVersion,proto3" json:"review_version,omitempty"`
+	Route           *CounterofferRoute     `protobuf:"bytes,6,opt,name=route,proto3" json:"route,omitempty"`
+	Review          *CounterofferReview    `protobuf:"bytes,7,opt,name=review,proto3" json:"review,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *CounterofferRouted) Reset() {
+	*x = CounterofferRouted{}
+	mi := &file_proto_partner_partner_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CounterofferRouted) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CounterofferRouted) ProtoMessage() {}
+
+func (x *CounterofferRouted) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_partner_partner_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CounterofferRouted.ProtoReflect.Descriptor instead.
+func (*CounterofferRouted) Descriptor() ([]byte, []int) {
+	return file_proto_partner_partner_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *CounterofferRouted) GetApplicationId() string {
+	if x != nil {
+		return x.ApplicationId
+	}
+	return ""
+}
+
+func (x *CounterofferRouted) GetCaseId() string {
+	if x != nil {
+		return x.CaseId
+	}
+	return ""
+}
+
+func (x *CounterofferRouted) GetPartnerId() string {
+	if x != nil {
+		return x.PartnerId
+	}
+	return ""
+}
+
+func (x *CounterofferRouted) GetProposalVersion() int64 {
+	if x != nil {
+		return x.ProposalVersion
+	}
+	return 0
+}
+
+func (x *CounterofferRouted) GetReviewVersion() int64 {
+	if x != nil {
+		return x.ReviewVersion
+	}
+	return 0
+}
+
+func (x *CounterofferRouted) GetRoute() *CounterofferRoute {
+	if x != nil {
+		return x.Route
+	}
+	return nil
+}
+
+func (x *CounterofferRouted) GetReview() *CounterofferReview {
+	if x != nil {
+		return x.Review
+	}
+	return nil
+}
+
+// Agent-service attests membership/assignment while holding live locks;
+// client-service verifies its own grant/revision and atomically records this
+// command plus outbox. No new borrower consent is requested for review.
+// The commit is the authorisation point relative to grant withdrawal.
+// Bank must still reject old proposals, wrong review state and elapsed expiry
+// at processing time. Replay cannot create another final offer.
+type CounterofferDecisionAuthorized struct {
+	state                 protoimpl.MessageState `protogen:"open.v1"`
+	ApplicationId         string                 `protobuf:"bytes,1,opt,name=application_id,json=applicationId,proto3" json:"application_id,omitempty"`
+	CaseId                string                 `protobuf:"bytes,2,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`
+	PartnerId             string                 `protobuf:"bytes,3,opt,name=partner_id,json=partnerId,proto3" json:"partner_id,omitempty"`
+	AssignmentId          string                 `protobuf:"bytes,4,opt,name=assignment_id,json=assignmentId,proto3" json:"assignment_id,omitempty"`
+	GrantId               string                 `protobuf:"bytes,5,opt,name=grant_id,json=grantId,proto3" json:"grant_id,omitempty"`
+	GrantVersion          int64                  `protobuf:"varint,6,opt,name=grant_version,json=grantVersion,proto3" json:"grant_version,omitempty"`
+	AccessRevision        int64                  `protobuf:"varint,7,opt,name=access_revision,json=accessRevision,proto3" json:"access_revision,omitempty"`
+	ExpectedReviewVersion int64                  `protobuf:"varint,8,opt,name=expected_review_version,json=expectedReviewVersion,proto3" json:"expected_review_version,omitempty"`
+	Decision              *CounterofferDecision  `protobuf:"bytes,9,opt,name=decision,proto3" json:"decision,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
+}
+
+func (x *CounterofferDecisionAuthorized) Reset() {
+	*x = CounterofferDecisionAuthorized{}
+	mi := &file_proto_partner_partner_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CounterofferDecisionAuthorized) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CounterofferDecisionAuthorized) ProtoMessage() {}
+
+func (x *CounterofferDecisionAuthorized) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_partner_partner_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CounterofferDecisionAuthorized.ProtoReflect.Descriptor instead.
+func (*CounterofferDecisionAuthorized) Descriptor() ([]byte, []int) {
+	return file_proto_partner_partner_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *CounterofferDecisionAuthorized) GetApplicationId() string {
+	if x != nil {
+		return x.ApplicationId
+	}
+	return ""
+}
+
+func (x *CounterofferDecisionAuthorized) GetCaseId() string {
+	if x != nil {
+		return x.CaseId
+	}
+	return ""
+}
+
+func (x *CounterofferDecisionAuthorized) GetPartnerId() string {
+	if x != nil {
+		return x.PartnerId
+	}
+	return ""
+}
+
+func (x *CounterofferDecisionAuthorized) GetAssignmentId() string {
+	if x != nil {
+		return x.AssignmentId
+	}
+	return ""
+}
+
+func (x *CounterofferDecisionAuthorized) GetGrantId() string {
+	if x != nil {
+		return x.GrantId
+	}
+	return ""
+}
+
+func (x *CounterofferDecisionAuthorized) GetGrantVersion() int64 {
+	if x != nil {
+		return x.GrantVersion
+	}
+	return 0
+}
+
+func (x *CounterofferDecisionAuthorized) GetAccessRevision() int64 {
+	if x != nil {
+		return x.AccessRevision
+	}
+	return 0
+}
+
+func (x *CounterofferDecisionAuthorized) GetExpectedReviewVersion() int64 {
+	if x != nil {
+		return x.ExpectedReviewVersion
+	}
+	return 0
+}
+
+func (x *CounterofferDecisionAuthorized) GetDecision() *CounterofferDecision {
+	if x != nil {
+		return x.Decision
+	}
+	return nil
+}
+
+// Agent-owned projection, reconciled on startup and periodically as well as on
+// assignment/member changes. Client-service owns grant revocation independently.
+type CounterofferAvailabilityChanged struct {
+	state           protoimpl.MessageState  `protogen:"open.v1"`
+	ApplicationId   string                  `protobuf:"bytes,1,opt,name=application_id,json=applicationId,proto3" json:"application_id,omitempty"`
+	CaseId          string                  `protobuf:"bytes,2,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`
+	PartnerId       string                  `protobuf:"bytes,3,opt,name=partner_id,json=partnerId,proto3" json:"partner_id,omitempty"`
+	AccessRevision  int64                   `protobuf:"varint,4,opt,name=access_revision,json=accessRevision,proto3" json:"access_revision,omitempty"`
+	Version         int64                   `protobuf:"varint,5,opt,name=version,proto3" json:"version,omitempty"`
+	AssignedAgentId *string                 `protobuf:"bytes,6,opt,name=assigned_agent_id,json=assignedAgentId,proto3,oneof" json:"assigned_agent_id,omitempty"`
+	Available       bool                    `protobuf:"varint,7,opt,name=available,proto3" json:"available,omitempty"`
+	BlockReason     CounterofferBlockReason `protobuf:"varint,8,opt,name=block_reason,json=blockReason,proto3,enum=smartcredit.partner.v1.CounterofferBlockReason" json:"block_reason,omitempty"`
+	CheckedAt       *timestamppb.Timestamp  `protobuf:"bytes,9,opt,name=checked_at,json=checkedAt,proto3" json:"checked_at,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *CounterofferAvailabilityChanged) Reset() {
+	*x = CounterofferAvailabilityChanged{}
+	mi := &file_proto_partner_partner_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CounterofferAvailabilityChanged) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CounterofferAvailabilityChanged) ProtoMessage() {}
+
+func (x *CounterofferAvailabilityChanged) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_partner_partner_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CounterofferAvailabilityChanged.ProtoReflect.Descriptor instead.
+func (*CounterofferAvailabilityChanged) Descriptor() ([]byte, []int) {
+	return file_proto_partner_partner_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *CounterofferAvailabilityChanged) GetApplicationId() string {
+	if x != nil {
+		return x.ApplicationId
+	}
+	return ""
+}
+
+func (x *CounterofferAvailabilityChanged) GetCaseId() string {
+	if x != nil {
+		return x.CaseId
+	}
+	return ""
+}
+
+func (x *CounterofferAvailabilityChanged) GetPartnerId() string {
+	if x != nil {
+		return x.PartnerId
+	}
+	return ""
+}
+
+func (x *CounterofferAvailabilityChanged) GetAccessRevision() int64 {
+	if x != nil {
+		return x.AccessRevision
+	}
+	return 0
+}
+
+func (x *CounterofferAvailabilityChanged) GetVersion() int64 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *CounterofferAvailabilityChanged) GetAssignedAgentId() string {
+	if x != nil && x.AssignedAgentId != nil {
+		return *x.AssignedAgentId
+	}
+	return ""
+}
+
+func (x *CounterofferAvailabilityChanged) GetAvailable() bool {
+	if x != nil {
+		return x.Available
+	}
+	return false
+}
+
+func (x *CounterofferAvailabilityChanged) GetBlockReason() CounterofferBlockReason {
+	if x != nil {
+		return x.BlockReason
+	}
+	return CounterofferBlockReason_COUNTEROFFER_BLOCK_REASON_UNSPECIFIED
+}
+
+func (x *CounterofferAvailabilityChanged) GetCheckedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CheckedAt
+	}
+	return nil
+}
+
 var File_proto_partner_partner_proto protoreflect.FileDescriptor
 
 const file_proto_partner_partner_proto_rawDesc = "" +
 	"\n" +
-	"\x1bproto/partner/partner.proto\x12\x16smartcredit.partner.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a!proto/assistance/assistance.proto\x1a\x19proto/common/common.proto\"\xb4\v\n" +
+	"\x1bproto/partner/partner.proto\x12\x16smartcredit.partner.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a!proto/assistance/assistance.proto\x1a\x19proto/common/common.proto\"\x98\x0f\n" +
 	"\fPartnerEvent\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12!\n" +
 	"\faggregate_id\x18\x02 \x01(\tR\vaggregateId\x12+\n" +
@@ -1818,7 +3117,11 @@ const file_proto_partner_partner_proto_rawDesc = "" +
 	"\x14collection_requested\x18\x13 \x01(\v2+.smartcredit.partner.v1.CollectionRequestedH\x00R\x13collectionRequested\x12]\n" +
 	"\x13collection_answered\x18\x14 \x01(\v2*.smartcredit.partner.v1.CollectionAnsweredH\x00R\x12collectionAnswered\x12c\n" +
 	"\x15acquisition_qualified\x18\x15 \x01(\v2,.smartcredit.partner.v1.AcquisitionQualifiedH\x00R\x14acquisitionQualified\x12W\n" +
-	"\x11collection_routed\x18\x16 \x01(\v2(.smartcredit.partner.v1.CollectionRoutedH\x00R\x10collectionRoutedB\t\n" +
+	"\x11collection_routed\x18\x16 \x01(\v2(.smartcredit.partner.v1.CollectionRoutedH\x00R\x10collectionRouted\x12v\n" +
+	"\x1ccounteroffer_state_published\x18\x17 \x01(\v22.smartcredit.partner.v1.CounterofferStatePublishedH\x00R\x1acounterofferStatePublished\x12]\n" +
+	"\x13counteroffer_routed\x18\x18 \x01(\v2*.smartcredit.partner.v1.CounterofferRoutedH\x00R\x12counterofferRouted\x12\x82\x01\n" +
+	" counteroffer_decision_authorized\x18\x19 \x01(\v26.smartcredit.partner.v1.CounterofferDecisionAuthorizedH\x00R\x1ecounterofferDecisionAuthorized\x12\x85\x01\n" +
+	"!counteroffer_availability_changed\x18\x1a \x01(\v27.smartcredit.partner.v1.CounterofferAvailabilityChangedH\x00R\x1fcounterofferAvailabilityChangedB\t\n" +
 	"\apayload\"\xcb\x02\n" +
 	"\vAttribution\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12%\n" +
@@ -1944,7 +3247,141 @@ const file_proto_partner_partner_proto_rawDesc = "" +
 	"\x0eapplication_id\x18\x01 \x01(\tR\rapplicationId\x12!\n" +
 	"\fborrower_key\x18\x02 \x01(\tR\vborrowerKey\x12D\n" +
 	"\x1feligible_for_new_customer_bonus\x18\x03 \x01(\bR\x1beligibleForNewCustomerBonus\x125\n" +
-	"\bfixed_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\afixedAtBPZNgithub.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/partner;partnerpbb\x06proto3"
+	"\bfixed_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\afixedAt\"\xed\x02\n" +
+	"\x19CounterofferOriginalTerms\x12\x1d\n" +
+	"\n" +
+	"product_id\x18\x01 \x01(\tR\tproductId\x12'\n" +
+	"\x0fproduct_version\x18\x02 \x01(\x03R\x0eproductVersion\x12!\n" +
+	"\fproduct_name\x18\x03 \x01(\tR\vproductName\x121\n" +
+	"\x06amount\x18\x04 \x01(\v2\x19.smartcredit.common.MoneyR\x06amount\x12\x1f\n" +
+	"\vterm_months\x18\x05 \x01(\x05R\n" +
+	"termMonths\x12H\n" +
+	"\x0efinancing_mode\x18\x06 \x01(\x0e2!.smartcredit.common.FinancingModeR\rfinancingMode\x12G\n" +
+	"\x0esecurity_kinds\x18\a \x03(\x0e2 .smartcredit.common.SecurityKindR\rsecurityKinds\"\xb1\x02\n" +
+	"\x11CounterofferTerms\x12\x1d\n" +
+	"\n" +
+	"product_id\x18\x01 \x01(\tR\tproductId\x12'\n" +
+	"\x0fproduct_version\x18\x02 \x01(\x03R\x0eproductVersion\x12!\n" +
+	"\fproduct_name\x18\x03 \x01(\tR\vproductName\x121\n" +
+	"\x06amount\x18\x04 \x01(\v2\x19.smartcredit.common.MoneyR\x06amount\x12\x1f\n" +
+	"\vterm_months\x18\x05 \x01(\x05R\n" +
+	"termMonths\x12\x19\n" +
+	"\brate_bps\x18\x06 \x01(\x05R\arateBps\x12B\n" +
+	"\fcredit_terms\x18\a \x01(\v2\x1f.smartcredit.common.CreditTermsR\vcreditTerms\"\xd7\x05\n" +
+	"\x14CounterofferRevision\x12%\n" +
+	"\x0enegotiation_id\x18\x01 \x01(\tR\rnegotiationId\x12%\n" +
+	"\x0eapplication_id\x18\x02 \x01(\tR\rapplicationId\x12\x17\n" +
+	"\acase_id\x18\x03 \x01(\tR\x06caseId\x12\x1d\n" +
+	"\n" +
+	"partner_id\x18\x04 \x01(\tR\tpartnerId\x12)\n" +
+	"\x10proposal_version\x18\x05 \x01(\x03R\x0fproposalVersion\x12B\n" +
+	"\x06status\x18\x06 \x01(\x0e2*.smartcredit.partner.v1.CounterofferStatusR\x06status\x12X\n" +
+	"\x0eoriginal_terms\x18\a \x01(\v21.smartcredit.partner.v1.CounterofferOriginalTermsR\roriginalTerms\x12P\n" +
+	"\x0eproposed_terms\x18\b \x01(\v2).smartcredit.partner.v1.CounterofferTermsR\rproposedTerms\x12)\n" +
+	"\x10bank_explanation\x18\t \x01(\tR\x0fbankExplanation\x129\n" +
+	"\n" +
+	"created_at\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
+	"\n" +
+	"expires_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12+\n" +
+	"\x0fsource_offer_id\x18\f \x01(\tH\x00R\rsourceOfferId\x88\x01\x01\x12)\n" +
+	"\x0efinal_offer_id\x18\r \x01(\tH\x01R\ffinalOfferId\x88\x01\x01B\x12\n" +
+	"\x10_source_offer_idB\x11\n" +
+	"\x0f_final_offer_id\"\xd8\x03\n" +
+	"\x14CounterofferDecision\x12\x1f\n" +
+	"\vdecision_id\x18\x01 \x01(\tR\n" +
+	"decisionId\x12%\n" +
+	"\x0enegotiation_id\x18\x02 \x01(\tR\rnegotiationId\x12)\n" +
+	"\x10proposal_version\x18\x03 \x01(\x03R\x0fproposalVersion\x12\x19\n" +
+	"\bagent_id\x18\x04 \x01(\tR\aagentId\x12B\n" +
+	"\x06action\x18\x05 \x01(\x0e2*.smartcredit.partner.v1.CounterofferActionR\x06action\x12\x1d\n" +
+	"\acomment\x18\x06 \x01(\tH\x00R\acomment\x88\x01\x01\x129\n" +
+	"\n" +
+	"decided_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tdecidedAt\x12J\n" +
+	"\x06result\x18\b \x01(\x0e22.smartcredit.partner.v1.CounterofferDecisionResultR\x06result\x12)\n" +
+	"\x0efinal_offer_id\x18\t \x01(\tH\x01R\ffinalOfferId\x88\x01\x01B\n" +
+	"\n" +
+	"\b_commentB\x11\n" +
+	"\x0f_final_offer_id\"\xac\x03\n" +
+	"\x11CounterofferRoute\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\x03R\aversion\x12Q\n" +
+	"\trecipient\x18\x02 \x01(\x0e23.smartcredit.partner.v1.CounterofferRoute.RecipientR\trecipient\x12/\n" +
+	"\x11assigned_agent_id\x18\x03 \x01(\tH\x00R\x0fassignedAgentId\x88\x01\x01\x12R\n" +
+	"\fblock_reason\x18\x04 \x01(\x0e2/.smartcredit.partner.v1.CounterofferBlockReasonR\vblockReason\x129\n" +
+	"\n" +
+	"checked_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tcheckedAt\"T\n" +
+	"\tRecipient\x12\x19\n" +
+	"\x15RECIPIENT_UNSPECIFIED\x10\x00\x12\v\n" +
+	"\aPENDING\x10\x01\x12\x12\n" +
+	"\x0eASSIGNED_AGENT\x10\x02\x12\v\n" +
+	"\aBLOCKED\x10\x03B\x14\n" +
+	"\x12_assigned_agent_id\"\xcf\x02\n" +
+	"\x12CounterofferReview\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\x03R\aversion\x12F\n" +
+	"\acurrent\x18\x02 \x01(\v2,.smartcredit.partner.v1.CounterofferRevisionR\acurrent\x12J\n" +
+	"\trevisions\x18\x03 \x03(\v2,.smartcredit.partner.v1.CounterofferRevisionR\trevisions\x12J\n" +
+	"\tdecisions\x18\x04 \x03(\v2,.smartcredit.partner.v1.CounterofferDecisionR\tdecisions\x12?\n" +
+	"\x05route\x18\x05 \x01(\v2).smartcredit.partner.v1.CounterofferRouteR\x05route\"`\n" +
+	"\x1aCounterofferStatePublished\x12B\n" +
+	"\x06review\x18\x01 \x01(\v2*.smartcredit.partner.v1.CounterofferReviewR\x06review\"\xca\x02\n" +
+	"\x12CounterofferRouted\x12%\n" +
+	"\x0eapplication_id\x18\x01 \x01(\tR\rapplicationId\x12\x17\n" +
+	"\acase_id\x18\x02 \x01(\tR\x06caseId\x12\x1d\n" +
+	"\n" +
+	"partner_id\x18\x03 \x01(\tR\tpartnerId\x12)\n" +
+	"\x10proposal_version\x18\x04 \x01(\x03R\x0fproposalVersion\x12%\n" +
+	"\x0ereview_version\x18\x05 \x01(\x03R\rreviewVersion\x12?\n" +
+	"\x05route\x18\x06 \x01(\v2).smartcredit.partner.v1.CounterofferRouteR\x05route\x12B\n" +
+	"\x06review\x18\a \x01(\v2*.smartcredit.partner.v1.CounterofferReviewR\x06review\"\x8f\x03\n" +
+	"\x1eCounterofferDecisionAuthorized\x12%\n" +
+	"\x0eapplication_id\x18\x01 \x01(\tR\rapplicationId\x12\x17\n" +
+	"\acase_id\x18\x02 \x01(\tR\x06caseId\x12\x1d\n" +
+	"\n" +
+	"partner_id\x18\x03 \x01(\tR\tpartnerId\x12#\n" +
+	"\rassignment_id\x18\x04 \x01(\tR\fassignmentId\x12\x19\n" +
+	"\bgrant_id\x18\x05 \x01(\tR\agrantId\x12#\n" +
+	"\rgrant_version\x18\x06 \x01(\x03R\fgrantVersion\x12'\n" +
+	"\x0faccess_revision\x18\a \x01(\x03R\x0eaccessRevision\x126\n" +
+	"\x17expected_review_version\x18\b \x01(\x03R\x15expectedReviewVersion\x12H\n" +
+	"\bdecision\x18\t \x01(\v2,.smartcredit.partner.v1.CounterofferDecisionR\bdecision\"\xb7\x03\n" +
+	"\x1fCounterofferAvailabilityChanged\x12%\n" +
+	"\x0eapplication_id\x18\x01 \x01(\tR\rapplicationId\x12\x17\n" +
+	"\acase_id\x18\x02 \x01(\tR\x06caseId\x12\x1d\n" +
+	"\n" +
+	"partner_id\x18\x03 \x01(\tR\tpartnerId\x12'\n" +
+	"\x0faccess_revision\x18\x04 \x01(\x03R\x0eaccessRevision\x12\x18\n" +
+	"\aversion\x18\x05 \x01(\x03R\aversion\x12/\n" +
+	"\x11assigned_agent_id\x18\x06 \x01(\tH\x00R\x0fassignedAgentId\x88\x01\x01\x12\x1c\n" +
+	"\tavailable\x18\a \x01(\bR\tavailable\x12R\n" +
+	"\fblock_reason\x18\b \x01(\x0e2/.smartcredit.partner.v1.CounterofferBlockReasonR\vblockReason\x129\n" +
+	"\n" +
+	"checked_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tcheckedAtB\x14\n" +
+	"\x12_assigned_agent_id*\xf2\x01\n" +
+	"\x12CounterofferStatus\x12#\n" +
+	"\x1fCOUNTEROFFER_STATUS_UNSPECIFIED\x10\x00\x12%\n" +
+	"!COUNTEROFFER_STATUS_PENDING_AGENT\x10\x01\x12)\n" +
+	"%COUNTEROFFER_STATUS_CHANGES_REQUESTED\x10\x02\x12 \n" +
+	"\x1cCOUNTEROFFER_STATUS_APPROVED\x10\x03\x12\"\n" +
+	"\x1eCOUNTEROFFER_STATUS_SUPERSEDED\x10\x04\x12\x1f\n" +
+	"\x1bCOUNTEROFFER_STATUS_EXPIRED\x10\x05*\x83\x01\n" +
+	"\x12CounterofferAction\x12#\n" +
+	"\x1fCOUNTEROFFER_ACTION_UNSPECIFIED\x10\x00\x12\x1f\n" +
+	"\x1bCOUNTEROFFER_ACTION_APPROVE\x10\x01\x12'\n" +
+	"#COUNTEROFFER_ACTION_REQUEST_CHANGES\x10\x02*\xd7\x02\n" +
+	"\x1aCounterofferDecisionResult\x12,\n" +
+	"(COUNTEROFFER_DECISION_RESULT_UNSPECIFIED\x10\x00\x12(\n" +
+	"$COUNTEROFFER_DECISION_RESULT_PENDING\x10\x01\x12(\n" +
+	"$COUNTEROFFER_DECISION_RESULT_APPLIED\x10\x02\x12.\n" +
+	"*COUNTEROFFER_DECISION_RESULT_STALE_VERSION\x10\x03\x12(\n" +
+	"$COUNTEROFFER_DECISION_RESULT_EXPIRED\x10\x04\x12/\n" +
+	"+COUNTEROFFER_DECISION_RESULT_STATE_CONFLICT\x10\x05\x12,\n" +
+	"(COUNTEROFFER_DECISION_RESULT_TERMS_STALE\x10\x06*\x87\x02\n" +
+	"\x17CounterofferBlockReason\x12)\n" +
+	"%COUNTEROFFER_BLOCK_REASON_UNSPECIFIED\x10\x00\x12)\n" +
+	"%COUNTEROFFER_BLOCK_REASON_NO_ASSIGNEE\x10\x01\x121\n" +
+	"-COUNTEROFFER_BLOCK_REASON_MEMBERSHIP_INACTIVE\x10\x02\x12+\n" +
+	"'COUNTEROFFER_BLOCK_REASON_GRANT_REVOKED\x10\x03\x126\n" +
+	"2COUNTEROFFER_BLOCK_REASON_ACCESS_CHECK_UNAVAILABLE\x10\x04BPZNgithub.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/partner;partnerpbb\x06proto3"
 
 var (
 	file_proto_partner_partner_proto_rawDescOnce sync.Once
@@ -1958,81 +3395,129 @@ func file_proto_partner_partner_proto_rawDescGZIP() []byte {
 	return file_proto_partner_partner_proto_rawDescData
 }
 
-var file_proto_partner_partner_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_proto_partner_partner_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_proto_partner_partner_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
+var file_proto_partner_partner_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
 var file_proto_partner_partner_proto_goTypes = []any{
-	(Attribution_Channel)(0),              // 0: smartcredit.partner.v1.Attribution.Channel
-	(CollectionRouted_Recipient)(0),       // 1: smartcredit.partner.v1.CollectionRouted.Recipient
-	(*PartnerEvent)(nil),                  // 2: smartcredit.partner.v1.PartnerEvent
-	(*Attribution)(nil),                   // 3: smartcredit.partner.v1.Attribution
-	(*InvitationConfirmed)(nil),           // 4: smartcredit.partner.v1.InvitationConfirmed
-	(*PartnerCaseLinked)(nil),             // 5: smartcredit.partner.v1.PartnerCaseLinked
-	(*PartnerCaseLinkFailed)(nil),         // 6: smartcredit.partner.v1.PartnerCaseLinkFailed
-	(*DisbursementPosted)(nil),            // 7: smartcredit.partner.v1.DisbursementPosted
-	(*DisbursementReversed)(nil),          // 8: smartcredit.partner.v1.DisbursementReversed
-	(*PartnerPayoutRequested)(nil),        // 9: smartcredit.partner.v1.PartnerPayoutRequested
-	(*PartnerPayoutLookupRequested)(nil),  // 10: smartcredit.partner.v1.PartnerPayoutLookupRequested
-	(*PartnerPayoutResult)(nil),           // 11: smartcredit.partner.v1.PartnerPayoutResult
-	(*ConfirmedTransfer)(nil),             // 12: smartcredit.partner.v1.ConfirmedTransfer
-	(*CollectionSelector)(nil),            // 13: smartcredit.partner.v1.CollectionSelector
-	(*PartnerIntakeSubmitted)(nil),        // 14: smartcredit.partner.v1.PartnerIntakeSubmitted
-	(*CollectionRequested)(nil),           // 15: smartcredit.partner.v1.CollectionRequested
-	(*CollectionRouted)(nil),              // 16: smartcredit.partner.v1.CollectionRouted
-	(*CollectionAnswered)(nil),            // 17: smartcredit.partner.v1.CollectionAnswered
-	(*AcquisitionQualified)(nil),          // 18: smartcredit.partner.v1.AcquisitionQualified
-	(*timestamppb.Timestamp)(nil),         // 19: google.protobuf.Timestamp
-	(*assistance.AssistanceSnapshot)(nil), // 20: smartcredit.assistance.v1.AssistanceSnapshot
-	(*assistance.GrantSnapshot)(nil),      // 21: smartcredit.assistance.v1.GrantSnapshot
-	(*common.Money)(nil),                  // 22: smartcredit.common.Money
-	(common.DocumentType)(0),              // 23: smartcredit.common.DocumentType
-	(*common.DatePeriod)(nil),             // 24: smartcredit.common.DatePeriod
-	(*common.DocumentMetadata)(nil),       // 25: smartcredit.common.DocumentMetadata
-	(*common.ApplicationForm)(nil),        // 26: smartcredit.common.ApplicationForm
-	(*common.CompanySnapshot)(nil),        // 27: smartcredit.common.CompanySnapshot
+	(CounterofferStatus)(0),                 // 0: smartcredit.partner.v1.CounterofferStatus
+	(CounterofferAction)(0),                 // 1: smartcredit.partner.v1.CounterofferAction
+	(CounterofferDecisionResult)(0),         // 2: smartcredit.partner.v1.CounterofferDecisionResult
+	(CounterofferBlockReason)(0),            // 3: smartcredit.partner.v1.CounterofferBlockReason
+	(Attribution_Channel)(0),                // 4: smartcredit.partner.v1.Attribution.Channel
+	(CollectionRouted_Recipient)(0),         // 5: smartcredit.partner.v1.CollectionRouted.Recipient
+	(CounterofferRoute_Recipient)(0),        // 6: smartcredit.partner.v1.CounterofferRoute.Recipient
+	(*PartnerEvent)(nil),                    // 7: smartcredit.partner.v1.PartnerEvent
+	(*Attribution)(nil),                     // 8: smartcredit.partner.v1.Attribution
+	(*InvitationConfirmed)(nil),             // 9: smartcredit.partner.v1.InvitationConfirmed
+	(*PartnerCaseLinked)(nil),               // 10: smartcredit.partner.v1.PartnerCaseLinked
+	(*PartnerCaseLinkFailed)(nil),           // 11: smartcredit.partner.v1.PartnerCaseLinkFailed
+	(*DisbursementPosted)(nil),              // 12: smartcredit.partner.v1.DisbursementPosted
+	(*DisbursementReversed)(nil),            // 13: smartcredit.partner.v1.DisbursementReversed
+	(*PartnerPayoutRequested)(nil),          // 14: smartcredit.partner.v1.PartnerPayoutRequested
+	(*PartnerPayoutLookupRequested)(nil),    // 15: smartcredit.partner.v1.PartnerPayoutLookupRequested
+	(*PartnerPayoutResult)(nil),             // 16: smartcredit.partner.v1.PartnerPayoutResult
+	(*ConfirmedTransfer)(nil),               // 17: smartcredit.partner.v1.ConfirmedTransfer
+	(*CollectionSelector)(nil),              // 18: smartcredit.partner.v1.CollectionSelector
+	(*PartnerIntakeSubmitted)(nil),          // 19: smartcredit.partner.v1.PartnerIntakeSubmitted
+	(*CollectionRequested)(nil),             // 20: smartcredit.partner.v1.CollectionRequested
+	(*CollectionRouted)(nil),                // 21: smartcredit.partner.v1.CollectionRouted
+	(*CollectionAnswered)(nil),              // 22: smartcredit.partner.v1.CollectionAnswered
+	(*AcquisitionQualified)(nil),            // 23: smartcredit.partner.v1.AcquisitionQualified
+	(*CounterofferOriginalTerms)(nil),       // 24: smartcredit.partner.v1.CounterofferOriginalTerms
+	(*CounterofferTerms)(nil),               // 25: smartcredit.partner.v1.CounterofferTerms
+	(*CounterofferRevision)(nil),            // 26: smartcredit.partner.v1.CounterofferRevision
+	(*CounterofferDecision)(nil),            // 27: smartcredit.partner.v1.CounterofferDecision
+	(*CounterofferRoute)(nil),               // 28: smartcredit.partner.v1.CounterofferRoute
+	(*CounterofferReview)(nil),              // 29: smartcredit.partner.v1.CounterofferReview
+	(*CounterofferStatePublished)(nil),      // 30: smartcredit.partner.v1.CounterofferStatePublished
+	(*CounterofferRouted)(nil),              // 31: smartcredit.partner.v1.CounterofferRouted
+	(*CounterofferDecisionAuthorized)(nil),  // 32: smartcredit.partner.v1.CounterofferDecisionAuthorized
+	(*CounterofferAvailabilityChanged)(nil), // 33: smartcredit.partner.v1.CounterofferAvailabilityChanged
+	(*timestamppb.Timestamp)(nil),           // 34: google.protobuf.Timestamp
+	(*assistance.AssistanceSnapshot)(nil),   // 35: smartcredit.assistance.v1.AssistanceSnapshot
+	(*assistance.GrantSnapshot)(nil),        // 36: smartcredit.assistance.v1.GrantSnapshot
+	(*common.Money)(nil),                    // 37: smartcredit.common.Money
+	(common.DocumentType)(0),                // 38: smartcredit.common.DocumentType
+	(*common.DatePeriod)(nil),               // 39: smartcredit.common.DatePeriod
+	(*common.DocumentMetadata)(nil),         // 40: smartcredit.common.DocumentMetadata
+	(*common.ApplicationForm)(nil),          // 41: smartcredit.common.ApplicationForm
+	(*common.CompanySnapshot)(nil),          // 42: smartcredit.common.CompanySnapshot
+	(common.FinancingMode)(0),               // 43: smartcredit.common.FinancingMode
+	(common.SecurityKind)(0),                // 44: smartcredit.common.SecurityKind
+	(*common.CreditTerms)(nil),              // 45: smartcredit.common.CreditTerms
 }
 var file_proto_partner_partner_proto_depIdxs = []int32{
-	19, // 0: smartcredit.partner.v1.PartnerEvent.occurred_at:type_name -> google.protobuf.Timestamp
-	4,  // 1: smartcredit.partner.v1.PartnerEvent.invitation_confirmed:type_name -> smartcredit.partner.v1.InvitationConfirmed
-	5,  // 2: smartcredit.partner.v1.PartnerEvent.case_linked:type_name -> smartcredit.partner.v1.PartnerCaseLinked
-	7,  // 3: smartcredit.partner.v1.PartnerEvent.disbursement_posted:type_name -> smartcredit.partner.v1.DisbursementPosted
-	8,  // 4: smartcredit.partner.v1.PartnerEvent.disbursement_reversed:type_name -> smartcredit.partner.v1.DisbursementReversed
-	9,  // 5: smartcredit.partner.v1.PartnerEvent.payout_requested:type_name -> smartcredit.partner.v1.PartnerPayoutRequested
-	11, // 6: smartcredit.partner.v1.PartnerEvent.payout_result:type_name -> smartcredit.partner.v1.PartnerPayoutResult
-	10, // 7: smartcredit.partner.v1.PartnerEvent.payout_lookup_requested:type_name -> smartcredit.partner.v1.PartnerPayoutLookupRequested
-	6,  // 8: smartcredit.partner.v1.PartnerEvent.case_link_failed:type_name -> smartcredit.partner.v1.PartnerCaseLinkFailed
-	14, // 9: smartcredit.partner.v1.PartnerEvent.intake_submitted:type_name -> smartcredit.partner.v1.PartnerIntakeSubmitted
-	15, // 10: smartcredit.partner.v1.PartnerEvent.collection_requested:type_name -> smartcredit.partner.v1.CollectionRequested
-	17, // 11: smartcredit.partner.v1.PartnerEvent.collection_answered:type_name -> smartcredit.partner.v1.CollectionAnswered
-	18, // 12: smartcredit.partner.v1.PartnerEvent.acquisition_qualified:type_name -> smartcredit.partner.v1.AcquisitionQualified
-	16, // 13: smartcredit.partner.v1.PartnerEvent.collection_routed:type_name -> smartcredit.partner.v1.CollectionRouted
-	19, // 14: smartcredit.partner.v1.Attribution.fixed_at:type_name -> google.protobuf.Timestamp
-	0,  // 15: smartcredit.partner.v1.Attribution.channel:type_name -> smartcredit.partner.v1.Attribution.Channel
-	19, // 16: smartcredit.partner.v1.InvitationConfirmed.confirmed_at:type_name -> google.protobuf.Timestamp
-	3,  // 17: smartcredit.partner.v1.PartnerCaseLinked.attribution:type_name -> smartcredit.partner.v1.Attribution
-	20, // 18: smartcredit.partner.v1.PartnerCaseLinked.assistance:type_name -> smartcredit.assistance.v1.AssistanceSnapshot
-	21, // 19: smartcredit.partner.v1.PartnerCaseLinked.grant:type_name -> smartcredit.assistance.v1.GrantSnapshot
-	22, // 20: smartcredit.partner.v1.DisbursementPosted.amount:type_name -> smartcredit.common.Money
-	22, // 21: smartcredit.partner.v1.DisbursementReversed.amount:type_name -> smartcredit.common.Money
-	22, // 22: smartcredit.partner.v1.PartnerPayoutRequested.amount:type_name -> smartcredit.common.Money
-	12, // 23: smartcredit.partner.v1.PartnerPayoutResult.paid:type_name -> smartcredit.partner.v1.ConfirmedTransfer
-	19, // 24: smartcredit.partner.v1.ConfirmedTransfer.confirmed_at:type_name -> google.protobuf.Timestamp
-	23, // 25: smartcredit.partner.v1.CollectionSelector.document_type:type_name -> smartcredit.common.DocumentType
-	24, // 26: smartcredit.partner.v1.CollectionSelector.period:type_name -> smartcredit.common.DatePeriod
-	3,  // 27: smartcredit.partner.v1.PartnerIntakeSubmitted.attribution:type_name -> smartcredit.partner.v1.Attribution
-	25, // 28: smartcredit.partner.v1.PartnerIntakeSubmitted.supplied_documents:type_name -> smartcredit.common.DocumentMetadata
-	13, // 29: smartcredit.partner.v1.PartnerIntakeSubmitted.request_from_client:type_name -> smartcredit.partner.v1.CollectionSelector
-	26, // 30: smartcredit.partner.v1.PartnerIntakeSubmitted.supplied_form:type_name -> smartcredit.common.ApplicationForm
-	27, // 31: smartcredit.partner.v1.PartnerIntakeSubmitted.company:type_name -> smartcredit.common.CompanySnapshot
-	13, // 32: smartcredit.partner.v1.PartnerIntakeSubmitted.collection_options:type_name -> smartcredit.partner.v1.CollectionSelector
-	13, // 33: smartcredit.partner.v1.CollectionRequested.item:type_name -> smartcredit.partner.v1.CollectionSelector
-	1,  // 34: smartcredit.partner.v1.CollectionRouted.recipient:type_name -> smartcredit.partner.v1.CollectionRouted.Recipient
-	25, // 35: smartcredit.partner.v1.CollectionAnswered.document:type_name -> smartcredit.common.DocumentMetadata
-	19, // 36: smartcredit.partner.v1.AcquisitionQualified.fixed_at:type_name -> google.protobuf.Timestamp
-	37, // [37:37] is the sub-list for method output_type
-	37, // [37:37] is the sub-list for method input_type
-	37, // [37:37] is the sub-list for extension type_name
-	37, // [37:37] is the sub-list for extension extendee
-	0,  // [0:37] is the sub-list for field type_name
+	34, // 0: smartcredit.partner.v1.PartnerEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	9,  // 1: smartcredit.partner.v1.PartnerEvent.invitation_confirmed:type_name -> smartcredit.partner.v1.InvitationConfirmed
+	10, // 2: smartcredit.partner.v1.PartnerEvent.case_linked:type_name -> smartcredit.partner.v1.PartnerCaseLinked
+	12, // 3: smartcredit.partner.v1.PartnerEvent.disbursement_posted:type_name -> smartcredit.partner.v1.DisbursementPosted
+	13, // 4: smartcredit.partner.v1.PartnerEvent.disbursement_reversed:type_name -> smartcredit.partner.v1.DisbursementReversed
+	14, // 5: smartcredit.partner.v1.PartnerEvent.payout_requested:type_name -> smartcredit.partner.v1.PartnerPayoutRequested
+	16, // 6: smartcredit.partner.v1.PartnerEvent.payout_result:type_name -> smartcredit.partner.v1.PartnerPayoutResult
+	15, // 7: smartcredit.partner.v1.PartnerEvent.payout_lookup_requested:type_name -> smartcredit.partner.v1.PartnerPayoutLookupRequested
+	11, // 8: smartcredit.partner.v1.PartnerEvent.case_link_failed:type_name -> smartcredit.partner.v1.PartnerCaseLinkFailed
+	19, // 9: smartcredit.partner.v1.PartnerEvent.intake_submitted:type_name -> smartcredit.partner.v1.PartnerIntakeSubmitted
+	20, // 10: smartcredit.partner.v1.PartnerEvent.collection_requested:type_name -> smartcredit.partner.v1.CollectionRequested
+	22, // 11: smartcredit.partner.v1.PartnerEvent.collection_answered:type_name -> smartcredit.partner.v1.CollectionAnswered
+	23, // 12: smartcredit.partner.v1.PartnerEvent.acquisition_qualified:type_name -> smartcredit.partner.v1.AcquisitionQualified
+	21, // 13: smartcredit.partner.v1.PartnerEvent.collection_routed:type_name -> smartcredit.partner.v1.CollectionRouted
+	30, // 14: smartcredit.partner.v1.PartnerEvent.counteroffer_state_published:type_name -> smartcredit.partner.v1.CounterofferStatePublished
+	31, // 15: smartcredit.partner.v1.PartnerEvent.counteroffer_routed:type_name -> smartcredit.partner.v1.CounterofferRouted
+	32, // 16: smartcredit.partner.v1.PartnerEvent.counteroffer_decision_authorized:type_name -> smartcredit.partner.v1.CounterofferDecisionAuthorized
+	33, // 17: smartcredit.partner.v1.PartnerEvent.counteroffer_availability_changed:type_name -> smartcredit.partner.v1.CounterofferAvailabilityChanged
+	34, // 18: smartcredit.partner.v1.Attribution.fixed_at:type_name -> google.protobuf.Timestamp
+	4,  // 19: smartcredit.partner.v1.Attribution.channel:type_name -> smartcredit.partner.v1.Attribution.Channel
+	34, // 20: smartcredit.partner.v1.InvitationConfirmed.confirmed_at:type_name -> google.protobuf.Timestamp
+	8,  // 21: smartcredit.partner.v1.PartnerCaseLinked.attribution:type_name -> smartcredit.partner.v1.Attribution
+	35, // 22: smartcredit.partner.v1.PartnerCaseLinked.assistance:type_name -> smartcredit.assistance.v1.AssistanceSnapshot
+	36, // 23: smartcredit.partner.v1.PartnerCaseLinked.grant:type_name -> smartcredit.assistance.v1.GrantSnapshot
+	37, // 24: smartcredit.partner.v1.DisbursementPosted.amount:type_name -> smartcredit.common.Money
+	37, // 25: smartcredit.partner.v1.DisbursementReversed.amount:type_name -> smartcredit.common.Money
+	37, // 26: smartcredit.partner.v1.PartnerPayoutRequested.amount:type_name -> smartcredit.common.Money
+	17, // 27: smartcredit.partner.v1.PartnerPayoutResult.paid:type_name -> smartcredit.partner.v1.ConfirmedTransfer
+	34, // 28: smartcredit.partner.v1.ConfirmedTransfer.confirmed_at:type_name -> google.protobuf.Timestamp
+	38, // 29: smartcredit.partner.v1.CollectionSelector.document_type:type_name -> smartcredit.common.DocumentType
+	39, // 30: smartcredit.partner.v1.CollectionSelector.period:type_name -> smartcredit.common.DatePeriod
+	8,  // 31: smartcredit.partner.v1.PartnerIntakeSubmitted.attribution:type_name -> smartcredit.partner.v1.Attribution
+	40, // 32: smartcredit.partner.v1.PartnerIntakeSubmitted.supplied_documents:type_name -> smartcredit.common.DocumentMetadata
+	18, // 33: smartcredit.partner.v1.PartnerIntakeSubmitted.request_from_client:type_name -> smartcredit.partner.v1.CollectionSelector
+	41, // 34: smartcredit.partner.v1.PartnerIntakeSubmitted.supplied_form:type_name -> smartcredit.common.ApplicationForm
+	42, // 35: smartcredit.partner.v1.PartnerIntakeSubmitted.company:type_name -> smartcredit.common.CompanySnapshot
+	18, // 36: smartcredit.partner.v1.PartnerIntakeSubmitted.collection_options:type_name -> smartcredit.partner.v1.CollectionSelector
+	18, // 37: smartcredit.partner.v1.CollectionRequested.item:type_name -> smartcredit.partner.v1.CollectionSelector
+	5,  // 38: smartcredit.partner.v1.CollectionRouted.recipient:type_name -> smartcredit.partner.v1.CollectionRouted.Recipient
+	40, // 39: smartcredit.partner.v1.CollectionAnswered.document:type_name -> smartcredit.common.DocumentMetadata
+	34, // 40: smartcredit.partner.v1.AcquisitionQualified.fixed_at:type_name -> google.protobuf.Timestamp
+	37, // 41: smartcredit.partner.v1.CounterofferOriginalTerms.amount:type_name -> smartcredit.common.Money
+	43, // 42: smartcredit.partner.v1.CounterofferOriginalTerms.financing_mode:type_name -> smartcredit.common.FinancingMode
+	44, // 43: smartcredit.partner.v1.CounterofferOriginalTerms.security_kinds:type_name -> smartcredit.common.SecurityKind
+	37, // 44: smartcredit.partner.v1.CounterofferTerms.amount:type_name -> smartcredit.common.Money
+	45, // 45: smartcredit.partner.v1.CounterofferTerms.credit_terms:type_name -> smartcredit.common.CreditTerms
+	0,  // 46: smartcredit.partner.v1.CounterofferRevision.status:type_name -> smartcredit.partner.v1.CounterofferStatus
+	24, // 47: smartcredit.partner.v1.CounterofferRevision.original_terms:type_name -> smartcredit.partner.v1.CounterofferOriginalTerms
+	25, // 48: smartcredit.partner.v1.CounterofferRevision.proposed_terms:type_name -> smartcredit.partner.v1.CounterofferTerms
+	34, // 49: smartcredit.partner.v1.CounterofferRevision.created_at:type_name -> google.protobuf.Timestamp
+	34, // 50: smartcredit.partner.v1.CounterofferRevision.expires_at:type_name -> google.protobuf.Timestamp
+	1,  // 51: smartcredit.partner.v1.CounterofferDecision.action:type_name -> smartcredit.partner.v1.CounterofferAction
+	34, // 52: smartcredit.partner.v1.CounterofferDecision.decided_at:type_name -> google.protobuf.Timestamp
+	2,  // 53: smartcredit.partner.v1.CounterofferDecision.result:type_name -> smartcredit.partner.v1.CounterofferDecisionResult
+	6,  // 54: smartcredit.partner.v1.CounterofferRoute.recipient:type_name -> smartcredit.partner.v1.CounterofferRoute.Recipient
+	3,  // 55: smartcredit.partner.v1.CounterofferRoute.block_reason:type_name -> smartcredit.partner.v1.CounterofferBlockReason
+	34, // 56: smartcredit.partner.v1.CounterofferRoute.checked_at:type_name -> google.protobuf.Timestamp
+	26, // 57: smartcredit.partner.v1.CounterofferReview.current:type_name -> smartcredit.partner.v1.CounterofferRevision
+	26, // 58: smartcredit.partner.v1.CounterofferReview.revisions:type_name -> smartcredit.partner.v1.CounterofferRevision
+	27, // 59: smartcredit.partner.v1.CounterofferReview.decisions:type_name -> smartcredit.partner.v1.CounterofferDecision
+	28, // 60: smartcredit.partner.v1.CounterofferReview.route:type_name -> smartcredit.partner.v1.CounterofferRoute
+	29, // 61: smartcredit.partner.v1.CounterofferStatePublished.review:type_name -> smartcredit.partner.v1.CounterofferReview
+	28, // 62: smartcredit.partner.v1.CounterofferRouted.route:type_name -> smartcredit.partner.v1.CounterofferRoute
+	29, // 63: smartcredit.partner.v1.CounterofferRouted.review:type_name -> smartcredit.partner.v1.CounterofferReview
+	27, // 64: smartcredit.partner.v1.CounterofferDecisionAuthorized.decision:type_name -> smartcredit.partner.v1.CounterofferDecision
+	3,  // 65: smartcredit.partner.v1.CounterofferAvailabilityChanged.block_reason:type_name -> smartcredit.partner.v1.CounterofferBlockReason
+	34, // 66: smartcredit.partner.v1.CounterofferAvailabilityChanged.checked_at:type_name -> google.protobuf.Timestamp
+	67, // [67:67] is the sub-list for method output_type
+	67, // [67:67] is the sub-list for method input_type
+	67, // [67:67] is the sub-list for extension type_name
+	67, // [67:67] is the sub-list for extension extendee
+	0,  // [0:67] is the sub-list for field type_name
 }
 
 func init() { file_proto_partner_partner_proto_init() }
@@ -2054,6 +3539,10 @@ func file_proto_partner_partner_proto_init() {
 		(*PartnerEvent_CollectionAnswered)(nil),
 		(*PartnerEvent_AcquisitionQualified)(nil),
 		(*PartnerEvent_CollectionRouted)(nil),
+		(*PartnerEvent_CounterofferStatePublished)(nil),
+		(*PartnerEvent_CounterofferRouted)(nil),
+		(*PartnerEvent_CounterofferDecisionAuthorized)(nil),
+		(*PartnerEvent_CounterofferAvailabilityChanged)(nil),
 	}
 	file_proto_partner_partner_proto_msgTypes[9].OneofWrappers = []any{
 		(*PartnerPayoutResult_Paid)(nil),
@@ -2068,13 +3557,17 @@ func file_proto_partner_partner_proto_init() {
 		(*CollectionAnswered_Document)(nil),
 		(*CollectionAnswered_Text)(nil),
 	}
+	file_proto_partner_partner_proto_msgTypes[19].OneofWrappers = []any{}
+	file_proto_partner_partner_proto_msgTypes[20].OneofWrappers = []any{}
+	file_proto_partner_partner_proto_msgTypes[21].OneofWrappers = []any{}
+	file_proto_partner_partner_proto_msgTypes[26].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_partner_partner_proto_rawDesc), len(file_proto_partner_partner_proto_rawDesc)),
-			NumEnums:      2,
-			NumMessages:   17,
+			NumEnums:      7,
+			NumMessages:   27,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

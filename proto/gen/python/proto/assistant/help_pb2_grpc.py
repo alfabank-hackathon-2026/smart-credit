@@ -44,6 +44,11 @@ class AssistantHelpServiceStub(object):
                 request_serializer=proto_dot_assistant_dot_help__pb2.GuideRequest.SerializeToString,
                 response_deserializer=proto_dot_assistant_dot_help__pb2.GuideResponse.FromString,
                 _registered_method=True)
+        self.ParseQuestion = channel.unary_unary(
+                '/smartcredit.assistant.v2.AssistantHelpService/ParseQuestion',
+                request_serializer=proto_dot_assistant_dot_help__pb2.ParseQuestionRequest.SerializeToString,
+                response_deserializer=proto_dot_assistant_dot_help__pb2.ParseQuestionResponse.FromString,
+                _registered_method=True)
 
 
 class AssistantHelpServiceServicer(object):
@@ -61,6 +66,12 @@ class AssistantHelpServiceServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def ParseQuestion(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_AssistantHelpServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -73,6 +84,11 @@ def add_AssistantHelpServiceServicer_to_server(servicer, server):
                     servicer.Guide,
                     request_deserializer=proto_dot_assistant_dot_help__pb2.GuideRequest.FromString,
                     response_serializer=proto_dot_assistant_dot_help__pb2.GuideResponse.SerializeToString,
+            ),
+            'ParseQuestion': grpc.unary_unary_rpc_method_handler(
+                    servicer.ParseQuestion,
+                    request_deserializer=proto_dot_assistant_dot_help__pb2.ParseQuestionRequest.FromString,
+                    response_serializer=proto_dot_assistant_dot_help__pb2.ParseQuestionResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -129,6 +145,33 @@ class AssistantHelpService(object):
             '/smartcredit.assistant.v2.AssistantHelpService/Guide',
             proto_dot_assistant_dot_help__pb2.GuideRequest.SerializeToString,
             proto_dot_assistant_dot_help__pb2.GuideResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ParseQuestion(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/smartcredit.assistant.v2.AssistantHelpService/ParseQuestion',
+            proto_dot_assistant_dot_help__pb2.ParseQuestionRequest.SerializeToString,
+            proto_dot_assistant_dot_help__pb2.ParseQuestionResponse.FromString,
             options,
             channel_credentials,
             insecure,

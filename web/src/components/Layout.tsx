@@ -1,6 +1,8 @@
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
-import { NavLink, Outlet, useLocation, useNavigationType } from "react-router-dom";
+import { matchPath, NavLink, Outlet, useLocation, useNavigationType } from "react-router-dom";
 import { useSession } from "../auth/session";
+import { getSessionEpoch } from "../api/http";
+import { AssistantDock } from "./AssistantDock";
 import { Loading } from "./ui";
 
 import { activeScenario, demoBase, participantNames } from "../demo/scenarios";
@@ -82,20 +84,23 @@ export function Layout({ accountAction }: { accountAction?: ReactNode }) {
           </div>
         </div>
       </header>
-      <main ref={main} className="page" id="main" tabIndex={-1}>
-        {activeScenario && <aside className="panel scenario-guide" aria-label="Учебный сценарий">
-          <strong>{activeScenario.title}</strong><p>{activeScenario.action}</p>
-          {["private", "delegated", "info"].includes(activeScenario.id) &&
-            <p><a href="/demo-statement.pdf" download>Скачать учебную выписку (PDF)</a></p>}
-          <nav aria-label="Участники сценария">{activeScenario.participants.map(role =>
-            <a className="btn btn-secondary btn-sm" key={role} href={demoBase + "/as/" + role}>{participantNames[role]}</a>)}
-            <a className="btn btn-quiet btn-sm" href="/login">К выбору сценария</a>
-          </nav>
-        </aside>}
-        <Suspense fallback={<Loading />}>
-          <Outlet />
-        </Suspense>
-      </main>
+      <AssistantDock key={JSON.stringify([getSessionEpoch(), user.id, user.organization?.id, user.role, pathname])} navigation={workspace.nav}
+        expectsPageHelp={!!matchPath("/bank/cases/:id", pathname) || !!matchPath("/cabinet/applications/:id", pathname)}>
+        <main ref={main} className="page" id="main" tabIndex={-1}>
+          {activeScenario && <aside className="panel scenario-guide" aria-label="Учебный сценарий">
+            <strong>{activeScenario.title}</strong><p>{activeScenario.action}</p>
+            {["private", "delegated", "info"].includes(activeScenario.id) &&
+              <p><a href="/demo-statement.pdf" download>Скачать учебную выписку (PDF)</a></p>}
+            <nav aria-label="Участники сценария">{activeScenario.participants.map(role =>
+              <a className="btn btn-secondary btn-sm" key={role} href={demoBase + "/as/" + role}>{participantNames[role]}</a>)}
+              <a className="btn btn-quiet btn-sm" href="/login">К выбору сценария</a>
+            </nav>
+          </aside>}
+          <Suspense fallback={<Loading />}>
+            <Outlet />
+          </Suspense>
+        </main>
+      </AssistantDock>
     </div>
   );
 }

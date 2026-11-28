@@ -145,6 +145,18 @@ func TestContextValiditySupportsMinuteGenerationAndKeepsSourceExpiry(t *testing.
 	if got := Context(v, pb.Audience_AUDIENCE_CLIENT, now).ValidUntil.AsTime(); !got.Equal(v.Offer.ExpiresAt.AsTime()) {
 		t.Fatal("generation budget extended the offer expiry")
 	}
+	for _, expiry := range []*timestamppb.Timestamp{
+		nil,
+		timestamppb.New(now.Add(-time.Second)),
+		timestamppb.New(now),
+		{Seconds: now.Unix() + 30, Nanos: 1_000_000_000},
+		{Seconds: 253402300800}, // Year 10000 is outside the protobuf timestamp range.
+	} {
+		v.Offer.ExpiresAt = expiry
+		if got := Context(v, pb.Audience_AUDIENCE_CLIENT, now).CurrentOffer; got != nil {
+			t.Fatalf("offer with expiry %v was included in current context", expiry)
+		}
+	}
 }
 
 func TestAnalystNextStepPointsToAssessmentInsteadOfCompanyProfile(t *testing.T) {

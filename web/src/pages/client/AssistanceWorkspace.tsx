@@ -7,7 +7,7 @@ import { useSession } from "../../auth/session";
 import { MoneyInput, TermInput } from "../../components/inputs";
 import { Dl, ErrorNote, Field, Loading, Select, useAction, useTitle } from "../../components/ui";
 import { date, dateTime, money, months, rub, moneyInputIssueMessage, type MoneyInputIssue } from "../../lib/format";
-import { limitCodePoints, PURPOSE_DESCRIPTION_MAX, validatePurposeDescription } from "../../lib/applicationValidation";
+import { limitCodePoints, PURPOSE_DESCRIPTION_MAX, uploadPeriodFits, validatePurposeDescription } from "../../lib/applicationValidation";
 import { assistanceHistoryLabel, documentLabel, purposeLabel, purposeOrder, legalFormLabel, taxRegimeLabel, financialBasisLabel, infoFieldLabel } from "../../lib/labels";
 import { productName } from "../../lib/presentation";
 import { etag, useIntents, usePolling } from "../../lib/util";
@@ -350,13 +350,20 @@ function PackageForm({ workspace: w, busy, mutate, onEdit }: PackageProps & { on
   const attachmentOptions = [...app.documents, ...w.prepared_documents.filter(document => !requested.some(item => item.id === document.id) || requested.some(item => item.id === document.id && item.accepted))];
   const bindingRequirements = (info ? app.info_request?.requirements : app.requirements_plan?.items)?.filter(item => item.kind === "DOCUMENT") ?? [];
   const selectedDocuments = [...new Set([...documents, ...(credit?.securities.flatMap(security => security.document_ids) ?? [])])];
+  const missingPeriod = selectedDocuments.some(id => {
+    const binding = bindings[id];
+    const requirement = bindingRequirements.find(item => item.id === binding?.requirement_id);
+    const document = attachmentOptions.find(doc => doc.id === id);
+    return requirement?.period && (!binding.coverage_period || !uploadPeriodFits(requirement.period,
+      binding.coverage_period.from, binding.coverage_period.to, requirement.code === "CASH_FLOW" && document?.document_type === "BANK_STATEMENT"));
+  });
   const lostAttachment = selectedDocuments.some(id => !attachmentOptions.some(doc => doc.id === id));
   const profileFields = (app.info_request?.requirements ?? []).map(r => r.field_path).filter(isCompanyReplyField);
   const requestedProfile = mergeRequestedProfile(app.company, w.profile, profileFields);
   const company = copyProfile ? requestedProfile.company : app.company;
   const includeDescription = !!description || !!source?.purpose_description;
   const empty = !purpose && !includeDescription && values.amount === undefined && !term && !editFinancial && !copyProfile && !credit && !selectedDocuments.length;
-  const invalid = !!(empty || !creditValid || lostAttachment || termError || descriptionError || issue("amount") || editFinancial && (issue("revenue") || issue("profit") || issue("obligations")));
+  const invalid = !!(empty || !creditValid || missingPeriod || lostAttachment || termError || descriptionError || issue("amount") || editFinancial && (issue("revenue") || issue("profit") || issue("obligations")));
   return <section className="panel"><h2>Подготовить пакет изменений</h2>{app.info_request && <>
     <p>Банк запрашивает: {app.info_request.message}</p>
     <ul>{(app.info_request.requirements?.map(item => item.label) ?? [
@@ -417,8 +424,17 @@ function PackageForm({ workspace: w, busy, mutate, onEdit }: PackageProps & { on
         </label>
           {selectedDocuments.includes(document.id) && w.prepared_documents.some(d => d.id === document.id) && requested.some(d => d.id === document.id) && bindingRequirements.length > 0 && <Field label="Требование для файла" htmlFor={`binding-${document.id}`}><Select id={`binding-${document.id}`} value={bindings[document.id]?.requirement_id ?? document.requirement_id ?? ""} onChange={event => {
             const requirement = bindingRequirements.find(r => r.id === event.target.value);
-            setBindings(previous => { const next = { ...previous }; if (requirement) next[document.id] = { document_id: document.id, requirement_id: requirement.id, ...(requirement.period && { coverage_period: requirement.period }) }; else delete next[document.id]; return next; });
+            setBindings(previous => { const next = { ...previous }; if (requirement) next[document.id] = { document_id: document.id, requirement_id: requirement.id, ...(requirement.period && { coverage_period: document.coverage_period ?? { from: "", to: "" } }) }; else delete next[document.id]; return next; });
           }}><option value="">Из метаданных загрузки</option>{bindingRequirements.filter(r => r.accepted_document_types.includes(document.document_type)).map(r => <option key={r.id} value={r.id}>{r.label}</option>)}</Select></Field>}
+          {selectedDocuments.includes(document.id) && bindings[document.id]?.coverage_period && !document.coverage_period &&
+            <fieldset><legend>Период в файле {document.file_name}</legend>
+              {(["from", "to"] as const).map(side => <label key={side}>{side === "from" ? "С" : "По"} <input type="date" required
+                value={bindings[document.id].coverage_period![side]} onChange={event => {
+                  const value = event.target.value;
+                  setBindings(previous => ({ ...previous, [document.id]: { ...previous[document.id],
+                    coverage_period: { ...previous[document.id].coverage_period!, [side]: value } } }));
+                }} /></label>)}
+            </fieldset>}
         </div>)}
       </fieldset>}
       {lostAttachment && <div className="note note-warn">Один из выбранных документов больше недоступен. Обновите документы обеспечения или загрузите файл заново.

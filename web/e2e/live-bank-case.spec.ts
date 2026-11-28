@@ -1,6 +1,8 @@
+import { askAssistant } from "./support";
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import type { DocumentMetadata, ScoreResult } from "../src/api/types";
+import { agreeingPaymentDocument, paymentDocuments, servePayments } from "./fixtures/payment-review";
+import type { BankCase, DocumentMetadata, ScoreResult } from "../src/api/types";
 
 const id = "00000000-0000-4000-8000-000000000001";
 const product = "00000000-0000-4000-8000-000000000002";
@@ -9,6 +11,176 @@ const employee = "00000000-0000-4000-8000-000000000004";
 const rub = (amount_kopecks: number) => ({ currency: "RUB", amount_kopecks });
 const date = new Date().toISOString();
 const validUntil = new Date(Date.now() + 86_400_000).toISOString();
+
+test("a slow case opens its assistant only when the case context is available", async ({ page }) => {
+  await dossier(page);
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route(url => url.pathname === `/api/backoffice/applications/${id}`, async route => {
+    await gate;
+    await route.fallback();
+  });
+  await page.reload();
+  const trigger = page.getByRole("button", { name: "Помощник", exact: true });
+  const chat = page.getByRole("dialog", { name: "Помощник" });
+  try {
+    await expect(trigger).toBeDisabled();
+    await expect(trigger).toHaveAttribute("aria-busy", "true");
+    await expect(page.getByPlaceholder("Вопрос о кабинете")).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await trigger.click();
+  await expect(chat.getByPlaceholder("Вопрос по делу")).toBeVisible();
+  await expect(chat.getByRole("button", { name: /Проверить документы|Что делать дальше|Разобрать требование/ })).toHaveCount(0);
+});
+
+test("analyst carries document review and an independent product answer from the cabinet into the case", async ({ page }) => {
+  const state = await dossier(page, { documents: paymentDocuments });
+  const reads = await servePayments(page, `/api/backoffice/applications/${id}/documents`, "385000000001", "employee-session");
+  const general = "По выписке банк смотрит обороты за нужный период.";
+  const prompt = "Проверь документы и объясни, зачем банку выписка.";
+  await page.route(url => url.pathname === "/api/backoffice/applications", route => route.fulfill({ json: {
+    items: [{ id, product_id: product, company_name: "Тест", created_at: date, requested_amount: rub(10000000), status: "MANUAL_REVIEW", version: 3 }],
+  } }));
+  await page.route(url => url.pathname === "/api/backoffice/help", route => {
+    expect(route.request().postDataJSON()).toEqual({ question: prompt });
+    return route.fulfill({ json: { parts: [
+      { kind: "application", question: "Проверь документы", text: "" },
+      { kind: "answer", question: "Зачем банку выписка?", text: general },
+    ] } });
+  });
+  await page.goto("/bank");
+  await page.getByRole("button", { name: "Помощник", exact: true }).click();
+  const chat = page.getByRole("dialog", { name: "Помощник" });
+  await askAssistant(chat, prompt);
+  await expect(page).toHaveURL("/bank/cases/" + id);
+  await expect(chat.getByText(general)).toBeVisible();
+  await expect(chat.getByText("Черновик запроса клиенту", { exact: true })).toBeVisible();
+  expect(reads).toEqual([]);
+  expect(state.help).toEqual([]);
+  expect(state.commands).toEqual([]);
+});
+
+test("an unavailable attachment keeps the analyst chat open and can be checked again", async ({ page }) => {
+  const state = await dossier(page, { documents: paymentDocuments });
+  const base = `/api/backoffice/applications/${id}/documents`;
+  const reads = await servePayments(page, base, "385000000001", "employee-session");
+  const unavailable = paymentDocuments[1];
+  let denied = false;
+  await page.route(url => url.pathname === `${base}/${unavailable.id}/analysis`, route => denied
+    ? route.fulfill({ status: 404, json: { status: 404, code: "DOCUMENT_NOT_FOUND", title: "Документ недоступен" } })
+    : route.fallback());
+  await page.reload();
+  await page.getByRole("button", { name: "Помощник", exact: true }).click();
+  const chat = page.getByRole("dialog", { name: "Помощник" });
+  await askAssistant(chat, "Проверь документы");
+  await expect(chat.getByText("Черновик запроса клиенту", { exact: true })).toBeVisible();
+  await chat.getByRole("button", { name: "Перенести в форму запроса" }).click();
+  await expect(page.locator("#d-msg")).toHaveValue(/№118/u);
+  await page.getByRole("button", { name: "Помощник", exact: true }).click();
+  denied = true;
+  await askAssistant(chat, "Проверь документы");
+  await expect(chat.getByText("Документ недоступен", { exact: true }).last()).toBeVisible();
+  await expect(chat.getByText("Черновик запроса клиенту", { exact: true })).toHaveCount(0);
+  await expect(chat.getByText(/Демо Восток/)).toHaveCount(0);
+  const accessibleFile = chat.getByText("Данные из 01-control.txt", { exact: true });
+  await accessibleFile.click();
+  await expect(accessibleFile.locator("..").getByText("Проверка завершена", { exact: true })).toBeVisible();
+  await expect(page.locator("#d-msg")).toHaveCount(0);
+  denied = false;
+  await chat.getByRole("button", { name: "Повторить проверку" }).click();
+  await expect(chat.getByText("Черновик запроса клиенту", { exact: true })).toBeVisible();
+  expect(reads).toHaveLength(0);
+  expect(state.commands).toHaveLength(0);
+});
+
+test("analyst sees the statement balance and existing profit request before opening extracted fields", async ({ page }) => {
+  const reviewText = await readFile(new URL("../../demo/jury-documents/03_llc_liquidation/bank_statement.txt", import.meta.url), "utf8");
+  const statement = {
+    id: document, sha256: "a".repeat(64), file_name: "bank_statement.txt", document_type: "BANK_STATEMENT" as const,
+    content_type: "text/plain", size_bytes: Buffer.byteLength(reviewText), uploaded_at: date,
+  };
+  const state = await dossier(page, {
+    documents: [statement], reviewText, companyName: "ООО «Закрывающаяся мастерская»", needsInfo: true,
+    infoRequest: { id: product, created_at: date, message: "Дополните данные заявки.", required_fields: ["COMPANY_PROFIT_12M"], required_document_types: [] },
+  });
+  await page.route(url => url.pathname.endsWith(`/documents/${document}/analysis`), route => route.fulfill({ json: {
+    document_id: document, sha256: statement.sha256, profile_version: "statement-checks-v2", state: "not_analyzed",
+    revision: 0, fields: [], checks: [],
+  } }));
+  await page.reload();
+  await page.getByRole("button", { name: "Помощник", exact: true }).click();
+  await askAssistant(page, "Проверь документы");
+  const answer = page.getByLabel("Результат проверки документов");
+  await expect(answer.getByText(/остаток сходится/iu).first()).toBeVisible();
+  await expect(answer).toContainText(/2\s900\s000\s₽/u, { useInnerText: true });
+  await expect(answer).toContainText(/прибыль за 12 месяцев/iu, { useInnerText: true });
+  await expect(answer).toContainText(/операци[ий]|платеж[ией]/iu, { useInnerText: true });
+  await expect(answer).not.toContainText(/statement-checks-v2|результата проверки пока нет/iu);
+  await expect(answer.getByText("Черновик запроса клиенту", { exact: true })).toHaveCount(0);
+  await expect(answer.getByText(/Валюта: RUB/u)).not.toBeVisible();
+  await answer.getByRole("link", { name: "bank_statement.txt · строки 15–18" }).click();
+  await expect(answer).toContainText("Исходящий остаток: 2900000.00", { useInnerText: true });
+  await answer.getByRole("link", { name: "Открыть запрос банка" }).click();
+  await expect(page.locator("#requirements")).toBeFocused();
+  expect(state.commands).toHaveLength(0);
+});
+
+test("analyst follows both payment rows and transfers one unsent, editable request", async ({ page }) => {
+  const state = await dossier(page, { documents: paymentDocuments });
+  const reads = await servePayments(page, `/api/backoffice/applications/${id}/documents`, "385000000001", "employee-session");
+  await page.reload();
+  await page.getByRole("button", { name: "Помощник", exact: true }).click();
+  const chat = page.getByRole("dialog", { name: "Помощник" });
+  await askAssistant(chat, "Проверь документы");
+  const draft = chat.getByText("Черновик запроса клиенту", { exact: true });
+  await expect(draft).toHaveCount(1);
+  const answer = chat.getByLabel("Результат проверки документов");
+  const visibleText = await answer.innerText();
+  expect(visibleText.indexOf("Что стоит уточнить")).toBe(0);
+  expect(visibleText.indexOf("Черновик запроса клиенту")).toBeLessThan(visibleText.indexOf("Данные из 01-control.txt"));
+  const block = draft.locator("..");
+  await expect(block).toContainText(/№101.*№118/su);
+  expect(reads).toHaveLength(0);
+  await block.getByRole("link", { name: "01-control.txt · строка 15" }).click();
+  await expect(block.locator("mark")).toHaveText("Номер=101");
+  await expect(block.locator("mark")).toBeFocused();
+  expect(reads).toEqual([paymentDocuments[0].id]);
+  expect(state.commands).toHaveLength(0);
+  await block.getByRole("button", { name: "Перенести в форму запроса" }).click();
+  const form = page.getByRole("group", { name: "Что запросить" });
+  await expect(page.locator("#d-msg")).toHaveValue(/№101.*№118/su);
+  await form.getByRole("link", { name: "10-changed-payment.txt · строка 15" }).click();
+  await expect(form.locator("mark")).toHaveText("Номер=118");
+  expect(reads).toEqual(paymentDocuments.map(d => d.id));
+  expect(state.commands).toHaveLength(0);
+  await page.locator("#d-msg").fill("Подтвердите платёж №118 по оригиналу банка.");
+  await page.locator("#d-comment").fill("Проверены строки 15 в обеих версиях.");
+  expect(state.commands).toHaveLength(0);
+  await page.getByRole("button", { name: "Зафиксировать решение" }).click();
+  await expect.poll(() => state.commands.length).toBe(1);
+  expect(JSON.parse(state.commands[0].body!).info_request.message).toBe("Подтвердите платёж №118 по оригиналу банка.");
+});
+
+test("analyst sees a resolved payment query after a submitted reply and a manual-review reload", async ({ page }) => {
+  const state = await dossier(page, { documents: [...paymentDocuments, agreeingPaymentDocument] });
+  let submitted = false;
+  await servePayments(page, `/api/backoffice/applications/${id}/documents`, "385000000001", "employee-session", () => submitted);
+  const chat = page.getByRole("dialog", { name: "Помощник" });
+  const reviewAfterReload = async () => {
+    await page.reload();
+    await page.getByRole("button", { name: "Помощник", exact: true }).click();
+    await askAssistant(chat, "Проверь документы");
+  };
+  await reviewAfterReload();
+  await expect(chat.getByText("Черновик запроса клиенту", { exact: true })).toBeVisible();
+  submitted = true;
+  await reviewAfterReload();
+  await expect(chat.getByText(/Актуальная версия подтверждена ответом «11-agreeing-copy.txt»/u).first()).toBeVisible();
+  await expect(chat.getByText("Черновик запроса клиенту", { exact: true })).toHaveCount(0);
+  expect(state.commands).toHaveLength(0);
+});
 
 // A real one-page PDF lets the browser exercise its PDF viewer as well as download.
 function documentPDF() {
@@ -33,7 +205,7 @@ function documentPDF() {
   return Buffer.from(pdf);
 }
 
-async function dossier(page: Page, options: { documents?: DocumentMetadata[]; reviewText?: string; needsInfo?: boolean; assigned?: boolean; planned?: boolean; submissionChannel?: "DIRECT" | "AGENT"; audit?: Record<string, unknown>[]; score?: ScoreResult } = {}) {
+async function dossier(page: Page, options: { documents?: DocumentMetadata[]; reviewText?: string; needsInfo?: boolean; infoRequest?: BankCase["info_request"]; companyName?: string; assigned?: boolean; planned?: boolean; submissionChannel?: "DIRECT" | "AGENT"; audit?: Record<string, unknown>[]; score?: ScoreResult } = {}) {
   if (page.url() !== "about:blank") {
     // Stop the previous case's background requests before replacing its API routes.
     await page.goto("about:blank");
@@ -46,7 +218,7 @@ async function dossier(page: Page, options: { documents?: DocumentMetadata[]; re
     help: [] as Record<string, unknown>[], revision: 1, downloads: 0, documentQueries: [] as string[],
   };
   const application = {
-    id, submission_channel: options.submissionChannel, company: { name: "ИП Тест", inn: "385000000001", okved: "62", registered_at: "2020-01-01" },
+    id, submission_channel: options.submissionChannel, info_request: options.infoRequest, company: { name: options.companyName ?? "ИП Тест", inn: "385000000001", okved: "62", registered_at: "2020-01-01" },
     score: options.score,
     product_id: product, product_name: "Кредитная линия", product_version: 1,
     application: { purpose: "WORKING_CAPITAL", term_months: 12, amount: rub(10000000), document_types: ["COLLATERAL_DOCUMENT"],
@@ -283,7 +455,7 @@ test("case help keeps the selected requirement and detail level when its context
   await expect(dialog).toBeHidden();
   await trigger.click();
   await dialog.getByLabel("Подробность ответа").selectOption("CONCISE");
-  await dialog.getByRole("button", { name: "Разобрать требование" }).click();
+  await askAssistant(dialog, "Объясните требование банка");
   await dialog.getByRole("checkbox", { name: "Прибыль" }).check();
   await dialog.getByRole("button", { name: "Получить объяснение" }).click();
   await expect(dialog.getByText("Ответ по выбранному полю.")).toBeVisible();
@@ -403,7 +575,7 @@ test("requests accept replacements for attached documents, repeatable fields and
   expect(JSON.parse(legacy.commands[0].body!).info_request).toEqual({ message: "Приложите документ по залогу.", required_fields: [], required_document_types: ["COLLATERAL_DOCUMENT"] });
 });
 
-test("the queue loads subsequent overview pages and filters by an employee UUID", async ({ page }) => {
+test("the queue loads subsequent overview pages and filters by assignee", async ({ page }) => {
   await dossier(page);
   const queries: URLSearchParams[] = [];
   await page.route(url => url.pathname === "/api/backoffice/applications", route => {
@@ -418,19 +590,16 @@ test("the queue loads subsequent overview pages and filters by an employee UUID"
   await page.getByText("Сводка очереди", { exact: true }).click();
   await page.getByRole("button", { name: "Загрузить ещё дела в сводку" }).click();
   await expect(page.getByText("Все дела по этапам: 2")).toBeVisible();
-  await page.getByRole("combobox", { name: "Исполнитель" }).selectOption("custom");
-  await page.getByRole("textbox", { name: "ID аналитика", exact: true }).fill(employee);
-  await page.getByRole("button", { name: "Применить" }).click();
-  await expect.poll(() => queries.some(query => query.get("assignee") === employee)).toBeTruthy();
+  await page.getByRole("combobox", { name: "Исполнитель" }).selectOption("me");
+  await expect.poll(() => queries.some(query => query.get("assignee") === "me")).toBeTruthy();
 });
 
 test('analyst reviews the attached document and edits the suggested request before explicitly sending', async ({ page }) => {
   const state = await dossier(page, { planned: true, reviewText: 'Тип документа: BANK_STATEMENT\nИНН: 7700000001' });
   await page.getByRole('button', { name: 'Помощник', exact: true }).click();
-  const review = page.getByRole('button', { name: 'Проверить документы', exact: true });
-  await expect(review).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Свой вопрос" })).toBeVisible();
   expect(state.downloads).toBe(0);
-  await review.click();
+  await askAssistant(page, "Проверь документы");
   const transfer = page.getByRole('button', { name: 'Перенести в форму запроса' });
   await expect(transfer).toBeVisible();
   expect(state.downloads).toBe(1);
@@ -456,13 +625,13 @@ test("assistant guides the assigned analyst to the next missing decision field",
   await page.getByRole("radio", { name: /Запросить данные/ }).check();
   const chat = page.getByRole("region", { name: "Помощник" });
   await page.getByRole("button", { name: "Помощник", exact: true }).click();
-  await chat.getByRole("button", { name: "Следующий шаг", exact: true }).click();
+  await askAssistant(chat, "Какой следующий шаг?");
   await chat.getByRole("link", { name: "Напишите клиенту, что нужно уточнить." }).click();
   await expect(page.locator("#d-msg")).toBeFocused();
   await page.locator("#d-msg").fill("Уточните период выписки.");
   await page.getByRole("button", { name: "Помощник", exact: true }).click();
   await chat.getByLabel("Подробность ответа").selectOption("CONCISE");
-  await chat.getByRole("button", { name: "Следующий шаг", exact: true }).click();
+  await askAssistant(chat, "Какой следующий шаг?");
   await chat.getByRole("link", { name: "Отметьте хотя бы одно поле или документ." }).last().click();
   await expect(page.locator("#d-requirements")).toBeFocused();
   expect(state.commands).toHaveLength(0);
@@ -497,7 +666,7 @@ test("partner case keeps the collection and compares two saved statements before
   await expect(page.getByRole("heading", { name: "Проверка документов" })).toBeVisible();
   await page.getByRole("button", { name: "Помощник", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Помощник" });
-  await dialog.getByRole("button", { name: "Проверить документы" }).click();
+  await askAssistant(dialog, "Проверь документы");
   await expect(dialog.getByText(/Остатки по одному счёту на стыке/)).toContainText("Строка 7");
   await expect(dialog.getByText("Черновик запроса клиенту")).toBeVisible();
   expect(contentReads).toBe(0);

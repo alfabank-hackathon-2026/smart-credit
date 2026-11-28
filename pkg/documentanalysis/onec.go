@@ -124,36 +124,36 @@ func (r *Report) oneC(lines []string, in Input) {
 	}
 	r.field(accountKey, "Номер счёта", acct.text, acct)
 	if currency := acct.text[5:8]; currency != "810" && currency != "643" {
-		r.unknown("currency", "Валюта", "Для этого валютного счёта нужен ручной разбор.")
+		r.unknown(currencyKey, currencyLabel, "Для этого валютного счёта нужен ручной разбор.")
 		return
 	}
 	sections := make([]section, 0, 2+len(x.payments))
 	sections = append(sections, x.header, a)
 	sections = append(sections, x.payments...)
 	for _, part := range sections {
-		for _, key := range []string{"Валюта", "КодВалюты"} {
-			if v := part[key]; v.line > 0 && v.text != "RUB" && v.text != "643" && v.text != "810" {
-				r.add("currency", "Валюта", "issue", "Указанная валюта расходится с кодом рублёвого счёта.", v.source())
+		for _, key := range []string{currencyLabel, "КодВалюты"} {
+			if v := part[key]; v.line > 0 && v.text != currencyRUB && v.text != "643" && v.text != "810" {
+				r.add(currencyKey, currencyLabel, "issue", "Указанная валюта расходится с кодом рублёвого счёта.", v.source())
 				return
 			}
 		}
 	}
-	r.field("currency", "Валюта счёта", "RUB", acct)
+	r.field(currencyKey, "Валюта счёта", currencyRUB, acct)
 	from, fok := exchangeDate(a["ДатаНачала"].text)
 	to, tok := exchangeDate(a["ДатаКонца"].text)
 	if !fok || !tok || from > to {
 		r.unknown("period", "Период", "Отсутствует корректный период выписки.")
 		return
 	}
-	r.field("period_from", "Начало периода", from, a["ДатаНачала"])
-	r.field("period_to", "Конец периода", to, a["ДатаКонца"])
+	r.field(periodFromKey, "Начало периода", from, a["ДатаНачала"])
+	r.field(periodToKey, "Конец периода", to, a["ДатаКонца"])
 	r.period(in, from, to, a["ДатаНачала"])
 	sums := map[string]int64{}
 	for _, f := range []struct {
 		key, name, label string
 		signed           bool
 	}{
-		{"opening", "НачальныйОстаток", "Начальный остаток", true}, {"credits", "ВсегоПоступило", "Поступления", false}, {"debits", "ВсегоСписано", "Списания", false}, {"closing", "КонечныйОстаток", "Конечный остаток", true},
+		{openingKey, "НачальныйОстаток", "Начальный остаток", true}, {creditsKey, "ВсегоПоступило", "Поступления", false}, {debitsKey, "ВсегоСписано", "Списания", false}, {closingKey, "КонечныйОстаток", "Конечный остаток", true},
 	} {
 		e := a[f.name]
 		v, ok := exchangeMoney(e.text, f.signed)
@@ -165,7 +165,7 @@ func (r *Report) oneC(lines []string, in Input) {
 		r.field(f.key, f.label, moneyText(v), e)
 	}
 	r.add("profile", "Профиль выписки", "passed", "Прочитана одна секция рублёвого счёта формата 1С 1.03.", x.header["ВерсияФормата"].source())
-	if sums["opening"]+sums["credits"]-sums["debits"] != sums["closing"] {
+	if sums[openingKey]+sums[creditsKey]-sums[debitsKey] != sums[closingKey] {
 		r.add("balance", "Конечный остаток", "issue", "Начальный остаток с учётом оборотов не совпадает с конечным.", a["КонечныйОстаток"].source())
 	} else {
 		r.add("balance", "Конечный остаток", "passed", "Конечный остаток согласуется с оборотами.", a["КонечныйОстаток"].source())
@@ -178,6 +178,7 @@ func (r *Report) checkPayments(x exchange, from, to string, sums map[string]int6
 	seen := map[string]bool{}
 	var owner entry
 	var credits, debits int64
+	var ledger paymentLedger
 	verifiedOwner := len(x.payments) > 0
 	for _, op := range x.payments {
 		payment, ok := parsePayment(op, a["РасчСчет"].text, from, to)
@@ -186,6 +187,7 @@ func (r *Report) checkPayments(x exchange, from, to string, sums map[string]int6
 			return
 		}
 		seen[payment.id] = true
+		recordPayment(&ledger, op, payment)
 		total := &debits
 		if payment.credit {
 			total = &credits
@@ -201,38 +203,72 @@ func (r *Report) checkPayments(x exchange, from, to string, sums map[string]int6
 			continue
 		}
 		if owner.line > 0 && owner.text != id.text {
-			r.add("owner", "Принадлежность счёта", "issue", "В операциях этого счёта указаны разные ИНН владельца.", id.source())
+			r.add(ownerKey, "Принадлежность счёта", "issue", "В операциях этого счёта указаны разные ИНН владельца.", id.source())
 			return
 		}
 		owner = id
 	}
-	if credits != sums["credits"] || debits != sums["debits"] {
+	r.PaymentEvidence = ledger.evidence()
+	if credits != sums[creditsKey] || debits != sums[debitsKey] {
 		r.add("totals", "Обороты и операции", "issue", fmt.Sprintf("Сумма поступлений по операциям %s ₽, сумма списаний %s ₽. Сверьте их с итогами выписки.", moneyText(credits), moneyText(debits)), a["ВсегоПоступило"].source())
 	} else {
 		r.add("totals", "Обороты и операции", "passed", fmt.Sprintf("Суммы платёжных поручений (%d) совпадают с оборотами.", len(seen)), a["ВсегоПоступило"].source())
 	}
 	if owner.line > 0 {
-		r.field("inn", "ИНН владельца счёта", owner.text, owner)
+		r.field(innKey, "ИНН владельца счёта", owner.text, owner)
 	}
 	for _, part := range []section{x.header, a} {
 		for _, key := range []string{"ИНН", "ИННВладельца", "ВладелецИНН"} {
 			if declared := part[key]; declared.line > 0 && owner.line > 0 && declared.text != owner.text {
-				r.add("owner", "Принадлежность счёта", "issue", "ИНН в реквизитах выгрузки расходится с ИНН владельца счёта в операциях.", declared.source())
+				r.add(ownerKey, "Принадлежность счёта", "issue", "ИНН в реквизитах выгрузки расходится с ИНН владельца счёта в операциях.", declared.source())
 				return
 			}
 		}
 	}
 	switch {
 	case expectedINN != "" && owner.line > 0 && owner.text != expectedINN:
-		r.add("owner", "Принадлежность счёта", "issue", "ИНН стороны, которой принадлежит указанный счёт, отличается от ИНН компании заявки.", owner.source())
+		r.add(ownerKey, "Принадлежность счёта", "issue", "ИНН стороны, которой принадлежит указанный счёт, отличается от ИНН компании заявки.", owner.source())
 	case !verifiedOwner || expectedINN == "" || owner.line == 0:
-		r.add("owner", "Принадлежность счёта", "unknown", "Для сверки ИНН владельца не хватает однозначных данных.", owner.source())
+		r.add(ownerKey, "Принадлежность счёта", "unknown", "Для сверки ИНН владельца не хватает однозначных данных.", owner.source())
 	default:
-		r.add("owner", "Принадлежность счёта", "passed", "ИНН владельца счёта в операциях совпадает с ИНН компании заявки.", owner.source())
+		r.add(ownerKey, "Принадлежность счёта", "passed", "ИНН владельца счёта в операциях совпадает с ИНН компании заявки.", owner.source())
 	}
 }
 
+func recordPayment(ledger *paymentLedger, op section, payment paymentInfo) {
+	direction, party := debitDirection, "Получатель"
+	if payment.credit {
+		direction, party = creditDirection, "Плательщик"
+	}
+	line, end := op["Номер"].line, op["Номер"].line
+	for _, field := range op {
+		line = min(line, field.line)
+		end = max(end, field.line)
+	}
+	name := op[party].text
+	if name == "" {
+		name = op[party+"1"].text
+	}
+	purpose := op["НазначениеПлатежа"].text
+	if purpose == "" {
+		var parts []string
+		for i := 1; i <= 6; i++ {
+			if text := op["НазначениеПлатежа"+strconv.Itoa(i)].text; text != "" {
+				parts = append(parts, text)
+			}
+		}
+		purpose = strings.Join(parts, " ")
+	}
+	ledger.add(PaymentRow{
+		Number: op["Номер"].text, Date: payment.booked, Direction: direction,
+		Amount: moneyText(payment.amount), Counterparty: name, Purpose: purpose, Line: line, EndLine: end,
+	},
+		payment.issued, op[party+"Счет"].text, op[party+"ИНН"].text)
+}
+
 type paymentInfo struct {
+	booked string
+	issued string
 	id     string
 	amount int64
 	credit bool
@@ -256,5 +292,5 @@ func parsePayment(op section, account, from, to string) (paymentInfo, bool) {
 	if !ok || !okIssued || !okAmount || amount <= 0 || issued > booked || booked < from || booked > to || !digits(number) {
 		return paymentInfo{}, false
 	}
-	return paymentInfo{id: payer + "/" + issued + "/" + number, amount: amount, credit: credit, owner: op[ownerKey]}, true
+	return paymentInfo{booked: booked, issued: issued, id: payer + "/" + issued + "/" + number, amount: amount, credit: credit, owner: op[ownerKey]}, true
 }

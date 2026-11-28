@@ -92,3 +92,11 @@
 ## Миграции партнёрского канала
 
 `00014` добавляет банковскую сторону расчётов с партнёром; `00015` — замену подписанных условий до фактической выдачи; `00016–00017` — раннее банковское дело и транспорт; `00018` — сохранение согласованного графика замещающей оферты.
+`00019_counteroffer_review.sql` adds AGENT_NEGOTIATION, internal-only NEGOTIATION
+source offers, one bank review per application, immutable proposal snapshots with
+assessment provenance, authorized command results and transactional inbox. Final
+ordinary offers have unique negotiation/proposal provenance and agent decision ID.
+`00020_counteroffer_offer_immutability.sql` freezes financial fields of source and
+final offers while retaining the existing acceptance/signing status transitions.
+Neither migration transfers business records or activates the process. Downgrade
+19 is refused after review history exists. Apply both before deploying bank code.

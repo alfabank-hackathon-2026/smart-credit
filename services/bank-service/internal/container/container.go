@@ -13,14 +13,17 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/partnerevents"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/partnerstream"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
+	partnerpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/partner"
 	assistantclient "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/client/assistant"
 	bureauclient "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/client/bureau"
 	scoringclient "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/client/scoring"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/config"
 	clientevents "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/consumer/clientevents"
+	counteroffer "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/counteroffer"
 	httpapi "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http"
 	assessmenthandler "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/assessment"
 	documenthandler "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/case/document"
+	counterofferhandler "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/counteroffer"
 	loanhandler "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/loan"
 	authmiddleware "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/middleware/auth"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/partnercollection"
@@ -99,6 +102,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 		return nil, fmt.Errorf("create postgres dependency: %w", err)
 	}
 	caseRepository := caserepository.New(db)
+	caseRepository.EnableCounterofferReview(cfg.CounterofferReviewEnabled)
 	listCases := listcase.New(caseRepository)
 	getCase := getcase.New(caseRepository)
 	transactions := transaction.New(db)
@@ -185,10 +189,26 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 	intakes := partnerintake.New(db)
 	var stream *partnerstream.Worker
 	if err == nil {
-		stream, err = partnerstream.New(db, brokerAddresses, cfg.KafkaGroup+"-partner-intake", []string{partnerintake.IncomingTopic}, intakes.Handle)
+		topics := []string{partnerintake.IncomingTopic}
+		handle := intakes.Handle
+		if cfg.CounterofferReviewEnabled {
+			reviews := counteroffer.New(db, transactions)
+			topics = append(topics, "partner.counteroffer.client", "partner.counteroffer.decisions")
+			handle = func(ctx context.Context, event *partnerpb.PartnerEvent) error {
+				switch event.GetPayload().(type) {
+				case *partnerpb.PartnerEvent_CounterofferRouted, *partnerpb.PartnerEvent_CounterofferDecisionAuthorized:
+					return reviews.Handle(ctx, event)
+				default:
+					return intakes.Handle(ctx, event)
+				}
+			}
+		}
+		stream, err = partnerstream.New(db, brokerAddresses, cfg.KafkaGroup+"-partner-intake", topics, handle)
 	}
 	if err != nil {
-		partnerRelay.Close()
+		if partnerRelay != nil {
+			partnerRelay.Close()
+		}
 		consumer.Close()
 		publisher.Close()
 		if client != nil {
@@ -219,7 +239,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 		LoanOutboxWorker:   loanRelay,
 		OutboxWorker:       outboxworker.New(outboxrepository.New(db), publisher),
 		ClientEvents:       consumer,
-		HTTPHandler:        telemetry.HTTP(authmiddleware.RequireEmployee(jwtverifier.New(cfg.JWT), loanhandler.New(loanUseCase).Wrap(assessmenthandler.New(db, transactions, cfg.AssistantTarget).Wrap(httpapi.New(logger, db, cfg.ReadinessTimeout, listCases, getCase, takeCase, decideCase, auditCase, summarycase.New(caseRepository, summarizer), catalogRepository, documenthandler.New(getCase, cfg.ClientDocumentURL, cfg.ClientDocumentTimeout, intakes), partnercollection.New(intakes))))), logger),
+		HTTPHandler:        telemetry.HTTP(authmiddleware.RequireEmployee(jwtverifier.New(cfg.JWT), loanhandler.New(loanUseCase).Wrap(assessmenthandler.New(db, transactions, cfg.AssistantTarget).Wrap(httpapi.New(logger, db, cfg.ReadinessTimeout, listCases, getCase, takeCase, decideCase, auditCase, summarycase.New(caseRepository, summarizer), catalogRepository, documenthandler.New(getCase, cfg.ClientDocumentURL, cfg.ClientDocumentTimeout, intakes), partnercollection.New(intakes), counterofferhandler.New(db, transactions, caseRepository, cfg.CounterofferReviewEnabled))))), logger),
 		scoringClient:      client,
 		bureauClient:       bureau,
 		assistantClient:    assistant,

@@ -9,6 +9,38 @@ import "google/protobuf/timestamp.proto";
 service AssistantHelpService {
   rpc Help(HelpRequest) returns (HelpResponse);
   rpc Guide(GuideRequest) returns (GuideResponse);
+  rpc ParseQuestion(ParseQuestionRequest) returns (ParseQuestionResponse);
+}
+
+// Recognizes questions about the current offer without receiving a case snapshot.
+message ParseQuestionRequest {
+  string question = 1;
+  Audience audience = 2;
+}
+
+enum QuestionIntent {
+  QUESTION_INTENT_UNSPECIFIED = 0;
+  QUESTION_INTENT_RATE = 1;
+  QUESTION_INTENT_AMOUNT = 2;
+  QUESTION_INTENT_TERM = 3;
+  QUESTION_INTENT_EXPIRY = 4;
+  QUESTION_INTENT_EARLY_FEE = 5;
+  QUESTION_INTENT_AMBIGUOUS_TERM = 6;
+  QUESTION_INTENT_OTHER = 7;
+  QUESTION_INTENT_AMBIGUOUS_FEE = 8;
+  // Background only. Requests, constraints and questions cannot be discarded as context.
+  QUESTION_INTENT_CONTEXT = 9;
+}
+
+message QuestionPart {
+  string span = 1;
+  repeated QuestionIntent intents = 2;
+}
+
+message ParseQuestionResponse {
+  // Ordered spans concatenate to exactly the input. OTHER is handled by the caller.
+  repeated QuestionPart parts = 1;
+  string model_version = 2;
 }
 
 enum Audience {

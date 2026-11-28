@@ -9,6 +9,74 @@ const single = (file, text, meta = {}) => ({ document: { id: file, file_name: fi
 const source = path => readFile(new URL("../../demo/jury-documents/" + path, import.meta.url));
 const bankFile = async (path, meta) => single("Выписка.txt", await source(path), meta);
 
+test("conflicting credit amounts keep both sources and never become a single accepted amount", async () => {
+  for (const [amounts, conflict] of [[["100.00"], false], [["100.00", "100,00"], false], [["100.00", "200.00"], true], [["200.00", "100.00"], true]]) {
+    const text = ["Тип документа: BUSINESS_PLAN", "Валюта: RUB", ...amounts.map(amount => "Сумма кредита: " + amount), "Срок: 12 месяцев"].join("\n");
+    const file = single("план.txt", text, { document_type: "BUSINESS_PLAN" });
+    const report = { state: "partial", format: "document-text", fields: [], checks: [], extracted_text: text };
+    for (const input of [file, { document: file.document, analysis: report }]) {
+      const result = await reviewDocuments([input], { amountKopecks: 10000, termMonths: 12 });
+      const amountDetails = result.documents[0].details.filter(item => item.startsWith("Запрошенная сумма:"));
+      const finding = result.findings.find(item => item.message.includes("указаны разные значения"));
+      if (!conflict) {
+        assert.equal(finding, undefined);
+        assert.equal(amountDetails.length, 1);
+        continue;
+      }
+      assert.equal(result.documents[0].status, "partial");
+      assert.equal(amountDetails.length, 0);
+      assert.equal(finding.kind, "issue");
+      for (const amount of amounts) assert.ok(finding.message.includes(amount));
+      assert.deepEqual(finding.sources, [3, 4].map(line => ({ documentId: file.document.id, line })));
+      assert.match(result.suggestedRequest, /Уточните, какое значение/u);
+    }
+    if (conflict) {
+      const scan = await reviewDocuments([{ document: file.document, analysis: { ...report, checks: [{ code: "ocr", status: "unknown", label: "Скан", message: "Сверьте текст" }] } }], {});
+      assert.equal(scan.findings.find(item => item.message.includes("указаны разные значения")).kind, "limitation");
+      assert.equal(scan.suggestedRequest, "");
+    }
+  }
+});
+
+test("a first check of the liquidation demo explains verified balances and pending checks with evidence", async () => {
+  const input = await bankFile("03_llc_liquidation/bank_statement.txt");
+  input.analysis = { state: "not_analyzed", profile_version: "statement-checks-v2", fields: [], checks: [] };
+  const [doc] = (await reviewDocuments([input], { inn: "7707083893" })).documents;
+  assert.equal(doc.status, "partial");
+  assert.equal(doc.analysisState, undefined);
+  assert.doesNotMatch(doc.details.join(" "), /Результата проверки пока нет|statement-checks/);
+  const [balance, owner, payments] = doc.checks;
+  assert.equal(balance.state, "passed");
+  assert.equal(balance.shortText.replace(/\s/gu, " "), "Остаток сходится — 2 900 000 ₽.");
+  assert.match(balance.text.replace(/\s/gu, " "), /500 000 \+ 12 000 000 − 9 600 000 = 2 900 000 ₽/);
+  assert.deepEqual(balance.sources.map(s => s.line), [15, 16, 17, 18]);
+  assert.equal(owner.state, "unverified");
+  assert.match(owner.text, /ИНН/);
+  assert.deepEqual(owner.sources.map(s => s.line), [7]);
+  assert.equal(payments.state, "unverified");
+  assert.match(payments.text, /платеж|операци/iu);
+});
+
+test("a mismatch stays tied to the four source rows and OCR never confirms a balance or owner", async () => {
+  const text = ["Валюта: RUB", "Входящий остаток: 1,01", "Всего поступлений: 2,02",
+    "Всего списаний: 1,00", "Исходящий остаток: 2,02", "ИНН владельца: 7707083893"].join("\n");
+  const input = single("Выписка.txt", text);
+  const review = async file => (await reviewDocuments([file], { inn: "7707083893" })).documents[0];
+  const [balance, owner] = (await review(input)).checks;
+  assert.equal(balance.state, "issue");
+  assert.match(balance.text, /1,01 \+ 2,02 − 1 ≠ 2,02 ₽/);
+  assert.deepEqual(balance.sources.map(s => s.line), [2, 3, 4, 5]);
+  assert.equal(owner.state, "passed");
+  const scanned = await review({ ...input, analysis: { state: "partial", format: "Apache Tika",
+    fields: [], extracted_text: text, checks: [{ code: "ocr", status: "unknown", label: "Скан", message: "Проверьте оригинал." }] } });
+  assert.ok(scanned.checks.every(check => check.state === "unverified"));
+  assert.equal(scanned.checks[0].shortText, undefined);
+  assert.match(scanned.checks[0].text, /оригинал/iu);
+  const incomplete = await review(single("Без остатка.txt", text.replace("Входящий остаток:", "Прочее:")));
+  assert.equal(incomplete.checks[0].state, "unverified");
+  assert.doesNotMatch(incomplete.checks[0].text, /[=≠]/u);
+});
+
 test("reads actual statement bytes and distinguishes account inflows from revenue", async () => {
   const result = await reviewDocuments([await bankFile("01_llc_approval/bank_statement.txt", { requirement_id: req.id })], { requirements: [req] });
   assert.equal(result.documents[0].status, "partial");

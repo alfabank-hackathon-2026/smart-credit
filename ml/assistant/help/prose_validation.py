@@ -9,6 +9,7 @@ from datetime import date
 from proto.assistant import help_pb2
 from .validation import PlanError
 from .composition_actions import negated_command
+from .prompts import POLICY
 
 QUANTITY = re.compile(r"([+−-]?[0-9]+(?:[ \u00a0\u202f][0-9]{3})*(?:[.,][0-9]+)?)\s*(млн|миллион[а-яё]*|тыс\.?|тысяч[а-яё]*)?\s*(руб(?:\.|[а-яё]*)?|₽|%|процент[а-яё]*|мес(?:\.|[а-яё]*)?|лет|год[а-яё]*|дней|дня|день|минут[а-яё]*|час[а-яё]*)?",re.I)
 DATES = re.compile(r"\b(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{2}\.[0-9]{2}\.[0-9]{4})\b")
@@ -111,6 +112,8 @@ def assertion_key(value):
 
 
 def document_purpose(text):
+    # Keep a subordinate purpose with its document ("выписка нужна, чтобы проверить…").
+    text = re.sub(r",\s*(?=чтобы\s+(?:провер|подтверд|оцен))", " ", text)
     for clause in re.split(r'[.!?;,\n]',text):
         purpose=PURPOSE.search(clause)
         if not purpose or not DOCUMENT.search(clause):continue
@@ -159,12 +162,60 @@ def bound_sentences(text):
     return re.sub(r"([.!?])\s+([А-ЯЁA-Z])", r"\1\n\2", text).splitlines()
 
 
+PERIOD_FIRST = re.compile(POLICY["period_word_order"])
+PURPOSE_LAST = re.compile(POLICY["purpose_word_order"])
+PURPOSE_FIRST = re.compile(POLICY["purpose_first"])
+REQUIREMENT_WORDING = re.compile(POLICY["requirement_wording"])
+RUBLE_WORDING = re.compile(POLICY["ruble_wording"])
+
+
+def claim_pairs(sentence):
+    # Internal commas can belong to one claim. Try one boundary at a time.
+    for boundary in re.finditer(r", (?:а )?|; ", sentence):
+        yield sentence[:boundary.start()] + ".", sentence[boundary.end():]
+
+
+OFFER_AMOUNT_SENTENCE = re.compile(POLICY["offer_amount_sentence"])
+
+
 def bound_key(text):
-    from .prompts import POLICY
     key = " ".join(text.lower().split())
+    offer = OFFER_AMOUNT_SENTENCE.fullmatch(key)
+    if offer:
+        values = quantities(offer[1])
+        if len(values) == 1 and values[0][1] == "rub":
+            return "offer amount " + str(values[0][0].normalize())
+    if re.search(r"[0-9]", key):
+        try:
+            key, _ = canonical_dates(key)
+        except PlanError:
+            pass  # Invalid calendar values are rejected separately by validate_quantities.
+        def format_rubles(match):
+            integer, fraction, unit, following = match.groups()
+            ending = following or ("." if unit.endswith(".") else "")
+            return integer.replace(" ", "") + "." + (fraction or "").ljust(2, "0") + " ₽" + ending
+        key = RUBLE_WORDING.sub(format_rubles, key)
     for original, canonical in POLICY["phrase_equivalents"]:
         key = key.replace(original, canonical)
+    key = PERIOD_FIRST.sub(r"\2 за \1.", key)
+    key = REQUIREMENT_WORDING.sub(r"нужна \1.", key)
+    key = PURPOSE_LAST.sub(r"для продолжения \1 \2.", key)
+    key = PURPOSE_FIRST.sub(r"для продолжения \1 \2.", key)
+    for noun, obj in POLICY["opening_objects"].items():
+        if key == f"начните с открытия {noun}.":
+            return f"для продолжения откройте {obj}."
     return key.replace("ё", "е")
+
+
+def navigation_phrases(action):
+    phrases = [template.format(action.label) for template in
+               ('Нажмите кнопку «{}».', 'Нажмите на кнопку «{}».', 'Нажмите «{}».', 'Нажмите кнопку {}.')]
+    if action.label.startswith("Открыть "):
+        phrases.append("Откройте " + action.label.removeprefix("Открыть ") + ".")
+    for phrase in phrases:
+        yield phrase
+        for suffix in POLICY["navigation_suffixes"]:
+            yield phrase[:-1] + suffix
 
 
 def source_bound(text, statements, actions, commands, policy):
@@ -193,12 +244,22 @@ def source_bound(text, statements, actions, commands, policy):
     if protected:
         allowed.add("условия приведены ниже.")
     for action in actions:
-        for template in ('Нажмите кнопку «{}».', 'Нажмите на кнопку «{}».', 'Нажмите «{}».', 'Нажмите кнопку {}.'):
-            phrase = template.format(action.label)
-            allowed.add(bound_key(phrase))
-            allowed.add(bound_key(phrase[:-1] + ", чтобы продолжить рассмотрение."))
+        allowed.update(bound_key(phrase) for phrase in navigation_phrases(action))
     for command in commands:
         if command.label and not command.enabled:
             allowed.update((bound_key(f"{command.label} пока нельзя."),
                             bound_key(f"Кнопка «{command.label}» сейчас недоступна.")))
-    return bound_key(text) in allowed or all(bound_key(s) in allowed for s in bound_sentences(text))
+    return bound_key(text) in allowed or all(
+        bound_key(s) in allowed or len(targets) == 1 and
+        any(bound_key(left) in allowed and bound_key(right) in allowed for left, right in claim_pairs(s))
+        for s in bound_sentences(text))
+
+
+def validate_text(text, source, limit):
+    if not isinstance(text, str) or any(unicodedata.category(c) in ("Cc", "Cf", "Cs") and c not in "\n\t" for c in text):
+        raise PlanError("Invalid generated text")
+    if any(re.search(p, text.casefold()) for p in POLICY["forbidden_patterns"]):
+        raise PlanError("Unsupported product or markup")
+    validate_claims(text, source, POLICY)
+    if not text.strip() or len(text) > limit:
+        raise PlanError("TEXT_LENGTH")

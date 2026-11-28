@@ -1,5 +1,5 @@
 import type { BankCase, ClientApplication, Requirement } from "../api/types";
-import type { DocumentReviewContext } from "./documentReview";
+import type { DocumentReviewContext, ReviewSource } from "./documentReview";
 import { replyDocuments } from "../lib/applicationValidation.ts";
 import { documentLabel } from "../lib/labels.ts";
 
@@ -9,29 +9,41 @@ export interface DocumentRequestDraft {
   message: string;
   requirementIds: string[];
   documentTypes: string[];
+  sources?: ReviewSource[];
 }
 
 export function declinesDocumentReading(text: string): boolean {
   const q = text.toLocaleLowerCase("ru").replaceAll("ё", "е");
-  const file = /файл|документ|выписк|вложени|прикреплен|приложени/u;
-  return file.test(q) && (/(?:не\s+(?:(?:надо|нужно|следует)\s+)?(?:провер|чита|прочит|разбир|анализир|сравни|открыва|скачива|обраща)|без\s+(?:чтения|открытия|проверки|разбора|файл|документ|выписк))/u.test(q));
+  const file = /файл|документ|выписк|вложени|прикреплен|приложени|отчет|договор|декларац|справк|патент|бизнес[ -]план|залог|\.\w{2,5}\b|(?:^|\s)(?:его|ее|перв\S*|втор\S*)(?=\s|[?.!,]|$)/u;
+  if (/^(?:пожалуйста[, ]+)?не (?:открывай(?:те)?|читай(?:те)?|чтите|скачивай(?:те)?)[.!?]*$/u.test(q.trim())) return true;
+  return file.test(q) && (/(?:не\s+(?:(?:надо|нужно|следует)\s+)?(?:провер|чита|прочит|разбир|анализир|сравни|откры|скач|смотр|посмотр|обрабатыва|извлек|обраща)|без\s+(?:чтения|открытия|проверки|разбора|файл|документ|выписк))/u.test(q));
 }
 
 export function isDocumentReviewQuestion(text: string): boolean {
   const q = text.toLocaleLowerCase("ru").replaceAll("ё", "е");
-  const mentionsDocument = /документ|файл|вложени|выписк|декларац|отчет|справк|таблиц|договор|приложенн|прикрепленн/.test(q);
+  const mentionsDocument = /документ|файл|вложени|выписк|декларац|отчет|справк|таблиц|договор|приложенн|прикрепленн|бизнес[ -]план|патент|залог|книг[ауи] учета|кудир|баланс|[.](?:pdf|docx?|xlsx?|txt|csv|png|jpe?g)\b/u.test(q);
   if (!mentionsDocument) return false;
   const aboutInterface = /(?:как|куда|где)\s+(?:мне\s+)?(?:загруз|прилож|прикреп|скача|откры|посмотр|провер|сравни|проанализир)|(?:зачем|почему)\s+(?:нуж|запраш)|как\s+(?:работает|проходит|устроена)\s+проверка/.test(q);
   const declined = declinesDocumentReading(q);
   if (aboutInterface || declined) return false;
-  const analysis = /проверь|проверить|провери(?:шь|те)|проверка|свер[ьи]|сверить|сравн|сопостав|разбер|разбор|разобра|распарс|проанализ|анализиру|анализ\s|прочита|прочти|извле[кч]|распозна|посмотри/.test(q);
+  // A subordinate status question asks about a bank event, even after "check".
+  // Reading the bytes cannot establish who received or reviewed a file.
+  const indirectStatus = /(?:проверь(?:те)?|посмотри(?:те)?|узнай(?:те)?)[,\s]+(?:статус|(?:получил[аи]?|дошел|дошла|поступил[ао]?|проверил[аи]?|проверен[ао]?|завершен[ао]?)\s+ли)/u.test(q);
+  if (indirectStatus) return false;
+  const requestsInspection = /^(?:пожалуйста[, ]+)?(?:(?:нужно|надо|хочу|прошу) )?проверить(?: |$)/u.test(q.trim())
+    || /(?:с?можешь|с?можете) (?:ли )?(?:вы )?(?:сами? )?проверить/u.test(q)
+    || /^\s*проверка\s+(?:документов|файлов|выписки|отчета|договора)[.!]?\s*$/u.test(q);
+  const analysis = requestsInspection || /проверь|провери(?:шь|те)|свер[ьи]|сверить|сравн|сопостав|разбер|разбор|разобра|распарс|проанализ|анализиру|анализ\s|прочита|прочти|извле[кч]|распозна|посмотри/.test(q);
   const formComparison = /анкет|в форме|форму|формой|заявленн/.test(q) && /выписк|отчет|декларац|баланс/.test(q) &&
     /расхожд|расходи|расходят|несоответств|противореч|не совпад|не сход|сравн|сопостав|свер/.test(q);
   const asksToReadFile = /(?:проверь(?:те)?|прочти(?:те)?|прочитай(?:те)?|разбери(?:те)?)\s+(?:(?:эту|этот|прикрепленн\S*|загруженн\S*|банковск\S*)\s+)*(?:выписк|файл|документ|отчет|декларац)/u.test(q);
   if (formComparison && !asksToReadFile) return false;
   const asksAboutContent = /что\s+в\s+(?:этом\s+|этой\s+|мо[йе]й?\s+)?(?:файл|документ|выписк)|что\s+(?:написано|указано)\s+в|ошибк|расхожд|несоответств|корректн|не\s+так|все\s+ли\s+верно/.test(q);
+  const asksAboutAmount = /^(?:а )?(?:(?:какая|какой|каков|сколько) )?(?:сумма(?: кредита)?|поступило|списано|(?:конечный |входящий )?остаток|выручка|прибыль)\s+(?:в|из|по)\s+(?:(?:этом|этой)\s+)?(?:файл|выписк|договор|документ|отчет)/u.test(q.trim());
   const draft = /(?:подготовь|составь)\s+.*запрос/.test(q);
-  return analysis || asksAboutContent || draft;
+  const asksAboutPeriod = /(?:за )?какой (?:период|месяц)/u.test(q) && /(?:выписк|документ|файл|отчет)/u.test(q);
+  const requestedPeriod = /нуж[а-я]*|требу[а-я]*|запр[а-я]*|надо предоставить|надо приложить/u.test(q);
+  return analysis || asksAboutContent || asksAboutAmount || draft || (asksAboutPeriod && !requestedPeriod);
 }
 
 export function documentReviewContext(record: ClientApplication | BankCase): DocumentReviewContext {
