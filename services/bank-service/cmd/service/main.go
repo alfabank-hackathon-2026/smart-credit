@@ -89,6 +89,9 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	workers.Add(1)
 	go func() { defer workers.Done(); dependencies.ClientEvents.Run(workerCtx, logger) }()
 
+	workers.Add(1)
+	go func() { defer workers.Done(); dependencies.PartnerEvents.Run(workerCtx, logger) }()
+
 	if dependencies.LoanOutboxWorker != nil {
 		workers.Add(1)
 		go func() { defer workers.Done(); dependencies.LoanOutboxWorker.Run(workerCtx, logger) }()

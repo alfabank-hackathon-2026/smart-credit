@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/partnerevents"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	assistantclient "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/client/assistant"
 	bureauclient "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/client/bureau"
@@ -35,6 +36,7 @@ import (
 	receiverepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/receive"
 	scoringrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/scoring"
 	validationrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/validation"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/settlement"
 	auditcase "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/audit"
 	decidecase "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/decide"
 	getcase "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/get"
@@ -69,6 +71,7 @@ type Container struct {
 	OutboxWorker       *outboxworker.Worker
 	LoanOutboxWorker   *outboxworker.Worker
 	ClientEvents       *clientevents.Consumer
+	PartnerEvents      *partnerevents.Relay
 	HTTPHandler        http.Handler
 	scoringClient      *scoringclient.Client
 	bureauClient       *bureauclient.Client
@@ -182,7 +185,24 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 	if cfg.LoanEventsEnabled {
 		loanRelay = outboxworker.New(outboxrepository.NewLoan(db), publisher)
 	}
+	partnerRelay, err := partnerevents.New(db, brokerAddresses, cfg.KafkaGroup+"-partner-settlements", []string{"partner.settlements.agent"}, settlement.New().Apply)
+	if err != nil {
+		consumer.Close()
+		publisher.Close()
+		if client != nil {
+			_ = client.Close()
+		}
+		if bureau != nil {
+			_ = bureau.Close()
+		}
+		if assistant != nil {
+			_ = assistant.Close()
+		}
+		db.Close()
+		return nil, fmt.Errorf("create partner relay: %w", err)
+	}
 	return &Container{
+		PartnerEvents:      partnerRelay,
 		DB:                 db,
 		Transactions:       transactions,
 		Scoring:            scoringAttempts,
@@ -210,6 +230,9 @@ func (c *Container) Close() {
 	}
 
 	c.closeOnce.Do(func() {
+		if c.PartnerEvents != nil {
+			c.PartnerEvents.Close()
+		}
 		if c.ClientEvents != nil {
 			c.ClientEvents.Close()
 		}

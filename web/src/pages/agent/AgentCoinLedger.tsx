@@ -32,7 +32,7 @@ function CoinHistory({ balance, children }: { balance?: number; children: ReactN
   return (
     <>
       <button type="button" className="btn btn-secondary agent-coin-button"
-        aria-label={balanceText === undefined ? "Условные монеты" : `Условные монеты · ${balanceText}`}
+        aria-label={balanceText === undefined ? "Исторические монеты" : `Исторические монеты · ${balanceText}`}
         aria-haspopup="dialog" onClick={(event) => {
           event.currentTarget.focus();
           dialog.current?.showModal();
@@ -42,7 +42,7 @@ function CoinHistory({ balance, children }: { balance?: number; children: ReactN
       </button>
       <dialog ref={dialog} className="coin-history" aria-labelledby={titleId}>
         <div className="coin-history-header">
-          <h2 id={titleId}>История начислений</h2>
+          <h2 id={titleId}>Исторические начисления монет</h2>
           <button type="button" className="btn btn-quiet coin-history-close" aria-label="Закрыть"
             onClick={() => dialog.current?.close()}>
             ×

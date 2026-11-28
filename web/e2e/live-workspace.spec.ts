@@ -322,8 +322,12 @@ test("an agent sees the server balance, award reasons and older entries even wit
   });
   await page.goto("/agent");
   await expect(page.getByText("Назначений пока нет.")).toBeVisible();
-  const coins = page.getByRole("banner").getByRole("button", { name: /^Условные монеты/ });
-  const history = page.getByRole("dialog", { name: "История начислений" });
+  await expect(page.getByRole("banner").getByRole("link", { name: "Кошелёк · ₽" })).toBeVisible();
+  await page.goto("/agent/coins");
+  await expect(page.getByRole("heading", { name: "Монеты прежней программы", exact: true })).toBeVisible();
+  await expect(page.getByText(/Они не переводятся в рубли/)).toBeVisible();
+  const coins = page.getByRole("button", { name: /^Исторические монеты/ });
+  const history = page.getByRole("dialog", { name: "Исторические начисления монет" });
   await expect(coins).toHaveText("100");
   await expect(history).toBeHidden();
   await coins.press("Enter");
@@ -345,9 +349,9 @@ test("the ledger distinguishes a temporary error from an empty balance", async (
   await page.route("**/api/agent/coins?*", (route) => recovered
     ? route.fulfill({ json: { items: [], balance: 0 } })
     : route.fulfill({ status: 503, json: {} }));
-  await page.goto("/agent");
-  const coins = page.getByRole("banner").getByRole("button", { name: /^Условные монеты/ });
-  const history = page.getByRole("dialog", { name: "История начислений" });
+  await page.goto("/agent/coins");
+  const coins = page.getByRole("button", { name: /^Исторические монеты/ });
+  const history = page.getByRole("dialog", { name: "Исторические начисления монет" });
   await coins.click();
   await expect(history.getByRole("alert")).toBeVisible();
   await expect(history.getByText("Начислений пока нет.")).toHaveCount(0);

@@ -134,9 +134,6 @@ func (r *Repository) ReopenUnfunded(ctx context.Context, app uuid.UUID, offer se
 	if _, err = r.q(ctx).Exec(ctx, `DELETE FROM loan_schedule WHERE loan_id=$1 AND principal_due=0 AND interest_due=0 AND principal_paid=0 AND interest_paid=0`, old.Loan.ID); err != nil {
 		return uuid.Nil, err
 	}
-	if _, err = r.q(ctx).Exec(ctx, `UPDATE loans SET limit_amount=$2,reserved_amount=$3 WHERE id=$1`, old.Loan.ID, offer.Amount, next.Reserved()); err != nil {
-		return uuid.Nil, err
-	}
 	if err = r.Save(ctx, next, "REOPEN_UNFUNDED_AFTER_CLIENT_SIGNATURE", uuid.Nil, correlation); err != nil {
 		return uuid.Nil, err
 	}

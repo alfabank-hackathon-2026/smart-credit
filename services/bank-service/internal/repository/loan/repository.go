@@ -10,8 +10,12 @@ import (
 	sq "github.com/Masterminds/squirrel"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/partnerevents"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
+	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
+	partnerpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/partner"
 	domain "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/domain/loan"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/events/loanstate"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/events/publicstate"
@@ -136,7 +140,7 @@ func (r *Repository) Save(ctx context.Context, s *domain.State, action string, a
 		expected = l.Version
 	}
 	q, args, e := sql.Update("loans").SetMap(map[string]any{
-		"state": b, "version": l.Version,
+		"state": b, "version": l.Version, "limit_amount": l.Limit.Amount,
 		"total_disbursed": l.TotalDisbursed.Amount, "reserved_amount": s.Reserved(),
 		"principal_outstanding": l.Principal.Amount, "accrued_interest": l.Interest.Amount,
 		"as_of_date": l.AsOf,
@@ -319,8 +323,21 @@ func (r *Repository) saveRows(ctx context.Context, s *domain.State) error {
 		if e != nil {
 			return e
 		}
-		if _, e = r.q(ctx).Exec(ctx, q, args...); e != nil {
+		tag, e := r.q(ctx).Exec(ctx, q, args...)
+		if e != nil {
 			return e
+		}
+		if tag.RowsAffected() == 1 && p.Kind == "DISBURSEMENT" {
+			var attributed bool
+			if e = r.q(ctx).QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM bank_partner_attributions WHERE application_id=$1)`, l.ApplicationID).Scan(&attributed); e != nil {
+				return e
+			}
+			if attributed {
+				event := &partnerpb.PartnerEvent{EventId: uuid.NewSHA1(uuid.NameSpaceOID, []byte("bank:posting:"+p.ID.String())).String(), AggregateId: l.ID.String(), AggregateVersion: l.Version, OccurredAt: timestamppb.New(p.PostedAt), CorrelationId: l.ApplicationID.String(), Payload: &partnerpb.PartnerEvent_DisbursementPosted{DisbursementPosted: &partnerpb.DisbursementPosted{ApplicationId: l.ApplicationID.String(), LoanId: l.ID.String(), PostingId: p.ID.String(), Amount: &commonpb.Money{AmountKopecks: p.Amount.Amount, Currency: "RUB"}, BusinessDate: p.Date}}}
+				if e = partnerevents.Enqueue(ctx, r.q(ctx), "partner.settlements.bank", event); e != nil {
+					return e
+				}
+			}
 		}
 	}
 	return nil

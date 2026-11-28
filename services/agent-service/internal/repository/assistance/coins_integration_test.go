@@ -21,7 +21,7 @@ func coinFact(stage string, basis domain.AssistanceMilestone, offset time.Durati
 }
 
 func TestCoinLedgerReplayAndOwnershipIntegration(t *testing.T) {
-	db := database(t)
+	db := database(t, true)
 	event := fixture(t)
 	uc := receiver(db, nil)
 	ctx := t.Context()
@@ -103,7 +103,7 @@ func TestCoinLedgerReplayAndOwnershipIntegration(t *testing.T) {
 }
 
 func TestCoinLedgerBackfillAndEligibilityIntegration(t *testing.T) {
-	db := database(t)
+	db := database(t, true)
 	script, err := os.ReadFile("../../../migrations/00005_coin_ledger.sql")
 	if err != nil {
 		t.Fatal(err)
