@@ -2,12 +2,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, assertPage } from "../api/problem";
 
 type CursorPage = { items: unknown[]; next_cursor?: string | null };
+type PagePosition = { number: number; cursor?: string; previousCursor?: string };
 
 export function useCursorPage<P extends CursorPage>(
   fetchPage: (cursor: string | undefined, signal: AbortSignal) => Promise<P>,
   keyOf: (item: P["items"][number]) => string,
+  mode: "append" | "replace" = "append",
 ) {
   const [page, setPage] = useState<P | null>(null);
+  const [position, setPosition] = useState<PagePosition>({ number: 1 });
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState<{ error: unknown; cursor?: string } | null>(null);
   const pending = useRef<AbortController | null>(null);
@@ -29,13 +32,20 @@ export function useCursorPage<P extends CursorPage>(
         next = assertPage(await fetchPage(cursor, request.signal));
       }
       if (request.signal.aborted) return;
-      if (!cursor) cursors.current.clear();
-      if (next.next_cursor && (next.next_cursor === cursor || cursors.current.has(next.next_cursor))) {
+      let history = cursor ? cursors.current : new Set<string>();
+      if (mode === "replace" && cursor && history.has(cursor)) {
+        const visited = [...history];
+        history = new Set(visited.slice(0, visited.indexOf(cursor)));
+      }
+      if (next.next_cursor && (next.next_cursor === cursor || history.has(next.next_cursor))) {
         throw new ApiError(502, "Не удалось загрузить продолжение списка.");
       }
-      if (cursor) cursors.current.add(cursor);
+      const previousCursor = mode === "replace" ? [...history].at(-1) : undefined;
+      if (cursor) history.add(cursor);
+      cursors.current = history;
+      if (mode === "replace") setPosition({ number: history.size + 1, cursor, previousCursor });
       setPage(previous => {
-        if (!cursor || !previous) return next;
+        if (mode === "replace" || !cursor || !previous) return next;
         const merged = new Map<string, P["items"][number]>();
         for (const item of [...previous.items, ...next.items]) merged.set(keyOf(item), item);
         return { ...next, items: Array.from(merged.values()) };
@@ -48,13 +58,14 @@ export function useCursorPage<P extends CursorPage>(
     } finally {
       if (!request.signal.aborted) setLoading(false);
     }
-  }, [fetchPage, keyOf]);
+  }, [fetchPage, keyOf, mode]);
 
   useEffect(() => {
     setPage(null);
+    setPosition({ number: 1 });
     void load();
     return () => pending.current?.abort();
   }, [load]);
 
-  return { page, loading, failure, load };
+  return { page, position, loading, failure, load };
 }
