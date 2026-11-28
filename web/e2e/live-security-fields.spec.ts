@@ -11,6 +11,7 @@ test("security edits respect identifier and Unicode limits before an autosave", 
   await page.clock.install();
   await page.route(/\/api\/(auth|client)\//, async route => {
     const { pathname } = new URL(route.request().url());
+    if (pathname === `${path}/partner-collection`) return route.fulfill({ status: 404 });
     let response: unknown = {};
     if (pathname.endsWith("/refresh")) response = { access_token: "test" };
     if (pathname.endsWith("/me")) response = { id: "test", full_name: "Test", email: "test@example.test", role: "CLIENT", can_submit: true };
