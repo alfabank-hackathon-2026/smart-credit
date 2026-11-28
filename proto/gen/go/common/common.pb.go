@@ -1648,8 +1648,10 @@ type Offer struct {
 	ProductVersion int64                  `protobuf:"varint,9,opt,name=product_version,json=productVersion,proto3" json:"product_version,omitempty"`
 	ProductName    string                 `protobuf:"bytes,10,opt,name=product_name,json=productName,proto3" json:"product_name,omitempty"`
 	CreditTerms    *CreditTerms           `protobuf:"bytes,11,opt,name=credit_terms,json=creditTerms,proto3" json:"credit_terms,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Present only on a final ordinary offer issued after agent review.
+	SourceCounteroffer *CounterofferSource `protobuf:"bytes,12,opt,name=source_counteroffer,json=sourceCounteroffer,proto3" json:"source_counteroffer,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *Offer) Reset() {
@@ -1759,6 +1761,73 @@ func (x *Offer) GetCreditTerms() *CreditTerms {
 	return nil
 }
 
+func (x *Offer) GetSourceCounteroffer() *CounterofferSource {
+	if x != nil {
+		return x.SourceCounteroffer
+	}
+	return nil
+}
+
+type CounterofferSource struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	NegotiationId   string                 `protobuf:"bytes,1,opt,name=negotiation_id,json=negotiationId,proto3" json:"negotiation_id,omitempty"`
+	ProposalVersion int64                  `protobuf:"varint,2,opt,name=proposal_version,json=proposalVersion,proto3" json:"proposal_version,omitempty"`
+	DecisionId      string                 `protobuf:"bytes,3,opt,name=decision_id,json=decisionId,proto3" json:"decision_id,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *CounterofferSource) Reset() {
+	*x = CounterofferSource{}
+	mi := &file_proto_common_common_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CounterofferSource) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CounterofferSource) ProtoMessage() {}
+
+func (x *CounterofferSource) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_common_common_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CounterofferSource.ProtoReflect.Descriptor instead.
+func (*CounterofferSource) Descriptor() ([]byte, []int) {
+	return file_proto_common_common_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *CounterofferSource) GetNegotiationId() string {
+	if x != nil {
+		return x.NegotiationId
+	}
+	return ""
+}
+
+func (x *CounterofferSource) GetProposalVersion() int64 {
+	if x != nil {
+		return x.ProposalVersion
+	}
+	return 0
+}
+
+func (x *CounterofferSource) GetDecisionId() string {
+	if x != nil {
+		return x.DecisionId
+	}
+	return ""
+}
+
 type InfoRequest struct {
 	state                 protoimpl.MessageState `protogen:"open.v1"`
 	RequestId             string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
@@ -1773,7 +1842,7 @@ type InfoRequest struct {
 
 func (x *InfoRequest) Reset() {
 	*x = InfoRequest{}
-	mi := &file_proto_common_common_proto_msgTypes[5]
+	mi := &file_proto_common_common_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1785,7 +1854,7 @@ func (x *InfoRequest) String() string {
 func (*InfoRequest) ProtoMessage() {}
 
 func (x *InfoRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_common_common_proto_msgTypes[5]
+	mi := &file_proto_common_common_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1798,7 +1867,7 @@ func (x *InfoRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InfoRequest.ProtoReflect.Descriptor instead.
 func (*InfoRequest) Descriptor() ([]byte, []int) {
-	return file_proto_common_common_proto_rawDescGZIP(), []int{5}
+	return file_proto_common_common_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *InfoRequest) GetRequestId() string {
@@ -1866,7 +1935,7 @@ type Product struct {
 
 func (x *Product) Reset() {
 	*x = Product{}
-	mi := &file_proto_common_common_proto_msgTypes[6]
+	mi := &file_proto_common_common_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1878,7 +1947,7 @@ func (x *Product) String() string {
 func (*Product) ProtoMessage() {}
 
 func (x *Product) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_common_common_proto_msgTypes[6]
+	mi := &file_proto_common_common_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1891,7 +1960,7 @@ func (x *Product) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Product.ProtoReflect.Descriptor instead.
 func (*Product) Descriptor() ([]byte, []int) {
-	return file_proto_common_common_proto_rawDescGZIP(), []int{6}
+	return file_proto_common_common_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *Product) GetProductId() string {
@@ -2009,7 +2078,7 @@ type DatePeriod struct {
 
 func (x *DatePeriod) Reset() {
 	*x = DatePeriod{}
-	mi := &file_proto_common_common_proto_msgTypes[7]
+	mi := &file_proto_common_common_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2021,7 +2090,7 @@ func (x *DatePeriod) String() string {
 func (*DatePeriod) ProtoMessage() {}
 
 func (x *DatePeriod) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_common_common_proto_msgTypes[7]
+	mi := &file_proto_common_common_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2034,7 +2103,7 @@ func (x *DatePeriod) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DatePeriod.ProtoReflect.Descriptor instead.
 func (*DatePeriod) Descriptor() ([]byte, []int) {
-	return file_proto_common_common_proto_rawDescGZIP(), []int{7}
+	return file_proto_common_common_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *DatePeriod) GetFrom() string {
@@ -2063,7 +2132,7 @@ type TaxPeriod struct {
 
 func (x *TaxPeriod) Reset() {
 	*x = TaxPeriod{}
-	mi := &file_proto_common_common_proto_msgTypes[8]
+	mi := &file_proto_common_common_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2075,7 +2144,7 @@ func (x *TaxPeriod) String() string {
 func (*TaxPeriod) ProtoMessage() {}
 
 func (x *TaxPeriod) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_common_common_proto_msgTypes[8]
+	mi := &file_proto_common_common_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2088,7 +2157,7 @@ func (x *TaxPeriod) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaxPeriod.ProtoReflect.Descriptor instead.
 func (*TaxPeriod) Descriptor() ([]byte, []int) {
-	return file_proto_common_common_proto_rawDescGZIP(), []int{8}
+	return file_proto_common_common_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *TaxPeriod) GetFrom() string {
@@ -2139,7 +2208,7 @@ type Requirement struct {
 
 func (x *Requirement) Reset() {
 	*x = Requirement{}
-	mi := &file_proto_common_common_proto_msgTypes[9]
+	mi := &file_proto_common_common_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2151,7 +2220,7 @@ func (x *Requirement) String() string {
 func (*Requirement) ProtoMessage() {}
 
 func (x *Requirement) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_common_common_proto_msgTypes[9]
+	mi := &file_proto_common_common_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2164,7 +2233,7 @@ func (x *Requirement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Requirement.ProtoReflect.Descriptor instead.
 func (*Requirement) Descriptor() ([]byte, []int) {
-	return file_proto_common_common_proto_rawDescGZIP(), []int{9}
+	return file_proto_common_common_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Requirement) GetId() string {
@@ -2265,7 +2334,7 @@ type RequirementsPlan struct {
 
 func (x *RequirementsPlan) Reset() {
 	*x = RequirementsPlan{}
-	mi := &file_proto_common_common_proto_msgTypes[10]
+	mi := &file_proto_common_common_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2277,7 +2346,7 @@ func (x *RequirementsPlan) String() string {
 func (*RequirementsPlan) ProtoMessage() {}
 
 func (x *RequirementsPlan) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_common_common_proto_msgTypes[10]
+	mi := &file_proto_common_common_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2290,7 +2359,7 @@ func (x *RequirementsPlan) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RequirementsPlan.ProtoReflect.Descriptor instead.
 func (*RequirementsPlan) Descriptor() ([]byte, []int) {
-	return file_proto_common_common_proto_rawDescGZIP(), []int{10}
+	return file_proto_common_common_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *RequirementsPlan) GetPolicyVersion() string {
@@ -2346,7 +2415,7 @@ type SecurityRequirement struct {
 
 func (x *SecurityRequirement) Reset() {
 	*x = SecurityRequirement{}
-	mi := &file_proto_common_common_proto_msgTypes[11]
+	mi := &file_proto_common_common_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2358,7 +2427,7 @@ func (x *SecurityRequirement) String() string {
 func (*SecurityRequirement) ProtoMessage() {}
 
 func (x *SecurityRequirement) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_common_common_proto_msgTypes[11]
+	mi := &file_proto_common_common_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2371,7 +2440,7 @@ func (x *SecurityRequirement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SecurityRequirement.ProtoReflect.Descriptor instead.
 func (*SecurityRequirement) Descriptor() ([]byte, []int) {
-	return file_proto_common_common_proto_rawDescGZIP(), []int{11}
+	return file_proto_common_common_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *SecurityRequirement) GetKind() SecurityKind {
@@ -2409,7 +2478,7 @@ type SecuritySubmission struct {
 
 func (x *SecuritySubmission) Reset() {
 	*x = SecuritySubmission{}
-	mi := &file_proto_common_common_proto_msgTypes[12]
+	mi := &file_proto_common_common_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2421,7 +2490,7 @@ func (x *SecuritySubmission) String() string {
 func (*SecuritySubmission) ProtoMessage() {}
 
 func (x *SecuritySubmission) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_common_common_proto_msgTypes[12]
+	mi := &file_proto_common_common_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2434,7 +2503,7 @@ func (x *SecuritySubmission) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SecuritySubmission.ProtoReflect.Descriptor instead.
 func (*SecuritySubmission) Descriptor() ([]byte, []int) {
-	return file_proto_common_common_proto_rawDescGZIP(), []int{12}
+	return file_proto_common_common_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *SecuritySubmission) GetKind() SecurityKind {
@@ -2496,7 +2565,7 @@ type SecurityItem struct {
 
 func (x *SecurityItem) Reset() {
 	*x = SecurityItem{}
-	mi := &file_proto_common_common_proto_msgTypes[13]
+	mi := &file_proto_common_common_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2508,7 +2577,7 @@ func (x *SecurityItem) String() string {
 func (*SecurityItem) ProtoMessage() {}
 
 func (x *SecurityItem) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_common_common_proto_msgTypes[13]
+	mi := &file_proto_common_common_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2521,7 +2590,7 @@ func (x *SecurityItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SecurityItem.ProtoReflect.Descriptor instead.
 func (*SecurityItem) Descriptor() ([]byte, []int) {
-	return file_proto_common_common_proto_rawDescGZIP(), []int{13}
+	return file_proto_common_common_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *SecurityItem) GetId() string {
@@ -2597,7 +2666,7 @@ type CreditRequest struct {
 
 func (x *CreditRequest) Reset() {
 	*x = CreditRequest{}
-	mi := &file_proto_common_common_proto_msgTypes[14]
+	mi := &file_proto_common_common_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2609,7 +2678,7 @@ func (x *CreditRequest) String() string {
 func (*CreditRequest) ProtoMessage() {}
 
 func (x *CreditRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_common_common_proto_msgTypes[14]
+	mi := &file_proto_common_common_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2622,7 +2691,7 @@ func (x *CreditRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreditRequest.ProtoReflect.Descriptor instead.
 func (*CreditRequest) Descriptor() ([]byte, []int) {
-	return file_proto_common_common_proto_rawDescGZIP(), []int{14}
+	return file_proto_common_common_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *CreditRequest) GetFinancingMode() FinancingMode {
@@ -2654,7 +2723,7 @@ type CreditPayment struct {
 
 func (x *CreditPayment) Reset() {
 	*x = CreditPayment{}
-	mi := &file_proto_common_common_proto_msgTypes[15]
+	mi := &file_proto_common_common_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2666,7 +2735,7 @@ func (x *CreditPayment) String() string {
 func (*CreditPayment) ProtoMessage() {}
 
 func (x *CreditPayment) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_common_common_proto_msgTypes[15]
+	mi := &file_proto_common_common_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2679,7 +2748,7 @@ func (x *CreditPayment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreditPayment.ProtoReflect.Descriptor instead.
 func (*CreditPayment) Descriptor() ([]byte, []int) {
-	return file_proto_common_common_proto_rawDescGZIP(), []int{15}
+	return file_proto_common_common_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *CreditPayment) GetNumber() int32 {
@@ -2747,7 +2816,7 @@ type CreditTerms struct {
 
 func (x *CreditTerms) Reset() {
 	*x = CreditTerms{}
-	mi := &file_proto_common_common_proto_msgTypes[16]
+	mi := &file_proto_common_common_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2759,7 +2828,7 @@ func (x *CreditTerms) String() string {
 func (*CreditTerms) ProtoMessage() {}
 
 func (x *CreditTerms) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_common_common_proto_msgTypes[16]
+	mi := &file_proto_common_common_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2772,7 +2841,7 @@ func (x *CreditTerms) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreditTerms.ProtoReflect.Descriptor instead.
 func (*CreditTerms) Descriptor() ([]byte, []int) {
-	return file_proto_common_common_proto_rawDescGZIP(), []int{16}
+	return file_proto_common_common_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *CreditTerms) GetFinancingMode() FinancingMode {
@@ -2859,7 +2928,7 @@ type Loan struct {
 
 func (x *Loan) Reset() {
 	*x = Loan{}
-	mi := &file_proto_common_common_proto_msgTypes[17]
+	mi := &file_proto_common_common_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2871,7 +2940,7 @@ func (x *Loan) String() string {
 func (*Loan) ProtoMessage() {}
 
 func (x *Loan) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_common_common_proto_msgTypes[17]
+	mi := &file_proto_common_common_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2884,7 +2953,7 @@ func (x *Loan) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Loan.ProtoReflect.Descriptor instead.
 func (*Loan) Descriptor() ([]byte, []int) {
-	return file_proto_common_common_proto_rawDescGZIP(), []int{17}
+	return file_proto_common_common_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *Loan) GetId() string {
@@ -3042,7 +3111,7 @@ type ScheduleEntry struct {
 
 func (x *ScheduleEntry) Reset() {
 	*x = ScheduleEntry{}
-	mi := &file_proto_common_common_proto_msgTypes[18]
+	mi := &file_proto_common_common_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3054,7 +3123,7 @@ func (x *ScheduleEntry) String() string {
 func (*ScheduleEntry) ProtoMessage() {}
 
 func (x *ScheduleEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_common_common_proto_msgTypes[18]
+	mi := &file_proto_common_common_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3067,7 +3136,7 @@ func (x *ScheduleEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScheduleEntry.ProtoReflect.Descriptor instead.
 func (*ScheduleEntry) Descriptor() ([]byte, []int) {
-	return file_proto_common_common_proto_rawDescGZIP(), []int{18}
+	return file_proto_common_common_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ScheduleEntry) GetId() string {
@@ -3134,7 +3203,7 @@ type TrancheRequest struct {
 
 func (x *TrancheRequest) Reset() {
 	*x = TrancheRequest{}
-	mi := &file_proto_common_common_proto_msgTypes[19]
+	mi := &file_proto_common_common_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3146,7 +3215,7 @@ func (x *TrancheRequest) String() string {
 func (*TrancheRequest) ProtoMessage() {}
 
 func (x *TrancheRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_common_common_proto_msgTypes[19]
+	mi := &file_proto_common_common_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3159,7 +3228,7 @@ func (x *TrancheRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrancheRequest.ProtoReflect.Descriptor instead.
 func (*TrancheRequest) Descriptor() ([]byte, []int) {
-	return file_proto_common_common_proto_rawDescGZIP(), []int{19}
+	return file_proto_common_common_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *TrancheRequest) GetId() string {
@@ -3229,7 +3298,7 @@ type Repayment struct {
 
 func (x *Repayment) Reset() {
 	*x = Repayment{}
-	mi := &file_proto_common_common_proto_msgTypes[20]
+	mi := &file_proto_common_common_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3241,7 +3310,7 @@ func (x *Repayment) String() string {
 func (*Repayment) ProtoMessage() {}
 
 func (x *Repayment) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_common_common_proto_msgTypes[20]
+	mi := &file_proto_common_common_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3254,7 +3323,7 @@ func (x *Repayment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Repayment.ProtoReflect.Descriptor instead.
 func (*Repayment) Descriptor() ([]byte, []int) {
-	return file_proto_common_common_proto_rawDescGZIP(), []int{20}
+	return file_proto_common_common_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *Repayment) GetId() string {
@@ -3344,7 +3413,7 @@ type LoanTransaction struct {
 
 func (x *LoanTransaction) Reset() {
 	*x = LoanTransaction{}
-	mi := &file_proto_common_common_proto_msgTypes[21]
+	mi := &file_proto_common_common_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3356,7 +3425,7 @@ func (x *LoanTransaction) String() string {
 func (*LoanTransaction) ProtoMessage() {}
 
 func (x *LoanTransaction) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_common_common_proto_msgTypes[21]
+	mi := &file_proto_common_common_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3369,7 +3438,7 @@ func (x *LoanTransaction) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoanTransaction.ProtoReflect.Descriptor instead.
 func (*LoanTransaction) Descriptor() ([]byte, []int) {
-	return file_proto_common_common_proto_rawDescGZIP(), []int{21}
+	return file_proto_common_common_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *LoanTransaction) GetId() string {
@@ -3453,7 +3522,7 @@ type AssistanceContext struct {
 
 func (x *AssistanceContext) Reset() {
 	*x = AssistanceContext{}
-	mi := &file_proto_common_common_proto_msgTypes[22]
+	mi := &file_proto_common_common_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3465,7 +3534,7 @@ func (x *AssistanceContext) String() string {
 func (*AssistanceContext) ProtoMessage() {}
 
 func (x *AssistanceContext) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_common_common_proto_msgTypes[22]
+	mi := &file_proto_common_common_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3478,7 +3547,7 @@ func (x *AssistanceContext) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AssistanceContext.ProtoReflect.Descriptor instead.
 func (*AssistanceContext) Descriptor() ([]byte, []int) {
-	return file_proto_common_common_proto_rawDescGZIP(), []int{22}
+	return file_proto_common_common_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *AssistanceContext) GetAssistanceId() string {
@@ -3588,7 +3657,7 @@ const file_proto_common_common_proto_rawDesc = "" +
 	"termMonths\x128\n" +
 	"\apurpose\x18\x03 \x01(\x0e2\x1e.smartcredit.common.PurposeTagR\apurpose\x12/\n" +
 	"\x13purpose_description\x18\x04 \x01(\tR\x12purposeDescription\x12H\n" +
-	"\x0ecredit_request\x18\x05 \x01(\v2!.smartcredit.common.CreditRequestR\rcreditRequest\"\xd0\x03\n" +
+	"\x0ecredit_request\x18\x05 \x01(\v2!.smartcredit.common.CreditRequestR\rcreditRequest\"\xa9\x04\n" +
 	"\x05Offer\x12\x19\n" +
 	"\boffer_id\x18\x01 \x01(\tR\aofferId\x121\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x1d.smartcredit.common.OfferKindR\x04kind\x121\n" +
@@ -3604,7 +3673,13 @@ const file_proto_common_common_proto_rawDesc = "" +
 	"\x0fproduct_version\x18\t \x01(\x03R\x0eproductVersion\x12!\n" +
 	"\fproduct_name\x18\n" +
 	" \x01(\tR\vproductName\x12B\n" +
-	"\fcredit_terms\x18\v \x01(\v2\x1f.smartcredit.common.CreditTermsR\vcreditTerms\"\xe8\x02\n" +
+	"\fcredit_terms\x18\v \x01(\v2\x1f.smartcredit.common.CreditTermsR\vcreditTerms\x12W\n" +
+	"\x13source_counteroffer\x18\f \x01(\v2&.smartcredit.common.CounterofferSourceR\x12sourceCounteroffer\"\x87\x01\n" +
+	"\x12CounterofferSource\x12%\n" +
+	"\x0enegotiation_id\x18\x01 \x01(\tR\rnegotiationId\x12)\n" +
+	"\x10proposal_version\x18\x02 \x01(\x03R\x0fproposalVersion\x12\x1f\n" +
+	"\vdecision_id\x18\x03 \x01(\tR\n" +
+	"decisionId\"\xe8\x02\n" +
 	"\vInfoRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x18\n" +
@@ -3942,7 +4017,7 @@ func file_proto_common_common_proto_rawDescGZIP() []byte {
 }
 
 var file_proto_common_common_proto_enumTypes = make([]protoimpl.EnumInfo, 23)
-var file_proto_common_common_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
+var file_proto_common_common_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_proto_common_common_proto_goTypes = []any{
 	(PurposeTag)(0),               // 0: smartcredit.common.PurposeTag
 	(DocumentType)(0),             // 1: smartcredit.common.DocumentType
@@ -3972,116 +4047,118 @@ var file_proto_common_common_proto_goTypes = []any{
 	(*DocumentMetadata)(nil),      // 25: smartcredit.common.DocumentMetadata
 	(*ApplicationForm)(nil),       // 26: smartcredit.common.ApplicationForm
 	(*Offer)(nil),                 // 27: smartcredit.common.Offer
-	(*InfoRequest)(nil),           // 28: smartcredit.common.InfoRequest
-	(*Product)(nil),               // 29: smartcredit.common.Product
-	(*DatePeriod)(nil),            // 30: smartcredit.common.DatePeriod
-	(*TaxPeriod)(nil),             // 31: smartcredit.common.TaxPeriod
-	(*Requirement)(nil),           // 32: smartcredit.common.Requirement
-	(*RequirementsPlan)(nil),      // 33: smartcredit.common.RequirementsPlan
-	(*SecurityRequirement)(nil),   // 34: smartcredit.common.SecurityRequirement
-	(*SecuritySubmission)(nil),    // 35: smartcredit.common.SecuritySubmission
-	(*SecurityItem)(nil),          // 36: smartcredit.common.SecurityItem
-	(*CreditRequest)(nil),         // 37: smartcredit.common.CreditRequest
-	(*CreditPayment)(nil),         // 38: smartcredit.common.CreditPayment
-	(*CreditTerms)(nil),           // 39: smartcredit.common.CreditTerms
-	(*Loan)(nil),                  // 40: smartcredit.common.Loan
-	(*ScheduleEntry)(nil),         // 41: smartcredit.common.ScheduleEntry
-	(*TrancheRequest)(nil),        // 42: smartcredit.common.TrancheRequest
-	(*Repayment)(nil),             // 43: smartcredit.common.Repayment
-	(*LoanTransaction)(nil),       // 44: smartcredit.common.LoanTransaction
-	(*AssistanceContext)(nil),     // 45: smartcredit.common.AssistanceContext
-	(*timestamppb.Timestamp)(nil), // 46: google.protobuf.Timestamp
+	(*CounterofferSource)(nil),    // 28: smartcredit.common.CounterofferSource
+	(*InfoRequest)(nil),           // 29: smartcredit.common.InfoRequest
+	(*Product)(nil),               // 30: smartcredit.common.Product
+	(*DatePeriod)(nil),            // 31: smartcredit.common.DatePeriod
+	(*TaxPeriod)(nil),             // 32: smartcredit.common.TaxPeriod
+	(*Requirement)(nil),           // 33: smartcredit.common.Requirement
+	(*RequirementsPlan)(nil),      // 34: smartcredit.common.RequirementsPlan
+	(*SecurityRequirement)(nil),   // 35: smartcredit.common.SecurityRequirement
+	(*SecuritySubmission)(nil),    // 36: smartcredit.common.SecuritySubmission
+	(*SecurityItem)(nil),          // 37: smartcredit.common.SecurityItem
+	(*CreditRequest)(nil),         // 38: smartcredit.common.CreditRequest
+	(*CreditPayment)(nil),         // 39: smartcredit.common.CreditPayment
+	(*CreditTerms)(nil),           // 40: smartcredit.common.CreditTerms
+	(*Loan)(nil),                  // 41: smartcredit.common.Loan
+	(*ScheduleEntry)(nil),         // 42: smartcredit.common.ScheduleEntry
+	(*TrancheRequest)(nil),        // 43: smartcredit.common.TrancheRequest
+	(*Repayment)(nil),             // 44: smartcredit.common.Repayment
+	(*LoanTransaction)(nil),       // 45: smartcredit.common.LoanTransaction
+	(*AssistanceContext)(nil),     // 46: smartcredit.common.AssistanceContext
+	(*timestamppb.Timestamp)(nil), // 47: google.protobuf.Timestamp
 }
 var file_proto_common_common_proto_depIdxs = []int32{
 	23, // 0: smartcredit.common.CompanySnapshot.revenue_12m:type_name -> smartcredit.common.Money
 	23, // 1: smartcredit.common.CompanySnapshot.profit_12m:type_name -> smartcredit.common.Money
 	23, // 2: smartcredit.common.CompanySnapshot.obligations:type_name -> smartcredit.common.Money
 	4,  // 3: smartcredit.common.CompanySnapshot.legal_form:type_name -> smartcredit.common.LegalForm
-	31, // 4: smartcredit.common.CompanySnapshot.tax_periods:type_name -> smartcredit.common.TaxPeriod
-	30, // 5: smartcredit.common.CompanySnapshot.financial_period:type_name -> smartcredit.common.DatePeriod
+	32, // 4: smartcredit.common.CompanySnapshot.tax_periods:type_name -> smartcredit.common.TaxPeriod
+	31, // 5: smartcredit.common.CompanySnapshot.financial_period:type_name -> smartcredit.common.DatePeriod
 	7,  // 6: smartcredit.common.CompanySnapshot.financial_basis:type_name -> smartcredit.common.FinancialBasis
 	1,  // 7: smartcredit.common.DocumentMetadata.document_type:type_name -> smartcredit.common.DocumentType
-	46, // 8: smartcredit.common.DocumentMetadata.uploaded_at:type_name -> google.protobuf.Timestamp
-	30, // 9: smartcredit.common.DocumentMetadata.coverage_period:type_name -> smartcredit.common.DatePeriod
+	47, // 8: smartcredit.common.DocumentMetadata.uploaded_at:type_name -> google.protobuf.Timestamp
+	31, // 9: smartcredit.common.DocumentMetadata.coverage_period:type_name -> smartcredit.common.DatePeriod
 	23, // 10: smartcredit.common.ApplicationForm.amount:type_name -> smartcredit.common.Money
 	0,  // 11: smartcredit.common.ApplicationForm.purpose:type_name -> smartcredit.common.PurposeTag
-	37, // 12: smartcredit.common.ApplicationForm.credit_request:type_name -> smartcredit.common.CreditRequest
+	38, // 12: smartcredit.common.ApplicationForm.credit_request:type_name -> smartcredit.common.CreditRequest
 	2,  // 13: smartcredit.common.Offer.kind:type_name -> smartcredit.common.OfferKind
 	23, // 14: smartcredit.common.Offer.amount:type_name -> smartcredit.common.Money
-	46, // 15: smartcredit.common.Offer.expires_at:type_name -> google.protobuf.Timestamp
-	39, // 16: smartcredit.common.Offer.credit_terms:type_name -> smartcredit.common.CreditTerms
-	3,  // 17: smartcredit.common.InfoRequest.required_fields:type_name -> smartcredit.common.InfoField
-	1,  // 18: smartcredit.common.InfoRequest.required_document_types:type_name -> smartcredit.common.DocumentType
-	46, // 19: smartcredit.common.InfoRequest.created_at:type_name -> google.protobuf.Timestamp
-	32, // 20: smartcredit.common.InfoRequest.requirements:type_name -> smartcredit.common.Requirement
-	0,  // 21: smartcredit.common.Product.purpose_tags:type_name -> smartcredit.common.PurposeTag
-	23, // 22: smartcredit.common.Product.min_amount:type_name -> smartcredit.common.Money
-	23, // 23: smartcredit.common.Product.max_amount:type_name -> smartcredit.common.Money
-	1,  // 24: smartcredit.common.Product.required_document_types:type_name -> smartcredit.common.DocumentType
-	12, // 25: smartcredit.common.Product.financing_modes:type_name -> smartcredit.common.FinancingMode
-	13, // 26: smartcredit.common.Product.security_kinds:type_name -> smartcredit.common.SecurityKind
-	5,  // 27: smartcredit.common.TaxPeriod.regimes:type_name -> smartcredit.common.TaxRegime
-	6,  // 28: smartcredit.common.TaxPeriod.vat_status:type_name -> smartcredit.common.VatStatus
-	8,  // 29: smartcredit.common.Requirement.kind:type_name -> smartcredit.common.RequirementKind
-	9,  // 30: smartcredit.common.Requirement.required_at:type_name -> smartcredit.common.RequirementStage
-	10, // 31: smartcredit.common.Requirement.status:type_name -> smartcredit.common.RequirementStatus
-	1,  // 32: smartcredit.common.Requirement.accepted_document_types:type_name -> smartcredit.common.DocumentType
-	30, // 33: smartcredit.common.Requirement.period:type_name -> smartcredit.common.DatePeriod
-	5,  // 34: smartcredit.common.Requirement.tax_regime:type_name -> smartcredit.common.TaxRegime
-	11, // 35: smartcredit.common.RequirementsPlan.route:type_name -> smartcredit.common.RequirementsRoute
-	32, // 36: smartcredit.common.RequirementsPlan.items:type_name -> smartcredit.common.Requirement
-	13, // 37: smartcredit.common.SecurityRequirement.kind:type_name -> smartcredit.common.SecurityKind
-	23, // 38: smartcredit.common.SecurityRequirement.coverage_amount:type_name -> smartcredit.common.Money
-	13, // 39: smartcredit.common.SecuritySubmission.kind:type_name -> smartcredit.common.SecurityKind
-	23, // 40: smartcredit.common.SecuritySubmission.coverage_amount:type_name -> smartcredit.common.Money
-	13, // 41: smartcredit.common.SecurityItem.kind:type_name -> smartcredit.common.SecurityKind
-	23, // 42: smartcredit.common.SecurityItem.coverage_amount:type_name -> smartcredit.common.Money
-	14, // 43: smartcredit.common.SecurityItem.status:type_name -> smartcredit.common.SecurityStatus
-	12, // 44: smartcredit.common.CreditRequest.financing_mode:type_name -> smartcredit.common.FinancingMode
-	35, // 45: smartcredit.common.CreditRequest.securities:type_name -> smartcredit.common.SecuritySubmission
-	12, // 46: smartcredit.common.CreditTerms.financing_mode:type_name -> smartcredit.common.FinancingMode
-	15, // 47: smartcredit.common.CreditTerms.repayment_method:type_name -> smartcredit.common.RepaymentMethod
-	16, // 48: smartcredit.common.CreditTerms.interest_day_count:type_name -> smartcredit.common.InterestDayCount
-	34, // 49: smartcredit.common.CreditTerms.security_requirements:type_name -> smartcredit.common.SecurityRequirement
-	38, // 50: smartcredit.common.CreditTerms.payment_schedule:type_name -> smartcredit.common.CreditPayment
-	17, // 51: smartcredit.common.Loan.status:type_name -> smartcredit.common.LoanStatus
-	39, // 52: smartcredit.common.Loan.terms:type_name -> smartcredit.common.CreditTerms
-	23, // 53: smartcredit.common.Loan.limit_amount:type_name -> smartcredit.common.Money
-	23, // 54: smartcredit.common.Loan.total_disbursed:type_name -> smartcredit.common.Money
-	23, // 55: smartcredit.common.Loan.available_limit:type_name -> smartcredit.common.Money
-	23, // 56: smartcredit.common.Loan.principal_outstanding:type_name -> smartcredit.common.Money
-	23, // 57: smartcredit.common.Loan.accrued_interest:type_name -> smartcredit.common.Money
-	23, // 58: smartcredit.common.Loan.overdue_principal:type_name -> smartcredit.common.Money
-	23, // 59: smartcredit.common.Loan.overdue_interest:type_name -> smartcredit.common.Money
-	36, // 60: smartcredit.common.Loan.securities:type_name -> smartcredit.common.SecurityItem
-	46, // 61: smartcredit.common.Loan.opened_at:type_name -> google.protobuf.Timestamp
-	41, // 62: smartcredit.common.Loan.next_payment:type_name -> smartcredit.common.ScheduleEntry
-	23, // 63: smartcredit.common.ScheduleEntry.principal_due:type_name -> smartcredit.common.Money
-	23, // 64: smartcredit.common.ScheduleEntry.interest_due:type_name -> smartcredit.common.Money
-	23, // 65: smartcredit.common.ScheduleEntry.principal_paid:type_name -> smartcredit.common.Money
-	23, // 66: smartcredit.common.ScheduleEntry.interest_paid:type_name -> smartcredit.common.Money
-	18, // 67: smartcredit.common.ScheduleEntry.status:type_name -> smartcredit.common.ScheduleStatus
-	23, // 68: smartcredit.common.TrancheRequest.amount:type_name -> smartcredit.common.Money
-	19, // 69: smartcredit.common.TrancheRequest.status:type_name -> smartcredit.common.TrancheStatus
-	46, // 70: smartcredit.common.TrancheRequest.requested_at:type_name -> google.protobuf.Timestamp
-	46, // 71: smartcredit.common.TrancheRequest.processed_at:type_name -> google.protobuf.Timestamp
-	23, // 72: smartcredit.common.Repayment.amount:type_name -> smartcredit.common.Money
-	20, // 73: smartcredit.common.Repayment.kind:type_name -> smartcredit.common.RepaymentKind
-	21, // 74: smartcredit.common.Repayment.status:type_name -> smartcredit.common.RepaymentStatus
-	46, // 75: smartcredit.common.Repayment.requested_at:type_name -> google.protobuf.Timestamp
-	46, // 76: smartcredit.common.Repayment.processed_at:type_name -> google.protobuf.Timestamp
-	23, // 77: smartcredit.common.Repayment.principal_applied:type_name -> smartcredit.common.Money
-	23, // 78: smartcredit.common.Repayment.interest_applied:type_name -> smartcredit.common.Money
-	22, // 79: smartcredit.common.LoanTransaction.kind:type_name -> smartcredit.common.LoanTransactionKind
-	23, // 80: smartcredit.common.LoanTransaction.amount:type_name -> smartcredit.common.Money
-	23, // 81: smartcredit.common.LoanTransaction.principal_component:type_name -> smartcredit.common.Money
-	23, // 82: smartcredit.common.LoanTransaction.interest_component:type_name -> smartcredit.common.Money
-	46, // 83: smartcredit.common.LoanTransaction.posted_at:type_name -> google.protobuf.Timestamp
-	84, // [84:84] is the sub-list for method output_type
-	84, // [84:84] is the sub-list for method input_type
-	84, // [84:84] is the sub-list for extension type_name
-	84, // [84:84] is the sub-list for extension extendee
-	0,  // [0:84] is the sub-list for field type_name
+	47, // 15: smartcredit.common.Offer.expires_at:type_name -> google.protobuf.Timestamp
+	40, // 16: smartcredit.common.Offer.credit_terms:type_name -> smartcredit.common.CreditTerms
+	28, // 17: smartcredit.common.Offer.source_counteroffer:type_name -> smartcredit.common.CounterofferSource
+	3,  // 18: smartcredit.common.InfoRequest.required_fields:type_name -> smartcredit.common.InfoField
+	1,  // 19: smartcredit.common.InfoRequest.required_document_types:type_name -> smartcredit.common.DocumentType
+	47, // 20: smartcredit.common.InfoRequest.created_at:type_name -> google.protobuf.Timestamp
+	33, // 21: smartcredit.common.InfoRequest.requirements:type_name -> smartcredit.common.Requirement
+	0,  // 22: smartcredit.common.Product.purpose_tags:type_name -> smartcredit.common.PurposeTag
+	23, // 23: smartcredit.common.Product.min_amount:type_name -> smartcredit.common.Money
+	23, // 24: smartcredit.common.Product.max_amount:type_name -> smartcredit.common.Money
+	1,  // 25: smartcredit.common.Product.required_document_types:type_name -> smartcredit.common.DocumentType
+	12, // 26: smartcredit.common.Product.financing_modes:type_name -> smartcredit.common.FinancingMode
+	13, // 27: smartcredit.common.Product.security_kinds:type_name -> smartcredit.common.SecurityKind
+	5,  // 28: smartcredit.common.TaxPeriod.regimes:type_name -> smartcredit.common.TaxRegime
+	6,  // 29: smartcredit.common.TaxPeriod.vat_status:type_name -> smartcredit.common.VatStatus
+	8,  // 30: smartcredit.common.Requirement.kind:type_name -> smartcredit.common.RequirementKind
+	9,  // 31: smartcredit.common.Requirement.required_at:type_name -> smartcredit.common.RequirementStage
+	10, // 32: smartcredit.common.Requirement.status:type_name -> smartcredit.common.RequirementStatus
+	1,  // 33: smartcredit.common.Requirement.accepted_document_types:type_name -> smartcredit.common.DocumentType
+	31, // 34: smartcredit.common.Requirement.period:type_name -> smartcredit.common.DatePeriod
+	5,  // 35: smartcredit.common.Requirement.tax_regime:type_name -> smartcredit.common.TaxRegime
+	11, // 36: smartcredit.common.RequirementsPlan.route:type_name -> smartcredit.common.RequirementsRoute
+	33, // 37: smartcredit.common.RequirementsPlan.items:type_name -> smartcredit.common.Requirement
+	13, // 38: smartcredit.common.SecurityRequirement.kind:type_name -> smartcredit.common.SecurityKind
+	23, // 39: smartcredit.common.SecurityRequirement.coverage_amount:type_name -> smartcredit.common.Money
+	13, // 40: smartcredit.common.SecuritySubmission.kind:type_name -> smartcredit.common.SecurityKind
+	23, // 41: smartcredit.common.SecuritySubmission.coverage_amount:type_name -> smartcredit.common.Money
+	13, // 42: smartcredit.common.SecurityItem.kind:type_name -> smartcredit.common.SecurityKind
+	23, // 43: smartcredit.common.SecurityItem.coverage_amount:type_name -> smartcredit.common.Money
+	14, // 44: smartcredit.common.SecurityItem.status:type_name -> smartcredit.common.SecurityStatus
+	12, // 45: smartcredit.common.CreditRequest.financing_mode:type_name -> smartcredit.common.FinancingMode
+	36, // 46: smartcredit.common.CreditRequest.securities:type_name -> smartcredit.common.SecuritySubmission
+	12, // 47: smartcredit.common.CreditTerms.financing_mode:type_name -> smartcredit.common.FinancingMode
+	15, // 48: smartcredit.common.CreditTerms.repayment_method:type_name -> smartcredit.common.RepaymentMethod
+	16, // 49: smartcredit.common.CreditTerms.interest_day_count:type_name -> smartcredit.common.InterestDayCount
+	35, // 50: smartcredit.common.CreditTerms.security_requirements:type_name -> smartcredit.common.SecurityRequirement
+	39, // 51: smartcredit.common.CreditTerms.payment_schedule:type_name -> smartcredit.common.CreditPayment
+	17, // 52: smartcredit.common.Loan.status:type_name -> smartcredit.common.LoanStatus
+	40, // 53: smartcredit.common.Loan.terms:type_name -> smartcredit.common.CreditTerms
+	23, // 54: smartcredit.common.Loan.limit_amount:type_name -> smartcredit.common.Money
+	23, // 55: smartcredit.common.Loan.total_disbursed:type_name -> smartcredit.common.Money
+	23, // 56: smartcredit.common.Loan.available_limit:type_name -> smartcredit.common.Money
+	23, // 57: smartcredit.common.Loan.principal_outstanding:type_name -> smartcredit.common.Money
+	23, // 58: smartcredit.common.Loan.accrued_interest:type_name -> smartcredit.common.Money
+	23, // 59: smartcredit.common.Loan.overdue_principal:type_name -> smartcredit.common.Money
+	23, // 60: smartcredit.common.Loan.overdue_interest:type_name -> smartcredit.common.Money
+	37, // 61: smartcredit.common.Loan.securities:type_name -> smartcredit.common.SecurityItem
+	47, // 62: smartcredit.common.Loan.opened_at:type_name -> google.protobuf.Timestamp
+	42, // 63: smartcredit.common.Loan.next_payment:type_name -> smartcredit.common.ScheduleEntry
+	23, // 64: smartcredit.common.ScheduleEntry.principal_due:type_name -> smartcredit.common.Money
+	23, // 65: smartcredit.common.ScheduleEntry.interest_due:type_name -> smartcredit.common.Money
+	23, // 66: smartcredit.common.ScheduleEntry.principal_paid:type_name -> smartcredit.common.Money
+	23, // 67: smartcredit.common.ScheduleEntry.interest_paid:type_name -> smartcredit.common.Money
+	18, // 68: smartcredit.common.ScheduleEntry.status:type_name -> smartcredit.common.ScheduleStatus
+	23, // 69: smartcredit.common.TrancheRequest.amount:type_name -> smartcredit.common.Money
+	19, // 70: smartcredit.common.TrancheRequest.status:type_name -> smartcredit.common.TrancheStatus
+	47, // 71: smartcredit.common.TrancheRequest.requested_at:type_name -> google.protobuf.Timestamp
+	47, // 72: smartcredit.common.TrancheRequest.processed_at:type_name -> google.protobuf.Timestamp
+	23, // 73: smartcredit.common.Repayment.amount:type_name -> smartcredit.common.Money
+	20, // 74: smartcredit.common.Repayment.kind:type_name -> smartcredit.common.RepaymentKind
+	21, // 75: smartcredit.common.Repayment.status:type_name -> smartcredit.common.RepaymentStatus
+	47, // 76: smartcredit.common.Repayment.requested_at:type_name -> google.protobuf.Timestamp
+	47, // 77: smartcredit.common.Repayment.processed_at:type_name -> google.protobuf.Timestamp
+	23, // 78: smartcredit.common.Repayment.principal_applied:type_name -> smartcredit.common.Money
+	23, // 79: smartcredit.common.Repayment.interest_applied:type_name -> smartcredit.common.Money
+	22, // 80: smartcredit.common.LoanTransaction.kind:type_name -> smartcredit.common.LoanTransactionKind
+	23, // 81: smartcredit.common.LoanTransaction.amount:type_name -> smartcredit.common.Money
+	23, // 82: smartcredit.common.LoanTransaction.principal_component:type_name -> smartcredit.common.Money
+	23, // 83: smartcredit.common.LoanTransaction.interest_component:type_name -> smartcredit.common.Money
+	47, // 84: smartcredit.common.LoanTransaction.posted_at:type_name -> google.protobuf.Timestamp
+	85, // [85:85] is the sub-list for method output_type
+	85, // [85:85] is the sub-list for method input_type
+	85, // [85:85] is the sub-list for extension type_name
+	85, // [85:85] is the sub-list for extension extendee
+	0,  // [0:85] is the sub-list for field type_name
 }
 
 func init() { file_proto_common_common_proto_init() }
@@ -4091,21 +4168,21 @@ func file_proto_common_common_proto_init() {
 	}
 	file_proto_common_common_proto_msgTypes[1].OneofWrappers = []any{}
 	file_proto_common_common_proto_msgTypes[2].OneofWrappers = []any{}
-	file_proto_common_common_proto_msgTypes[8].OneofWrappers = []any{}
-	file_proto_common_common_proto_msgTypes[12].OneofWrappers = []any{}
+	file_proto_common_common_proto_msgTypes[9].OneofWrappers = []any{}
 	file_proto_common_common_proto_msgTypes[13].OneofWrappers = []any{}
-	file_proto_common_common_proto_msgTypes[16].OneofWrappers = []any{}
-	file_proto_common_common_proto_msgTypes[19].OneofWrappers = []any{}
+	file_proto_common_common_proto_msgTypes[14].OneofWrappers = []any{}
+	file_proto_common_common_proto_msgTypes[17].OneofWrappers = []any{}
 	file_proto_common_common_proto_msgTypes[20].OneofWrappers = []any{}
 	file_proto_common_common_proto_msgTypes[21].OneofWrappers = []any{}
 	file_proto_common_common_proto_msgTypes[22].OneofWrappers = []any{}
+	file_proto_common_common_proto_msgTypes[23].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_common_common_proto_rawDesc), len(file_proto_common_common_proto_rawDesc)),
 			NumEnums:      23,
-			NumMessages:   23,
+			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

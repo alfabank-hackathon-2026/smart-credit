@@ -1,0 +1,1838 @@
+{
+  "pending_review": {
+    "version": 1,
+    "current": {
+      "negotiation_id": "00000000-0000-4000-8000-000000000005",
+      "application_id": "00000000-0000-4000-8000-000000000001",
+      "case_id": "00000000-0000-4000-8000-000000000002",
+      "partner_id": "00000000-0000-4000-8000-000000000003",
+      "proposal_version": 1,
+      "status": "PENDING_AGENT",
+      "original_terms": {
+        "product_id": "00000000-0000-4000-8000-000000000006",
+        "product_version": 1,
+        "product_name": "Разовый кредит",
+        "amount": {
+          "amount_kopecks": 12000000,
+          "currency": "RUB"
+        },
+        "term_months": 2,
+        "financing_mode": "SINGLE",
+        "security_kinds": []
+      },
+      "proposed_terms": {
+        "product_id": "00000000-0000-4000-8000-000000000006",
+        "product_version": 1,
+        "product_name": "Разовый кредит",
+        "amount": {
+          "amount_kopecks": 10000000,
+          "currency": "RUB"
+        },
+        "term_months": 2,
+        "rate_bps": 1200,
+        "credit_terms": {
+          "financing_mode": "SINGLE",
+          "repayment_method": "DIFFERENTIATED",
+          "interest_day_count": "ACT_365_FIXED",
+          "security_requirements": [],
+          "schedule_date": "2026-11-28",
+          "payment_schedule": [
+            {
+              "number": 1,
+              "period": "2026-12",
+              "due_date": "2026-12-28",
+              "payment_kopecks": 5098630,
+              "principal_kopecks": 5000000,
+              "interest_kopecks": 98630,
+              "balance_kopecks": 5000000
+            },
+            {
+              "number": 2,
+              "period": "2027-01",
+              "due_date": "2027-01-28",
+              "payment_kopecks": 5050959,
+              "principal_kopecks": 5000000,
+              "interest_kopecks": 50959,
+              "balance_kopecks": 0
+            }
+          ]
+        }
+      },
+      "bank_explanation": "Банк предлагает уменьшенную сумму кредита.",
+      "created_at": "2026-11-28T10:00:00Z",
+      "expires_at": "2026-11-30T10:00:00Z"
+    },
+    "revisions": [
+      {
+        "negotiation_id": "00000000-0000-4000-8000-000000000005",
+        "application_id": "00000000-0000-4000-8000-000000000001",
+        "case_id": "00000000-0000-4000-8000-000000000002",
+        "partner_id": "00000000-0000-4000-8000-000000000003",
+        "proposal_version": 1,
+        "status": "PENDING_AGENT",
+        "original_terms": {
+          "product_id": "00000000-0000-4000-8000-000000000006",
+          "product_version": 1,
+          "product_name": "Разовый кредит",
+          "amount": {
+            "amount_kopecks": 12000000,
+            "currency": "RUB"
+          },
+          "term_months": 2,
+          "financing_mode": "SINGLE",
+          "security_kinds": []
+        },
+        "proposed_terms": {
+          "product_id": "00000000-0000-4000-8000-000000000006",
+          "product_version": 1,
+          "product_name": "Разовый кредит",
+          "amount": {
+            "amount_kopecks": 10000000,
+            "currency": "RUB"
+          },
+          "term_months": 2,
+          "rate_bps": 1200,
+          "credit_terms": {
+            "financing_mode": "SINGLE",
+            "repayment_method": "DIFFERENTIATED",
+            "interest_day_count": "ACT_365_FIXED",
+            "security_requirements": [],
+            "schedule_date": "2026-11-28",
+            "payment_schedule": [
+              {
+                "number": 1,
+                "period": "2026-12",
+                "due_date": "2026-12-28",
+                "payment_kopecks": 5098630,
+                "principal_kopecks": 5000000,
+                "interest_kopecks": 98630,
+                "balance_kopecks": 5000000
+              },
+              {
+                "number": 2,
+                "period": "2027-01",
+                "due_date": "2027-01-28",
+                "payment_kopecks": 5050959,
+                "principal_kopecks": 5000000,
+                "interest_kopecks": 50959,
+                "balance_kopecks": 0
+              }
+            ]
+          }
+        },
+        "bank_explanation": "Банк предлагает уменьшенную сумму кредита.",
+        "created_at": "2026-11-28T10:00:00Z",
+        "expires_at": "2026-11-30T10:00:00Z"
+      }
+    ],
+    "decisions": [],
+    "route": {
+      "version": 1,
+      "recipient": "ASSIGNED_AGENT",
+      "assigned_agent_id": "00000000-0000-4000-8000-000000000004",
+      "checked_at": "2026-11-28T10:01:00Z"
+    }
+  },
+  "return_request": {
+    "negotiation_id": "00000000-0000-4000-8000-000000000005",
+    "proposal_version": 1,
+    "action": "REQUEST_CHANGES",
+    "comment": "Клиент просит рассмотреть сумму 110 000 рублей при прежнем сроке."
+  },
+  "returned_review": {
+    "version": 2,
+    "current": {
+      "negotiation_id": "00000000-0000-4000-8000-000000000005",
+      "application_id": "00000000-0000-4000-8000-000000000001",
+      "case_id": "00000000-0000-4000-8000-000000000002",
+      "partner_id": "00000000-0000-4000-8000-000000000003",
+      "proposal_version": 1,
+      "status": "CHANGES_REQUESTED",
+      "original_terms": {
+        "product_id": "00000000-0000-4000-8000-000000000006",
+        "product_version": 1,
+        "product_name": "Разовый кредит",
+        "amount": {
+          "amount_kopecks": 12000000,
+          "currency": "RUB"
+        },
+        "term_months": 2,
+        "financing_mode": "SINGLE",
+        "security_kinds": []
+      },
+      "proposed_terms": {
+        "product_id": "00000000-0000-4000-8000-000000000006",
+        "product_version": 1,
+        "product_name": "Разовый кредит",
+        "amount": {
+          "amount_kopecks": 10000000,
+          "currency": "RUB"
+        },
+        "term_months": 2,
+        "rate_bps": 1200,
+        "credit_terms": {
+          "financing_mode": "SINGLE",
+          "repayment_method": "DIFFERENTIATED",
+          "interest_day_count": "ACT_365_FIXED",
+          "security_requirements": [],
+          "schedule_date": "2026-11-28",
+          "payment_schedule": [
+            {
+              "number": 1,
+              "period": "2026-12",
+              "due_date": "2026-12-28",
+              "payment_kopecks": 5098630,
+              "principal_kopecks": 5000000,
+              "interest_kopecks": 98630,
+              "balance_kopecks": 5000000
+            },
+            {
+              "number": 2,
+              "period": "2027-01",
+              "due_date": "2027-01-28",
+              "payment_kopecks": 5050959,
+              "principal_kopecks": 5000000,
+              "interest_kopecks": 50959,
+              "balance_kopecks": 0
+            }
+          ]
+        }
+      },
+      "bank_explanation": "Банк предлагает уменьшенную сумму кредита.",
+      "created_at": "2026-11-28T10:00:00Z",
+      "expires_at": "2026-11-30T10:00:00Z"
+    },
+    "revisions": [
+      {
+        "negotiation_id": "00000000-0000-4000-8000-000000000005",
+        "application_id": "00000000-0000-4000-8000-000000000001",
+        "case_id": "00000000-0000-4000-8000-000000000002",
+        "partner_id": "00000000-0000-4000-8000-000000000003",
+        "proposal_version": 1,
+        "status": "CHANGES_REQUESTED",
+        "original_terms": {
+          "product_id": "00000000-0000-4000-8000-000000000006",
+          "product_version": 1,
+          "product_name": "Разовый кредит",
+          "amount": {
+            "amount_kopecks": 12000000,
+            "currency": "RUB"
+          },
+          "term_months": 2,
+          "financing_mode": "SINGLE",
+          "security_kinds": []
+        },
+        "proposed_terms": {
+          "product_id": "00000000-0000-4000-8000-000000000006",
+          "product_version": 1,
+          "product_name": "Разовый кредит",
+          "amount": {
+            "amount_kopecks": 10000000,
+            "currency": "RUB"
+          },
+          "term_months": 2,
+          "rate_bps": 1200,
+          "credit_terms": {
+            "financing_mode": "SINGLE",
+            "repayment_method": "DIFFERENTIATED",
+            "interest_day_count": "ACT_365_FIXED",
+            "security_requirements": [],
+            "schedule_date": "2026-11-28",
+            "payment_schedule": [
+              {
+                "number": 1,
+                "period": "2026-12",
+                "due_date": "2026-12-28",
+                "payment_kopecks": 5098630,
+                "principal_kopecks": 5000000,
+                "interest_kopecks": 98630,
+                "balance_kopecks": 5000000
+              },
+              {
+                "number": 2,
+                "period": "2027-01",
+                "due_date": "2027-01-28",
+                "payment_kopecks": 5050959,
+                "principal_kopecks": 5000000,
+                "interest_kopecks": 50959,
+                "balance_kopecks": 0
+              }
+            ]
+          }
+        },
+        "bank_explanation": "Банк предлагает уменьшенную сумму кредита.",
+        "created_at": "2026-11-28T10:00:00Z",
+        "expires_at": "2026-11-30T10:00:00Z"
+      }
+    ],
+    "decisions": [
+      {
+        "decision_id": "00000000-0000-4000-8000-000000000008",
+        "negotiation_id": "00000000-0000-4000-8000-000000000005",
+        "proposal_version": 1,
+        "agent_id": "00000000-0000-4000-8000-000000000004",
+        "action": "REQUEST_CHANGES",
+        "comment": "Клиент просит рассмотреть сумму 110 000 рублей при прежнем сроке.",
+        "decided_at": "2026-11-28T10:05:00Z",
+        "result": "APPLIED"
+      }
+    ],
+    "route": {
+      "version": 1,
+      "recipient": "ASSIGNED_AGENT",
+      "assigned_agent_id": "00000000-0000-4000-8000-000000000004",
+      "checked_at": "2026-11-28T10:01:00Z"
+    }
+  },
+  "replacement_request": {
+    "negotiation_id": "00000000-0000-4000-8000-000000000005",
+    "proposal_version": 1,
+    "offer": {
+      "product_id": "00000000-0000-4000-8000-000000000006",
+      "amount": {
+        "amount_kopecks": 11000000,
+        "currency": "RUB"
+      },
+      "term_months": 2,
+      "rate_bps": 1200,
+      "credit_terms": {
+        "financing_mode": "SINGLE",
+        "repayment_method": "DIFFERENTIATED",
+        "interest_day_count": "ACT_365_FIXED",
+        "security_requirements": [],
+        "schedule_date": "2026-11-28",
+        "payment_schedule": [
+          {
+            "number": 1,
+            "period": "2026-12",
+            "due_date": "2026-12-28",
+            "payment_kopecks": 5608493,
+            "principal_kopecks": 5500000,
+            "interest_kopecks": 108493,
+            "balance_kopecks": 5500000
+          },
+          {
+            "number": 2,
+            "period": "2027-01",
+            "due_date": "2027-01-28",
+            "payment_kopecks": 5556055,
+            "principal_kopecks": 5500000,
+            "interest_kopecks": 56055,
+            "balance_kopecks": 0
+          }
+        ]
+      }
+    },
+    "bank_explanation": "Банк утвердил сумму 110 000 рублей при прежних ставке и сроке.",
+    "internal_comment": "Только банковский аудит; не передавать агенту."
+  },
+  "updated_review": {
+    "version": 3,
+    "current": {
+      "negotiation_id": "00000000-0000-4000-8000-000000000005",
+      "application_id": "00000000-0000-4000-8000-000000000001",
+      "case_id": "00000000-0000-4000-8000-000000000002",
+      "partner_id": "00000000-0000-4000-8000-000000000003",
+      "proposal_version": 2,
+      "status": "PENDING_AGENT",
+      "original_terms": {
+        "product_id": "00000000-0000-4000-8000-000000000006",
+        "product_version": 1,
+        "product_name": "Разовый кредит",
+        "amount": {
+          "amount_kopecks": 12000000,
+          "currency": "RUB"
+        },
+        "term_months": 2,
+        "financing_mode": "SINGLE",
+        "security_kinds": []
+      },
+      "proposed_terms": {
+        "product_id": "00000000-0000-4000-8000-000000000006",
+        "product_version": 1,
+        "product_name": "Разовый кредит",
+        "amount": {
+          "amount_kopecks": 11000000,
+          "currency": "RUB"
+        },
+        "term_months": 2,
+        "rate_bps": 1200,
+        "credit_terms": {
+          "financing_mode": "SINGLE",
+          "repayment_method": "DIFFERENTIATED",
+          "interest_day_count": "ACT_365_FIXED",
+          "security_requirements": [],
+          "schedule_date": "2026-11-28",
+          "payment_schedule": [
+            {
+              "number": 1,
+              "period": "2026-12",
+              "due_date": "2026-12-28",
+              "payment_kopecks": 5608493,
+              "principal_kopecks": 5500000,
+              "interest_kopecks": 108493,
+              "balance_kopecks": 5500000
+            },
+            {
+              "number": 2,
+              "period": "2027-01",
+              "due_date": "2027-01-28",
+              "payment_kopecks": 5556055,
+              "principal_kopecks": 5500000,
+              "interest_kopecks": 56055,
+              "balance_kopecks": 0
+            }
+          ]
+        }
+      },
+      "bank_explanation": "Банк утвердил сумму 110 000 рублей при прежних ставке и сроке.",
+      "created_at": "2026-11-28T10:10:00Z",
+      "expires_at": "2026-11-30T10:00:00Z"
+    },
+    "revisions": [
+      {
+        "negotiation_id": "00000000-0000-4000-8000-000000000005",
+        "application_id": "00000000-0000-4000-8000-000000000001",
+        "case_id": "00000000-0000-4000-8000-000000000002",
+        "partner_id": "00000000-0000-4000-8000-000000000003",
+        "proposal_version": 1,
+        "status": "SUPERSEDED",
+        "original_terms": {
+          "product_id": "00000000-0000-4000-8000-000000000006",
+          "product_version": 1,
+          "product_name": "Разовый кредит",
+          "amount": {
+            "amount_kopecks": 12000000,
+            "currency": "RUB"
+          },
+          "term_months": 2,
+          "financing_mode": "SINGLE",
+          "security_kinds": []
+        },
+        "proposed_terms": {
+          "product_id": "00000000-0000-4000-8000-000000000006",
+          "product_version": 1,
+          "product_name": "Разовый кредит",
+          "amount": {
+            "amount_kopecks": 10000000,
+            "currency": "RUB"
+          },
+          "term_months": 2,
+          "rate_bps": 1200,
+          "credit_terms": {
+            "financing_mode": "SINGLE",
+            "repayment_method": "DIFFERENTIATED",
+            "interest_day_count": "ACT_365_FIXED",
+            "security_requirements": [],
+            "schedule_date": "2026-11-28",
+            "payment_schedule": [
+              {
+                "number": 1,
+                "period": "2026-12",
+                "due_date": "2026-12-28",
+                "payment_kopecks": 5098630,
+                "principal_kopecks": 5000000,
+                "interest_kopecks": 98630,
+                "balance_kopecks": 5000000
+              },
+              {
+                "number": 2,
+                "period": "2027-01",
+                "due_date": "2027-01-28",
+                "payment_kopecks": 5050959,
+                "principal_kopecks": 5000000,
+                "interest_kopecks": 50959,
+                "balance_kopecks": 0
+              }
+            ]
+          }
+        },
+        "bank_explanation": "Банк предлагает уменьшенную сумму кредита.",
+        "created_at": "2026-11-28T10:00:00Z",
+        "expires_at": "2026-11-30T10:00:00Z"
+      },
+      {
+        "negotiation_id": "00000000-0000-4000-8000-000000000005",
+        "application_id": "00000000-0000-4000-8000-000000000001",
+        "case_id": "00000000-0000-4000-8000-000000000002",
+        "partner_id": "00000000-0000-4000-8000-000000000003",
+        "proposal_version": 2,
+        "status": "PENDING_AGENT",
+        "original_terms": {
+          "product_id": "00000000-0000-4000-8000-000000000006",
+          "product_version": 1,
+          "product_name": "Разовый кредит",
+          "amount": {
+            "amount_kopecks": 12000000,
+            "currency": "RUB"
+          },
+          "term_months": 2,
+          "financing_mode": "SINGLE",
+          "security_kinds": []
+        },
+        "proposed_terms": {
+          "product_id": "00000000-0000-4000-8000-000000000006",
+          "product_version": 1,
+          "product_name": "Разовый кредит",
+          "amount": {
+            "amount_kopecks": 11000000,
+            "currency": "RUB"
+          },
+          "term_months": 2,
+          "rate_bps": 1200,
+          "credit_terms": {
+            "financing_mode": "SINGLE",
+            "repayment_method": "DIFFERENTIATED",
+            "interest_day_count": "ACT_365_FIXED",
+            "security_requirements": [],
+            "schedule_date": "2026-11-28",
+            "payment_schedule": [
+              {
+                "number": 1,
+                "period": "2026-12",
+                "due_date": "2026-12-28",
+                "payment_kopecks": 5608493,
+                "principal_kopecks": 5500000,
+                "interest_kopecks": 108493,
+                "balance_kopecks": 5500000
+              },
+              {
+                "number": 2,
+                "period": "2027-01",
+                "due_date": "2027-01-28",
+                "payment_kopecks": 5556055,
+                "principal_kopecks": 5500000,
+                "interest_kopecks": 56055,
+                "balance_kopecks": 0
+              }
+            ]
+          }
+        },
+        "bank_explanation": "Банк утвердил сумму 110 000 рублей при прежних ставке и сроке.",
+        "created_at": "2026-11-28T10:10:00Z",
+        "expires_at": "2026-11-30T10:00:00Z"
+      }
+    ],
+    "decisions": [
+      {
+        "decision_id": "00000000-0000-4000-8000-000000000008",
+        "negotiation_id": "00000000-0000-4000-8000-000000000005",
+        "proposal_version": 1,
+        "agent_id": "00000000-0000-4000-8000-000000000004",
+        "action": "REQUEST_CHANGES",
+        "comment": "Клиент просит рассмотреть сумму 110 000 рублей при прежнем сроке.",
+        "decided_at": "2026-11-28T10:05:00Z",
+        "result": "APPLIED"
+      }
+    ],
+    "route": {
+      "version": 1,
+      "recipient": "ASSIGNED_AGENT",
+      "assigned_agent_id": "00000000-0000-4000-8000-000000000004",
+      "checked_at": "2026-11-28T10:01:00Z"
+    }
+  },
+  "approve_request": {
+    "negotiation_id": "00000000-0000-4000-8000-000000000005",
+    "proposal_version": 2,
+    "action": "APPROVE"
+  },
+  "approval_pending": {
+    "decision_id": "00000000-0000-4000-8000-000000000009",
+    "negotiation_id": "00000000-0000-4000-8000-000000000005",
+    "proposal_version": 2,
+    "agent_id": "00000000-0000-4000-8000-000000000004",
+    "action": "APPROVE",
+    "decided_at": "2026-11-28T10:15:00Z",
+    "result": "PENDING"
+  },
+  "final_review": {
+    "version": 4,
+    "current": {
+      "negotiation_id": "00000000-0000-4000-8000-000000000005",
+      "application_id": "00000000-0000-4000-8000-000000000001",
+      "case_id": "00000000-0000-4000-8000-000000000002",
+      "partner_id": "00000000-0000-4000-8000-000000000003",
+      "proposal_version": 2,
+      "status": "APPROVED",
+      "original_terms": {
+        "product_id": "00000000-0000-4000-8000-000000000006",
+        "product_version": 1,
+        "product_name": "Разовый кредит",
+        "amount": {
+          "amount_kopecks": 12000000,
+          "currency": "RUB"
+        },
+        "term_months": 2,
+        "financing_mode": "SINGLE",
+        "security_kinds": []
+      },
+      "proposed_terms": {
+        "product_id": "00000000-0000-4000-8000-000000000006",
+        "product_version": 1,
+        "product_name": "Разовый кредит",
+        "amount": {
+          "amount_kopecks": 11000000,
+          "currency": "RUB"
+        },
+        "term_months": 2,
+        "rate_bps": 1200,
+        "credit_terms": {
+          "financing_mode": "SINGLE",
+          "repayment_method": "DIFFERENTIATED",
+          "interest_day_count": "ACT_365_FIXED",
+          "security_requirements": [],
+          "schedule_date": "2026-11-28",
+          "payment_schedule": [
+            {
+              "number": 1,
+              "period": "2026-12",
+              "due_date": "2026-12-28",
+              "payment_kopecks": 5608493,
+              "principal_kopecks": 5500000,
+              "interest_kopecks": 108493,
+              "balance_kopecks": 5500000
+            },
+            {
+              "number": 2,
+              "period": "2027-01",
+              "due_date": "2027-01-28",
+              "payment_kopecks": 5556055,
+              "principal_kopecks": 5500000,
+              "interest_kopecks": 56055,
+              "balance_kopecks": 0
+            }
+          ]
+        }
+      },
+      "bank_explanation": "Банк утвердил сумму 110 000 рублей при прежних ставке и сроке.",
+      "created_at": "2026-11-28T10:10:00Z",
+      "expires_at": "2026-11-30T10:00:00Z",
+      "final_offer_id": "00000000-0000-4000-8000-000000000007"
+    },
+    "revisions": [
+      {
+        "negotiation_id": "00000000-0000-4000-8000-000000000005",
+        "application_id": "00000000-0000-4000-8000-000000000001",
+        "case_id": "00000000-0000-4000-8000-000000000002",
+        "partner_id": "00000000-0000-4000-8000-000000000003",
+        "proposal_version": 1,
+        "status": "SUPERSEDED",
+        "original_terms": {
+          "product_id": "00000000-0000-4000-8000-000000000006",
+          "product_version": 1,
+          "product_name": "Разовый кредит",
+          "amount": {
+            "amount_kopecks": 12000000,
+            "currency": "RUB"
+          },
+          "term_months": 2,
+          "financing_mode": "SINGLE",
+          "security_kinds": []
+        },
+        "proposed_terms": {
+          "product_id": "00000000-0000-4000-8000-000000000006",
+          "product_version": 1,
+          "product_name": "Разовый кредит",
+          "amount": {
+            "amount_kopecks": 10000000,
+            "currency": "RUB"
+          },
+          "term_months": 2,
+          "rate_bps": 1200,
+          "credit_terms": {
+            "financing_mode": "SINGLE",
+            "repayment_method": "DIFFERENTIATED",
+            "interest_day_count": "ACT_365_FIXED",
+            "security_requirements": [],
+            "schedule_date": "2026-11-28",
+            "payment_schedule": [
+              {
+                "number": 1,
+                "period": "2026-12",
+                "due_date": "2026-12-28",
+                "payment_kopecks": 5098630,
+                "principal_kopecks": 5000000,
+                "interest_kopecks": 98630,
+                "balance_kopecks": 5000000
+              },
+              {
+                "number": 2,
+                "period": "2027-01",
+                "due_date": "2027-01-28",
+                "payment_kopecks": 5050959,
+                "principal_kopecks": 5000000,
+                "interest_kopecks": 50959,
+                "balance_kopecks": 0
+              }
+            ]
+          }
+        },
+        "bank_explanation": "Банк предлагает уменьшенную сумму кредита.",
+        "created_at": "2026-11-28T10:00:00Z",
+        "expires_at": "2026-11-30T10:00:00Z"
+      },
+      {
+        "negotiation_id": "00000000-0000-4000-8000-000000000005",
+        "application_id": "00000000-0000-4000-8000-000000000001",
+        "case_id": "00000000-0000-4000-8000-000000000002",
+        "partner_id": "00000000-0000-4000-8000-000000000003",
+        "proposal_version": 2,
+        "status": "APPROVED",
+        "original_terms": {
+          "product_id": "00000000-0000-4000-8000-000000000006",
+          "product_version": 1,
+          "product_name": "Разовый кредит",
+          "amount": {
+            "amount_kopecks": 12000000,
+            "currency": "RUB"
+          },
+          "term_months": 2,
+          "financing_mode": "SINGLE",
+          "security_kinds": []
+        },
+        "proposed_terms": {
+          "product_id": "00000000-0000-4000-8000-000000000006",
+          "product_version": 1,
+          "product_name": "Разовый кредит",
+          "amount": {
+            "amount_kopecks": 11000000,
+            "currency": "RUB"
+          },
+          "term_months": 2,
+          "rate_bps": 1200,
+          "credit_terms": {
+            "financing_mode": "SINGLE",
+            "repayment_method": "DIFFERENTIATED",
+            "interest_day_count": "ACT_365_FIXED",
+            "security_requirements": [],
+            "schedule_date": "2026-11-28",
+            "payment_schedule": [
+              {
+                "number": 1,
+                "period": "2026-12",
+                "due_date": "2026-12-28",
+                "payment_kopecks": 5608493,
+                "principal_kopecks": 5500000,
+                "interest_kopecks": 108493,
+                "balance_kopecks": 5500000
+              },
+              {
+                "number": 2,
+                "period": "2027-01",
+                "due_date": "2027-01-28",
+                "payment_kopecks": 5556055,
+                "principal_kopecks": 5500000,
+                "interest_kopecks": 56055,
+                "balance_kopecks": 0
+              }
+            ]
+          }
+        },
+        "bank_explanation": "Банк утвердил сумму 110 000 рублей при прежних ставке и сроке.",
+        "created_at": "2026-11-28T10:10:00Z",
+        "expires_at": "2026-11-30T10:00:00Z",
+        "final_offer_id": "00000000-0000-4000-8000-000000000007"
+      }
+    ],
+    "decisions": [
+      {
+        "decision_id": "00000000-0000-4000-8000-000000000008",
+        "negotiation_id": "00000000-0000-4000-8000-000000000005",
+        "proposal_version": 1,
+        "agent_id": "00000000-0000-4000-8000-000000000004",
+        "action": "REQUEST_CHANGES",
+        "comment": "Клиент просит рассмотреть сумму 110 000 рублей при прежнем сроке.",
+        "decided_at": "2026-11-28T10:05:00Z",
+        "result": "APPLIED"
+      },
+      {
+        "decision_id": "00000000-0000-4000-8000-000000000009",
+        "negotiation_id": "00000000-0000-4000-8000-000000000005",
+        "proposal_version": 2,
+        "agent_id": "00000000-0000-4000-8000-000000000004",
+        "action": "APPROVE",
+        "decided_at": "2026-11-28T10:15:00Z",
+        "result": "APPLIED",
+        "final_offer_id": "00000000-0000-4000-8000-000000000007"
+      }
+    ],
+    "route": {
+      "version": 1,
+      "recipient": "ASSIGNED_AGENT",
+      "assigned_agent_id": "00000000-0000-4000-8000-000000000004",
+      "checked_at": "2026-11-28T10:01:00Z"
+    }
+  },
+  "final_offer": {
+    "product_id": "00000000-0000-4000-8000-000000000006",
+    "product_version": 1,
+    "product_name": "Разовый кредит",
+    "amount": {
+      "amount_kopecks": 11000000,
+      "currency": "RUB"
+    },
+    "term_months": 2,
+    "rate_bps": 1200,
+    "credit_terms": {
+      "financing_mode": "SINGLE",
+      "repayment_method": "DIFFERENTIATED",
+      "interest_day_count": "ACT_365_FIXED",
+      "security_requirements": [],
+      "schedule_date": "2026-11-28",
+      "payment_schedule": [
+        {
+          "number": 1,
+          "period": "2026-12",
+          "due_date": "2026-12-28",
+          "payment_kopecks": 5608493,
+          "principal_kopecks": 5500000,
+          "interest_kopecks": 108493,
+          "balance_kopecks": 5500000
+        },
+        {
+          "number": 2,
+          "period": "2027-01",
+          "due_date": "2027-01-28",
+          "payment_kopecks": 5556055,
+          "principal_kopecks": 5500000,
+          "interest_kopecks": 56055,
+          "balance_kopecks": 0
+        }
+      ]
+    },
+    "id": "00000000-0000-4000-8000-000000000007",
+    "kind": "OFFER",
+    "expires_at": "2026-11-30T10:00:00Z",
+    "explanation": "Банк утвердил сумму 110 000 рублей при прежних ставке и сроке.",
+    "source_counteroffer": {
+      "negotiation_id": "00000000-0000-4000-8000-000000000005",
+      "proposal_version": 2,
+      "decision_id": "00000000-0000-4000-8000-000000000009"
+    }
+  },
+  "waiting_public_state": {
+    "status": "CLIENT_STATUS_TERMS_NEGOTIATION",
+    "stage_label": "Условия согласовываются",
+    "next_action": "Ожидайте окончательное предложение банка"
+  },
+  "final_public_state": {
+    "status": "CLIENT_STATUS_OFFER_AVAILABLE",
+    "stage_label": "Есть предложение банка",
+    "next_action": "Примите или отклоните предложение",
+    "active_offer": {
+      "product_id": "00000000-0000-4000-8000-000000000006",
+      "product_version": 1,
+      "product_name": "Разовый кредит",
+      "amount": {
+        "amount_kopecks": 11000000,
+        "currency": "RUB"
+      },
+      "term_months": 2,
+      "rate_bps": 1200,
+      "credit_terms": {
+        "financing_mode": "FINANCING_MODE_SINGLE",
+        "repayment_method": "REPAYMENT_METHOD_DIFFERENTIATED",
+        "interest_day_count": "INTEREST_DAY_COUNT_ACT_365_FIXED",
+        "security_requirements": [],
+        "schedule_date": "2026-11-28",
+        "payment_schedule": [
+          {
+            "number": 1,
+            "period": "2026-12",
+            "due_date": "2026-12-28",
+            "payment_kopecks": 5608493,
+            "principal_kopecks": 5500000,
+            "interest_kopecks": 108493,
+            "balance_kopecks": 5500000
+          },
+          {
+            "number": 2,
+            "period": "2027-01",
+            "due_date": "2027-01-28",
+            "payment_kopecks": 5556055,
+            "principal_kopecks": 5500000,
+            "interest_kopecks": 56055,
+            "balance_kopecks": 0
+          }
+        ]
+      },
+      "kind": "OFFER_KIND_OFFER",
+      "expires_at": "2026-11-30T10:00:00Z",
+      "explanation": "Банк утвердил сумму 110 000 рублей при прежних ставке и сроке.",
+      "source_counteroffer": {
+        "negotiation_id": "00000000-0000-4000-8000-000000000005",
+        "proposal_version": 2,
+        "decision_id": "00000000-0000-4000-8000-000000000009"
+      },
+      "offer_id": "00000000-0000-4000-8000-000000000007"
+    }
+  },
+  "authorized_event": {
+    "event_id": "00000000-0000-4000-8000-000000000010",
+    "aggregate_id": "00000000-0000-4000-8000-000000000001",
+    "aggregate_version": 1,
+    "occurred_at": "2026-11-28T10:15:00Z",
+    "correlation_id": "00000000-0000-4000-8000-000000000011",
+    "counteroffer_decision_authorized": {
+      "application_id": "00000000-0000-4000-8000-000000000001",
+      "case_id": "00000000-0000-4000-8000-000000000002",
+      "partner_id": "00000000-0000-4000-8000-000000000003",
+      "assignment_id": "00000000-0000-4000-8000-000000000012",
+      "grant_id": "00000000-0000-4000-8000-000000000013",
+      "grant_version": 1,
+      "access_revision": 0,
+      "expected_review_version": 3,
+      "decision": {
+        "decision_id": "00000000-0000-4000-8000-000000000009",
+        "negotiation_id": "00000000-0000-4000-8000-000000000005",
+        "proposal_version": 2,
+        "agent_id": "00000000-0000-4000-8000-000000000004",
+        "action": "COUNTEROFFER_ACTION_APPROVE",
+        "decided_at": "2026-11-28T10:15:00Z",
+        "result": "COUNTEROFFER_DECISION_RESULT_PENDING"
+      }
+    }
+  },
+  "blocked_routes": [
+    {
+      "version": 2,
+      "recipient": "BLOCKED",
+      "block_reason": "NO_ASSIGNEE",
+      "checked_at": "2026-11-28T10:16:00Z"
+    },
+    {
+      "version": 3,
+      "recipient": "BLOCKED",
+      "block_reason": "MEMBERSHIP_INACTIVE",
+      "checked_at": "2026-11-28T10:16:00Z"
+    },
+    {
+      "version": 4,
+      "recipient": "BLOCKED",
+      "block_reason": "GRANT_REVOKED",
+      "checked_at": "2026-11-28T10:16:00Z"
+    },
+    {
+      "version": 5,
+      "recipient": "BLOCKED",
+      "block_reason": "ACCESS_CHECK_UNAVAILABLE",
+      "checked_at": "2026-11-28T10:16:00Z"
+    }
+  ],
+  "expired_review": {
+    "version": 4,
+    "current": {
+      "negotiation_id": "00000000-0000-4000-8000-000000000005",
+      "application_id": "00000000-0000-4000-8000-000000000001",
+      "case_id": "00000000-0000-4000-8000-000000000002",
+      "partner_id": "00000000-0000-4000-8000-000000000003",
+      "proposal_version": 2,
+      "status": "EXPIRED",
+      "original_terms": {
+        "product_id": "00000000-0000-4000-8000-000000000006",
+        "product_version": 1,
+        "product_name": "Разовый кредит",
+        "amount": {
+          "amount_kopecks": 12000000,
+          "currency": "RUB"
+        },
+        "term_months": 2,
+        "financing_mode": "SINGLE",
+        "security_kinds": []
+      },
+      "proposed_terms": {
+        "product_id": "00000000-0000-4000-8000-000000000006",
+        "product_version": 1,
+        "product_name": "Разовый кредит",
+        "amount": {
+          "amount_kopecks": 11000000,
+          "currency": "RUB"
+        },
+        "term_months": 2,
+        "rate_bps": 1200,
+        "credit_terms": {
+          "financing_mode": "SINGLE",
+          "repayment_method": "DIFFERENTIATED",
+          "interest_day_count": "ACT_365_FIXED",
+          "security_requirements": [],
+          "schedule_date": "2026-11-28",
+          "payment_schedule": [
+            {
+              "number": 1,
+              "period": "2026-12",
+              "due_date": "2026-12-28",
+              "payment_kopecks": 5608493,
+              "principal_kopecks": 5500000,
+              "interest_kopecks": 108493,
+              "balance_kopecks": 5500000
+            },
+            {
+              "number": 2,
+              "period": "2027-01",
+              "due_date": "2027-01-28",
+              "payment_kopecks": 5556055,
+              "principal_kopecks": 5500000,
+              "interest_kopecks": 56055,
+              "balance_kopecks": 0
+            }
+          ]
+        }
+      },
+      "bank_explanation": "Банк утвердил сумму 110 000 рублей при прежних ставке и сроке.",
+      "created_at": "2026-11-28T10:10:00Z",
+      "expires_at": "2026-11-30T10:00:00Z"
+    },
+    "revisions": [
+      {
+        "negotiation_id": "00000000-0000-4000-8000-000000000005",
+        "application_id": "00000000-0000-4000-8000-000000000001",
+        "case_id": "00000000-0000-4000-8000-000000000002",
+        "partner_id": "00000000-0000-4000-8000-000000000003",
+        "proposal_version": 1,
+        "status": "SUPERSEDED",
+        "original_terms": {
+          "product_id": "00000000-0000-4000-8000-000000000006",
+          "product_version": 1,
+          "product_name": "Разовый кредит",
+          "amount": {
+            "amount_kopecks": 12000000,
+            "currency": "RUB"
+          },
+          "term_months": 2,
+          "financing_mode": "SINGLE",
+          "security_kinds": []
+        },
+        "proposed_terms": {
+          "product_id": "00000000-0000-4000-8000-000000000006",
+          "product_version": 1,
+          "product_name": "Разовый кредит",
+          "amount": {
+            "amount_kopecks": 10000000,
+            "currency": "RUB"
+          },
+          "term_months": 2,
+          "rate_bps": 1200,
+          "credit_terms": {
+            "financing_mode": "SINGLE",
+            "repayment_method": "DIFFERENTIATED",
+            "interest_day_count": "ACT_365_FIXED",
+            "security_requirements": [],
+            "schedule_date": "2026-11-28",
+            "payment_schedule": [
+              {
+                "number": 1,
+                "period": "2026-12",
+                "due_date": "2026-12-28",
+                "payment_kopecks": 5098630,
+                "principal_kopecks": 5000000,
+                "interest_kopecks": 98630,
+                "balance_kopecks": 5000000
+              },
+              {
+                "number": 2,
+                "period": "2027-01",
+                "due_date": "2027-01-28",
+                "payment_kopecks": 5050959,
+                "principal_kopecks": 5000000,
+                "interest_kopecks": 50959,
+                "balance_kopecks": 0
+              }
+            ]
+          }
+        },
+        "bank_explanation": "Банк предлагает уменьшенную сумму кредита.",
+        "created_at": "2026-11-28T10:00:00Z",
+        "expires_at": "2026-11-30T10:00:00Z"
+      },
+      {
+        "negotiation_id": "00000000-0000-4000-8000-000000000005",
+        "application_id": "00000000-0000-4000-8000-000000000001",
+        "case_id": "00000000-0000-4000-8000-000000000002",
+        "partner_id": "00000000-0000-4000-8000-000000000003",
+        "proposal_version": 2,
+        "status": "EXPIRED",
+        "original_terms": {
+          "product_id": "00000000-0000-4000-8000-000000000006",
+          "product_version": 1,
+          "product_name": "Разовый кредит",
+          "amount": {
+            "amount_kopecks": 12000000,
+            "currency": "RUB"
+          },
+          "term_months": 2,
+          "financing_mode": "SINGLE",
+          "security_kinds": []
+        },
+        "proposed_terms": {
+          "product_id": "00000000-0000-4000-8000-000000000006",
+          "product_version": 1,
+          "product_name": "Разовый кредит",
+          "amount": {
+            "amount_kopecks": 11000000,
+            "currency": "RUB"
+          },
+          "term_months": 2,
+          "rate_bps": 1200,
+          "credit_terms": {
+            "financing_mode": "SINGLE",
+            "repayment_method": "DIFFERENTIATED",
+            "interest_day_count": "ACT_365_FIXED",
+            "security_requirements": [],
+            "schedule_date": "2026-11-28",
+            "payment_schedule": [
+              {
+                "number": 1,
+                "period": "2026-12",
+                "due_date": "2026-12-28",
+                "payment_kopecks": 5608493,
+                "principal_kopecks": 5500000,
+                "interest_kopecks": 108493,
+                "balance_kopecks": 5500000
+              },
+              {
+                "number": 2,
+                "period": "2027-01",
+                "due_date": "2027-01-28",
+                "payment_kopecks": 5556055,
+                "principal_kopecks": 5500000,
+                "interest_kopecks": 56055,
+                "balance_kopecks": 0
+              }
+            ]
+          }
+        },
+        "bank_explanation": "Банк утвердил сумму 110 000 рублей при прежних ставке и сроке.",
+        "created_at": "2026-11-28T10:10:00Z",
+        "expires_at": "2026-11-30T10:00:00Z"
+      }
+    ],
+    "decisions": [
+      {
+        "decision_id": "00000000-0000-4000-8000-000000000008",
+        "negotiation_id": "00000000-0000-4000-8000-000000000005",
+        "proposal_version": 1,
+        "agent_id": "00000000-0000-4000-8000-000000000004",
+        "action": "REQUEST_CHANGES",
+        "comment": "Клиент просит рассмотреть сумму 110 000 рублей при прежнем сроке.",
+        "decided_at": "2026-11-28T10:05:00Z",
+        "result": "APPLIED"
+      }
+    ],
+    "route": {
+      "version": 1,
+      "recipient": "ASSIGNED_AGENT",
+      "assigned_agent_id": "00000000-0000-4000-8000-000000000004",
+      "checked_at": "2026-11-28T10:01:00Z"
+    }
+  },
+  "stale_decision": {
+    "decision_id": "00000000-0000-4000-8000-000000000009",
+    "negotiation_id": "00000000-0000-4000-8000-000000000005",
+    "proposal_version": 1,
+    "agent_id": "00000000-0000-4000-8000-000000000004",
+    "action": "APPROVE",
+    "decided_at": "2026-11-28T10:15:00Z",
+    "result": "STALE_VERSION"
+  },
+  "bank_view": {
+    "review": {
+      "version": 3,
+      "current": {
+        "negotiation_id": "00000000-0000-4000-8000-000000000005",
+        "application_id": "00000000-0000-4000-8000-000000000001",
+        "case_id": "00000000-0000-4000-8000-000000000002",
+        "partner_id": "00000000-0000-4000-8000-000000000003",
+        "proposal_version": 2,
+        "status": "PENDING_AGENT",
+        "original_terms": {
+          "product_id": "00000000-0000-4000-8000-000000000006",
+          "product_version": 1,
+          "product_name": "Разовый кредит",
+          "amount": {
+            "amount_kopecks": 12000000,
+            "currency": "RUB"
+          },
+          "term_months": 2,
+          "financing_mode": "SINGLE",
+          "security_kinds": []
+        },
+        "proposed_terms": {
+          "product_id": "00000000-0000-4000-8000-000000000006",
+          "product_version": 1,
+          "product_name": "Разовый кредит",
+          "amount": {
+            "amount_kopecks": 11000000,
+            "currency": "RUB"
+          },
+          "term_months": 2,
+          "rate_bps": 1200,
+          "credit_terms": {
+            "financing_mode": "SINGLE",
+            "repayment_method": "DIFFERENTIATED",
+            "interest_day_count": "ACT_365_FIXED",
+            "security_requirements": [],
+            "schedule_date": "2026-11-28",
+            "payment_schedule": [
+              {
+                "number": 1,
+                "period": "2026-12",
+                "due_date": "2026-12-28",
+                "payment_kopecks": 5608493,
+                "principal_kopecks": 5500000,
+                "interest_kopecks": 108493,
+                "balance_kopecks": 5500000
+              },
+              {
+                "number": 2,
+                "period": "2027-01",
+                "due_date": "2027-01-28",
+                "payment_kopecks": 5556055,
+                "principal_kopecks": 5500000,
+                "interest_kopecks": 56055,
+                "balance_kopecks": 0
+              }
+            ]
+          }
+        },
+        "bank_explanation": "Банк утвердил сумму 110 000 рублей при прежних ставке и сроке.",
+        "created_at": "2026-11-28T10:10:00Z",
+        "expires_at": "2026-11-30T10:00:00Z"
+      },
+      "revisions": [
+        {
+          "negotiation_id": "00000000-0000-4000-8000-000000000005",
+          "application_id": "00000000-0000-4000-8000-000000000001",
+          "case_id": "00000000-0000-4000-8000-000000000002",
+          "partner_id": "00000000-0000-4000-8000-000000000003",
+          "proposal_version": 1,
+          "status": "SUPERSEDED",
+          "original_terms": {
+            "product_id": "00000000-0000-4000-8000-000000000006",
+            "product_version": 1,
+            "product_name": "Разовый кредит",
+            "amount": {
+              "amount_kopecks": 12000000,
+              "currency": "RUB"
+            },
+            "term_months": 2,
+            "financing_mode": "SINGLE",
+            "security_kinds": []
+          },
+          "proposed_terms": {
+            "product_id": "00000000-0000-4000-8000-000000000006",
+            "product_version": 1,
+            "product_name": "Разовый кредит",
+            "amount": {
+              "amount_kopecks": 10000000,
+              "currency": "RUB"
+            },
+            "term_months": 2,
+            "rate_bps": 1200,
+            "credit_terms": {
+              "financing_mode": "SINGLE",
+              "repayment_method": "DIFFERENTIATED",
+              "interest_day_count": "ACT_365_FIXED",
+              "security_requirements": [],
+              "schedule_date": "2026-11-28",
+              "payment_schedule": [
+                {
+                  "number": 1,
+                  "period": "2026-12",
+                  "due_date": "2026-12-28",
+                  "payment_kopecks": 5098630,
+                  "principal_kopecks": 5000000,
+                  "interest_kopecks": 98630,
+                  "balance_kopecks": 5000000
+                },
+                {
+                  "number": 2,
+                  "period": "2027-01",
+                  "due_date": "2027-01-28",
+                  "payment_kopecks": 5050959,
+                  "principal_kopecks": 5000000,
+                  "interest_kopecks": 50959,
+                  "balance_kopecks": 0
+                }
+              ]
+            }
+          },
+          "bank_explanation": "Банк предлагает уменьшенную сумму кредита.",
+          "created_at": "2026-11-28T10:00:00Z",
+          "expires_at": "2026-11-30T10:00:00Z"
+        },
+        {
+          "negotiation_id": "00000000-0000-4000-8000-000000000005",
+          "application_id": "00000000-0000-4000-8000-000000000001",
+          "case_id": "00000000-0000-4000-8000-000000000002",
+          "partner_id": "00000000-0000-4000-8000-000000000003",
+          "proposal_version": 2,
+          "status": "PENDING_AGENT",
+          "original_terms": {
+            "product_id": "00000000-0000-4000-8000-000000000006",
+            "product_version": 1,
+            "product_name": "Разовый кредит",
+            "amount": {
+              "amount_kopecks": 12000000,
+              "currency": "RUB"
+            },
+            "term_months": 2,
+            "financing_mode": "SINGLE",
+            "security_kinds": []
+          },
+          "proposed_terms": {
+            "product_id": "00000000-0000-4000-8000-000000000006",
+            "product_version": 1,
+            "product_name": "Разовый кредит",
+            "amount": {
+              "amount_kopecks": 11000000,
+              "currency": "RUB"
+            },
+            "term_months": 2,
+            "rate_bps": 1200,
+            "credit_terms": {
+              "financing_mode": "SINGLE",
+              "repayment_method": "DIFFERENTIATED",
+              "interest_day_count": "ACT_365_FIXED",
+              "security_requirements": [],
+              "schedule_date": "2026-11-28",
+              "payment_schedule": [
+                {
+                  "number": 1,
+                  "period": "2026-12",
+                  "due_date": "2026-12-28",
+                  "payment_kopecks": 5608493,
+                  "principal_kopecks": 5500000,
+                  "interest_kopecks": 108493,
+                  "balance_kopecks": 5500000
+                },
+                {
+                  "number": 2,
+                  "period": "2027-01",
+                  "due_date": "2027-01-28",
+                  "payment_kopecks": 5556055,
+                  "principal_kopecks": 5500000,
+                  "interest_kopecks": 56055,
+                  "balance_kopecks": 0
+                }
+              ]
+            }
+          },
+          "bank_explanation": "Банк утвердил сумму 110 000 рублей при прежних ставке и сроке.",
+          "created_at": "2026-11-28T10:10:00Z",
+          "expires_at": "2026-11-30T10:00:00Z"
+        }
+      ],
+      "decisions": [
+        {
+          "decision_id": "00000000-0000-4000-8000-000000000008",
+          "negotiation_id": "00000000-0000-4000-8000-000000000005",
+          "proposal_version": 1,
+          "agent_id": "00000000-0000-4000-8000-000000000004",
+          "action": "REQUEST_CHANGES",
+          "comment": "Клиент просит рассмотреть сумму 110 000 рублей при прежнем сроке.",
+          "decided_at": "2026-11-28T10:05:00Z",
+          "result": "APPLIED"
+        }
+      ],
+      "route": {
+        "version": 1,
+        "recipient": "ASSIGNED_AGENT",
+        "assigned_agent_id": "00000000-0000-4000-8000-000000000004",
+        "checked_at": "2026-11-28T10:01:00Z"
+      }
+    },
+    "case_version": 8,
+    "next_action": "WAIT_FOR_AGENT"
+  },
+  "bank_event": {
+    "event_id": "00000000-0000-4000-8000-000000000014",
+    "aggregate_id": "00000000-0000-4000-8000-000000000001",
+    "aggregate_version": 1,
+    "occurred_at": "2026-11-28T10:15:00Z",
+    "correlation_id": "00000000-0000-4000-8000-000000000011",
+    "counteroffer_state_published": {
+      "review": {
+        "version": 4,
+        "current": {
+          "negotiation_id": "00000000-0000-4000-8000-000000000005",
+          "application_id": "00000000-0000-4000-8000-000000000001",
+          "case_id": "00000000-0000-4000-8000-000000000002",
+          "partner_id": "00000000-0000-4000-8000-000000000003",
+          "proposal_version": 2,
+          "status": "COUNTEROFFER_STATUS_APPROVED",
+          "original_terms": {
+            "product_id": "00000000-0000-4000-8000-000000000006",
+            "product_version": 1,
+            "product_name": "Разовый кредит",
+            "amount": {
+              "amount_kopecks": 12000000,
+              "currency": "RUB"
+            },
+            "term_months": 2,
+            "financing_mode": "FINANCING_MODE_SINGLE",
+            "security_kinds": []
+          },
+          "proposed_terms": {
+            "product_id": "00000000-0000-4000-8000-000000000006",
+            "product_version": 1,
+            "product_name": "Разовый кредит",
+            "amount": {
+              "amount_kopecks": 11000000,
+              "currency": "RUB"
+            },
+            "term_months": 2,
+            "rate_bps": 1200,
+            "credit_terms": {
+              "financing_mode": "FINANCING_MODE_SINGLE",
+              "repayment_method": "REPAYMENT_METHOD_DIFFERENTIATED",
+              "interest_day_count": "INTEREST_DAY_COUNT_ACT_365_FIXED",
+              "security_requirements": [],
+              "schedule_date": "2026-11-28",
+              "payment_schedule": [
+                {
+                  "number": 1,
+                  "period": "2026-12",
+                  "due_date": "2026-12-28",
+                  "payment_kopecks": 5608493,
+                  "principal_kopecks": 5500000,
+                  "interest_kopecks": 108493,
+                  "balance_kopecks": 5500000
+                },
+                {
+                  "number": 2,
+                  "period": "2027-01",
+                  "due_date": "2027-01-28",
+                  "payment_kopecks": 5556055,
+                  "principal_kopecks": 5500000,
+                  "interest_kopecks": 56055,
+                  "balance_kopecks": 0
+                }
+              ]
+            }
+          },
+          "bank_explanation": "Банк утвердил сумму 110 000 рублей при прежних ставке и сроке.",
+          "created_at": "2026-11-28T10:10:00Z",
+          "expires_at": "2026-11-30T10:00:00Z",
+          "final_offer_id": "00000000-0000-4000-8000-000000000007"
+        },
+        "revisions": [
+          {
+            "negotiation_id": "00000000-0000-4000-8000-000000000005",
+            "application_id": "00000000-0000-4000-8000-000000000001",
+            "case_id": "00000000-0000-4000-8000-000000000002",
+            "partner_id": "00000000-0000-4000-8000-000000000003",
+            "proposal_version": 1,
+            "status": "COUNTEROFFER_STATUS_SUPERSEDED",
+            "original_terms": {
+              "product_id": "00000000-0000-4000-8000-000000000006",
+              "product_version": 1,
+              "product_name": "Разовый кредит",
+              "amount": {
+                "amount_kopecks": 12000000,
+                "currency": "RUB"
+              },
+              "term_months": 2,
+              "financing_mode": "FINANCING_MODE_SINGLE",
+              "security_kinds": []
+            },
+            "proposed_terms": {
+              "product_id": "00000000-0000-4000-8000-000000000006",
+              "product_version": 1,
+              "product_name": "Разовый кредит",
+              "amount": {
+                "amount_kopecks": 10000000,
+                "currency": "RUB"
+              },
+              "term_months": 2,
+              "rate_bps": 1200,
+              "credit_terms": {
+                "financing_mode": "FINANCING_MODE_SINGLE",
+                "repayment_method": "REPAYMENT_METHOD_DIFFERENTIATED",
+                "interest_day_count": "INTEREST_DAY_COUNT_ACT_365_FIXED",
+                "security_requirements": [],
+                "schedule_date": "2026-11-28",
+                "payment_schedule": [
+                  {
+                    "number": 1,
+                    "period": "2026-12",
+                    "due_date": "2026-12-28",
+                    "payment_kopecks": 5098630,
+                    "principal_kopecks": 5000000,
+                    "interest_kopecks": 98630,
+                    "balance_kopecks": 5000000
+                  },
+                  {
+                    "number": 2,
+                    "period": "2027-01",
+                    "due_date": "2027-01-28",
+                    "payment_kopecks": 5050959,
+                    "principal_kopecks": 5000000,
+                    "interest_kopecks": 50959,
+                    "balance_kopecks": 0
+                  }
+                ]
+              }
+            },
+            "bank_explanation": "Банк предлагает уменьшенную сумму кредита.",
+            "created_at": "2026-11-28T10:00:00Z",
+            "expires_at": "2026-11-30T10:00:00Z"
+          },
+          {
+            "negotiation_id": "00000000-0000-4000-8000-000000000005",
+            "application_id": "00000000-0000-4000-8000-000000000001",
+            "case_id": "00000000-0000-4000-8000-000000000002",
+            "partner_id": "00000000-0000-4000-8000-000000000003",
+            "proposal_version": 2,
+            "status": "COUNTEROFFER_STATUS_APPROVED",
+            "original_terms": {
+              "product_id": "00000000-0000-4000-8000-000000000006",
+              "product_version": 1,
+              "product_name": "Разовый кредит",
+              "amount": {
+                "amount_kopecks": 12000000,
+                "currency": "RUB"
+              },
+              "term_months": 2,
+              "financing_mode": "FINANCING_MODE_SINGLE",
+              "security_kinds": []
+            },
+            "proposed_terms": {
+              "product_id": "00000000-0000-4000-8000-000000000006",
+              "product_version": 1,
+              "product_name": "Разовый кредит",
+              "amount": {
+                "amount_kopecks": 11000000,
+                "currency": "RUB"
+              },
+              "term_months": 2,
+              "rate_bps": 1200,
+              "credit_terms": {
+                "financing_mode": "FINANCING_MODE_SINGLE",
+                "repayment_method": "REPAYMENT_METHOD_DIFFERENTIATED",
+                "interest_day_count": "INTEREST_DAY_COUNT_ACT_365_FIXED",
+                "security_requirements": [],
+                "schedule_date": "2026-11-28",
+                "payment_schedule": [
+                  {
+                    "number": 1,
+                    "period": "2026-12",
+                    "due_date": "2026-12-28",
+                    "payment_kopecks": 5608493,
+                    "principal_kopecks": 5500000,
+                    "interest_kopecks": 108493,
+                    "balance_kopecks": 5500000
+                  },
+                  {
+                    "number": 2,
+                    "period": "2027-01",
+                    "due_date": "2027-01-28",
+                    "payment_kopecks": 5556055,
+                    "principal_kopecks": 5500000,
+                    "interest_kopecks": 56055,
+                    "balance_kopecks": 0
+                  }
+                ]
+              }
+            },
+            "bank_explanation": "Банк утвердил сумму 110 000 рублей при прежних ставке и сроке.",
+            "created_at": "2026-11-28T10:10:00Z",
+            "expires_at": "2026-11-30T10:00:00Z",
+            "final_offer_id": "00000000-0000-4000-8000-000000000007"
+          }
+        ],
+        "decisions": [
+          {
+            "decision_id": "00000000-0000-4000-8000-000000000008",
+            "negotiation_id": "00000000-0000-4000-8000-000000000005",
+            "proposal_version": 1,
+            "agent_id": "00000000-0000-4000-8000-000000000004",
+            "action": "COUNTEROFFER_ACTION_REQUEST_CHANGES",
+            "comment": "Клиент просит рассмотреть сумму 110 000 рублей при прежнем сроке.",
+            "decided_at": "2026-11-28T10:05:00Z",
+            "result": "COUNTEROFFER_DECISION_RESULT_APPLIED"
+          },
+          {
+            "decision_id": "00000000-0000-4000-8000-000000000009",
+            "negotiation_id": "00000000-0000-4000-8000-000000000005",
+            "proposal_version": 2,
+            "agent_id": "00000000-0000-4000-8000-000000000004",
+            "action": "COUNTEROFFER_ACTION_APPROVE",
+            "decided_at": "2026-11-28T10:15:00Z",
+            "result": "COUNTEROFFER_DECISION_RESULT_APPLIED",
+            "final_offer_id": "00000000-0000-4000-8000-000000000007"
+          }
+        ],
+        "route": {
+          "version": 1,
+          "recipient": "ASSIGNED_AGENT",
+          "assigned_agent_id": "00000000-0000-4000-8000-000000000004",
+          "checked_at": "2026-11-28T10:01:00Z"
+        }
+      }
+    }
+  },
+  "routed_event": {
+    "event_id": "00000000-0000-4000-8000-000000000015",
+    "aggregate_id": "00000000-0000-4000-8000-000000000001",
+    "aggregate_version": 1,
+    "occurred_at": "2026-11-28T10:15:00Z",
+    "correlation_id": "00000000-0000-4000-8000-000000000011",
+    "counteroffer_routed": {
+      "application_id": "00000000-0000-4000-8000-000000000001",
+      "case_id": "00000000-0000-4000-8000-000000000002",
+      "partner_id": "00000000-0000-4000-8000-000000000003",
+      "proposal_version": 2,
+      "review_version": 3,
+      "route": {
+        "version": 1,
+        "recipient": "ASSIGNED_AGENT",
+        "assigned_agent_id": "00000000-0000-4000-8000-000000000004",
+        "checked_at": "2026-11-28T10:01:00Z"
+      },
+      "review": {
+        "version": 3,
+        "current": {
+          "negotiation_id": "00000000-0000-4000-8000-000000000005",
+          "application_id": "00000000-0000-4000-8000-000000000001",
+          "case_id": "00000000-0000-4000-8000-000000000002",
+          "partner_id": "00000000-0000-4000-8000-000000000003",
+          "proposal_version": 2,
+          "status": "COUNTEROFFER_STATUS_PENDING_AGENT",
+          "original_terms": {
+            "product_id": "00000000-0000-4000-8000-000000000006",
+            "product_version": 1,
+            "product_name": "Разовый кредит",
+            "amount": {
+              "amount_kopecks": 12000000,
+              "currency": "RUB"
+            },
+            "term_months": 2,
+            "financing_mode": "FINANCING_MODE_SINGLE",
+            "security_kinds": []
+          },
+          "proposed_terms": {
+            "product_id": "00000000-0000-4000-8000-000000000006",
+            "product_version": 1,
+            "product_name": "Разовый кредит",
+            "amount": {
+              "amount_kopecks": 11000000,
+              "currency": "RUB"
+            },
+            "term_months": 2,
+            "rate_bps": 1200,
+            "credit_terms": {
+              "financing_mode": "FINANCING_MODE_SINGLE",
+              "repayment_method": "REPAYMENT_METHOD_DIFFERENTIATED",
+              "interest_day_count": "INTEREST_DAY_COUNT_ACT_365_FIXED",
+              "security_requirements": [],
+              "schedule_date": "2026-11-28",
+              "payment_schedule": [
+                {
+                  "number": 1,
+                  "period": "2026-12",
+                  "due_date": "2026-12-28",
+                  "payment_kopecks": 5608493,
+                  "principal_kopecks": 5500000,
+                  "interest_kopecks": 108493,
+                  "balance_kopecks": 5500000
+                },
+                {
+                  "number": 2,
+                  "period": "2027-01",
+                  "due_date": "2027-01-28",
+                  "payment_kopecks": 5556055,
+                  "principal_kopecks": 5500000,
+                  "interest_kopecks": 56055,
+                  "balance_kopecks": 0
+                }
+              ]
+            }
+          },
+          "bank_explanation": "Банк утвердил сумму 110 000 рублей при прежних ставке и сроке.",
+          "created_at": "2026-11-28T10:10:00Z",
+          "expires_at": "2026-11-30T10:00:00Z"
+        },
+        "revisions": [
+          {
+            "negotiation_id": "00000000-0000-4000-8000-000000000005",
+            "application_id": "00000000-0000-4000-8000-000000000001",
+            "case_id": "00000000-0000-4000-8000-000000000002",
+            "partner_id": "00000000-0000-4000-8000-000000000003",
+            "proposal_version": 1,
+            "status": "COUNTEROFFER_STATUS_SUPERSEDED",
+            "original_terms": {
+              "product_id": "00000000-0000-4000-8000-000000000006",
+              "product_version": 1,
+              "product_name": "Разовый кредит",
+              "amount": {
+                "amount_kopecks": 12000000,
+                "currency": "RUB"
+              },
+              "term_months": 2,
+              "financing_mode": "FINANCING_MODE_SINGLE",
+              "security_kinds": []
+            },
+            "proposed_terms": {
+              "product_id": "00000000-0000-4000-8000-000000000006",
+              "product_version": 1,
+              "product_name": "Разовый кредит",
+              "amount": {
+                "amount_kopecks": 10000000,
+                "currency": "RUB"
+              },
+              "term_months": 2,
+              "rate_bps": 1200,
+              "credit_terms": {
+                "financing_mode": "FINANCING_MODE_SINGLE",
+                "repayment_method": "REPAYMENT_METHOD_DIFFERENTIATED",
+                "interest_day_count": "INTEREST_DAY_COUNT_ACT_365_FIXED",
+                "security_requirements": [],
+                "schedule_date": "2026-11-28",
+                "payment_schedule": [
+                  {
+                    "number": 1,
+                    "period": "2026-12",
+                    "due_date": "2026-12-28",
+                    "payment_kopecks": 5098630,
+                    "principal_kopecks": 5000000,
+                    "interest_kopecks": 98630,
+                    "balance_kopecks": 5000000
+                  },
+                  {
+                    "number": 2,
+                    "period": "2027-01",
+                    "due_date": "2027-01-28",
+                    "payment_kopecks": 5050959,
+                    "principal_kopecks": 5000000,
+                    "interest_kopecks": 50959,
+                    "balance_kopecks": 0
+                  }
+                ]
+              }
+            },
+            "bank_explanation": "Банк предлагает уменьшенную сумму кредита.",
+            "created_at": "2026-11-28T10:00:00Z",
+            "expires_at": "2026-11-30T10:00:00Z"
+          },
+          {
+            "negotiation_id": "00000000-0000-4000-8000-000000000005",
+            "application_id": "00000000-0000-4000-8000-000000000001",
+            "case_id": "00000000-0000-4000-8000-000000000002",
+            "partner_id": "00000000-0000-4000-8000-000000000003",
+            "proposal_version": 2,
+            "status": "COUNTEROFFER_STATUS_PENDING_AGENT",
+            "original_terms": {
+              "product_id": "00000000-0000-4000-8000-000000000006",
+              "product_version": 1,
+              "product_name": "Разовый кредит",
+              "amount": {
+                "amount_kopecks": 12000000,
+                "currency": "RUB"
+              },
+              "term_months": 2,
+              "financing_mode": "FINANCING_MODE_SINGLE",
+              "security_kinds": []
+            },
+            "proposed_terms": {
+              "product_id": "00000000-0000-4000-8000-000000000006",
+              "product_version": 1,
+              "product_name": "Разовый кредит",
+              "amount": {
+                "amount_kopecks": 11000000,
+                "currency": "RUB"
+              },
+              "term_months": 2,
+              "rate_bps": 1200,
+              "credit_terms": {
+                "financing_mode": "FINANCING_MODE_SINGLE",
+                "repayment_method": "REPAYMENT_METHOD_DIFFERENTIATED",
+                "interest_day_count": "INTEREST_DAY_COUNT_ACT_365_FIXED",
+                "security_requirements": [],
+                "schedule_date": "2026-11-28",
+                "payment_schedule": [
+                  {
+                    "number": 1,
+                    "period": "2026-12",
+                    "due_date": "2026-12-28",
+                    "payment_kopecks": 5608493,
+                    "principal_kopecks": 5500000,
+                    "interest_kopecks": 108493,
+                    "balance_kopecks": 5500000
+                  },
+                  {
+                    "number": 2,
+                    "period": "2027-01",
+                    "due_date": "2027-01-28",
+                    "payment_kopecks": 5556055,
+                    "principal_kopecks": 5500000,
+                    "interest_kopecks": 56055,
+                    "balance_kopecks": 0
+                  }
+                ]
+              }
+            },
+            "bank_explanation": "Банк утвердил сумму 110 000 рублей при прежних ставке и сроке.",
+            "created_at": "2026-11-28T10:10:00Z",
+            "expires_at": "2026-11-30T10:00:00Z"
+          }
+        ],
+        "decisions": [
+          {
+            "decision_id": "00000000-0000-4000-8000-000000000008",
+            "negotiation_id": "00000000-0000-4000-8000-000000000005",
+            "proposal_version": 1,
+            "agent_id": "00000000-0000-4000-8000-000000000004",
+            "action": "COUNTEROFFER_ACTION_REQUEST_CHANGES",
+            "comment": "Клиент просит рассмотреть сумму 110 000 рублей при прежнем сроке.",
+            "decided_at": "2026-11-28T10:05:00Z",
+            "result": "COUNTEROFFER_DECISION_RESULT_APPLIED"
+          }
+        ],
+        "route": {
+          "version": 1,
+          "recipient": "ASSIGNED_AGENT",
+          "assigned_agent_id": "00000000-0000-4000-8000-000000000004",
+          "checked_at": "2026-11-28T10:01:00Z"
+        }
+      }
+    }
+  },
+  "blocked_routed_event": {
+    "event_id": "00000000-0000-4000-8000-000000000016",
+    "aggregate_id": "00000000-0000-4000-8000-000000000001",
+    "aggregate_version": 1,
+    "occurred_at": "2026-11-28T10:15:00Z",
+    "correlation_id": "00000000-0000-4000-8000-000000000011",
+    "counteroffer_routed": {
+      "application_id": "00000000-0000-4000-8000-000000000001",
+      "case_id": "00000000-0000-4000-8000-000000000002",
+      "partner_id": "00000000-0000-4000-8000-000000000003",
+      "proposal_version": 2,
+      "review_version": 3,
+      "route": {
+        "version": 4,
+        "recipient": "BLOCKED",
+        "block_reason": "COUNTEROFFER_BLOCK_REASON_GRANT_REVOKED",
+        "checked_at": "2026-11-28T10:16:00Z"
+      }
+    }
+  },
+  "availability_event": {
+    "event_id": "00000000-0000-4000-8000-000000000017",
+    "aggregate_id": "00000000-0000-4000-8000-000000000001",
+    "aggregate_version": 1,
+    "occurred_at": "2026-11-28T10:15:00Z",
+    "correlation_id": "00000000-0000-4000-8000-000000000011",
+    "counteroffer_availability_changed": {
+      "application_id": "00000000-0000-4000-8000-000000000001",
+      "case_id": "00000000-0000-4000-8000-000000000002",
+      "partner_id": "00000000-0000-4000-8000-000000000003",
+      "access_revision": 0,
+      "version": 1,
+      "assigned_agent_id": "00000000-0000-4000-8000-000000000004",
+      "available": true,
+      "checked_at": "2026-11-28T10:01:00Z"
+    }
+  }
+}

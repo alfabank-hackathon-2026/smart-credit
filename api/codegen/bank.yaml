@@ -6,5 +6,6 @@ generate:
 output-options:
   skip-prune: true
 import-mapping:
+  ./partner-common.yaml: github.com/alfabank-hackathon-2026/smart-credit/pkg/api/partner
   ./common.yaml: github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common
 output: services/bank-service/internal/generated/openapi.gen.go

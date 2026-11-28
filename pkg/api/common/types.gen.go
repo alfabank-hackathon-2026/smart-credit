@@ -11,26 +11,29 @@ import (
 
 // Defines values for BankStatus.
 const (
-	BankStatusCANCELLED     BankStatus = "CANCELLED"
-	BankStatusCOUNTEROFFER  BankStatus = "COUNTER_OFFER"
-	BankStatusDECISION      BankStatus = "DECISION"
-	BankStatusDISBURSED     BankStatus = "DISBURSED"
-	BankStatusENRICHMENT    BankStatus = "ENRICHMENT"
-	BankStatusEXPIRED       BankStatus = "EXPIRED"
-	BankStatusMANUALREVIEW  BankStatus = "MANUAL_REVIEW"
-	BankStatusNEEDSINFO     BankStatus = "NEEDS_INFO"
-	BankStatusOFFER         BankStatus = "OFFER"
-	BankStatusOFFERACCEPTED BankStatus = "OFFER_ACCEPTED"
-	BankStatusREJECTED      BankStatus = "REJECTED"
-	BankStatusSCORING       BankStatus = "SCORING"
-	BankStatusSIGNING       BankStatus = "SIGNING"
-	BankStatusSUBMITTED     BankStatus = "SUBMITTED"
-	BankStatusVALIDATION    BankStatus = "VALIDATION"
+	BankStatusAGENTNEGOTIATION BankStatus = "AGENT_NEGOTIATION"
+	BankStatusCANCELLED        BankStatus = "CANCELLED"
+	BankStatusCOUNTEROFFER     BankStatus = "COUNTER_OFFER"
+	BankStatusDECISION         BankStatus = "DECISION"
+	BankStatusDISBURSED        BankStatus = "DISBURSED"
+	BankStatusENRICHMENT       BankStatus = "ENRICHMENT"
+	BankStatusEXPIRED          BankStatus = "EXPIRED"
+	BankStatusMANUALREVIEW     BankStatus = "MANUAL_REVIEW"
+	BankStatusNEEDSINFO        BankStatus = "NEEDS_INFO"
+	BankStatusOFFER            BankStatus = "OFFER"
+	BankStatusOFFERACCEPTED    BankStatus = "OFFER_ACCEPTED"
+	BankStatusREJECTED         BankStatus = "REJECTED"
+	BankStatusSCORING          BankStatus = "SCORING"
+	BankStatusSIGNING          BankStatus = "SIGNING"
+	BankStatusSUBMITTED        BankStatus = "SUBMITTED"
+	BankStatusVALIDATION       BankStatus = "VALIDATION"
 )
 
 // Valid indicates whether the value is a known member of the BankStatus enum.
 func (e BankStatus) Valid() bool {
 	switch e {
+	case BankStatusAGENTNEGOTIATION:
+		return true
 	case BankStatusCANCELLED:
 		return true
 	case BankStatusCOUNTEROFFER:
@@ -134,15 +137,16 @@ func (e ClientApplicationPendingAction) Valid() bool {
 
 // Defines values for ClientStatus.
 const (
-	ClientStatusCLOSED         ClientStatus = "CLOSED"
-	ClientStatusDISBURSED      ClientStatus = "DISBURSED"
-	ClientStatusDRAFT          ClientStatus = "DRAFT"
-	ClientStatusFORMALIZING    ClientStatus = "FORMALIZING"
-	ClientStatusNEEDSINFO      ClientStatus = "NEEDS_INFO"
-	ClientStatusOFFERAVAILABLE ClientStatus = "OFFER_AVAILABLE"
-	ClientStatusREJECTED       ClientStatus = "REJECTED"
-	ClientStatusSUBMITTED      ClientStatus = "SUBMITTED"
-	ClientStatusUNDERREVIEW    ClientStatus = "UNDER_REVIEW"
+	ClientStatusCLOSED           ClientStatus = "CLOSED"
+	ClientStatusDISBURSED        ClientStatus = "DISBURSED"
+	ClientStatusDRAFT            ClientStatus = "DRAFT"
+	ClientStatusFORMALIZING      ClientStatus = "FORMALIZING"
+	ClientStatusNEEDSINFO        ClientStatus = "NEEDS_INFO"
+	ClientStatusOFFERAVAILABLE   ClientStatus = "OFFER_AVAILABLE"
+	ClientStatusREJECTED         ClientStatus = "REJECTED"
+	ClientStatusSUBMITTED        ClientStatus = "SUBMITTED"
+	ClientStatusTERMSNEGOTIATION ClientStatus = "TERMS_NEGOTIATION"
+	ClientStatusUNDERREVIEW      ClientStatus = "UNDER_REVIEW"
 )
 
 // Valid indicates whether the value is a known member of the ClientStatus enum.
@@ -163,6 +167,8 @@ func (e ClientStatus) Valid() bool {
 	case ClientStatusREJECTED:
 		return true
 	case ClientStatusSUBMITTED:
+		return true
+	case ClientStatusTERMSNEGOTIATION:
 		return true
 	case ClientStatusUNDERREVIEW:
 		return true
@@ -1027,6 +1033,13 @@ type CompanyProfileFinancialBasis string
 // CompanyProfileProfileSchemaVersion defines model for CompanyProfile.ProfileSchemaVersion.
 type CompanyProfileProfileSchemaVersion int
 
+// CounterofferSource Bank-issued final offer provenance. Agent approval is not borrower acceptance.
+type CounterofferSource struct {
+	DecisionId      Id    `json:"decision_id"`
+	NegotiationId   Id    `json:"negotiation_id"`
+	ProposalVersion int64 `json:"proposal_version"`
+}
+
 // CreditPayment defines model for CreditPayment.
 type CreditPayment struct {
 	BalanceKopecks   int64              `json:"balance_kopecks"`
@@ -1245,7 +1258,10 @@ type Offer struct {
 	ProductName    string `json:"product_name"`
 	ProductVersion int64  `json:"product_version"`
 	RateBps        int    `json:"rate_bps"`
-	TermMonths     int    `json:"term_months"`
+
+	// SourceCounteroffer Bank-issued final offer provenance. Agent approval is not borrower acceptance.
+	SourceCounteroffer *CounterofferSource `json:"source_counteroffer,omitempty"`
+	TermMonths         int                 `json:"term_months"`
 }
 
 // OfferKind defines model for Offer.Kind.

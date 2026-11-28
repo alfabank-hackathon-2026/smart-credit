@@ -13,6 +13,7 @@ import (
 	"net/http"
 
 	externalRef0 "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
+	externalRef1 "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/partner"
 	"github.com/go-chi/chi/v5"
 	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -404,6 +405,9 @@ type BankCase struct {
 
 	// Company Absent profile_schema_version means legacy v1. For v2 submit requirements are validated by sme-profile-v1. Missing money is unknown, not zero. All client-entered facts are declared, not registry-verified.
 	Company externalRef0.CompanyProfile `json:"company"`
+
+	// CounterofferReview Bank view. Route/availability is a last-checked projection; a decision still requires live authorisation. Original bank case assignment controls all bank mutations.
+	CounterofferReview *externalRef1.BankCounterofferReview `json:"counteroffer_review,omitempty"`
 
 	// CreatedAt RFC 3339, UTC.
 	CreatedAt externalRef0.Timestamp `json:"created_at"`

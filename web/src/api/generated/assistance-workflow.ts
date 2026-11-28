@@ -815,7 +815,7 @@ export interface components {
             credit_request?: components["schemas"]["CreditRequest"];
         };
         /** @enum {string} */
-        ClientStatus: "DRAFT" | "SUBMITTED" | "UNDER_REVIEW" | "NEEDS_INFO" | "OFFER_AVAILABLE" | "FORMALIZING" | "DISBURSED" | "REJECTED" | "CLOSED";
+        ClientStatus: "DRAFT" | "SUBMITTED" | "UNDER_REVIEW" | "NEEDS_INFO" | "OFFER_AVAILABLE" | "TERMS_NEGOTIATION" | "FORMALIZING" | "DISBURSED" | "REJECTED" | "CLOSED";
         DocumentMetadata: {
             id: components["schemas"]["Id"];
             document_type: components["schemas"]["DocumentType"];
@@ -860,6 +860,13 @@ export interface components {
             required_document_types: components["schemas"]["DocumentType"][];
             created_at: components["schemas"]["Timestamp"];
             requirements?: components["schemas"]["Requirement"][];
+        };
+        /** @description Bank-issued final offer provenance. Agent approval is not borrower acceptance. */
+        CounterofferSource: {
+            negotiation_id: components["schemas"]["Id"];
+            /** Format: int64 */
+            proposal_version: number;
+            decision_id: components["schemas"]["Id"];
         };
         CreditPayment: {
             number: number;
@@ -917,6 +924,7 @@ export interface components {
             rate_bps: number;
             expires_at: components["schemas"]["Timestamp"];
             explanation: string;
+            source_counteroffer?: components["schemas"]["CounterofferSource"];
             credit_terms?: components["schemas"]["CreditTerms"];
         };
         RequirementsPlan: {

@@ -246,7 +246,9 @@ paths:
       summary: Решение назначенного аналитика по MANUAL_REVIEW
       description: Для оферты другого продукта банк проверяет его диапазоны, правила
         и необходимые документы. Если данных не хватает, аналитик выбирает REQUEST_INFO;
-        неполную оферту выпускать нельзя.
+        неполную оферту выпускать нельзя. COUNTER по сохранённой агентской атрибуции
+        начинает согласование с агентом и не публикует промежуточную оферту клиенту.
+        Для прямых заявок сохраняется существующий процесс COUNTER_OFFER.
       parameters:
       - "$ref": "./common.yaml#/components/parameters/ApplicationId"
       - "$ref": "./common.yaml#/components/parameters/IdempotencyKey"
@@ -447,6 +449,8 @@ components:
           "$ref": "./common.yaml#/components/schemas/Id"
         status:
           "$ref": "./common.yaml#/components/schemas/BankStatus"
+        counteroffer_review:
+          $ref: ./partner-common.yaml#/components/schemas/BankCounterofferReview
         submission_channel:
           type: string
           description: Канал первоначальной подачи. Для исторических дел источник может быть неизвестен.

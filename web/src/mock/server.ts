@@ -494,6 +494,8 @@ function clientStatus(m: MockApp): ClientStatus {
       return "SUBMITTED";
     case "NEEDS_INFO":
       return "NEEDS_INFO";
+    case "AGENT_NEGOTIATION":
+      return "TERMS_NEGOTIATION";
     case "OFFER":
     case "COUNTER_OFFER":
       return "OFFER_AVAILABLE";
@@ -517,6 +519,7 @@ const nextAction: Record<ClientStatus, string> = {
   SUBMITTED: "Банк получил заявку и начинает проверку",
   UNDER_REVIEW: "Банк проверяет данные и оценивает заявку. Обычно это занимает несколько минут",
   NEEDS_INFO: "Ответьте на вопрос банка, чтобы продолжить рассмотрение",
+  TERMS_NEGOTIATION: "Ожидайте окончательное предложение банка",
   OFFER_AVAILABLE: "Посмотрите условия и примите предложение до окончания срока",
   FORMALIZING: "Подпишите договор, чтобы банк выдал кредит",
   DISBURSED: "Кредит выдан, деньги на расчётном счёте",

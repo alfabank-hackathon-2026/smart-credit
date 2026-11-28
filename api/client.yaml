@@ -866,6 +866,7 @@ components:
           items:
             "$ref": "./common.yaml#/components/schemas/Id"
     OfferActionRequest:
+      description: Only a current final offer may be accepted or declined for an agency-originated application. Intermediate counteroffers are rejected server-side even before waiting-state projection arrives. Direct COUNTER_OFFER behaviour is unchanged.
       type: object
       additionalProperties: false
       required:

@@ -29,6 +29,10 @@ message PartnerEvent {
     CollectionAnswered collection_answered = 20;
     AcquisitionQualified acquisition_qualified = 21;
     CollectionRouted collection_routed = 22;
+    CounterofferStatePublished counteroffer_state_published = 23;
+    CounterofferRouted counteroffer_routed = 24;
+    CounterofferDecisionAuthorized counteroffer_decision_authorized = 25;
+    CounterofferAvailabilityChanged counteroffer_availability_changed = 26;
   }
 }
 
@@ -204,4 +208,159 @@ message AcquisitionQualified {
   string borrower_key = 2;
   bool eligible_for_new_customer_bonus = 3;
   google.protobuf.Timestamp fixed_at = 4;
+}
+
+// Counteroffer review streams are isolated from private intake and settlement:
+// partner.counteroffer.bank: bank -> client (CounterofferStatePublished).
+// partner.counteroffer.client: client -> bank/agent (CounterofferRouted).
+// partner.counteroffer.decisions: client -> bank (DecisionAuthorized).
+// partner.counteroffer.agent: agent -> client (AvailabilityChanged).
+// Envelope aggregate_id is application_id; envelope version belongs to the
+// topic, not to the proposal, bank case, review or access authority.
+enum CounterofferStatus {
+  COUNTEROFFER_STATUS_UNSPECIFIED = 0;
+  COUNTEROFFER_STATUS_PENDING_AGENT = 1;
+  COUNTEROFFER_STATUS_CHANGES_REQUESTED = 2;
+  COUNTEROFFER_STATUS_APPROVED = 3;
+  COUNTEROFFER_STATUS_SUPERSEDED = 4;
+  COUNTEROFFER_STATUS_EXPIRED = 5;
+}
+enum CounterofferAction {
+  COUNTEROFFER_ACTION_UNSPECIFIED = 0;
+  COUNTEROFFER_ACTION_APPROVE = 1;
+  COUNTEROFFER_ACTION_REQUEST_CHANGES = 2;
+}
+enum CounterofferDecisionResult {
+  COUNTEROFFER_DECISION_RESULT_UNSPECIFIED = 0;
+  COUNTEROFFER_DECISION_RESULT_PENDING = 1;
+  COUNTEROFFER_DECISION_RESULT_APPLIED = 2;
+  COUNTEROFFER_DECISION_RESULT_STALE_VERSION = 3;
+  COUNTEROFFER_DECISION_RESULT_EXPIRED = 4;
+  COUNTEROFFER_DECISION_RESULT_STATE_CONFLICT = 5;
+  COUNTEROFFER_DECISION_RESULT_TERMS_STALE = 6;
+}
+enum CounterofferBlockReason {
+  COUNTEROFFER_BLOCK_REASON_UNSPECIFIED = 0;
+  COUNTEROFFER_BLOCK_REASON_NO_ASSIGNEE = 1;
+  COUNTEROFFER_BLOCK_REASON_MEMBERSHIP_INACTIVE = 2;
+  COUNTEROFFER_BLOCK_REASON_GRANT_REVOKED = 3;
+  COUNTEROFFER_BLOCK_REASON_ACCESS_CHECK_UNAVAILABLE = 4;
+}
+
+// Only original credit request terms; no scoring, documents or bank history.
+message CounterofferOriginalTerms {
+  string product_id = 1;
+  int64 product_version = 2;
+  string product_name = 3;
+  smartcredit.common.Money amount = 4;
+  int32 term_months = 5;
+  smartcredit.common.FinancingMode financing_mode = 6;
+  repeated smartcredit.common.SecurityKind security_kinds = 7;
+}
+message CounterofferTerms {
+  string product_id = 1;
+  int64 product_version = 2;
+  string product_name = 3;
+  smartcredit.common.Money amount = 4;
+  int32 term_months = 5;
+  int32 rate_bps = 6;
+  smartcredit.common.CreditTerms credit_terms = 7;
+}
+message CounterofferRevision {
+  string negotiation_id = 1;
+  string application_id = 2;
+  string case_id = 3; // Agency case, not bank application ID.
+  string partner_id = 4;
+  int64 proposal_version = 5;
+  CounterofferStatus status = 6;
+  CounterofferOriginalTerms original_terms = 7;
+  CounterofferTerms proposed_terms = 8;
+  string bank_explanation = 9; // Explicit safe explanation, never internal_comment.
+  google.protobuf.Timestamp created_at = 10;
+  google.protobuf.Timestamp expires_at = 11;
+  optional string source_offer_id = 12; // Legacy migration provenance only.
+  optional string final_offer_id = 13;
+}
+message CounterofferDecision {
+  string decision_id = 1;
+  string negotiation_id = 2;
+  int64 proposal_version = 3;
+  string agent_id = 4;
+  CounterofferAction action = 5;
+  optional string comment = 6; // Non-blank for REQUEST_CHANGES.
+  google.protobuf.Timestamp decided_at = 7;
+  CounterofferDecisionResult result = 8;
+  optional string final_offer_id = 9;
+}
+message CounterofferRoute {
+  enum Recipient {
+    RECIPIENT_UNSPECIFIED = 0;
+    PENDING = 1;
+    ASSIGNED_AGENT = 2;
+    BLOCKED = 3;
+  }
+  int64 version = 1; // Client-owned monotonic routing version.
+  Recipient recipient = 2;
+  optional string assigned_agent_id = 3;
+  CounterofferBlockReason block_reason = 4; // Only for BLOCKED.
+  google.protobuf.Timestamp checked_at = 5;
+}
+message CounterofferReview {
+  int64 version = 1; // Bank-owned monotonic review version, HTTP ETag.
+  CounterofferRevision current = 2;
+  repeated CounterofferRevision revisions = 3;
+  repeated CounterofferDecision decisions = 4;
+  CounterofferRoute route = 5; // Projection; client retains routing authority.
+}
+
+// Full safe bank snapshot and durable decision results. Stale/expired commands
+// get terminal results in this snapshot and must not poison consumer retries.
+// Approval creates exactly one distinct ordinary Offer with source_counteroffer;
+// it never creates OfferAccepted, ContractSigned or a loan.
+message CounterofferStatePublished { CounterofferReview review = 1; }
+
+// Client -> bank and agency. Identity fields must match the stored attribution.
+// review is present only for ASSIGNED_AGENT with live grant; blocked/PENDING
+// routes carry no terms. A new client routing version invalidates older access.
+// Bank applies only routing metadata, never financial terms from this message.
+message CounterofferRouted {
+  string application_id = 1;
+  string case_id = 2;
+  string partner_id = 3;
+  int64 proposal_version = 4;
+  int64 review_version = 5;
+  CounterofferRoute route = 6;
+  CounterofferReview review = 7;
+}
+
+// Agent-service attests membership/assignment while holding live locks;
+// client-service verifies its own grant/revision and atomically records this
+// command plus outbox. No new borrower consent is requested for review.
+// The commit is the authorisation point relative to grant withdrawal.
+// Bank must still reject old proposals, wrong review state and elapsed expiry
+// at processing time. Replay cannot create another final offer.
+message CounterofferDecisionAuthorized {
+  string application_id = 1;
+  string case_id = 2;
+  string partner_id = 3;
+  string assignment_id = 4;
+  string grant_id = 5;
+  int64 grant_version = 6;
+  int64 access_revision = 7;
+  int64 expected_review_version = 8;
+  CounterofferDecision decision = 9;
+}
+
+// Agent-owned projection, reconciled on startup and periodically as well as on
+// assignment/member changes. Client-service owns grant revocation independently.
+message CounterofferAvailabilityChanged {
+  string application_id = 1;
+  string case_id = 2;
+  string partner_id = 3;
+  int64 access_revision = 4;
+  int64 version = 5;
+  optional string assigned_agent_id = 6;
+  bool available = 7;
+  CounterofferBlockReason block_reason = 8;
+  google.protobuf.Timestamp checked_at = 9;
 }
