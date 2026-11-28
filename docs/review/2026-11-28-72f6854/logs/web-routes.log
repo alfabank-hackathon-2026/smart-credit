@@ -1,0 +1,106 @@
+Start 2026-11-28T09:03:17.106388+00:00 cwd /private/tmp/smart-web-review.HKye8y/web command node review-routes.cjs 
+spec | method | path | operation | Go route | UI literal match or dynamic expression
+agent.yaml | GET | /healthz | agentHealth | services/agent-service/internal/generated/openapi.gen.go:666 | no literal
+agent.yaml | GET | /readyz | agentReady | services/agent-service/internal/generated/openapi.gen.go:669 | no literal
+agent.yaml | GET | /agent/coins | listAgentCoins | services/agent-service/internal/generated/openapi.gen.go:672 | web/src/pages/agent/AgentCoinLedger.tsx:21
+agent.yaml | GET | /agent/assignments | listAgentAssignments | services/agent-service/internal/generated/openapi.gen.go:675 | web/src/pages/agent/LiveAssignments.tsx:158
+agent.yaml | GET | /agent/assignments/{assignment_id} | getAgentAssignment | services/agent-service/internal/generated/openapi.gen.go:678 | web/src/pages/agent/LiveAssignments.tsx:47
+agent.yaml | POST | /agent/assignments/{assignment_id}/accept | acceptAgentAssignment | services/agent-service/internal/generated/openapi.gen.go:681 | web/src/pages/agent/LiveAssignments.tsx:66
+agent.yaml | POST | /agent/assignments/{assignment_id}/decline | declineAgentAssignment | services/agent-service/internal/generated/openapi.gen.go:684 | web/src/pages/agent/LiveAssignments.tsx:66
+assessment.yaml | POST | /client/applications/{application_id}/credit-guidance | clientCreditGuidance | services/client-service/internal/http/assessment/handler.go:40 | web/src/pages/client/PurchaseGuidance.tsx:11
+assessment.yaml | POST | /backoffice/applications/{application_id}/credit-guidance | analystCreditGuidance | services/bank-service/internal/http/assessment/handler.go:38 | web/src/pages/bank/CreditRecommendation.tsx:11
+assessment.yaml | GET | /client/applications/{application_id}/assessment-input | getAssessmentInput | services/client-service/internal/http/assessment/handler.go:40 | web/src/pages/client/AssistanceRequestStart.tsx:45,web/src/pages/client/assessmentInput.ts:7
+assessment.yaml | PUT | /client/applications/{application_id}/assessment-input | putAssessmentInput | services/client-service/internal/http/assessment/handler.go:40 | web/src/pages/client/AssistanceRequestStart.tsx:45,web/src/pages/client/assessmentInput.ts:7
+assessment.yaml | GET | /client/applications/{application_id}/assessment | getPublicAssessment | services/client-service/internal/http/assessment/handler.go:40 | web/src/pages/client/AssessmentView.tsx:101
+assessment.yaml | GET | /backoffice/applications/{application_id}/assessment | getBankAssessment | services/bank-service/internal/http/assessment/handler.go:38 | web/src/pages/bank/AssessmentPanel.tsx:276
+assessment.yaml | GET | /backoffice/applications/{application_id}/assessments | listBankAssessments | services/bank-service/internal/http/assessment/handler.go:38 | web/src/pages/bank/AssessmentPanel.tsx:322
+assessment.yaml | POST | /backoffice/applications/{application_id}/recheck | recheckAssessment | services/bank-service/internal/http/assessment/handler.go:38 | web/src/pages/bank/AssessmentPanel.tsx:310
+assessment.yaml | GET | /client/applications/{application_id}/help | getClientHelpContext | services/client-service/internal/http/assessment/handler.go:40 | web/src/components/HelpPanel.tsx:127
+assessment.yaml | POST | /client/applications/{application_id}/help | requestClientHelp | services/client-service/internal/http/assessment/handler.go:40 | web/src/components/HelpPanel.tsx:127
+assessment.yaml | GET | /backoffice/applications/{application_id}/help | getBankHelpContext | services/bank-service/internal/http/assessment/handler.go:38 | web/src/components/HelpPanel.tsx:127
+assessment.yaml | POST | /backoffice/applications/{application_id}/help | requestBankHelp | services/bank-service/internal/http/assessment/handler.go:38 | web/src/components/HelpPanel.tsx:127
+assistance-workflow.yaml | GET | /client/assistances/{assistance_id}/workspace | ClientReadWorkspace | services/client-service/internal/http/workflow/handler.go:62 | web/src/pages/client/AssistanceWorkspace.tsx:29
+assistance-workflow.yaml | PUT | /client/assistances/{assistance_id}/workspace/need | ClientNeed | services/client-service/internal/http/workflow/handler.go:62 | web/src/pages/client/AssistanceWorkspace.tsx:72
+assistance-workflow.yaml | POST | /client/assistances/{assistance_id}/workspace/recommendation-review | ClientRecommendationReview | services/client-service/internal/http/workflow/handler.go:62 | web/src/pages/client/AssistanceWorkspace.tsx:74
+assistance-workflow.yaml | POST | /client/assistances/{assistance_id}/workspace/package-review | ClientPackageReview | services/client-service/internal/http/workflow/handler.go:62 | web/src/pages/client/AssistanceWorkspace.tsx:76
+assistance-workflow.yaml | POST | /client/assistances/{assistance_id}/workspace/complete | ClientComplete | services/client-service/internal/http/workflow/handler.go:62 | web/src/pages/client/AssistanceWorkspace.tsx:77
+assistance-workflow.yaml | GET | /client/assistances/{assistance_id}/workspace/documents/{document_id} | ClientReadDocument | services/client-service/internal/http/workflow/handler.go:62 | web/src/pages/client/AssistanceWorkspace.tsx:88
+assistance-workflow.yaml | GET | /internal/client/assistances/{assistance_id}/workspace | InternalReadWorkspace | services/client-service/internal/http/workflow/handler.go:73 | no literal
+assistance-workflow.yaml | POST | /internal/client/assistances/{assistance_id}/workspace/recommendations | InternalRecommendations | services/client-service/internal/http/workflow/handler.go:73 | no literal
+assistance-workflow.yaml | POST | /internal/client/assistances/{assistance_id}/workspace/packages | InternalPackages | services/client-service/internal/http/workflow/handler.go:73 | no literal
+assistance-workflow.yaml | POST | /internal/client/assistances/{assistance_id}/workspace/documents | InternalStageDocument | services/client-service/internal/http/workflow/handler.go:73 | no literal
+assistance-workflow.yaml | GET | /internal/client/assistances/{assistance_id}/workspace/documents/{document_id} | InternalReadDocument | services/client-service/internal/http/workflow/handler.go:73 | no literal
+assistance-workflow.yaml | GET | /agent/assignments/{assignment_id}/workspace | AgentReadWorkspace | services/agent-service/internal/http/workflow/handler.go:90 | web/src/pages/client/AssistanceWorkspace.tsx:30
+assistance-workflow.yaml | POST | /agent/assignments/{assignment_id}/workspace/recommendations | AgentRecommendations | services/agent-service/internal/http/workflow/handler.go:90 | web/src/pages/client/AssistanceWorkspace.tsx:73
+assistance-workflow.yaml | POST | /agent/assignments/{assignment_id}/workspace/packages | AgentPackages | services/agent-service/internal/http/workflow/handler.go:90 | web/src/pages/client/AssistanceWorkspace.tsx:75
+assistance-workflow.yaml | POST | /agent/assignments/{assignment_id}/workspace/documents | AgentStageDocument | services/agent-service/internal/http/workflow/handler.go:90 | web/src/pages/client/AssistanceDocumentUpload.tsx:68
+assistance-workflow.yaml | GET | /agent/assignments/{assignment_id}/workspace/documents/{document_id} | AgentReadDocument | services/agent-service/internal/http/workflow/handler.go:90 | web/src/pages/client/AssistanceWorkspace.tsx:88
+assistance-workflow.yaml | POST | /internal/client/assistances/{assistance_id}/workspace/document-requests | InternalRequestDocuments | services/client-service/internal/http/workflow/handler.go:73 | no literal
+assistance-workflow.yaml | POST | /internal/client/assistances/{assistance_id}/workspace/document-review | InternalReviewDocument | services/client-service/internal/http/workflow/handler.go:73 | no literal
+assistance-workflow.yaml | POST | /agent/assignments/{assignment_id}/workspace/document-requests | AgentRequestDocuments | services/agent-service/internal/http/workflow/handler.go:90 | web/src/pages/client/AssistanceWorkspace.tsx:70
+assistance-workflow.yaml | POST | /agent/assignments/{assignment_id}/workspace/document-review | AgentReviewDocument | services/agent-service/internal/http/workflow/handler.go:90 | web/src/pages/client/AssistanceWorkspace.tsx:71
+assistance-workflow.yaml | POST | /client/assistances/{assistance_id}/workspace/document-requests/{request_id}/items/{item_id}/documents | ClientUploadRequestedDocument | services/client-service/internal/http/workflow/handler.go:62 | web/src/pages/client/DocumentRequests.tsx:71
+auth.yaml | GET | /healthz | authHealth | services/auth/internal/generated/openapi.gen.go:450 | no literal
+auth.yaml | GET | /readyz | authReady | services/auth/internal/generated/openapi.gen.go:453 | no literal
+auth.yaml | POST | /auth/login | login | services/auth/internal/generated/openapi.gen.go:456 | web/src/auth/session.tsx:139
+auth.yaml | POST | /auth/refresh | refreshSession | services/auth/internal/generated/openapi.gen.go:459 | no literal
+auth.yaml | POST | /auth/logout | logout | services/auth/internal/generated/openapi.gen.go:462 | web/src/auth/session.tsx:151
+auth.yaml | GET | /auth/me | getCurrentUser | services/auth/internal/generated/openapi.gen.go:465 | web/src/auth/session.tsx:100
+auth.yaml | GET | /.well-known/jwks.json | getJwks | services/auth/internal/generated/openapi.gen.go:468 | no literal
+bank-credit.yaml | GET | /backoffice/loans | bankListLoans | services/bank-service/internal/generated/credit/openapi.gen.go:905 | web/src/pages/client/Loans.tsx:56
+bank-credit.yaml | GET | /backoffice/loans/{loan_id} | bankGetLoan | services/bank-service/internal/generated/credit/openapi.gen.go:908 | web/src/pages/client/Loans.tsx:94
+bank-credit.yaml | GET | /backoffice/loans/{loan_id}/schedule | bankListSchedule | services/bank-service/internal/generated/credit/openapi.gen.go:911 | no literal
+bank-credit.yaml | GET | /backoffice/loans/{loan_id}/tranche-requests | bankListTrancheRequests | services/bank-service/internal/generated/credit/openapi.gen.go:914 | no literal
+bank-credit.yaml | GET | /backoffice/loans/{loan_id}/repayments | bankListRepayments | services/bank-service/internal/generated/credit/openapi.gen.go:917 | no literal
+bank-credit.yaml | POST | /backoffice/loans/{loan_id}/tranche-requests/{request_id}/decision | decideLoanTranche | services/bank-service/internal/generated/credit/openapi.gen.go:920 | web/src/pages/bank/LoanDecision.tsx:77
+bank-credit.yaml | POST | /backoffice/applications/{application_id}/securities/{security_id}/review | reviewApplicationSecurity | services/bank-service/internal/generated/credit/openapi.gen.go:923 | web/src/pages/bank/LoanDecision.tsx:97
+bank-credit.yaml | GET | /backoffice/loans/{loan_id}/transactions | bankListLoanTransactions | services/bank-service/internal/generated/credit/openapi.gen.go:926 | no literal
+bank-credit.yaml | POST | /backoffice/loans/{loan_id}/repayments/{request_id}/decision | decideLoanRepayment | services/bank-service/internal/generated/credit/openapi.gen.go:929 | web/src/pages/bank/LoanDecision.tsx:76
+bank.yaml | GET | /healthz | bankHealth | services/bank-service/internal/generated/openapi.gen.go:1325 | no literal
+bank.yaml | GET | /readyz | bankReady | services/bank-service/internal/generated/openapi.gen.go:1328 | no literal
+bank.yaml | GET | /backoffice/products | listBankProducts | services/bank-service/internal/generated/openapi.gen.go:1331 | web/src/pages/bank/Case.tsx:374,web/src/pages/bank/Queue.tsx:38
+bank.yaml | GET | /backoffice/applications | listCases | services/bank-service/internal/generated/openapi.gen.go:1334 | web/src/pages/bank/Queue.tsx:129
+bank.yaml | GET | /backoffice/applications/{application_id} | getCase | services/bank-service/internal/generated/openapi.gen.go:1337 | web/src/pages/bank/Case.tsx:58
+bank.yaml | GET | /backoffice/applications/{application_id}/documents/{document_id}/content | getCaseDocumentContent | services/bank-service/internal/generated/openapi.gen.go:1340 | web/src/components/inputs.tsx:274
+bank.yaml | POST | /backoffice/applications/{application_id}/take | takeCase | services/bank-service/internal/generated/openapi.gen.go:1343 | web/src/pages/bank/Case.tsx:290
+bank.yaml | POST | /backoffice/applications/{application_id}/decision | decideCase | services/bank-service/internal/generated/openapi.gen.go:1346 | web/src/pages/bank/Case.tsx:487
+bank.yaml | GET | /backoffice/applications/{application_id}/audit | getCaseAudit | services/bank-service/internal/generated/openapi.gen.go:1349 | web/src/pages/bank/Case.tsx:229
+bank.yaml | POST | /backoffice/applications/{application_id}/summary | summarizeCase | services/bank-service/internal/generated/openapi.gen.go:1352 | web/src/pages/bank/Case.tsx:203
+client-assistance-internal.yaml | POST | /internal/client/assistances/{assistance_id}/activate-grant | activateAssistanceGrant | services/client-service/internal/generated/assistanceinternal/openapi.gen.go:284 | no literal
+client-assistance-internal.yaml | POST | /internal/client/assistances/{assistance_id}/check-access | checkAssistanceAccess | services/client-service/internal/generated/assistanceinternal/openapi.gen.go:287 | no literal
+client-assistance.yaml | POST | /client/needs | createCreditNeed | services/client-service/internal/generated/assistance/openapi.gen.go:516 | web/src/pages/client/ClientAssistance.tsx:130
+client-assistance.yaml | POST | /client/assistance-requests | requestCreditAssistance | services/client-service/internal/generated/assistance/openapi.gen.go:519 | web/src/pages/client/ClientAssistance.tsx:138
+client-assistance.yaml | GET | /client/assistances | listClientAssistances | services/client-service/internal/generated/assistance/openapi.gen.go:522 | web/src/pages/client/useClientAssistances.ts:11
+client-assistance.yaml | GET | /client/assistances/{assistance_id} | getClientAssistance | services/client-service/internal/generated/assistance/openapi.gen.go:525 | web/src/pages/client/ClientAssistance.tsx:178
+client-assistance.yaml | POST | /client/assistances/{assistance_id}/cancel | cancelClientAssistance | services/client-service/internal/generated/assistance/openapi.gen.go:528 | web/src/pages/client/ClientAssistance.tsx:198
+client-credit.yaml | GET | /client/loans | clientListLoans | services/client-service/internal/generated/credit/openapi.gen.go:781 | web/src/pages/client/Loans.tsx:56
+client-credit.yaml | GET | /client/loans/{loan_id} | clientGetLoan | services/client-service/internal/generated/credit/openapi.gen.go:784 | web/src/pages/client/Loans.tsx:94
+client-credit.yaml | GET | /client/loans/{loan_id}/schedule | clientListSchedule | services/client-service/internal/generated/credit/openapi.gen.go:787 | no literal
+client-credit.yaml | GET | /client/loans/{loan_id}/tranche-requests | clientListTrancheRequests | services/client-service/internal/generated/credit/openapi.gen.go:790 | web/src/pages/client/Loans.tsx:301
+client-credit.yaml | POST | /client/loans/{loan_id}/tranche-requests | requestLoanTranche | services/client-service/internal/generated/credit/openapi.gen.go:793 | web/src/pages/client/Loans.tsx:301
+client-credit.yaml | GET | /client/loans/{loan_id}/repayments | clientListRepayments | services/client-service/internal/generated/credit/openapi.gen.go:796 | web/src/pages/client/Loans.tsx:302
+client-credit.yaml | POST | /client/loans/{loan_id}/repayments | requestLoanRepayment | services/client-service/internal/generated/credit/openapi.gen.go:799 | web/src/pages/client/Loans.tsx:302
+client-credit.yaml | GET | /client/loans/{loan_id}/transactions | clientListLoanTransactions | services/client-service/internal/generated/credit/openapi.gen.go:802 | no literal
+client.yaml | GET | /internal/client/applications/{application_id}/documents/{document_id}/content | getInternalApplicationDocumentContent | services/client-service/internal/generated/openapi.gen.go:1468 | no literal
+client.yaml | GET | /client/applications/{application_id}/documents/{document_id}/content | getApplicationDocumentContent | services/client-service/internal/generated/openapi.gen.go:1471 | web/src/components/inputs.tsx:275
+client.yaml | GET | /healthz | clientHealth | services/client-service/internal/generated/openapi.gen.go:1474 | no literal
+client.yaml | GET | /readyz | clientReady | services/client-service/internal/generated/openapi.gen.go:1477 | no literal
+client.yaml | GET | /client/company | getCompany | services/client-service/internal/generated/openapi.gen.go:1480 | web/src/pages/client/Application.tsx:519,web/src/pages/client/Catalog.tsx:100,web/src/pages/client/Company.tsx:162
+client.yaml | PUT | /client/company | updateCompany | services/client-service/internal/generated/openapi.gen.go:1483 | web/src/pages/client/Application.tsx:519,web/src/pages/client/Catalog.tsx:100,web/src/pages/client/Company.tsx:162
+client.yaml | GET | /client/products | listClientProducts | services/client-service/internal/generated/openapi.gen.go:1486 | web/src/pages/client/Catalog.tsx:66,web/src/pages/client/products.ts:19
+client.yaml | GET | /client/products/{product_id} | getClientProduct | services/client-service/internal/generated/openapi.gen.go:1489 | web/src/pages/client/Company.tsx:247
+client.yaml | POST | /client/applications | createApplication | services/client-service/internal/generated/openapi.gen.go:1495 | web/src/pages/client/Applications.tsx:40,web/src/pages/client/products.ts:119
+client.yaml | GET | /client/applications | listApplications | services/client-service/internal/generated/openapi.gen.go:1492 | web/src/pages/client/Applications.tsx:40,web/src/pages/client/products.ts:119
+client.yaml | GET | /client/applications/{application_id} | getApplication | services/client-service/internal/generated/openapi.gen.go:1501 | web/src/pages/client/Application.tsx:65,web/src/pages/client/AssistanceRequestStart.tsx:44,web/src/pages/client/products.ts:131
+client.yaml | DELETE | /client/applications/{application_id} | deleteApplication | services/client-service/internal/generated/openapi.gen.go:1498 | web/src/pages/client/Application.tsx:65,web/src/pages/client/AssistanceRequestStart.tsx:44,web/src/pages/client/products.ts:131
+client.yaml | PATCH | /client/applications/{application_id} | updateApplication | services/client-service/internal/generated/openapi.gen.go:1504 | web/src/pages/client/Application.tsx:65,web/src/pages/client/AssistanceRequestStart.tsx:44,web/src/pages/client/products.ts:131
+client.yaml | POST | /client/applications/{application_id}/documents | addApplicationDocument | services/client-service/internal/generated/openapi.gen.go:1507 | web/src/components/inputs.tsx:179
+client.yaml | POST | /client/applications/{application_id}/submit | submitApplication | services/client-service/internal/generated/openapi.gen.go:1510 | web/src/pages/client/Application.tsx:502
+client.yaml | POST | /client/applications/{application_id}/info | provideInfo | services/client-service/internal/generated/openapi.gen.go:1513 | web/src/pages/client/Application.tsx:968
+client.yaml | POST | /client/applications/{application_id}/offer/accept | acceptOffer | services/client-service/internal/generated/openapi.gen.go:1516 | web/src/pages/client/Application.tsx:1123
+client.yaml | POST | /client/applications/{application_id}/offer/decline | declineOffer | services/client-service/internal/generated/openapi.gen.go:1519 | web/src/pages/client/Application.tsx:1124
+client.yaml | POST | /client/applications/{application_id}/sign | signContract | services/client-service/internal/generated/openapi.gen.go:1522 | web/src/pages/client/Application.tsx:1125
+client.yaml | POST | /client/applications/{application_id}/cancel | cancelApplication | services/client-service/internal/generated/openapi.gen.go:1525 | web/src/pages/client/Application.tsx:1242
+client.yaml | GET | /client/applications/{application_id}/timeline | getApplicationTimeline | services/client-service/internal/generated/openapi.gen.go:1528 | web/src/pages/client/Application.tsx:1286
+Operations 102 external 84 service 8 internal 10
+Finish 2026-11-28T09:03:17.290829+00:00 exit 0 elapsed_seconds 0.18

@@ -1,0 +1,59 @@
+import os, subprocess as s, secrets, uuid, time, socket, pathlib, json, sys, hashlib
+name='sc-review-'+uuid.uuid4().hex[:10]
+env=os.environ.copy()
+pw={role:secrets.token_hex(24) for role in ['postgres','auth','client','bank','agent']}
+env.update(POSTGRES_PASSWORD=pw['postgres'],**{r.upper()+'_DB_PASSWORD':p for r,p in pw.items() if r!='postgres'})
+def run(args,inp=None,cap=True):
+ res=s.run(args,env=env,input=inp,stdout=s.PIPE if cap else None,stderr=s.PIPE if cap else None)
+ if res.returncode:
+  if cap: print((res.stderr or b'').decode(errors='replace')[-2200:])
+  raise RuntimeError(args[0]+' '+str(res.returncode))
+ return res.stdout
+ctr=[]
+def start(role,args):
+ label=name+'-'+role
+ cid=run(['docker','run','-d','--rm','--label','org.smartcredit.audit='+name,'--name',label,*args]).decode().strip()
+ ctr.append(cid);return cid
+def port(): 
+ with socket.socket() as sk:
+  sk.bind(('127.0.0.1',0));return sk.getsockname()[1]
+try:
+ pg=start('pg',['-p','127.0.0.1::5432','--tmpfs','/var/lib/postgresql/data:rw','-e','POSTGRES_PASSWORD',*[i for r in ['auth','client','bank','agent'] for i in ['-e',r.upper()+'_DB_PASSWORD']],'-v',str(pathlib.Path('deploy/postgres/init-dbs.sh').resolve())+':/docker-entrypoint-initdb.d/init.sh:ro','postgres:16.15'])
+ kafka_port=port()
+ kafka=start('broker',['-p',f'127.0.0.1:{kafka_port}:{kafka_port}','-e','KAFKA_NODE_ID=1','-e','KAFKA_PROCESS_ROLES=broker,controller','-e',f'KAFKA_LISTENERS=PLAINTEXT://:{kafka_port},CONTROLLER://:9093','-e',f'KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://127.0.0.1:{kafka_port}','-e','KAFKA_CONTROLLER_QUORUM_VOTERS=1@localhost:9093','-e','KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER','-e','KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT','-e','KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS=0','-e','KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1','-e','KAFKA_HEAP_OPTS=-Xms128m -Xmx384m','apache/kafka:3.9.2'])
+ pgport=run(['docker','port',pg,'5432']).decode().strip().rsplit(':',1)[1]
+ for r in ['auth','client','bank','agent']:
+  for key in [r.upper()+'_DATABASE_URL',r.upper()+'_TEST_DATABASE_URL']:env[key]=f'postgres://{r}_user:{pw[r]}@127.0.0.1:{pgport}/{r}_db?sslmode=disable'
+  env[r.upper()+'_TEST_KAFKA_BROKERS']=f'127.0.0.1:{kafka_port}'
+ def psql(db,sql):return run(['docker','exec','-i',pg,'psql','-XAt','-v','ON_ERROR_STOP=1','-U','postgres','-d',db],sql.encode())
+ for tick in range(80):
+  if s.run(['docker','exec',pg,'pg_isready','-h','127.0.0.1'],capture_output=True).returncode==0:break
+  time.sleep(.5)
+ print('Dedicated containers',pg[:12],kafka[:12],'; migrated current revision with goose v3.24.1',flush=True)
+ for r in ['auth','client','bank','agent']:
+  run(['go','run','github.com/pressly/goose/v3/cmd/goose@v3.24.1','-dir','services/'+({'auth':'auth'}.get(r,r+'-service'))+'/migrations','postgres',env[r.upper()+'_DATABASE_URL'],'up'])
+  print('Migrated',r,psql(r+'_db','select max(version_id) from goose_db_version').decode().strip(),flush=True)
+ for topic in ['client.events','bank.events','client.assistance.events','agent.events']:
+  run(['docker','exec',kafka,'/opt/kafka/bin/kafka-topics.sh','--bootstrap-server',f'localhost:{kafka_port}','--create','--if-not-exists','--topic',topic,'--partitions','1','--replication-factor','1'])
+ print('4 isolated topics ready',flush=True)
+ for role in ['CLIENT','ADMIN','ANALYST']:env['AUTH_DEV_'+role+'_PASSWORD']=secrets.token_hex(20)
+ env.pop('AUTH_DEV_AGENT_PASSWORD',None)
+ run(['go','run','./services/auth/cmd/dev-seed'])
+ print('Clean final seed equivalent: auth AGENT rows',psql('auth_db',"select count(*) from users where role='AGENT'").decode().strip(),'active agent profiles',psql('agent_db',"select count(*) from agents where is_active").decode().strip(),flush=True)
+ sys.stdout.flush()
+ test=s.run(['go','test','-race','-p','3','-count=1','-timeout=6m','-json','./...'],env=env)
+ print('Go race + DB/Kafka exit',test.returncode,flush=True)
+ for r in ['auth','client','bank','agent']:
+  db=r+'_db'; target=r+'_restored'
+  dump=run(['docker','exec',pg,'pg_dump','-U','postgres','-Fc',db])
+  psql('postgres','create database '+target+' owner '+r+'_user')
+  run(['docker','exec','-i',pg,'pg_restore','--exit-on-error','-U','postgres','-d',target],dump)
+  def shape(database):
+   tables=psql(database,"select tablename from pg_tables where schemaname='public' order by 1").decode().splitlines()
+   sql=' union all '.join('select '+str(i)+'::int, count(*) from "'+t+'"' for i,t in enumerate(tables))+' order by 1'
+   return tables,psql(database,sql)
+  assert shape(db)==shape(target)
+  print('pg_dump/pg_restore OK',r,len(shape(db)[0]),'public tables; counts agree',flush=True)
+ sys.exit(test.returncode)
+finally:
+ for cid in reversed(ctr):s.run(['docker','stop','-t','3',cid],stdout=s.DEVNULL)

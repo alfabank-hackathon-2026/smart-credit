@@ -1,0 +1,4 @@
+Start 2026-11-28T09:07:00.503160+00:00 cwd /private/tmp/smart-web-review.HKye8y/web command env PLAYWRIGHT_BROWSERS_PATH=/private/tmp/credit-catalog-browser-cache node review-webkit-file.mjs 
+Playwright request.postDataBuffer file bytes 0
+HTTP recipient bytes 23 equal true
+Finish 2026-11-28T09:07:01.461861+00:00 exit 0 elapsed_seconds 0.96

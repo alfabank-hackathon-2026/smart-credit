@@ -1,0 +1,6 @@
+UTC 2026-11-28T09:18:43+00:00
+cwd /private/tmp/smart-credit-audit.F31iN91p
+HEAD 72f6854a125ab7389b3fcddd651ba613fdc3719a
+argv ['go', 'mod', 'verify']
+all modules verified
+END UTC 2026-11-28T09:18:44+00:00 | exit 0 | elapsed 1.28s

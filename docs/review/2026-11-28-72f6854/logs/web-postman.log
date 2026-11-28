@@ -1,0 +1,8 @@
+Start 2026-11-28T09:02:20.440284+00:00 cwd /private/tmp/smart-web-review.HKye8y/web command node review-postman.mjs 
+Smart-Credit-Offer-Accept.postman_collection.json poll 1 next "wait" offer_id_stored false
+Smart-Credit-Offer-Accept.postman_collection.json poll 60 next null offer_id_stored false
+Smart-Credit-Offer-Decline.postman_collection.json poll 1 next "wait" offer_id_stored false
+Smart-Credit-Offer-Decline.postman_collection.json poll 60 next null offer_id_stored false
+Smart-Credit-Sign-Disburse.postman_collection.json poll 1 next "wait" offer_id_stored false
+Smart-Credit-Sign-Disburse.postman_collection.json poll 60 next null offer_id_stored false
+Finish 2026-11-28T09:02:20.476914+00:00 exit 0 elapsed_seconds 0.04

@@ -1,0 +1,407 @@
+UTC 2026-11-28T09:08:14+00:00
+cwd /Users/maksim/Documents/smart-credit/.data/review-runtime-72f6854/diagnostic
+HEAD 72f6854a125ab7389b3fcddd651ba613fdc3719a
+argv ['python3', 'scripts/profile_v2_docker_smoke.py', '--agent-workflow', '--servicing', '--agent-telemetry']
+Preparing isolated project smart-credit-v2-smoke-e1239a7fb9b5
+ Image smart-credit-v2-smoke-e1239a7fb9b5-client-service Building 
+ Image smart-credit-v2-smoke-e1239a7fb9b5-bureau-mocks Building 
+ Image smart-credit-v2-smoke-e1239a7fb9b5-bank-service Building 
+ Image smart-credit-v2-smoke-e1239a7fb9b5-scoring Building 
+ Image smart-credit-v2-smoke-e1239a7fb9b5-assistant Building 
+ Image smart-credit-v2-smoke-e1239a7fb9b5-auth Building 
+ Image smart-credit-v2-smoke-e1239a7fb9b5-agent-service Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 6.08kB done
+#1 DONE 0.0s
+
+#2 [scoring internal] load build definition from scoring.Dockerfile
+#2 transferring dockerfile: 1.01kB done
+#2 DONE 0.1s
+
+#3 [assistant internal] load build definition from assistant.Dockerfile
+#3 transferring dockerfile: 1.24kB done
+#3 DONE 0.1s
+
+#4 [agent-service internal] load build definition from go-service.Dockerfile
+#4 transferring dockerfile: 1.49kB done
+#4 DONE 0.1s
+
+#5 [agent-service runtime-base 1/2] FROM docker.io/library/alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
+#5 resolve docker.io/library/alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f 0.0s done
+#5 DONE 0.0s
+
+#6 [agent-service builder 1/6] FROM docker.io/library/golang:1.27.1-alpine@sha256:8a5910f31396cd4d89662f56c68b3ae31d374308270a1c3bd96672ee5ed43414
+#6 resolve docker.io/library/golang:1.27.1-alpine@sha256:8a5910f31396cd4d89662f56c68b3ae31d374308270a1c3bd96672ee5ed43414 0.0s done
+#6 DONE 0.0s
+
+#7 [assistant internal] load metadata for ghcr.io/astral-sh/uv:0.12.3@sha256:2d890623d310b57771ce840f0da5eed5fc6d657da05ffaa45d82797b53fa3abc
+#7 DONE 0.0s
+
+#8 [assistant internal] load metadata for docker.io/library/python:3.12.12-slim-bookworm@sha256:593bd06efe90efa80dc4eee3948be7c0fde4134606dd40d8dd8dbcade98e669c
+#8 DONE 0.0s
+
+#9 [client-service internal] load metadata for docker.io/library/golang:1.27.1-alpine
+#9 DONE 0.0s
+
+#10 [client-service internal] load metadata for docker.io/library/alpine:3.22
+#10 DONE 0.0s
+
+#11 [client-service internal] load .dockerignore
+#11 transferring context: 269B done
+#11 DONE 0.0s
+
+#12 [scoring internal] load build context
+#12 transferring context: 2.78kB 0.0s done
+#12 DONE 0.0s
+
+#13 [assistant internal] load build context
+#13 transferring context: 267.72kB 0.0s done
+#13 DONE 0.1s
+
+#14 [agent-service internal] load build context
+#14 ...
+
+#15 [assistant uv 1/1] FROM ghcr.io/astral-sh/uv:0.12.3@sha256:2d890623d310b57771ce840f0da5eed5fc6d657da05ffaa45d82797b53fa3abc
+#15 resolve ghcr.io/astral-sh/uv:0.12.3@sha256:2d890623d310b57771ce840f0da5eed5fc6d657da05ffaa45d82797b53fa3abc 0.1s done
+#15 DONE 0.1s
+
+#16 [assistant stage-1  1/12] FROM docker.io/library/python:3.12.12-slim-bookworm@sha256:593bd06efe90efa80dc4eee3948be7c0fde4134606dd40d8dd8dbcade98e669c
+#16 resolve docker.io/library/python:3.12.12-slim-bookworm@sha256:593bd06efe90efa80dc4eee3948be7c0fde4134606dd40d8dd8dbcade98e669c 0.1s done
+#16 DONE 0.1s
+
+#17 [scoring stage-1 5/9] COPY ml/scoring/src ./src
+#17 CACHED
+
+#18 [scoring stage-1 4/9] COPY ml/scoring/pyproject.toml ml/scoring/uv.lock ml/scoring/.python-version ./
+#18 CACHED
+
+#19 [scoring stage-1 6/9] COPY ml/scoring/models ./models
+#19 CACHED
+
+#20 [scoring stage-1 7/9] COPY ml/telemetry /app/ml/telemetry
+#20 CACHED
+
+#21 [scoring stage-1 8/9] RUN uv sync --locked --no-dev --no-editable --no-cache
+#21 CACHED
+
+#22 [scoring stage-1  2/12] COPY --from=uv /uv /usr/local/bin/uv
+#22 CACHED
+
+#23 [scoring stage-1 3/9] WORKDIR /app/ml/scoring
+#23 CACHED
+
+#14 [agent-service internal] load build context
+#14 ...
+
+#24 [scoring stage-1 9/9] COPY proto/gen/python /app/proto/gen/python
+#24 CACHED
+
+#25 [assistant stage-1  6/12] RUN uv sync --locked --no-dev --no-editable --no-cache
+#25 CACHED
+
+#26 [assistant stage-1  3/12] WORKDIR /app/ml/assistant
+#26 CACHED
+
+#27 [assistant stage-1  4/12] COPY ml/assistant/pyproject.toml ml/assistant/uv.lock ml/assistant/.python-version ./
+#27 CACHED
+
+#28 [assistant stage-1  7/12] COPY ml/assistant/server.py ml/assistant/readiness.py ./
+#28 CACHED
+
+#29 [assistant stage-1  8/12] COPY ml/assistant/help ./help
+#29 CACHED
+
+#30 [assistant stage-1  9/12] COPY pkg/assistanthelp/catalog.json pkg/assistanthelp/composition-policy.json /app/pkg/assistanthelp/
+#30 CACHED
+
+#31 [assistant stage-1 11/12] COPY scripts/assistant_smoke.py /app/scripts/assistant_smoke.py
+#31 CACHED
+
+#32 [assistant stage-1 10/12] COPY ml/assistant/scenarios.json ./scenarios.json
+#32 CACHED
+
+#22 [assistant stage-1  2/12] COPY --from=uv /uv /usr/local/bin/uv
+#22 CACHED
+
+#33 [assistant stage-1  5/12] COPY ml/telemetry /app/ml/telemetry
+#33 CACHED
+
+#34 [assistant stage-1 12/12] COPY proto/gen/python /app/proto/gen/python
+#34 CACHED
+
+#14 [agent-service internal] load build context
+#14 transferring context: 15.23MB 0.4s done
+#14 DONE 0.5s
+
+#35 [bank-service builder 4/6] RUN go mod download
+#35 CACHED
+
+#36 [bureau-mocks builder 5/6] COPY . .
+#36 DONE 0.2s
+
+#37 [bureau-mocks builder 6/6] RUN --mount=type=cache,target=/root/.cache/go-build test -n "services/bureau-mocks" &&     CGO_ENABLED=0 GOOS=linux go build       -trimpath       -ldflags="-s -w"       -o /out/service       "./services/bureau-mocks/cmd/service"
+#37 DONE 1.7s
+
+#38 [agent-service builder 3/6] COPY go.mod go.sum ./
+#38 CACHED
+
+#39 [agent-service builder 5/6] COPY . .
+#39 CACHED
+
+#40 [agent-service builder 2/6] WORKDIR /src
+#40 CACHED
+
+#41 [agent-service builder 4/6] RUN go mod download
+#41 CACHED
+
+#42 [bureau-mocks runtime-base 2/2] RUN apk add --no-cache ca-certificates &&     addgroup -S app &&     adduser -S -G app app &&     mkdir -p /var/lib/smart-credit/documents &&     chown -R app:app /var/lib/smart-credit
+#42 CACHED
+
+#43 [bureau-mocks service 1/1] COPY --from=builder /out/service /usr/local/bin/service
+#43 CACHED
+
+#44 [bureau-mocks] exporting to image
+#44 exporting layers done
+#44 exporting manifest sha256:5755c8553f5a490c0fb2805de40831f0080ed001c21bf013c0e44f431e68194b 0.0s done
+#44 exporting config sha256:c40d4a33c80f5fb0134d0a5b842303a4d88fc972da7308b856c121bd004243cf 0.0s done
+#44 ...
+
+#45 [auth builder 6/6] RUN --mount=type=cache,target=/root/.cache/go-build test -n "services/auth" &&     CGO_ENABLED=0 GOOS=linux go build       -trimpath       -ldflags="-s -w"       -o /out/service       "./services/auth/cmd/service"
+#45 DONE 1.8s
+
+#39 [auth builder 5/6] COPY . .
+#39 CACHED
+
+#42 [auth runtime-base 2/2] RUN apk add --no-cache ca-certificates &&     addgroup -S app &&     adduser -S -G app app &&     mkdir -p /var/lib/smart-credit/documents &&     chown -R app:app /var/lib/smart-credit
+#42 CACHED
+
+#38 [auth builder 3/6] COPY go.mod go.sum ./
+#38 CACHED
+
+#41 [auth builder 4/6] RUN go mod download
+#41 CACHED
+
+#46 [auth auth 1/3] RUN mkdir -p /var/lib/smart-credit/auth &&     chown app:app /var/lib/smart-credit/auth
+#46 CACHED
+
+#47 [auth builder 6/6] RUN --mount=type=cache,target=/root/.cache/go-build test -n "services/auth" &&     CGO_ENABLED=0 GOOS=linux go build       -trimpath       -ldflags="-s -w"       -o /out/service       "./services/auth/cmd/service"
+#47 CACHED
+
+#40 [auth builder 2/6] WORKDIR /src
+#40 CACHED
+
+#48 [auth auth 2/3] COPY --from=builder /out/service /usr/local/bin/service
+#48 CANCELED
+
+#44 [bureau-mocks] exporting to image
+#44 exporting attestation manifest sha256:1890697c7eed35c08582475d39d06e5f21af2bb8f25687037373937280469856 0.0s done
+#44 exporting manifest list sha256:4afe7bcfbaea004a4895d36fe004aa213c3d939127cd4bb2614798db32212b82 0.0s done
+#44 naming to docker.io/library/smart-credit-v2-smoke-e1239a7fb9b5-bureau-mocks:latest
+#44 naming to docker.io/library/smart-credit-v2-smoke-e1239a7fb9b5-bureau-mocks:latest done
+#44 unpacking to docker.io/library/smart-credit-v2-smoke-e1239a7fb9b5-bureau-mocks:latest done
+#44 DONE 0.2s
+
+#49 [scoring] exporting to image
+#49 exporting layers 0.1s done
+#49 exporting manifest sha256:8dd4821b5a7b1d0a49ea3a629804f020578fd2aa87233735280af8c799e71d34 0.0s done
+#49 exporting config sha256:a952872c9ea76d53f6db2e45f992fab86a536da297c9d607b2eeaa8e70a35dc0 0.0s done
+#49 exporting attestation manifest sha256:3c9d9da7e023cd367e3aedc3447dd4fd172097c57837e38cf759add0ab2e60ef 0.1s done
+#49 exporting manifest list sha256:5b2b59964879f282b617e0af6ab50e10c4f957d5bc32f0ee8107267a9a8d2465 0.0s done
+#49 naming to docker.io/library/smart-credit-v2-smoke-e1239a7fb9b5-scoring:latest done
+#49 unpacking to docker.io/library/smart-credit-v2-smoke-e1239a7fb9b5-scoring:latest 0.0s done
+#49 DONE 0.6s
+
+#50 [assistant] exporting to image
+#50 exporting layers 0.0s done
+#50 exporting manifest sha256:b1917b60759dfac3c2c7c55c2984aa8bee4f7504465fb5f9d118d23dfc5080bb 0.0s done
+#50 exporting config sha256:1390e8f4e0f52e374760eb2f03b48d2883b18883ca78fc0c1d6cd0b6ac5192fa 0.0s done
+#50 exporting attestation manifest sha256:4cf7411410d50d7ba83e6681154e9c37b88bbfc152cec3d317daa64f4f8de9e1 0.1s done
+#50 exporting manifest list sha256:b743bfc5ca9663405eb77149f8f1aafbf585767ed30545f7a758a7cb8e0e13c3 0.0s done
+#50 naming to docker.io/library/smart-credit-v2-smoke-e1239a7fb9b5-assistant:latest 0.0s done
+#50 unpacking to docker.io/library/smart-credit-v2-smoke-e1239a7fb9b5-assistant:latest 0.0s done
+#50 DONE 0.6s
+
+#51 [auth auth-keygen-builder 1/1] RUN --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=linux go build       -trimpath       -ldflags="-s -w"       -o /out/keygen       ./services/auth/cmd/keygen
+#51 ...
+
+#52 [bureau-mocks] resolving provenance for metadata file
+#52 DONE 0.0s
+
+#53 [scoring] resolving provenance for metadata file
+#53 DONE 0.0s
+
+#54 [assistant] resolving provenance for metadata file
+#54 DONE 0.0s
+
+#55 [bank-service builder 6/6] RUN --mount=type=cache,target=/root/.cache/go-build test -n "services/bank-service" &&     CGO_ENABLED=0 GOOS=linux go build       -trimpath       -ldflags="-s -w"       -o /out/service       "./services/bank-service/cmd/service"
+#55 DONE 2.3s
+
+#56 [client-service builder 6/6] RUN --mount=type=cache,target=/root/.cache/go-build test -n "services/client-service" &&     CGO_ENABLED=0 GOOS=linux go build       -trimpath       -ldflags="-s -w"       -o /out/service       "./services/client-service/cmd/service"
+#56 DONE 2.3s
+
+#57 [bank-service builder 6/6] RUN --mount=type=cache,target=/root/.cache/go-build test -n "services/bank-service" &&     CGO_ENABLED=0 GOOS=linux go build       -trimpath       -ldflags="-s -w"       -o /out/service       "./services/bank-service/cmd/service"
+#57 CACHED
+
+#58 [bank-service service 1/1] COPY --from=builder /out/service /usr/local/bin/service
+#58 CANCELED
+
+#40 [client-service builder 2/6] WORKDIR /src
+#40 CACHED
+
+#41 [client-service builder 4/6] RUN go mod download
+#41 CACHED
+
+#39 [client-service builder 5/6] COPY . .
+#39 CACHED
+
+#59 [client-service builder 6/6] RUN --mount=type=cache,target=/root/.cache/go-build test -n "services/client-service" &&     CGO_ENABLED=0 GOOS=linux go build       -trimpath       -ldflags="-s -w"       -o /out/service       "./services/client-service/cmd/service"
+#59 CACHED
+
+#42 [client-service runtime-base 2/2] RUN apk add --no-cache ca-certificates &&     addgroup -S app &&     adduser -S -G app app &&     mkdir -p /var/lib/smart-credit/documents &&     chown -R app:app /var/lib/smart-credit
+#42 CACHED
+
+#38 [client-service builder 3/6] COPY go.mod go.sum ./
+#38 CACHED
+
+#60 [client-service service 1/1] COPY --from=builder /out/service /usr/local/bin/service
+#60 CANCELED
+
+#61 [client-service service 1/1] COPY --from=builder /out/service /usr/local/bin/service
+#61 CACHED
+
+#62 [bank-service service 1/1] COPY --from=builder /out/service /usr/local/bin/service
+#62 CACHED
+
+#63 [bank-service] exporting to image
+#63 exporting layers done
+#63 exporting manifest sha256:821b476f3b2b47164c7c77250fc525d5d81a645fb1ba167696c3148429747ec1 0.0s done
+#63 exporting config sha256:cf518205ecae4624db5fb8114d8d0ea1c39f0336e8ee5ebea53e9854c9f7054a 0.1s done
+#63 ...
+
+#51 [auth auth-keygen-builder 1/1] RUN --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=linux go build       -trimpath       -ldflags="-s -w"       -o /out/keygen       ./services/auth/cmd/keygen
+#51 DONE 0.6s
+
+#64 [auth auth-keygen-builder 1/1] RUN --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=linux go build       -trimpath       -ldflags="-s -w"       -o /out/keygen       ./services/auth/cmd/keygen
+#64 CACHED
+
+#65 [auth auth 3/3] COPY --from=auth-keygen-builder /out/keygen /usr/local/bin/keygen
+#65 CANCELED
+
+#66 [auth auth 3/3] COPY --from=auth-keygen-builder /out/keygen /usr/local/bin/keygen
+#66 CACHED
+
+#67 [client-service] exporting to image
+#67 exporting layers done
+#67 exporting manifest sha256:dd85788f7d8099adf73cbe8b03ec66a124833bb728d85bccff4fc07ca8712533 0.0s done
+#67 exporting config sha256:2970cef2c20421f95ce7cd77796e307f8beb1f241f359f2cea95fd634fc6bf09 0.0s done
+#67 exporting attestation manifest sha256:15195bac102e208ee2b71f425899d550dda0e33dd7dfcb512bdd8acea5052407 0.0s done
+#67 exporting manifest list sha256:3fb60daca8a96cf8b420e990de7e9a6f12c38b9f3a6750a537fda3aff0eaad54 0.0s done
+#67 naming to docker.io/library/smart-credit-v2-smoke-e1239a7fb9b5-client-service:latest 0.0s done
+#67 unpacking to docker.io/library/smart-credit-v2-smoke-e1239a7fb9b5-client-service:latest done
+#67 DONE 0.2s
+
+#63 [bank-service] exporting to image
+#63 exporting attestation manifest sha256:0d57baf15c2979f847c583f7421c3506e3696acbc7ff0ba9f8987c84e2c59fbc 0.0s done
+#63 exporting manifest list sha256:c26ba53115f69256e09a2f819e9580addeb6270753424624b53fd8e6343d4dd9 0.0s done
+#63 naming to docker.io/library/smart-credit-v2-smoke-e1239a7fb9b5-bank-service:latest done
+#63 unpacking to docker.io/library/smart-credit-v2-smoke-e1239a7fb9b5-bank-service:latest done
+#63 DONE 0.2s
+
+#68 [auth] exporting to image
+#68 exporting layers done
+#68 exporting manifest sha256:50e5cd98057235ad6f73e050814505b5f5a800c8e3fdbe3e8b213bb7614e97d5 0.0s done
+#68 exporting config sha256:9be321cf20679a377adce9f6cd007cd82116db3bc7a369cbea459f394fccd06f 0.0s done
+#68 exporting attestation manifest sha256:9941b54a978a7b18e15cc26a62923cf3c47fa69ca38e913df11f75b9b9e6dec6 0.0s done
+#68 exporting manifest list sha256:90ebb49daf024481df4c3840ced5fbdf1b7c6432e1cfe881877805e3e86685c7 0.0s done
+#68 naming to docker.io/library/smart-credit-v2-smoke-e1239a7fb9b5-auth:latest done
+#68 unpacking to docker.io/library/smart-credit-v2-smoke-e1239a7fb9b5-auth:latest done
+#68 DONE 0.1s
+
+#69 [auth] resolving provenance for metadata file
+#69 DONE 0.0s
+
+#70 [bank-service] resolving provenance for metadata file
+#70 DONE 0.0s
+
+#71 [client-service] resolving provenance for metadata file
+#71 DONE 0.1s
+
+#72 [agent-service builder 6/6] RUN --mount=type=cache,target=/root/.cache/go-build test -n "services/agent-service" &&     CGO_ENABLED=0 GOOS=linux go build       -trimpath       -ldflags="-s -w"       -o /out/service       "./services/agent-service/cmd/service"
+#72 DONE 1.1s
+
+#73 [agent-service] resolving provenance for metadata file
+#73 DONE 0.0s
+
+#42 [agent-service runtime-base 2/2] RUN apk add --no-cache ca-certificates &&     addgroup -S app &&     adduser -S -G app app &&     mkdir -p /var/lib/smart-credit/documents &&     chown -R app:app /var/lib/smart-credit
+#42 CACHED
+
+#74 [agent-service service 1/1] COPY --from=builder /out/service /usr/local/bin/service
+#74 CACHED
+
+#75 [agent-service] exporting to image
+#75 exporting layers done
+#75 exporting manifest sha256:40b75562d9f2f7d1d1fb4962f7766aee98399b51d129435a02b225206155aa44 done
+#75 exporting config sha256:3c171e15577f834cb1c48ead31110d17e903e76f34310453d7fdf28f0fd2044c done
+#75 exporting attestation manifest sha256:a42a067de1a9ccde2a779d5e7f42c7d29a5ca4a567d8c1b8c3faf0534a5256a5 done
+#75 exporting manifest list sha256:149f3fca94731276d336963c19bc9fd118a9af1e0725a1943b156f38b023dee9 done
+#75 naming to docker.io/library/smart-credit-v2-smoke-e1239a7fb9b5-agent-service:latest done
+#75 unpacking to docker.io/library/smart-credit-v2-smoke-e1239a7fb9b5-agent-service:latest done
+#75 DONE 0.0s
+ Image smart-credit-v2-smoke-e1239a7fb9b5-bureau-mocks Built 
+ Image smart-credit-v2-smoke-e1239a7fb9b5-assistant Built 
+ Image smart-credit-v2-smoke-e1239a7fb9b5-agent-service Built 
+ Image smart-credit-v2-smoke-e1239a7fb9b5-auth Built 
+ Image smart-credit-v2-smoke-e1239a7fb9b5-client-service Built 
+ Image smart-credit-v2-smoke-e1239a7fb9b5-bank-service Built 
+ Image smart-credit-v2-smoke-e1239a7fb9b5-scoring Built 
+Starting PostgreSQL and Kafka
+Applying migrations and isolated fixtures
+
+Removing isolated Compose project
+Traceback (most recent call last):
+  File "/Users/maksim/Documents/smart-credit/.data/review-runtime-72f6854/diagnostic/scripts/profile_v2_docker_smoke.py", line 557, in <module>
+    main()
+  File "/Users/maksim/Documents/smart-credit/.data/review-runtime-72f6854/diagnostic/scripts/profile_v2_docker_smoke.py", line 205, in main
+    print(run(["go","test","-race","-count=1","-timeout=3m","./services/agent-service/..."]), flush=True)
+  File "/Users/maksim/Documents/smart-credit/.data/review-runtime-72f6854/diagnostic/scripts/profile_v2_docker_smoke.py", line 102, in run
+    raise RuntimeError(
+RuntimeError: isolated command failed (1): go ./services/agent-service/...
+37 +0x80
+created by github.com/jackc/pgx/v5/pgxpool.NewWithConfig in goroutine 152
+	/Users/maksim/go/pkg/mod/github.com/jackc/pgx/v5@v5.11.0/pgxpool/pool.go:334 +0x95c
+
+goroutine 160 [select, 2 minutes]:
+github.com/jackc/pgx/v5/pgxpool.(*Pool).backgroundHealthCheck(0xc0006347e0)
+	/Users/maksim/go/pkg/mod/github.com/jackc/pgx/v5@v5.11.0/pgxpool/pool.go:510 +0x13c
+github.com/jackc/pgx/v5/pgxpool.NewWithConfig.func5()
+	/Users/maksim/go/pkg/mod/github.com/jackc/pgx/v5@v5.11.0/pgxpool/pool.go:337 +0x80
+created by github.com/jackc/pgx/v5/pgxpool.NewWithConfig in goroutine 152
+	/Users/maksim/go/pkg/mod/github.com/jackc/pgx/v5@v5.11.0/pgxpool/pool.go:334 +0x95c
+
+goroutine 209 [select, 2 minutes]:
+github.com/jackc/pgx/v5/pgxpool.(*Pool).backgroundHealthCheck(0xc000200a80)
+	/Users/maksim/go/pkg/mod/github.com/jackc/pgx/v5@v5.11.0/pgxpool/pool.go:510 +0x13c
+github.com/jackc/pgx/v5/pgxpool.NewWithConfig.func5()
+	/Users/maksim/go/pkg/mod/github.com/jackc/pgx/v5@v5.11.0/pgxpool/pool.go:337 +0x80
+created by github.com/jackc/pgx/v5/pgxpool.NewWithConfig in goroutine 152
+	/Users/maksim/go/pkg/mod/github.com/jackc/pgx/v5@v5.11.0/pgxpool/pool.go:334 +0x95c
+FAIL	github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/assistance	182.528s
+?   	github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/coins	[no test files]
+?   	github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/idempotency	[no test files]
+?   	github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/outbox	[no test files]
+?   	github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/repository/processed	[no test files]
+ok  	github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/usecase/assignment/activate	3.743s
+ok  	github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/usecase/assignment/dispatch	3.723s
+ok  	github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/usecase/assignment/expire	3.720s
+ok  	github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/usecase/assignment/read	3.644s
+ok  	github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/usecase/assignment/respond	3.622s
+ok  	github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/usecase/assistance/receive	3.529s
+ok  	github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/worker/activation	3.519s
+ok  	github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/worker/dispatch	3.217s
+ok  	github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/worker/expiration	3.513s
+ok  	github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/worker/outbox	3.471s
+ok  	github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/migrations	4.433s
+FAIL
+
+
+END UTC 2026-11-28T09:11:37+00:00 | exit 1 | elapsed 203.08s

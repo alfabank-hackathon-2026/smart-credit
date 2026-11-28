@@ -1,0 +1,39 @@
+UTC 2026-11-28T09:00:16+00:00
+cwd /private/tmp/smart-credit-audit.F31iN91p
+HEAD 72f6854a125ab7389b3fcddd651ba613fdc3719a
+argv ['python3', '-m', 'unittest', 'discover', '-s', 'deploy/server', '-p', 'test_*.py', '-v']
+test_agent_identity_is_reused_and_mismatches_rejected (test_deploy.ArchiveTests) ... ok
+test_archive_cannot_escape_release_directory (test_deploy.ArchiveTests) ... ERROR
+test_default_model_rpc_and_delivery_budgets_are_nested (test_deploy.ArchiveTests) ... ok
+test_failed_switch_restores_previous_release_with_forward_migrations_retained (test_deploy.ArchiveTests) ... ok
+test_final_first_release_migrates_and_seeds_before_switching (test_deploy.ArchiveTests) ... ok
+test_non_root_images_can_read_extracted_source (test_deploy.ArchiveTests) ... ERROR
+test_patches_keep_source_readable_and_are_idempotent (test_deploy.ArchiveTests) ... ok
+test_prepare_renders_separate_gateways_and_keeps_https_forwarding (test_deploy.ArchiveTests) ... ok
+test_s3_credentials_are_generated_once_and_not_logged (test_deploy.ArchiveTests) ... ok
+test_s3_credentials_reject_partial_demo_and_missing_external_keys (test_deploy.ArchiveTests) ... ok
+test_wrong_revision_is_rejected_before_extraction (test_deploy.ArchiveTests) ... ok
+
+======================================================================
+ERROR: test_archive_cannot_escape_release_directory (test_deploy.ArchiveTests)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/smart-credit-audit.F31iN91p/deploy/server/test_deploy.py", line 118, in test_archive_cannot_escape_release_directory
+    with self.assertRaises(tarfile.FilterError):
+AttributeError: module 'tarfile' has no attribute 'FilterError'
+
+======================================================================
+ERROR: test_non_root_images_can_read_extracted_source (test_deploy.ArchiveTests)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/smart-credit-audit.F31iN91p/deploy/server/test_deploy.py", line 102, in test_non_root_images_can_read_extracted_source
+    deploy.extract_source(archive, root / "release", "a" * 40)
+  File "/private/tmp/smart-credit-audit.F31iN91p/deploy/server/deploy.py", line 82, in extract_source
+    source.extractall(release, filter="data")
+TypeError: extractall() got an unexpected keyword argument 'filter'
+
+----------------------------------------------------------------------
+Ran 11 tests in 0.333s
+
+FAILED (errors=2)
+END UTC 2026-11-28T09:00:17+00:00 | exit 1 | elapsed 0.54s

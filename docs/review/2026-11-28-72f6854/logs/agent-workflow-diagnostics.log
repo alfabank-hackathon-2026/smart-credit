@@ -1,0 +1,21 @@
+UTC 2026-11-28T09:01:04+00:00
+cwd /private/tmp/smart-credit-audit.F31iN91p
+HEAD 72f6854a125ab7389b3fcddd651ba613fdc3719a
+argv ['go', 'test', '-count=1', '-overlay', '/private/tmp/sc-assistance-check-v_mt6k9k/overlay.json', '-run', '^TestAudit', '-v', './services/client-service/internal/repository/workflow', './services/client-service/internal/usecase/workflow']
+=== RUN   TestAuditCatalogChangeAfterNoMatch
+    audit_behavior_test.go:29: current catalog has eligible product: existing NO_MATCH=AWAITING_CLIENT, expected STALE
+--- FAIL: TestAuditCatalogChangeAfterNoMatch (0.00s)
+FAIL
+FAIL	github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/workflow	3.874s
+=== RUN   TestAuditNeedEditMatchesCreateValidation
+=== RUN   TestAuditNeedEditMatchesCreateValidation/term
+    audit_behavior_test.go:22: edit forwarded invalid need to persistence=true, err=<nil>
+=== RUN   TestAuditNeedEditMatchesCreateValidation/minimum
+    audit_behavior_test.go:22: edit forwarded invalid need to persistence=true, err=<nil>
+--- FAIL: TestAuditNeedEditMatchesCreateValidation (0.00s)
+    --- FAIL: TestAuditNeedEditMatchesCreateValidation/term (0.00s)
+    --- FAIL: TestAuditNeedEditMatchesCreateValidation/minimum (0.00s)
+FAIL
+FAIL	github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/workflow	3.500s
+FAIL
+END UTC 2026-11-28T09:01:09+00:00 | exit 1 | elapsed 5.53s

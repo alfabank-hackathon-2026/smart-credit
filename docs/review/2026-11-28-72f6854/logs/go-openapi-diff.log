@@ -1,0 +1,4 @@
+2026-11-28T09:13:29.566530+00:00
+Compared all Go files recursively across pkg/api and services/*/internal/generated against git archive HEAD after make gen-openapi
+13 original / 13 regenerated tree / 0 different
+[]
