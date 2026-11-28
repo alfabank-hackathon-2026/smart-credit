@@ -46,7 +46,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:16.15
+        image: ${{ github.event_name != 'pull_request' && 'postgres:16.15' || '' }}
         env:
           POSTGRES_USER: agent_test
           POSTGRES_PASSWORD: agent_test
@@ -69,8 +69,13 @@ jobs:
           go-version-file: go.mod
           cache: true
       - name: Build agent service
+        if: github.event_name != 'pull_request'
         run: go build -o "${{ runner.temp }}/agent-service" ./services/agent-service/cmd/service
+      - name: Quick unit tests
+        if: github.event_name == 'pull_request'
+        run: make check-agent
       - name: Unit and PostgreSQL tests with race detector and migration round trip
+        if: github.event_name != 'pull_request'
         run: make agent-test
       - name: Go lint
         uses: golangci/golangci-lint-action@v7
