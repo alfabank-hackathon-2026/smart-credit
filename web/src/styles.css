@@ -1334,7 +1334,8 @@ legend {
   margin-top: 12px;
 }
 
-.draft-company {
+.draft-company,
+.company-snapshot-cards {
   container-type: inline-size;
 }
 
@@ -1698,7 +1699,8 @@ legend {
   font-weight: 600;
 }
 
-.summary[open] .dl {
+.summary[open] .dl,
+.summary[open] > .company-snapshot-cards {
   margin-top: 16px;
 }
 
@@ -1726,7 +1728,8 @@ legend {
   margin-bottom: 12px;
 }
 
-.summary .dl + .dl {
+.summary .dl + .dl,
+.summary > .dl + .company-snapshot-cards {
   border-top: 1px solid var(--line);
   padding-top: 16px;
 }

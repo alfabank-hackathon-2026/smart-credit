@@ -856,7 +856,7 @@ function CompanySnapshot({ company, layout }: { company: CompanyProfile; layout?
 
   if (layout === "cards") {
     return (
-      <>
+      <div className="company-snapshot-cards">
         <dl className="draft-company-grid">
           <CompanySnapshotCard field={fields.name} detail={fields.legalForm} icon="company" />
           <CompanySnapshotCard field={fields.inn} detail={fields.okved} icon="document" />
@@ -871,7 +871,7 @@ function CompanySnapshot({ company, layout }: { company: CompanyProfile; layout?
           <CompanySnapshotCard field={fields.profit} icon="database" />
           <CompanySnapshotCard field={fields.obligations} icon="bank" />
         </dl>
-      </>
+      </div>
     );
   }
 
@@ -1343,7 +1343,7 @@ function Summary({ app }: { app: ClientApplication }) {
           ["Создана", dateTime(app.created_at)],
         ]}
       />
-      <CompanySnapshot company={app.company} />
+      <CompanySnapshot company={app.company} layout={app.status === "UNDER_REVIEW" ? "cards" : undefined} />
     </details>
   );
 }
