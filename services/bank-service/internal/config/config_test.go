@@ -1,6 +1,7 @@
 package config
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -167,5 +168,26 @@ func setValidEnvironment(t *testing.T) {
 	}
 	for name, value := range values {
 		t.Setenv(name, value)
+	}
+}
+
+func TestCounterofferReviewIsOptIn(t *testing.T) {
+	setValidEnvironment(t)
+	t.Setenv("COUNTEROFFER_REVIEW_ENABLED", "false")
+	if err := os.Unsetenv("COUNTEROFFER_REVIEW_ENABLED"); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load()
+	if err != nil || cfg.CounterofferReviewEnabled {
+		t.Fatalf("default flag=%v err=%v", cfg.CounterofferReviewEnabled, err)
+	}
+	t.Setenv("COUNTEROFFER_REVIEW_ENABLED", "true")
+	cfg, err = Load()
+	if err != nil || !cfg.CounterofferReviewEnabled {
+		t.Fatalf("enabled flag=%v err=%v", cfg.CounterofferReviewEnabled, err)
+	}
+	t.Setenv("COUNTEROFFER_REVIEW_ENABLED", "invalid")
+	if _, err = Load(); err == nil {
+		t.Fatal("invalid rollout flag accepted")
 	}
 }

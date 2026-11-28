@@ -6,7 +6,8 @@ import (
 )
 
 type Repository struct {
-	db Queryer
+	db                  Queryer
+	counterofferEnabled bool
 }
 
 func New(db Queryer) *Repository {

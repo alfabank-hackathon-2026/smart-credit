@@ -19,6 +19,7 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/creditcalc"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/counteroffer"
 	domain "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/domain/loan"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/events/loanstate"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/events/publicstate"
@@ -128,6 +129,7 @@ func (r *Repository) Decide(ctx context.Context, in decide.Input) (model.Case, e
 	var request *commonpb.InfoRequest
 	var publicReason any
 	var nextStatus model.CaseStatus
+	var negotiating bool
 
 	switch in.Outcome {
 	case "APPROVE", outcomeCounter:
@@ -139,6 +141,20 @@ func (r *Repository) Decide(ctx context.Context, in decide.Input) (model.Case, e
 			clientText = offer.Explanation
 		}
 		publicReason = nullableReason(clientText)
+		if r.counterofferEnabled && in.Outcome == outcomeCounter {
+			var attributed bool
+			if err = q.QueryRow(ctx, `SELECT COALESCE(partner_attribution->>'channel'='AGENT',false) FROM cases WHERE id=$1`, in.CaseID).Scan(&attributed); err != nil {
+				return model.Case{}, err
+			}
+			if attributed {
+				if _, err = counteroffer.AddRevision(ctx, q, in.CaseID, offer, in.PublicReason, nil); err != nil {
+					return model.Case{}, err
+				}
+				negotiating = true
+				nextStatus = model.CaseStatusAgentNegotiation
+				publicReason = nil
+			}
+		}
 	case "REQUEST_INFO":
 		request, err = insertDecisionInfoRequest(ctx, q, in, decisionID, now, dossier, company, documents, purpose)
 		if err != nil {
@@ -172,6 +188,9 @@ func (r *Repository) Decide(ctx context.Context, in decide.Input) (model.Case, e
 		reason = publicReason.(string)
 	}
 	payload, err := publicstate.Decision(eventID, in.CaseID, version+1, now, in.Outcome, reason, offer, request)
+	if negotiating {
+		payload, err = publicstate.TermsNegotiation(eventID, in.CaseID, version+1, now)
+	}
 	if err != nil {
 		return model.Case{}, fmt.Errorf("encode decision event: %w", err)
 	}

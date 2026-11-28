@@ -30,6 +30,20 @@ func toCreditTerms(t *domain.Terms) *common.CreditTerms {
 		}
 		out.SecurityRequirements = append(out.SecurityRequirements, v)
 	}
+	if t.ScheduleDate != "" {
+		if d, err := time.Parse(domain.DateLayout, t.ScheduleDate); err == nil {
+			out.ScheduleDate = &openapitypes.Date{Time: d}
+		}
+	}
+	out.PaymentLimitKopecks = t.PaymentLimit
+	if t.PaymentSchedule != nil {
+		payments := make([]common.CreditPayment, 0, len(t.PaymentSchedule))
+		for _, p := range t.PaymentSchedule {
+			due, _ := time.Parse(domain.DateLayout, p.DueDate)
+			payments = append(payments, common.CreditPayment{Number: p.Number, Period: p.Period, DueDate: openapitypes.Date{Time: due}, PaymentKopecks: p.PaymentKopecks, PrincipalKopecks: p.PrincipalKopecks, InterestKopecks: p.InterestKopecks, BalanceKopecks: p.BalanceKopecks})
+		}
+		out.PaymentSchedule = &payments
+	}
 	return out
 }
 
