@@ -5,11 +5,12 @@ import (
 	"os"
 	"testing"
 
-	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/proto"
+
+	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 )
 
 // Session-local fixtures exercise the real locking, replay and outbox SQL without

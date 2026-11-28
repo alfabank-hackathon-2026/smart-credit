@@ -29,9 +29,11 @@ var (
 	ErrForbidden   = errors.New("counteroffer assigned to another analyst")
 )
 
-const BankTopic = "partner.counteroffer.bank"
-const RouteTopic = "partner.counteroffer.client"
-const DecisionTopic = "partner.counteroffer.decisions"
+const (
+	BankTopic     = "partner.counteroffer.bank"
+	RouteTopic    = "partner.counteroffer.client"
+	DecisionTopic = "partner.counteroffer.decisions"
+)
 
 type Repository struct {
 	db transaction.Queryer
@@ -56,6 +58,7 @@ func Load(ctx context.Context, q transaction.Queryer, app uuid.UUID) (*pb.Counte
 	}
 	return v, nil
 }
+
 func Save(ctx context.Context, q transaction.Queryer, app uuid.UUID, v *pb.CounterofferReview) error {
 	raw, err := proto.Marshal(v)
 	if err != nil {
@@ -64,6 +67,7 @@ func Save(ctx context.Context, q transaction.Queryer, app uuid.UUID, v *pb.Count
 	_, err = q.Exec(ctx, `UPDATE bank_counteroffer_reviews SET version=$2,snapshot=$3 WHERE application_id=$1`, app, v.Version, raw)
 	return err
 }
+
 func Publish(ctx context.Context, q transaction.Queryer, app uuid.UUID, v *pb.CounterofferReview) error {
 	return partnerstream.Enqueue(ctx, q, BankTopic, &pb.PartnerEvent{AggregateId: app.String(), Payload: &pb.PartnerEvent_CounterofferStatePublished{CounterofferStatePublished: &pb.CounterofferStatePublished{Review: v}}})
 }
@@ -73,6 +77,7 @@ func Publish(ctx context.Context, q transaction.Queryer, app uuid.UUID, v *pb.Co
 func AddRevision(ctx context.Context, q transaction.Queryer, app uuid.UUID, offer *commonpb.Offer, explanation string, source *string) (*pb.CounterofferReview, error) {
 	return addRevision(ctx, q, app, offer, explanation, source, true)
 }
+
 func addRevision(ctx context.Context, q transaction.Queryer, app uuid.UUID, offer *commonpb.Offer, explanation string, source *string, publish bool) (*pb.CounterofferReview, error) {
 	var aRaw, request []byte
 	original := new(pb.CounterofferOriginalTerms)
@@ -162,6 +167,7 @@ func addRevision(ctx context.Context, q transaction.Queryer, app uuid.UUID, offe
 	}
 	return v, nil
 }
+
 func newAmount(v *pb.CounterofferOriginalTerms) *int64 {
 	v.Amount = &commonpb.Money{Currency: "RUB"}
 	return &v.Amount.AmountKopecks
@@ -207,6 +213,7 @@ func Get(ctx context.Context, q transaction.Queryer, app uuid.UUID) (partner.Ban
 	}
 	return partner.BankCounterofferReview{CaseVersion: cv, Review: review, NextAction: next}, nil
 }
+
 func HTTPReview(v *pb.CounterofferReview) (partner.CounterofferReview, error) {
 	raw, err := protojson.MarshalOptions{UseProtoNames: true, EmitDefaultValues: true}.Marshal(v)
 	if err != nil {
@@ -225,6 +232,7 @@ func HTTPReview(v *pb.CounterofferReview) (partner.CounterofferReview, error) {
 	err = json.Unmarshal(raw, &out)
 	return out, err
 }
+
 func normalize(v any) {
 	switch x := v.(type) {
 	case map[string]any:

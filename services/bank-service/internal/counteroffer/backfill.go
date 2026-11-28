@@ -6,15 +6,16 @@ import (
 	"errors"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	pb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/partner"
 	domain "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/domain/loan"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/events/loanstate"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/events/publicstate"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // MigrationReadiness must be supplied by the controlled stage-4 migration after
@@ -93,7 +94,6 @@ func BackfillOne(ctx context.Context, q transaction.Queryer, app uuid.UUID, expe
 		if err = Save(ctx, q, app, view); err != nil {
 			return false, err
 		}
-
 	}
 	if err = Publish(ctx, q, app, view); err != nil {
 		return false, err
@@ -111,6 +111,7 @@ func BackfillOne(ctx context.Context, q transaction.Queryer, app uuid.UUID, expe
 	}
 	return true, audit(ctx, q, app, version+1, "COUNTEROFFER_MIGRATED", "", time.Now().UTC())
 }
+
 func offerAmount(o *commonpb.Offer) *int64 {
 	o.Amount = &commonpb.Money{Currency: "RUB"}
 	return &o.Amount.AmountKopecks

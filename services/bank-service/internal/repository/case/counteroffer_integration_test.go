@@ -154,26 +154,7 @@ func TestAgentCounterofferRequestReplaceApproveAndReplay(t *testing.T) {
 		t.Fatal("transport replay modified review")
 	}
 	assertFinalReviewOffer(t, tx, approved)
-	var raw []byte
-	if err = tx.QueryRow(ctx, `SELECT payload FROM outbox WHERE aggregate_id=$1 ORDER BY aggregate_version DESC LIMIT 1`, in.CaseID.String()).Scan(&raw); err != nil {
-		t.Fatal(err)
-	}
-	var public eventspb.Event
-	if err = proto.Unmarshal(raw, &public); err != nil {
-		t.Fatal(err)
-	}
-	final := public.GetApplicationPublicStatePublished().GetActiveOffer()
-	if final.GetOfferId() != approved.Review.Current.FinalOfferId.String() || final.GetSourceCounteroffer().GetNegotiationId() != approved.Review.Current.NegotiationId.String() || final.GetSourceCounteroffer().GetProposalVersion() != approved.Review.Current.ProposalVersion {
-		t.Fatalf("final public offer provenance = %v", final)
-	}
-	var bankSnapshots int
-	if err = tx.QueryRow(ctx, `SELECT count(*) FROM partner_stream_outbox WHERE aggregate_id=$1 AND topic='partner.counteroffer.bank'`, in.CaseID).Scan(&bankSnapshots); err != nil || bankSnapshots != 4 {
-		t.Fatalf("snapshot outbox count=%d err=%v", bankSnapshots, err)
-	}
-	var loans int
-	if err = tx.QueryRow(ctx, "SELECT count(*) FROM loans WHERE application_id=$1", in.CaseID).Scan(&loans); err != nil || loans != 0 {
-		t.Fatalf("agent approval opened a loan: count=%d err=%v", loans, err)
-	}
+	assertReviewApprovalPublication(t, tx, approved)
 }
 
 func assertFinalReviewOffer(t *testing.T, tx pgx.Tx, approved partner.BankCounterofferReview) {
@@ -717,5 +698,31 @@ func TestAgentCounterofferExpiresWhileAuthorizedCommandWaitsForCaseLock(t *testi
 	}
 	if view.Review.Current.Status != "EXPIRED" || view.Review.Current.FinalOfferId != nil || len(view.Review.Decisions) != 1 || view.Review.Decisions[0].Result != "EXPIRED" {
 		t.Fatalf("command used pre-lock bank time: %+v", view)
+	}
+}
+
+func assertReviewApprovalPublication(t *testing.T, tx pgx.Tx, approved partner.BankCounterofferReview) {
+	t.Helper()
+	ctx := t.Context()
+	var raw []byte
+	var err error
+	if err = tx.QueryRow(ctx, `SELECT payload FROM outbox WHERE aggregate_id=$1 ORDER BY aggregate_version DESC LIMIT 1`, approved.Review.Current.ApplicationId.String()).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var public eventspb.Event
+	if err = proto.Unmarshal(raw, &public); err != nil {
+		t.Fatal(err)
+	}
+	final := public.GetApplicationPublicStatePublished().GetActiveOffer()
+	if final.GetOfferId() != approved.Review.Current.FinalOfferId.String() || final.GetSourceCounteroffer().GetNegotiationId() != approved.Review.Current.NegotiationId.String() || final.GetSourceCounteroffer().GetProposalVersion() != approved.Review.Current.ProposalVersion {
+		t.Fatalf("final public offer provenance = %v", final)
+	}
+	var bankSnapshots int
+	if err = tx.QueryRow(ctx, `SELECT count(*) FROM partner_stream_outbox WHERE aggregate_id=$1 AND topic='partner.counteroffer.bank'`, approved.Review.Current.ApplicationId).Scan(&bankSnapshots); err != nil || bankSnapshots != 4 {
+		t.Fatalf("snapshot outbox count=%d err=%v", bankSnapshots, err)
+	}
+	var loans int
+	if err = tx.QueryRow(ctx, "SELECT count(*) FROM loans WHERE application_id=$1", approved.Review.Current.ApplicationId).Scan(&loans); err != nil || loans != 0 {
+		t.Fatalf("agent approval opened a loan: count=%d err=%v", loans, err)
 	}
 }

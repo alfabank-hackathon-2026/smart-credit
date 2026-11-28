@@ -141,19 +141,13 @@ func (r *Repository) Decide(ctx context.Context, in decide.Input) (model.Case, e
 			clientText = offer.Explanation
 		}
 		publicReason = nullableReason(clientText)
-		if r.counterofferEnabled && in.Outcome == outcomeCounter {
-			var attributed bool
-			if err = q.QueryRow(ctx, `SELECT COALESCE(partner_attribution->>'channel'='AGENT',false) FROM cases WHERE id=$1`, in.CaseID).Scan(&attributed); err != nil {
-				return model.Case{}, err
-			}
-			if attributed {
-				if _, err = counteroffer.AddRevision(ctx, q, in.CaseID, offer, in.PublicReason, nil); err != nil {
-					return model.Case{}, err
-				}
-				negotiating = true
-				nextStatus = model.CaseStatusAgentNegotiation
-				publicReason = nil
-			}
+		negotiating, err = r.startCounterofferReview(ctx, q, in, offer)
+		if err != nil {
+			return model.Case{}, err
+		}
+		if negotiating {
+			nextStatus = model.CaseStatusAgentNegotiation
+			publicReason = nil
 		}
 	case "REQUEST_INFO":
 		request, err = insertDecisionInfoRequest(ctx, q, in, decisionID, now, dossier, company, documents, purpose)
@@ -208,22 +202,7 @@ func (r *Repository) Decide(ctx context.Context, in decide.Input) (model.Case, e
 	if err != nil {
 		return model.Case{}, fmt.Errorf("write decision outbox: %w", err)
 	}
-	result, found, err := r.GetCase(ctx, in.CaseID)
-	if err != nil {
-		return model.Case{}, err
-	}
-	if !found {
-		return model.Case{}, decide.ErrNotFound
-	}
-	body, err := json.Marshal(result)
-	if err != nil {
-		return model.Case{}, fmt.Errorf("encode decision response: %w", err)
-	}
-	_, err = q.Exec(ctx, saveDecisionKey, in.AnalystID, decisionRoute, in.IdempotencyKey, body, fmt.Sprintf("\"%d\"", result.Version), in.CaseID)
-	if err != nil {
-		return model.Case{}, fmt.Errorf("save decision response: %w", err)
-	}
-	return result, nil
+	return r.saveDecisionResponse(ctx, q, in)
 }
 
 func reserveDecision(ctx context.Context, q transaction.Queryer, in decide.Input) (*model.Case, error) {
@@ -458,4 +437,38 @@ func calculatedTerms(ctx context.Context, q transaction.Queryer, in decide.Input
 	terms.PaymentLimit = submission.Preferences.MaxPayment
 
 	return terms, assessmentDate, nil
+}
+
+func (r *Repository) startCounterofferReview(ctx context.Context, q transaction.Queryer, in decide.Input, offer *commonpb.Offer) (bool, error) {
+	if !r.counterofferEnabled || in.Outcome != outcomeCounter {
+		return false, nil
+	}
+	var attributed bool
+	if err := q.QueryRow(ctx, `SELECT COALESCE(partner_attribution->>'channel'='AGENT',false) FROM cases WHERE id=$1`, in.CaseID).Scan(&attributed); err != nil {
+		return false, err
+	}
+	if !attributed {
+		return false, nil
+	}
+	_, err := counteroffer.AddRevision(ctx, q, in.CaseID, offer, in.PublicReason, nil)
+	return err == nil, err
+}
+
+func (r *Repository) saveDecisionResponse(ctx context.Context, q transaction.Queryer, in decide.Input) (model.Case, error) {
+	result, found, err := r.GetCase(ctx, in.CaseID)
+	if err != nil {
+		return model.Case{}, err
+	}
+	if !found {
+		return model.Case{}, decide.ErrNotFound
+	}
+	body, err := json.Marshal(result)
+	if err != nil {
+		return model.Case{}, fmt.Errorf("encode decision response: %w", err)
+	}
+	_, err = q.Exec(ctx, saveDecisionKey, in.AnalystID, decisionRoute, in.IdempotencyKey, body, fmt.Sprintf("\"%d\"", result.Version), in.CaseID)
+	if err != nil {
+		return model.Case{}, fmt.Errorf("save decision response: %w", err)
+	}
+	return result, nil
 }

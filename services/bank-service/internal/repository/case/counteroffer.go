@@ -9,14 +9,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/partner"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/counteroffer"
 	domain "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/domain/loan"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/events/publicstate"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/decide"
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 )
 
 func (r *Repository) EnableCounterofferReview(enabled bool) { r.counterofferEnabled = enabled }
@@ -42,31 +43,12 @@ func (r *Repository) ReplaceCounteroffer(ctx context.Context, app, actor, key uu
 	if assignee == nil || *assignee != actor {
 		return empty, counteroffer.ErrForbidden
 	}
-	raw, err := json.Marshal(struct {
-		App     uuid.UUID
-		Version int64
-		Body    partner.CounterofferReplacement
-	}{app, expected, body})
+	replay, err := reserveCounterofferReplacement(ctx, q, app, actor, key, expected, body)
 	if err != nil {
 		return empty, err
 	}
-	hash := sha256.Sum256(raw)
-	const route = "POST /backoffice/applications/{application_id}/counteroffer-review/revisions"
-	var reserved int
-	err = q.QueryRow(ctx, reserveDecisionKey, actor, route, key, hash[:]).Scan(&reserved)
-	if errors.Is(err, pgx.ErrNoRows) {
-		var old, stored []byte
-		if err = q.QueryRow(ctx, readDecisionKey, actor, route, key).Scan(&old, &stored); err != nil {
-			return empty, err
-		}
-		if !bytes.Equal(old, hash[:]) {
-			return empty, counteroffer.ErrIdempotency
-		}
-		err = json.Unmarshal(stored, &empty)
-		return empty, err
-	}
-	if err != nil {
-		return empty, err
+	if replay != nil {
+		return *replay, nil
 	}
 	review, err := counteroffer.Load(ctx, q, app)
 	if err != nil {
@@ -87,24 +69,9 @@ func (r *Repository) ReplaceCounteroffer(ctx context.Context, app, actor, key uu
 	if protected {
 		return empty, counteroffer.ErrState
 	}
-	comment := ""
-	if body.InternalComment != nil {
-		comment = *body.InternalComment
-	}
-	in := decide.Input{CaseID: app, AnalystID: actor, Outcome: "COUNTER", Comment: comment, PublicReason: body.BankExplanation, ClientText: body.BankExplanation, Offer: &decide.Offer{ProductID: body.Offer.ProductId, AmountKopecks: body.Offer.Amount.AmountKopecks, TermMonths: body.Offer.TermMonths, RateBPS: body.Offer.RateBps}}
-	if app == uuid.Nil || actor == uuid.Nil || key == uuid.Nil || expected < 1 || body.Offer.Amount.Currency != "RUB" || strings.TrimSpace(body.BankExplanation) == "" {
-		return empty, counteroffer.ErrInvalid
-	}
-	if body.Offer.CreditTerms != nil {
-		raw, err = json.Marshal(body.Offer.CreditTerms)
-		if err != nil {
-			return empty, err
-		}
-		terms := new(domain.Terms)
-		if err = json.Unmarshal(raw, terms); err != nil {
-			return empty, err
-		}
-		in.Offer.CreditTerms = terms
+	in, err := replacementInput(app, actor, key, expected, body)
+	if err != nil {
+		return empty, err
 	}
 	now := time.Now().UTC()
 	offer, _, err := r.insertDecisionOffer(ctx, q, in, uuid.New(), now, body.BankExplanation)
@@ -136,7 +103,66 @@ func (r *Repository) ReplaceCounteroffer(ctx context.Context, app, actor, key uu
 	if err != nil {
 		return empty, err
 	}
-	_, err = q.Exec(ctx, saveDecisionKey, actor, route, key, stored, `"`+jsonNumber(result.Review.Version)+`"`, app)
+	_, err = q.Exec(ctx, saveDecisionKey, actor, counterofferReplacementRoute, key, stored, `"`+jsonNumber(result.Review.Version)+`"`, app)
 	return result, err
 }
 func jsonNumber(n int64) string { b, _ := json.Marshal(n); return string(b) }
+
+func replacementInput(app, actor, key uuid.UUID, expected int64, body partner.CounterofferReplacement) (decide.Input, error) {
+	if app == uuid.Nil || actor == uuid.Nil || key == uuid.Nil || expected < 1 || body.Offer.Amount.Currency != "RUB" || strings.TrimSpace(body.BankExplanation) == "" {
+		return decide.Input{}, counteroffer.ErrInvalid
+	}
+
+	comment := ""
+	if body.InternalComment != nil {
+		comment = *body.InternalComment
+	}
+	in := decide.Input{CaseID: app, AnalystID: actor, Outcome: "COUNTER", Comment: comment, PublicReason: body.BankExplanation, ClientText: body.BankExplanation, Offer: &decide.Offer{ProductID: body.Offer.ProductId, AmountKopecks: body.Offer.Amount.AmountKopecks, TermMonths: body.Offer.TermMonths, RateBPS: body.Offer.RateBps}}
+	if body.Offer.CreditTerms != nil {
+		raw, err := json.Marshal(body.Offer.CreditTerms)
+		if err != nil {
+			return decide.Input{}, err
+		}
+		terms := new(domain.Terms)
+		if err = json.Unmarshal(raw, terms); err != nil {
+			return decide.Input{}, err
+		}
+		in.Offer.CreditTerms = terms
+	}
+	return in, nil
+}
+
+const counterofferReplacementRoute = "POST /backoffice/applications/{application_id}/counteroffer-review/revisions"
+
+func reserveCounterofferReplacement(ctx context.Context, q transaction.Queryer, app, actor, key uuid.UUID, expected int64, body partner.CounterofferReplacement) (*partner.BankCounterofferReview, error) {
+	raw, err := json.Marshal(struct {
+		App     uuid.UUID
+		Version int64
+		Body    partner.CounterofferReplacement
+	}{app, expected, body})
+	if err != nil {
+		return nil, err
+	}
+	hash := sha256.Sum256(raw)
+	const route = counterofferReplacementRoute
+	var reserved int
+	err = q.QueryRow(ctx, reserveDecisionKey, actor, route, key, hash[:]).Scan(&reserved)
+	if errors.Is(err, pgx.ErrNoRows) {
+		var old, stored []byte
+		if err = q.QueryRow(ctx, readDecisionKey, actor, route, key).Scan(&old, &stored); err != nil {
+			return nil, err
+		}
+		if !bytes.Equal(old, hash[:]) {
+			return nil, counteroffer.ErrIdempotency
+		}
+		var replay partner.BankCounterofferReview
+		if err = json.Unmarshal(stored, &replay); err != nil {
+			return nil, err
+		}
+		return &replay, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return nil, nil
+}

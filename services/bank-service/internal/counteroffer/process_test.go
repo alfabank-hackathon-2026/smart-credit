@@ -1,12 +1,14 @@
 package counteroffer
 
 import (
-	pb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/partner"
+	"strings"
+	"testing"
+
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
-	"strings"
-	"testing"
+
+	pb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/partner"
 )
 
 func TestAuthorizedCommentMatchesPublicContract(t *testing.T) {

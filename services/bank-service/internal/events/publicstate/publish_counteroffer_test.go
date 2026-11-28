@@ -5,12 +5,13 @@ import (
 	"testing"
 	"time"
 
-	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
-	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"google.golang.org/protobuf/proto"
+
+	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
+	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
 )
 
 type neutralPublishQuery struct {
@@ -27,10 +28,12 @@ func (q *neutralPublishQuery) Exec(_ context.Context, sql string, args ...any) (
 	q.payload = append([]byte(nil), args[3].([]byte)...)
 	return pgconn.NewCommandTag("INSERT 0 1"), nil
 }
+
 func (q *neutralPublishQuery) Query(context.Context, string, ...any) (pgx.Rows, error) {
 	q.t.Fatal("waiting snapshot must not read security enrichment")
 	return nil, nil
 }
+
 func (q *neutralPublishQuery) QueryRow(context.Context, string, ...any) pgx.Row {
 	q.t.Fatal("waiting snapshot must not read assessment or loan enrichment")
 	return nil

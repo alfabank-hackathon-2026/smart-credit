@@ -6,12 +6,15 @@ import (
 	"testing"
 	"time"
 
-	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
-	pb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/partner"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/partner"
+	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
+	pb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/partner"
 )
 
 func TestHTTPReviewPreservesImmutableFinancialTermsAndSafeText(t *testing.T) {
@@ -48,26 +51,12 @@ func TestHTTPReviewPreservesImmutableFinancialTermsAndSafeText(t *testing.T) {
 	if out.Version != v.Version || out.Current.ProposalVersion != 17 || out.Current.ProposedTerms.Amount.AmountKopecks != 123456789 || out.Current.OriginalTerms.Amount.AmountKopecks != limit {
 		t.Fatalf("financial/version precision lost: %+v", out)
 	}
-	if out.Current.Status != "PENDING_AGENT" || out.Decisions[0].Action != "REQUEST_CHANGES" || out.Decisions[0].Result != "APPLIED" || out.Route.Recipient != "PENDING" || out.Route.BlockReason != nil {
-		t.Fatalf("enum normalization failed: %+v", out)
-	}
-	if out.Current.OriginalTerms.FinancingMode == nil || *out.Current.OriginalTerms.FinancingMode != "SINGLE" || out.Current.OriginalTerms.SecurityKinds == nil || (*out.Current.OriginalTerms.SecurityKinds)[0] != "GUARANTEE" || (*out.Current.OriginalTerms.SecurityKinds)[1] != "COLLATERAL" {
-		t.Fatalf("original enums = %+v", out.Current.OriginalTerms)
-	}
+	assertHTTPReviewEnums(t, out)
 	terms := out.Current.ProposedTerms.CreditTerms
-	if terms.FinancingMode != "SINGLE" || terms.RepaymentMethod != "DIFFERENTIATED" || terms.InterestDayCount != "ACT_365_FIXED" || terms.SecurityRequirements[0].Kind != "COLLATERAL" {
-		t.Fatalf("terms enums = %+v", terms)
-	}
 	if out.Current.BankExplanation != explanation || *out.Decisions[0].Comment != comment || terms.SecurityRequirements[0].Description != description || out.Current.OriginalTerms.ProductName != r.OriginalTerms.ProductName {
 		t.Fatal("free text rewritten")
 	}
-	if terms.ScheduleDate == nil || terms.ScheduleDate.String() != date || terms.DrawdownDeadline == nil || terms.DrawdownDeadline.String() != deadline || terms.PaymentLimitKopecks == nil || *terms.PaymentLimitKopecks != limit || terms.PaymentSchedule == nil || len(*terms.PaymentSchedule) != 1 {
-		t.Fatalf("schedule lost: %+v", terms)
-	}
-	p := (*terms.PaymentSchedule)[0]
-	if p.Number != 1 || p.Period != "2026-12" || p.DueDate.String() != "2026-12-29" || p.PaymentKopecks != limit || p.PrincipalKopecks != 10000000 || p.InterestKopecks != 110099 || p.BalanceKopecks != 0 {
-		t.Fatalf("payment changed: %+v", p)
-	}
+	assertHTTPReviewSchedule(t, terms, limit, date, deadline)
 	if !out.Current.ExpiresAt.Equal(r.ExpiresAt.AsTime()) || !out.Current.CreatedAt.Equal(now) {
 		t.Fatal("timestamps changed")
 	}
@@ -93,5 +82,30 @@ func TestHTTPReviewPreservesBlockedRoute(t *testing.T) {
 	}
 	if out.Route.BlockReason == nil || *out.Route.BlockReason != "GRANT_REVOKED" || out.Route.Recipient != "BLOCKED" || out.Route.Version != 4 {
 		t.Fatalf("blocked route lost: %+v", out.Route)
+	}
+}
+
+func assertHTTPReviewEnums(t *testing.T, out partner.CounterofferReview) {
+	t.Helper()
+	if out.Current.Status != "PENDING_AGENT" || out.Decisions[0].Action != "REQUEST_CHANGES" || out.Decisions[0].Result != "APPLIED" || out.Route.Recipient != "PENDING" || out.Route.BlockReason != nil {
+		t.Fatalf("enum normalization failed: %+v", out)
+	}
+	if out.Current.OriginalTerms.FinancingMode == nil || *out.Current.OriginalTerms.FinancingMode != "SINGLE" || out.Current.OriginalTerms.SecurityKinds == nil || (*out.Current.OriginalTerms.SecurityKinds)[0] != "GUARANTEE" || (*out.Current.OriginalTerms.SecurityKinds)[1] != "COLLATERAL" {
+		t.Fatalf("original enums = %+v", out.Current.OriginalTerms)
+	}
+	terms := out.Current.ProposedTerms.CreditTerms
+	if terms.FinancingMode != "SINGLE" || terms.RepaymentMethod != "DIFFERENTIATED" || terms.InterestDayCount != "ACT_365_FIXED" || terms.SecurityRequirements[0].Kind != "COLLATERAL" {
+		t.Fatalf("terms enums = %+v", terms)
+	}
+}
+
+func assertHTTPReviewSchedule(t *testing.T, terms common.CreditTerms, limit int64, date, deadline string) {
+	t.Helper()
+	if terms.ScheduleDate == nil || terms.ScheduleDate.String() != date || terms.DrawdownDeadline == nil || terms.DrawdownDeadline.String() != deadline || terms.PaymentLimitKopecks == nil || *terms.PaymentLimitKopecks != limit || terms.PaymentSchedule == nil || len(*terms.PaymentSchedule) != 1 {
+		t.Fatalf("schedule lost: %+v", terms)
+	}
+	p := (*terms.PaymentSchedule)[0]
+	if p.Number != 1 || p.Period != "2026-12" || p.DueDate.String() != "2026-12-29" || p.PaymentKopecks != limit || p.PrincipalKopecks != 10000000 || p.InterestKopecks != 110099 || p.BalanceKopecks != 0 {
+		t.Fatalf("payment changed: %+v", p)
 	}
 }

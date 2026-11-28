@@ -28,8 +28,10 @@ func TestLegacyAgentCounterCannotBeAcceptedOrDeclined(t *testing.T) {
 	}
 	defer pool.Close()
 	for _, scenario := range []struct{ action, attribution string }{
-		{"OfferAccepted", "case"}, {"OfferDeclined", "case"},
-		{"OfferAccepted", "registry"}, {"OfferDeclined", "registry"},
+		{"OfferAccepted", "case"},
+		{"OfferDeclined", "case"},
+		{"OfferAccepted", "registry"},
+		{"OfferDeclined", "registry"},
 	} {
 		t.Run(scenario.action+"/"+scenario.attribution, func(t *testing.T) {
 			tx, err := pool.Begin(ctx)

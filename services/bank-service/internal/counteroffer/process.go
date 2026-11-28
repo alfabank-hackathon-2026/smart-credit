@@ -25,6 +25,7 @@ import (
 func (r *Repository) Handle(ctx context.Context, e *pb.PartnerEvent) error {
 	return r.tx.WithinTransaction(ctx, func(ctx context.Context) error { return Apply(ctx, transaction.QueryerFromContext(ctx, r.db), e) })
 }
+
 func Apply(ctx context.Context, q transaction.Queryer, e *pb.PartnerEvent) error {
 	return ApplyAt(ctx, q, e, time.Time{})
 }
@@ -90,123 +91,149 @@ func ApplyAt(ctx context.Context, q transaction.Queryer, e *pb.PartnerEvent, now
 	}
 	switch p := e.GetPayload().(type) {
 	case *pb.PartnerEvent_CounterofferRouted:
-		body := p.CounterofferRouted
-		if body == nil || !identity(v, body.ApplicationId, body.CaseId, body.PartnerId) || !validRoute(body.Route) {
-			return ErrInvalid
-		}
-		// Full route snapshots may skip old transport versions. Financial input is ignored.
-		var receivedRoute bool
-		if err = q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM bank_counteroffer_inbox WHERE application_id=$1 AND topic=$2)`, app, RouteTopic).Scan(&receivedRoute); err != nil {
+		if err = applyRoute(ctx, q, app, v, p.CounterofferRouted); err != nil {
 			return err
-		}
-		if !receivedRoute || body.Route.Version > v.Route.GetVersion() {
-			v.Route = proto.Clone(body.Route).(*pb.CounterofferRoute)
-			if err = Save(ctx, q, app, v); err != nil {
-				return err
-			}
-		}
-		if body.Route.Version == v.Route.GetVersion() && !proto.Equal(body.Route, v.Route) {
-			return ErrIdempotency
 		}
 	case *pb.PartnerEvent_CounterofferDecisionAuthorized:
-		body := p.CounterofferDecisionAuthorized
-		if !validCommand(v, body) {
-			return ErrInvalid
-		}
-		command, marshalErr := proto.MarshalOptions{Deterministic: true}.Marshal(body)
-		if marshalErr != nil {
-			return marshalErr
-		}
-		commandHash := sha256.Sum256(command)
-		err = q.QueryRow(ctx, "SELECT command_hash FROM bank_counteroffer_commands WHERE decision_id=$1", body.Decision.DecisionId).Scan(&old)
-		if err == nil {
-			if !bytes.Equal(old, commandHash[:]) {
-				return ErrIdempotency
-			}
-			break
-		}
-		if !errors.Is(err, pgx.ErrNoRows) {
-			return err
-		}
-		d := proto.Clone(body.Decision).(*pb.CounterofferDecision)
-		d.Result = pb.CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_STATE_CONFLICT
-		current := v.Current
-		switch {
-		case d.NegotiationId != current.NegotiationId || d.ProposalVersion != current.ProposalVersion:
-			d.Result = pb.CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_STALE_VERSION
-		case current.Status == pb.CounterofferStatus_COUNTEROFFER_STATUS_EXPIRED:
-			d.Result = pb.CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_EXPIRED
-		case state != "AGENT_NEGOTIATION" || current.Status != pb.CounterofferStatus_COUNTEROFFER_STATUS_PENDING_AGENT:
-			// terminal STATE_CONFLICT, recorded below
-		case !now.Before(current.ExpiresAt.AsTime()):
-			d.Result = pb.CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_EXPIRED
-			setStatus(v, pb.CounterofferStatus_COUNTEROFFER_STATUS_EXPIRED)
-		case proposalStale(v):
-			d.Result = pb.CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_TERMS_STALE
-		case body.ExpectedReviewVersion != v.Version:
-			d.Result = pb.CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_STALE_VERSION
-		case d.Action == pb.CounterofferAction_COUNTEROFFER_ACTION_REQUEST_CHANGES:
-			d.Result = pb.CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_APPLIED
-			setStatus(v, pb.CounterofferStatus_COUNTEROFFER_STATUS_CHANGES_REQUESTED)
-		default:
-			currentTerms, checkErr := termsCurrent(ctx, q, app, v, now)
-			if checkErr != nil {
-				return checkErr
-			}
-			if !currentTerms {
-				d.Result = pb.CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_TERMS_STALE
-				break
-			}
-			if useDatabaseClock {
-				if err = q.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
-					return err
-				}
-			}
-			if !now.Before(current.ExpiresAt.AsTime()) {
-				d.Result = pb.CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_EXPIRED
-				setStatus(v, pb.CounterofferStatus_COUNTEROFFER_STATUS_EXPIRED)
-				break
-			}
-			final, releaseErr := release(ctx, q, app, v, caseVersion, d.DecisionId, now)
-			if releaseErr != nil {
-				return releaseErr
-			}
-			d.Result = pb.CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_APPLIED
-			d.FinalOfferId = &final
-			setStatus(v, pb.CounterofferStatus_COUNTEROFFER_STATUS_APPROVED)
-			v.Current.FinalOfferId = &final
-			for _, rev := range v.Revisions {
-				if rev.ProposalVersion == v.Current.ProposalVersion {
-					rev.FinalOfferId = &final
-				}
-			}
-		}
-		v.Version++
-		v.Decisions = append(v.Decisions, d)
-		result, marshalErr := proto.Marshal(d)
-		if marshalErr != nil {
-			return marshalErr
-		}
-		if _, err = q.Exec(ctx, `INSERT INTO bank_counteroffer_commands(decision_id,application_id,command_hash,command,result) VALUES($1,$2,$3,$4,$5)`, d.DecisionId, app, commandHash[:], command, result); err != nil {
-			return err
-		}
-		if err = Save(ctx, q, app, v); err != nil {
-			return err
-		}
-		if err = Publish(ctx, q, app, v); err != nil {
-			return err
-		}
-		if err = audit(ctx, q, app, caseVersion, "COUNTEROFFER_DECISION", d.DecisionId, now); err != nil {
+		if err = applyAuthorized(ctx, q, app, v, p.CounterofferDecisionAuthorized, state, caseVersion, now, useDatabaseClock); err != nil {
 			return err
 		}
 	}
 	_, err = q.Exec(ctx, `INSERT INTO bank_counteroffer_inbox(event_id,application_id,topic,aggregate_version,payload_hash) VALUES($1,$2,$3,$4,$5)`, e.EventId, app, topic, e.AggregateVersion, hash[:])
 	return err
 }
+
+func applyRoute(ctx context.Context, q transaction.Queryer, app uuid.UUID, v *pb.CounterofferReview, body *pb.CounterofferRouted) error {
+	var err error
+	if body == nil || !identity(v, body.ApplicationId, body.CaseId, body.PartnerId) || !validRoute(body.Route) {
+		return ErrInvalid
+	}
+	// Full route snapshots may skip old transport versions. Financial input is ignored.
+	var receivedRoute bool
+	if err = q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM bank_counteroffer_inbox WHERE application_id=$1 AND topic=$2)`, app, RouteTopic).Scan(&receivedRoute); err != nil {
+		return err
+	}
+	if !receivedRoute || body.Route.Version > v.Route.GetVersion() {
+		v.Route = proto.Clone(body.Route).(*pb.CounterofferRoute)
+		if err = Save(ctx, q, app, v); err != nil {
+			return err
+		}
+	}
+	if body.Route.Version == v.Route.GetVersion() && !proto.Equal(body.Route, v.Route) {
+		return ErrIdempotency
+	}
+	return nil
+}
+
+func applyAuthorized(ctx context.Context, q transaction.Queryer, app uuid.UUID, v *pb.CounterofferReview, body *pb.CounterofferDecisionAuthorized, state string, caseVersion int64, now time.Time, useDatabaseClock bool) error {
+	var err error
+	var old []byte
+	if !validCommand(v, body) {
+		return ErrInvalid
+	}
+	command, marshalErr := proto.MarshalOptions{Deterministic: true}.Marshal(body)
+	if marshalErr != nil {
+		return marshalErr
+	}
+	commandHash := sha256.Sum256(command)
+	err = q.QueryRow(ctx, "SELECT command_hash FROM bank_counteroffer_commands WHERE decision_id=$1", body.Decision.DecisionId).Scan(&old)
+	if err == nil {
+		if !bytes.Equal(old, commandHash[:]) {
+			return ErrIdempotency
+		}
+		return nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	d := proto.Clone(body.Decision).(*pb.CounterofferDecision)
+	now, err = resolveAuthorized(ctx, q, app, v, body, state, caseVersion, now, useDatabaseClock, d)
+	if err != nil {
+		return err
+	}
+	v.Version++
+	v.Decisions = append(v.Decisions, d)
+	result, marshalErr := proto.Marshal(d)
+	if marshalErr != nil {
+		return marshalErr
+	}
+	if _, err = q.Exec(ctx, `INSERT INTO bank_counteroffer_commands(decision_id,application_id,command_hash,command,result) VALUES($1,$2,$3,$4,$5)`, d.DecisionId, app, commandHash[:], command, result); err != nil {
+		return err
+	}
+	if err = Save(ctx, q, app, v); err != nil {
+		return err
+	}
+	if err = Publish(ctx, q, app, v); err != nil {
+		return err
+	}
+	if err = audit(ctx, q, app, caseVersion, "COUNTEROFFER_DECISION", d.DecisionId, now); err != nil {
+		return err
+	}
+	return nil
+}
+
+func resolveAuthorized(ctx context.Context, q transaction.Queryer, app uuid.UUID, v *pb.CounterofferReview, body *pb.CounterofferDecisionAuthorized, state string, caseVersion int64, now time.Time, useDatabaseClock bool, d *pb.CounterofferDecision) (time.Time, error) {
+	var err error
+	d.Result = pb.CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_STATE_CONFLICT
+	current := v.Current
+	switch {
+	case d.NegotiationId != current.NegotiationId || d.ProposalVersion != current.ProposalVersion:
+		d.Result = pb.CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_STALE_VERSION
+	case current.Status == pb.CounterofferStatus_COUNTEROFFER_STATUS_EXPIRED:
+		d.Result = pb.CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_EXPIRED
+	case state != "AGENT_NEGOTIATION" || current.Status != pb.CounterofferStatus_COUNTEROFFER_STATUS_PENDING_AGENT:
+		// terminal STATE_CONFLICT, recorded below
+	case !now.Before(current.ExpiresAt.AsTime()):
+		d.Result = pb.CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_EXPIRED
+		setStatus(v, pb.CounterofferStatus_COUNTEROFFER_STATUS_EXPIRED)
+	case proposalStale(v):
+		d.Result = pb.CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_TERMS_STALE
+	case body.ExpectedReviewVersion != v.Version:
+		d.Result = pb.CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_STALE_VERSION
+	case d.Action == pb.CounterofferAction_COUNTEROFFER_ACTION_REQUEST_CHANGES:
+		d.Result = pb.CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_APPLIED
+		setStatus(v, pb.CounterofferStatus_COUNTEROFFER_STATUS_CHANGES_REQUESTED)
+	default:
+		currentTerms, checkErr := termsCurrent(ctx, q, app, v, now)
+		if checkErr != nil {
+			return now, checkErr
+		}
+		if !currentTerms {
+			d.Result = pb.CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_TERMS_STALE
+			break
+		}
+		if useDatabaseClock {
+			if err = q.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
+				return now, err
+			}
+		}
+		if !now.Before(current.ExpiresAt.AsTime()) {
+			d.Result = pb.CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_EXPIRED
+			setStatus(v, pb.CounterofferStatus_COUNTEROFFER_STATUS_EXPIRED)
+			break
+		}
+		final, releaseErr := release(ctx, q, app, v, caseVersion, d.DecisionId, now)
+		if releaseErr != nil {
+			return now, releaseErr
+		}
+		d.Result = pb.CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_APPLIED
+		d.FinalOfferId = &final
+		setStatus(v, pb.CounterofferStatus_COUNTEROFFER_STATUS_APPROVED)
+		v.Current.FinalOfferId = &final
+		for _, rev := range v.Revisions {
+			if rev.ProposalVersion == v.Current.ProposalVersion {
+				rev.FinalOfferId = &final
+			}
+		}
+	}
+	return now, nil
+}
+
 func validID(s string) bool { id, err := uuid.Parse(s); return err == nil && id != uuid.Nil }
 func identity(v *pb.CounterofferReview, app, c, p string) bool {
 	return v.Current != nil && app == v.Current.ApplicationId && c == v.Current.CaseId && p == v.Current.PartnerId
 }
+
 func validRoute(r *pb.CounterofferRoute) bool {
 	if r == nil || r.Version < 1 || r.CheckedAt == nil || r.CheckedAt.CheckValid() != nil {
 		return false
@@ -221,6 +248,7 @@ func validRoute(r *pb.CounterofferRoute) bool {
 	}
 	return false
 }
+
 func validCommand(v *pb.CounterofferReview, b *pb.CounterofferDecisionAuthorized) bool {
 	if b == nil || !identity(v, b.ApplicationId, b.CaseId, b.PartnerId) || !validID(b.AssignmentId) || !validID(b.GrantId) || b.GrantVersion < 1 || b.AccessRevision < 1 || b.ExpectedReviewVersion < 1 {
 		return false
@@ -234,6 +262,7 @@ func validCommand(v *pb.CounterofferReview, b *pb.CounterofferDecisionAuthorized
 	}
 	return d.Action == pb.CounterofferAction_COUNTEROFFER_ACTION_APPROVE || (d.Action == pb.CounterofferAction_COUNTEROFFER_ACTION_REQUEST_CHANGES && strings.TrimSpace(d.GetComment()) != "")
 }
+
 func proposalStale(v *pb.CounterofferReview) bool {
 	for _, d := range v.Decisions {
 		if d.ProposalVersion == v.Current.ProposalVersion && d.NegotiationId == v.Current.NegotiationId && d.Result == pb.CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_TERMS_STALE {
@@ -242,6 +271,7 @@ func proposalStale(v *pb.CounterofferReview) bool {
 	}
 	return false
 }
+
 func setStatus(v *pb.CounterofferReview, s pb.CounterofferStatus) {
 	v.Current.Status = s
 	for _, rev := range v.Revisions {
@@ -250,6 +280,7 @@ func setStatus(v *pb.CounterofferReview, s pb.CounterofferStatus) {
 		}
 	}
 }
+
 func termsCurrent(ctx context.Context, q transaction.Queryer, app uuid.UUID, v *pb.CounterofferReview, now time.Time) (bool, error) {
 	var current bool
 	if err := q.QueryRow(ctx, `SELECT r.assessment_generation=c.assessment_generation AND r.input_revision=c.scoring_input_revision AND o.status='NEGOTIATION' FROM bank_counteroffer_revisions r JOIN offers o ON o.id=r.bank_offer_id JOIN cases c ON c.id=$1 WHERE r.negotiation_id=$2 AND r.proposal_version=$3`, app, v.Current.NegotiationId, v.Current.ProposalVersion).Scan(&current); err != nil {
@@ -278,6 +309,7 @@ func termsCurrent(ctx context.Context, q transaction.Queryer, app uuid.UUID, v *
 	schedule := t.GetCreditTerms().GetPaymentSchedule()
 	return len(schedule) > 0 && schedule[0].DueDate > now.UTC().Format(time.DateOnly), nil
 }
+
 func bankingRule(code string) bool {
 	switch code {
 	case "ADMISSION_NOT_CLEAR", "FINANCIALS_INSUFFICIENT", "RISK_NOT_ELIGIBLE", "LINE_SCHEDULE_UNDEFINED", "PRODUCT_UNAVAILABLE", "PRODUCT_RANGE", "BELOW_USEFUL_AMOUNT", "PREFERRED_TERM_EXCEEDED", "RATE_NOT_ALLOWED", "PREFERRED_PAYMENT_EXCEEDED":
@@ -285,6 +317,7 @@ func bankingRule(code string) bool {
 	}
 	return false
 }
+
 func release(ctx context.Context, q transaction.Queryer, app uuid.UUID, v *pb.CounterofferReview, caseVersion int64, decision string, now time.Time) (string, error) {
 	current := v.Current
 	t := current.ProposedTerms
@@ -315,6 +348,7 @@ func release(ctx context.Context, q transaction.Queryer, app uuid.UUID, v *pb.Co
 	_, err = publicstate.Publish(ctx, q, eventID, app.String(), caseVersion+1, payload)
 	return final, err
 }
+
 func audit(ctx context.Context, q transaction.Queryer, app uuid.UUID, version int64, action, decision string, now time.Time) error {
 	details, _ := json.Marshal(map[string]string{"decision_id": decision})
 	_, err := q.Exec(ctx, `INSERT INTO audit_log(id,case_id,case_version,action,actor_type,details,occurred_at) VALUES($1,$2,$3,$4,'SYSTEM',$5,$6)`, uuid.New(), app, version, action, details, now)
@@ -331,6 +365,7 @@ func (r *Repository) ExpireOnce(ctx context.Context) (bool, error) {
 	})
 	return changed && err == nil, err
 }
+
 func ExpireOne(ctx context.Context, q transaction.Queryer, now time.Time) (bool, error) {
 	var app uuid.UUID
 	var raw []byte

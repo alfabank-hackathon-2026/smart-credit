@@ -3,10 +3,11 @@ package gethandler
 import (
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/creditcalc"
 	domain "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/domain/loan"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/model"
-	"github.com/google/uuid"
 )
 
 func TestFinalCounterofferPreservesSourceAndCompleteSchedule(t *testing.T) {
