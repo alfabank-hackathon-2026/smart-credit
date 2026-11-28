@@ -1,6 +1,16 @@
 # Финальный стенд Smart Credit
 
-Первый запуск использует отдельный Compose-проект `smart-credit-final` и каталог `/opt/smart-credit-final`. Веб-интерфейс доступен по HTTPS на `127.0.0.1:8443` сервера, Grafana — на `127.0.0.1:3001`. Для проверки с рабочего компьютера используется SSH-туннель.
+Первый запуск использует отдельный Compose-проект `smart-credit-final` и каталог `/opt/smart-credit-final`. Внутренний HTTPS-вход слушает `127.0.0.1:8443`, Grafana — `127.0.0.1:3001`. Публичный HTTPS-прокси сервера обслуживает маршрут `/grafana/`; Grafana доступна по [https://212.113.117.16/grafana/](https://212.113.117.16/grafana/). Авторизация Grafana сохранена, регистрация и анонимный доступ выключены. Прямой порт 3001 остаётся закрытым снаружи.
+
+Путь `/grafana/` предусмотрен в `edge.final.conf`, Grafana формирует ссылки с этим префиксом. На работающем сервере отдельный контейнер `smart-credit-final-public-edge-1` направляет основные запросы прямо в `web`, поэтому маршрут также настроен в `shared/public-edge/tls/https.conf`, а WebSocket map — в `shared/public-edge/nginx.conf`. Изменение только внутреннего edge в такой топологии не публикует Grafana. Для другого домена задайте `OBS_GRAFANA_ROOT_URL=https://домен/grafana/` в серверном runtime.env. При обновлении уже установленного сервера перенесите новый `compose.final.yml` в deployer и обновите `shared/edge.final.conf`: bootstrap не перезаписывает существующий shared-файл. Проверьте `nginx -t`, пересоздайте только Grafana и перечитайте конфигурацию edge.
+
+Проверка публичного входа без учётных данных:
+
+```sh
+python3 scripts/grafana_public_smoke.py --url https://212.113.117.16/grafana/
+```
+
+Если используется существующий самоподписанный сертификат демо, для этой проверки добавьте `--insecure`. Проверяются health, login, JavaScript через подпапку и 401 при запросе списка дашбордов без входа. Настройки подпапки соответствуют [официальному руководству Grafana](https://grafana.com/tutorials/run-grafana-behind-a-proxy/).
 
 ## Первый релиз
 
