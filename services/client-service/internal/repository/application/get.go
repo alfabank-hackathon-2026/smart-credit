@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -106,7 +107,27 @@ func (r *Repository) Get(ctx context.Context, orgID, applicationID uuid.UUID) (m
 		application.RequirementsPlan.CanSubmit = false
 	}
 	application.AllowedActions = allowedActions(application.Status, application.PendingAction, hasSignature)
+	if err := r.applyCollectionReadiness(ctx, &application); err != nil {
+		return model.Application{}, err
+	}
 	return application, nil
+}
+
+func (r *Repository) applyCollectionReadiness(ctx context.Context, application *model.Application) error {
+	if application.Status != statusDraft {
+		return nil
+	}
+	linked, pending, err := collectionReadiness(ctx, r.db, application.ID)
+	if err != nil {
+		return err
+	}
+	if linked {
+		application.AllowedActions = slices.DeleteFunc(application.AllowedActions, func(action string) bool { return action == "DELETE_DRAFT" || (pending && action == "SUBMIT") })
+	}
+	if pending && application.RequirementsPlan != nil {
+		application.RequirementsPlan.CanSubmit = false
+	}
+	return nil
 }
 
 func decodeCompanySnapshot(raw []byte, company *model.Company) error {

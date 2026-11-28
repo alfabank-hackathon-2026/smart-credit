@@ -27,6 +27,8 @@ import { productName, systemMessage } from "../../lib/presentation";
 import { CreditRequestEditor, securitySubmitHint } from "./CreditRequest";
 import { CreditTermsView, SecuritiesView } from "./CreditTerms";
 import { ApplicationAssistanceLink } from "./ApplicationAssistanceLink";
+import { BorrowerCollection } from "../partner/Collection";
+import { usePartnerRead, type Schema } from "../partner/api";
 import { assistanceHref } from "./clientAssistanceState";
 import { isCompanyReplyField, mergeRequestedProfile } from "./clientInfoReply";
 
@@ -143,6 +145,7 @@ function ApplicationDetails({ id }: { id: string }) {
       {isDraft ? (
         <>
           <ErrorNote error={!snapshot && productError} onRetry={() => loadProduct(true)} />
+          {!isMock && <><BorrowerCollection id={app.id} /><ApplicationAssistanceLink applicationId={app.id} /></>}
           <DraftEditor key={app.id} app={app} product={product} onChange={apply} fetchApp={fetchApp} />
         </>
       ) : (
@@ -223,6 +226,7 @@ function Pending({ action }: { action: string }) {
 type FormState = { amount: number | null | undefined; term: number | undefined; purpose: PurposeTag | undefined; description: string | undefined };
 
 function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "reload">) {
+  const partnerLink = usePartnerRead<Schema["CollectionTaskList"]>(isMock ? undefined : "/client/applications/" + app.id + "/partner-collection", true);
   const { user } = useSession();
   const [recovered] = useState(() => recallDraft(app.id));
   const hasRecovered = !!(recovered.pendingPrefill || recovered.pendingPrefs);
@@ -582,6 +586,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
   return (
     <div className="draft panel" id="help-target-application">
       <DraftToolbar
+        allowAssistance={isMock || !!partnerLink.data}
         canDelete={app.allowed_actions.includes("DELETE_DRAFT")}
         saveState={saveState}
         savedAt={savedAt}
@@ -746,6 +751,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
 }
 
 type ToolbarProps = {
+  allowAssistance: boolean;
   canDelete: boolean;
   saveState: "idle" | "dirty" | "saving" | "saved" | "error";
   savedAt: Date | null;
@@ -758,7 +764,7 @@ type ToolbarProps = {
   assistanceError: unknown;
 };
 
-function DraftToolbar({ canDelete, saveState, savedAt, saveError, onRetry, onDiscardConflict, onDelete, onAssistance, assistanceBusy, assistanceError }: ToolbarProps) {
+function DraftToolbar({ allowAssistance, canDelete, saveState, savedAt, saveError, onRetry, onDiscardConflict, onDelete, onAssistance, assistanceBusy, assistanceError }: ToolbarProps) {
   const [confirming, setConfirming] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const del = useAction();
@@ -795,7 +801,7 @@ function DraftToolbar({ canDelete, saveState, savedAt, saveError, onRetry, onDis
           {status}
         </p>
         <div className="draft-toolbar-actions">
-          {!confirming && (
+          {!confirming && allowAssistance && (
             <button type="button" className="btn btn-quiet btn-sm" disabled={assistanceBusy} onClick={onAssistance}>
               {assistanceBusy ? "Открываем…" : "Помогите подобрать кредит"}
             </button>

@@ -266,3 +266,8 @@ INSERT INTO product_rules(product_id,product_version,min_company_age_months,max_
 SELECT product_id,2,min_company_age_months,max_amount_to_revenue_bps,max_overdue_days,rate_grade_a_bps,rate_grade_b_bps,offer_ttl_hours FROM product_rules
 WHERE product_id='10000000-0000-4000-8000-000000000022' AND product_version=1 ON CONFLICT(product_id,product_version) DO NOTHING;
 COMMIT;
+
+-- Existing customer used in the partner acquisition demo, including after account closure.
+INSERT INTO bank_product_history(id,company_inn,product_kind,opened_at,closed_at)
+VALUES ('20000000-0000-4000-8000-000000000004','7810755500','ACCOUNT','2025-01-01T00:00:00Z','2026-01-01T00:00:00Z')
+ON CONFLICT (id) DO NOTHING;

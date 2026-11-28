@@ -1367,6 +1367,9 @@ type PartnerIntakeSubmitted struct {
 	RequestFromClient []*CollectionSelector      `protobuf:"bytes,7,rep,name=request_from_client,json=requestFromClient,proto3" json:"request_from_client,omitempty"` // Empty is a valid handoff.
 	SuppliedForm      *common.ApplicationForm    `protobuf:"bytes,8,opt,name=supplied_form,json=suppliedForm,proto3" json:"supplied_form,omitempty"`
 	Company           *common.CompanySnapshot    `protobuf:"bytes,9,opt,name=company,proto3" json:"company,omitempty"`
+	// All permitted selectors from the frozen dossier, including when none were requested.
+	// Older producers omit this field. It never carries answers or routing preferences.
+	CollectionOptions []*CollectionSelector `protobuf:"bytes,10,rep,name=collection_options,json=collectionOptions,proto3" json:"collection_options,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -1460,6 +1463,13 @@ func (x *PartnerIntakeSubmitted) GetSuppliedForm() *common.ApplicationForm {
 func (x *PartnerIntakeSubmitted) GetCompany() *common.CompanySnapshot {
 	if x != nil {
 		return x.Company
+	}
+	return nil
+}
+
+func (x *PartnerIntakeSubmitted) GetCollectionOptions() []*CollectionSelector {
+	if x != nil {
+		return x.CollectionOptions
 	}
 	return nil
 }
@@ -1895,7 +1905,7 @@ const file_proto_partner_partner_proto_rawDesc = "" +
 	"\n" +
 	"field_path\x18\x03 \x01(\tH\x00R\tfieldPath\x126\n" +
 	"\x06period\x18\x04 \x01(\v2\x1e.smartcredit.common.DatePeriodR\x06periodB\x06\n" +
-	"\x04kind\"\xa1\x04\n" +
+	"\x04kind\"\xfc\x04\n" +
 	"\x16PartnerIntakeSubmitted\x12E\n" +
 	"\vattribution\x18\x01 \x01(\v2#.smartcredit.partner.v1.AttributionR\vattribution\x12\x15\n" +
 	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x12\x1d\n" +
@@ -1906,7 +1916,9 @@ const file_proto_partner_partner_proto_rawDesc = "" +
 	"\x12supplied_documents\x18\x06 \x03(\v2$.smartcredit.common.DocumentMetadataR\x11suppliedDocuments\x12Z\n" +
 	"\x13request_from_client\x18\a \x03(\v2*.smartcredit.partner.v1.CollectionSelectorR\x11requestFromClient\x12H\n" +
 	"\rsupplied_form\x18\b \x01(\v2#.smartcredit.common.ApplicationFormR\fsuppliedForm\x12=\n" +
-	"\acompany\x18\t \x01(\v2#.smartcredit.common.CompanySnapshotR\acompany\"\xa7\x01\n" +
+	"\acompany\x18\t \x01(\v2#.smartcredit.common.CompanySnapshotR\acompany\x12Y\n" +
+	"\x12collection_options\x18\n" +
+	" \x03(\v2*.smartcredit.partner.v1.CollectionSelectorR\x11collectionOptions\"\xa7\x01\n" +
 	"\x13CollectionRequested\x12%\n" +
 	"\x0eapplication_id\x18\x01 \x01(\tR\rapplicationId\x12>\n" +
 	"\x04item\x18\x02 \x01(\v2*.smartcredit.partner.v1.CollectionSelectorR\x04item\x12)\n" +
@@ -2011,15 +2023,16 @@ var file_proto_partner_partner_proto_depIdxs = []int32{
 	13, // 29: smartcredit.partner.v1.PartnerIntakeSubmitted.request_from_client:type_name -> smartcredit.partner.v1.CollectionSelector
 	26, // 30: smartcredit.partner.v1.PartnerIntakeSubmitted.supplied_form:type_name -> smartcredit.common.ApplicationForm
 	27, // 31: smartcredit.partner.v1.PartnerIntakeSubmitted.company:type_name -> smartcredit.common.CompanySnapshot
-	13, // 32: smartcredit.partner.v1.CollectionRequested.item:type_name -> smartcredit.partner.v1.CollectionSelector
-	1,  // 33: smartcredit.partner.v1.CollectionRouted.recipient:type_name -> smartcredit.partner.v1.CollectionRouted.Recipient
-	25, // 34: smartcredit.partner.v1.CollectionAnswered.document:type_name -> smartcredit.common.DocumentMetadata
-	19, // 35: smartcredit.partner.v1.AcquisitionQualified.fixed_at:type_name -> google.protobuf.Timestamp
-	36, // [36:36] is the sub-list for method output_type
-	36, // [36:36] is the sub-list for method input_type
-	36, // [36:36] is the sub-list for extension type_name
-	36, // [36:36] is the sub-list for extension extendee
-	0,  // [0:36] is the sub-list for field type_name
+	13, // 32: smartcredit.partner.v1.PartnerIntakeSubmitted.collection_options:type_name -> smartcredit.partner.v1.CollectionSelector
+	13, // 33: smartcredit.partner.v1.CollectionRequested.item:type_name -> smartcredit.partner.v1.CollectionSelector
+	1,  // 34: smartcredit.partner.v1.CollectionRouted.recipient:type_name -> smartcredit.partner.v1.CollectionRouted.Recipient
+	25, // 35: smartcredit.partner.v1.CollectionAnswered.document:type_name -> smartcredit.common.DocumentMetadata
+	19, // 36: smartcredit.partner.v1.AcquisitionQualified.fixed_at:type_name -> google.protobuf.Timestamp
+	37, // [37:37] is the sub-list for method output_type
+	37, // [37:37] is the sub-list for method input_type
+	37, // [37:37] is the sub-list for extension type_name
+	37, // [37:37] is the sub-list for extension extendee
+	0,  // [0:37] is the sub-list for field type_name
 }
 
 func init() { file_proto_partner_partner_proto_init() }

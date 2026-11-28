@@ -11,7 +11,10 @@ from urllib.parse import urlencode
 from urllib.request import HTTPSHandler, HTTPRedirectHandler, ProxyHandler, Request, build_opener
 from uuid import UUID
 
-from client_servicing_smoke import headers, wait
+if __package__:
+    from .client_servicing_smoke import headers, wait
+else:
+    from client_servicing_smoke import headers, wait
 
 
 class NoRedirect(HTTPRedirectHandler):

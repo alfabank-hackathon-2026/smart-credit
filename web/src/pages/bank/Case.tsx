@@ -32,12 +32,20 @@ import { ScorePanel } from "./Score";
 import { productName, systemMessage } from "../../lib/presentation";
 import { BankCaseServicing } from "./LoanDecision";
 import { useBankPages } from "./useBankPages";
+import { BankCollection } from "../partner/BankCollection";
 import { CaseRequest } from "./CaseRequest";
 import { clientCommunication } from "../../lib/clientCommunication";
 import "./bank.css";
 
 const automatic = new Set(["SUBMITTED", "VALIDATION", "ENRICHMENT", "SCORING", "DECISION", "OFFER_ACCEPTED", "SIGNING"]);
 const settled = new Set(["DISBURSED", "REJECTED", "CANCELLED", "EXPIRED"]);
+
+export function IntakePage() {
+  const { id } = useParams();
+  useTitle("Папка до подачи заявки");
+  return <div className="case-workspace"><Link to="/bank" className="back">Очередь</Link><h1>Папка до подачи заявки</h1>
+    {id && <BankCollection id={id} early />}</div>;
+}
 
 export function CasePage() {
   const { id = "" } = useParams();

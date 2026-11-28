@@ -47,6 +47,7 @@ func New(
 	summaryCase summaryhandler.UseCase,
 	products productlisthandler.Repository,
 	getCaseDocument *documenthandler.Handler,
+	additional ...interface{ Register(chi.Router) },
 ) http.Handler {
 	strictHandler := generated.NewStrictHandlerWithOptions(&server{
 		health:          health.New(db, readinessTimeout),
@@ -65,6 +66,9 @@ func New(
 	router := chi.NewRouter()
 	router.Use(telemetry.CaptureRoute)
 	router.Use(documentdelivery.Preference)
+	for _, group := range additional {
+		group.Register(router)
+	}
 	return generated.HandlerWithOptions(strictHandler, generated.ChiServerOptions{
 		BaseRouter:       router,
 		ErrorHandlerFunc: requestParameterErrorHandler,

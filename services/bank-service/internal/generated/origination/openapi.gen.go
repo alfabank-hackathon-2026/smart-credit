@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -16,6 +17,18 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// BankPartnerIntakeItem defines model for BankPartnerIntakeItem.
+type BankPartnerIntakeItem struct {
+	ApplicationId  externalRef0.Id `json:"application_id"`
+	DossierVersion int64           `json:"dossier_version"`
+}
+
+// BankPartnerIntakePage defines model for BankPartnerIntakePage.
+type BankPartnerIntakePage struct {
+	Items      []BankPartnerIntakeItem `json:"items"`
+	NextCursor *string                 `json:"next_cursor,omitempty"`
+}
+
 // Error defines model for Error.
 type Error = externalRef0.Problem
 
@@ -23,6 +36,13 @@ type Error = externalRef0.Problem
 type RequestPartnerCollectionItemParams struct {
 	// IdempotencyKey UUID действия. Повтор с другим телом возвращает 409.
 	IdempotencyKey externalRef0.IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// ListBankPartnerIntakesParams defines parameters for ListBankPartnerIntakes.
+type ListBankPartnerIntakesParams struct {
+	// Cursor Непрозрачный курсор из предыдущего ответа.
+	Cursor *externalRef0.Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *externalRef0.Limit  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // RequestPartnerCollectionItemJSONRequestBody defines body for RequestPartnerCollectionItem for application/json ContentType.
@@ -36,6 +56,9 @@ type ServerInterface interface {
 	// RequestPartnerCollectionItem Open or reissue one concrete bank requirement
 	// (POST /backoffice/applications/{application_id}/partner-collection/requests)
 	RequestPartnerCollectionItem(w http.ResponseWriter, r *http.Request, applicationId externalRef0.Id, params RequestPartnerCollectionItemParams)
+	// ListBankPartnerIntakes List handed-off folders awaiting formal application submission
+	// (GET /backoffice/partner-intakes)
+	ListBankPartnerIntakes(w http.ResponseWriter, r *http.Request, params ListBankPartnerIntakesParams)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -51,6 +74,12 @@ func (_ Unimplemented) GetBankPartnerCollection(w http.ResponseWriter, r *http.R
 // RequestPartnerCollectionItem Open or reissue one concrete bank requirement
 // (POST /backoffice/applications/{application_id}/partner-collection/requests)
 func (_ Unimplemented) RequestPartnerCollectionItem(w http.ResponseWriter, r *http.Request, applicationId externalRef0.Id, params RequestPartnerCollectionItemParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListBankPartnerIntakes List handed-off folders awaiting formal application submission
+// (GET /backoffice/partner-intakes)
+func (_ Unimplemented) ListBankPartnerIntakes(w http.ResponseWriter, r *http.Request, params ListBankPartnerIntakesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -134,6 +163,52 @@ func (siw *ServerInterfaceWrapper) RequestPartnerCollectionItem(w http.ResponseW
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RequestPartnerCollectionItem(w, r, applicationId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBankPartnerIntakes operation middleware
+func (siw *ServerInterfaceWrapper) ListBankPartnerIntakes(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListBankPartnerIntakesParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBankPartnerIntakes(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -257,6 +332,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	}
 
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/backoffice/partner-intakes", wrapper.ListBankPartnerIntakes)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/backoffice/applications/{application_id}/partner-collection", wrapper.GetBankPartnerCollection)
 	})
 	r.Group(func(r chi.Router) {
@@ -364,6 +442,53 @@ func (response RequestPartnerCollectionItemdefaultApplicationProblemPlusJSONResp
 	return err
 }
 
+type ListBankPartnerIntakesRequestObject struct {
+	Params ListBankPartnerIntakesParams
+}
+
+type ListBankPartnerIntakesResponseObject interface {
+	VisitListBankPartnerIntakesResponse(w http.ResponseWriter) error
+}
+
+type ListBankPartnerIntakes200ResponseHeaders struct {
+	CacheControl string
+}
+
+type ListBankPartnerIntakes200JSONResponse struct {
+	Body    BankPartnerIntakePage
+	Headers ListBankPartnerIntakes200ResponseHeaders
+}
+
+func (response ListBankPartnerIntakes200JSONResponse) VisitListBankPartnerIntakesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprint(response.Headers.CacheControl))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBankPartnerIntakesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       externalRef0.Problem
+	StatusCode int
+}
+
+func (response ListBankPartnerIntakesdefaultApplicationProblemPlusJSONResponse) VisitListBankPartnerIntakesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// GetBankPartnerCollection Read handed-off documents and current collection answers
@@ -372,6 +497,9 @@ type StrictServerInterface interface {
 	// RequestPartnerCollectionItem Open or reissue one concrete bank requirement
 	// (POST /backoffice/applications/{application_id}/partner-collection/requests)
 	RequestPartnerCollectionItem(ctx context.Context, request RequestPartnerCollectionItemRequestObject) (RequestPartnerCollectionItemResponseObject, error)
+	// ListBankPartnerIntakes List handed-off folders awaiting formal application submission
+	// (GET /backoffice/partner-intakes)
+	ListBankPartnerIntakes(ctx context.Context, request ListBankPartnerIntakesRequestObject) (ListBankPartnerIntakesResponseObject, error)
 }
 
 type StrictHandlerFunc func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error)
@@ -466,6 +594,32 @@ func (sh *strictHandler) RequestPartnerCollectionItem(w http.ResponseWriter, r *
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RequestPartnerCollectionItemResponseObject); ok {
 		if err := validResponse.VisitRequestPartnerCollectionItemResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListBankPartnerIntakes operation middleware
+func (sh *strictHandler) ListBankPartnerIntakes(w http.ResponseWriter, r *http.Request, params ListBankPartnerIntakesParams) {
+	var request ListBankPartnerIntakesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListBankPartnerIntakes(ctx, request.(ListBankPartnerIntakesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListBankPartnerIntakes")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListBankPartnerIntakesResponseObject); ok {
+		if err := validResponse.VisitListBankPartnerIntakesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

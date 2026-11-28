@@ -7,9 +7,10 @@ import (
 )
 
 type (
-	userIDContextKey      struct{}
-	analystIDContextKey   struct{}
-	accessTokenContextKey struct{}
+	employeeRoleContextKey struct{}
+	userIDContextKey       struct{}
+	analystIDContextKey    struct{}
+	accessTokenContextKey  struct{}
 )
 
 func WithUserID(ctx context.Context, userID uuid.UUID) context.Context {
@@ -38,3 +39,5 @@ func AccessToken(ctx context.Context) (string, bool) {
 	token, ok := ctx.Value(accessTokenContextKey{}).(string)
 	return token, ok && token != ""
 }
+
+func IsAnalyst(ctx context.Context) bool { return ctx.Value(employeeRoleContextKey{}) == "ANALYST" }

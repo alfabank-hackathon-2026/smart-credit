@@ -15,6 +15,7 @@ def prepare(directory):
     try:
         fcntl.flock(lock, fcntl.LOCK_EX)
         ensure_agent_identity(directory)
+        ensure_agent_identity(directory / "client-service")
         password = directory / "password"
         if not os.environ.get("AUTH_DEV_AGENT_PASSWORD") and not password.exists():
             with NamedTemporaryFile(mode="w", dir=directory, delete=False) as tmp:

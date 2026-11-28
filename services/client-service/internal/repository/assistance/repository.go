@@ -12,11 +12,18 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	api "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/assistance"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/partnerstream"
+	partnerpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/partner"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 )
 
-type Repository struct{ db *pgxpool.Pool }
+type Repository struct {
+	db                   *pgxpool.Pool
+	requirePartnerOrigin bool
+}
+
+func (r *Repository) RequirePartnerOrigin() { r.requirePartnerOrigin = true }
 
 func New(db *pgxpool.Pool) *Repository { return &Repository{db: db} }
 
@@ -93,6 +100,18 @@ func (r *Repository) Request(ctx context.Context, cmd model.AssistanceCommand, i
 		scope, err := resolveScope(ctx, tx, cmd.Actor.OrgID, input)
 		if err != nil {
 			return api.Assistance{}, notFound(err)
+		}
+		if r.requirePartnerOrigin && scope.ApplicationId != nil {
+			// The confirmed invitation creates the grant directly. A second request
+			// must never enter the generic agent queue.
+			var linked bool
+			if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM partner_applications WHERE org_id=$1 AND application_id=$2)`, cmd.Actor.OrgID, *scope.ApplicationId).Scan(&linked); err != nil {
+				return api.Assistance{}, err
+			}
+			if !linked {
+				return api.Assistance{}, domain.ErrAssistanceNotFound
+			}
+			return api.Assistance{}, domain.ErrAssistanceOpen
 		}
 		a, err := scan(tx.QueryRow(ctx, `INSERT INTO client_assistances(id,request_id,org_id,need_id,application_id,requested_by,consent_version)
         VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING RETURNING `+mutationFields, uuid.New(), uuid.New(), cmd.Actor.OrgID, scope.NeedId, scope.ApplicationId, cmd.Actor.UserID, input.ConsentVersion))
@@ -211,6 +230,11 @@ func closeRequest(ctx context.Context, tx transaction, id uuid.UUID, reason api.
 	if _, err := tx.Exec(ctx, `WITH removed AS (DELETE FROM assistance_prepared_documents WHERE assistance_id=$1 AND applied_at IS NULL RETURNING storage_bucket,storage_key) UPDATE document_objects o SET delete_requested_at=now() FROM removed d WHERE o.bucket=d.storage_bucket AND o.object_key=d.storage_key`, id); err != nil {
 		return a, err
 	}
+	if a.Scope.ApplicationId != nil {
+		if err := WithdrawPartnerDelegations(ctx, tx, *a.Scope.ApplicationId); err != nil {
+			return a, err
+		}
+	}
 	g := api.Grant{}
 	err = tx.QueryRow(ctx, "UPDATE client_assistance_grants SET revoked_at=clock_timestamp(),version=version+1 WHERE assistance_id=$1 AND revoked_at IS NULL RETURNING id,version,assignment_id,agent_id,activated_at", id).Scan(&g.GrantId, &g.GrantVersion, &g.AssignmentId, &g.AgentId, &g.ActivatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -227,4 +251,28 @@ func notFound(err error) error {
 		return domain.ErrAssistanceNotFound
 	}
 	return err
+}
+
+// WithdrawPartnerDelegations updates both the live borrower/agent view and the
+// bank's routing projection on an assistance closure or reassignment.
+func WithdrawPartnerDelegations(ctx context.Context, tx transaction, app uuid.UUID) error {
+	var items []struct {
+		ID       string `json:"requirement_id"`
+		Revision int64  `json:"revision"`
+		Version  int64  `json:"version"`
+	}
+	err := tx.QueryRow(ctx, `WITH removed AS (
+	    UPDATE partner_collection_tasks SET delegated_agent=NULL,version=version+1
+	    WHERE application_id=$1 AND delegated_agent IS NOT NULL RETURNING requirement_id,revision,version
+	) SELECT COALESCE(jsonb_agg(to_jsonb(removed)),'[]'::jsonb) FROM removed`, app).Scan(&items)
+	if err != nil {
+		return err
+	}
+	for _, v := range items {
+		msg := &partnerpb.CollectionRouted{ApplicationId: app.String(), RequirementId: v.ID, RequestRevision: v.Revision, TaskVersion: v.Version, Recipient: partnerpb.CollectionRouted_BORROWER_DIRECT}
+		if err := partnerstream.Enqueue(ctx, tx, "partner.intake.client", &partnerpb.PartnerEvent{AggregateId: app.String(), Payload: &partnerpb.PartnerEvent_CollectionRouted{CollectionRouted: msg}}); err != nil {
+			return err
+		}
+	}
+	return nil
 }

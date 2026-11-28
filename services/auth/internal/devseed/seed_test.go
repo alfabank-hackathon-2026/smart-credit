@@ -96,7 +96,7 @@ func TestRunIntegration(t *testing.T) {
 	changed.AgentPassword = uuid.NewString()
 	for range 2 {
 		withAgent, err := Run(t.Context(), db, changed)
-		if err != nil || len(withAgent) != len(accounts)+1 {
+		if err != nil || len(withAgent) != len(accounts)+3 {
 			t.Fatalf("seed with demo agent: count=%d err=%v", len(withAgent), err)
 		}
 	}

@@ -13,6 +13,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/documentdelivery"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/generated"
@@ -28,14 +31,23 @@ type CaseReader interface {
 	Execute(context.Context, getcase.Input) (getcase.Output, error)
 }
 
+type IntakeReader interface {
+	Document(context.Context, uuid.UUID, uuid.UUID) (*common.DocumentMetadata, error)
+}
+
 type Handler struct {
+	intake  IntakeReader
 	cases   CaseReader
 	client  *http.Client
 	baseURL string
 }
 
-func New(cases CaseReader, baseURL string, timeout time.Duration) *Handler {
-	return &Handler{cases: cases, client: &http.Client{
+func New(cases CaseReader, baseURL string, timeout time.Duration, intake ...IntakeReader) *Handler {
+	var reader IntakeReader
+	if len(intake) > 0 {
+		reader = intake[0]
+	}
+	return &Handler{intake: reader, cases: cases, client: &http.Client{
 		Timeout:       timeout,
 		Transport:     telemetry.HTTPTransport("client.document.get"),
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -48,22 +60,9 @@ func (h *Handler) Handle(ctx context.Context, request generated.GetCaseDocumentC
 	if !hasUser || !hasToken {
 		return nil, domainerror.Forbidden("FORBIDDEN", errors.New("требуется доступ сотрудника"))
 	}
-	caseItem, err := h.cases.Execute(ctx, getcase.Input{CaseID: request.ApplicationId, CurrentUserID: userID})
-	if errors.Is(err, getcase.ErrNotFound) {
-		return nil, domainerror.NotFound("CASE_NOT_FOUND", err)
-	}
+	document, err := h.findDocument(ctx, userID, request.ApplicationId, request.DocumentId)
 	if err != nil {
-		return nil, fmt.Errorf("load case for document: %w", err)
-	}
-	var document *model.DocumentMetadata
-	for index := range caseItem.Case.Documents {
-		if caseItem.Case.Documents[index].ID == request.DocumentId {
-			document = &caseItem.Case.Documents[index]
-			break
-		}
-	}
-	if document == nil {
-		return nil, domainerror.NotFound("DOCUMENT_NOT_FOUND", errors.New("документ отсутствует в деле"))
+		return nil, err
 	}
 	path, err := url.JoinPath(h.baseURL, "internal/client/applications", request.ApplicationId.String(),
 		"documents", request.DocumentId.String(), "content")
@@ -92,6 +91,39 @@ func (h *Handler) Handle(ctx context.Context, request generated.GetCaseDocumentC
 		return nil, unavailable()
 	}
 	return documentResponse{content: content, fileName: document.FileName, download: documentdelivery.Download(ctx)}, nil
+}
+
+func (h *Handler) findDocument(ctx context.Context, userID, applicationID, documentID uuid.UUID) (*model.DocumentMetadata, error) {
+	if h.intake != nil {
+		d, err := h.intake.Document(ctx, applicationID, documentID)
+		if err != nil {
+			return nil, err
+		}
+		if d != nil {
+			if !authmiddleware.IsAnalyst(ctx) {
+				return nil, domainerror.Forbidden("FORBIDDEN", errors.New("требуется роль аналитика"))
+			}
+			return &model.DocumentMetadata{FileName: d.FileName, SHA256: d.Sha256}, nil
+		}
+	}
+	caseItem, err := h.cases.Execute(ctx, getcase.Input{CaseID: applicationID, CurrentUserID: userID})
+	if errors.Is(err, getcase.ErrNotFound) {
+		return nil, domainerror.NotFound("CASE_NOT_FOUND", err)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("load case for document: %w", err)
+	}
+	var document *model.DocumentMetadata
+	for index := range caseItem.Case.Documents {
+		if caseItem.Case.Documents[index].ID == documentID {
+			document = &caseItem.Case.Documents[index]
+			break
+		}
+	}
+	if document == nil {
+		return nil, domainerror.NotFound("DOCUMENT_NOT_FOUND", errors.New("документ отсутствует в деле"))
+	}
+	return document, nil
 }
 
 func unavailable() *domainerror.Error {

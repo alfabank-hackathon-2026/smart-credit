@@ -66,10 +66,35 @@ func percentage(n int64, bps int) int64 {
 	return x.Div(x, big.NewInt(10000)).Int64()
 }
 
-// ConfirmAttribution must be called in the same transaction as CONFIRM. Its
-// snapshot is immutable. A replay may attach the application ID but cannot
-// replace the rate or commercial origin. Prepared fixtures may use this seam.
+// SnapshotTariff freezes the commercial terms when the director confirms a dossier.
+func SnapshotTariff(ctx context.Context, tx pgx.Tx, partnerID string, fixedAt time.Time) (partner.Tariff, error) {
+	if err := lock(ctx, tx); err != nil {
+		return partner.Tariff{}, err
+	}
+	period := fixedAt.In(time.FixedZone("Europe/Moscow", 10800))
+	start := time.Date(period.Year(), period.Month(), 1, 0, 0, 0, 0, period.Location()).AddDate(0, -1, 0)
+	var count int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM settlement_financed_companies WHERE partner_id=$1 AND first_financed_on >= $2::date AND first_financed_on < $3::date`, partnerID, start.Format("2006-01-02"), start.AddDate(0, 1, 0).Format("2006-01-02")).Scan(&count); err != nil {
+		return partner.Tariff{}, err
+	}
+	rate := 100
+	if count >= 5 {
+		rate = 110
+	}
+	return partner.Tariff{RuleVersion: 2, RateBps: rate, Currency: currencyRUB, Basis: "POSTED_DISBURSEMENT", Incentive: &partner.AcquisitionIncentive{QualifyingPeriod: start.Format("2006-01"), FinancedCompanies: count, TierThreshold: 5, Bonus: money(200000), MinimumFunded: money(10000000)}}, nil
+}
+
+// ConfirmAttribution supports historical linked events and prepared commercial fixtures.
 func (s *Service) ConfirmAttribution(ctx context.Context, tx pgx.Tx, a *partnerpb.Attribution) error {
+	return s.attachAttribution(ctx, tx, a, nil, 0)
+}
+
+// LinkConfirmed attaches the application to the commercial terms sealed with the director's consent.
+func (s *Service) LinkConfirmed(ctx context.Context, tx pgx.Tx, a *partnerpb.Attribution, tariff partner.Tariff, expectedFunding int64) error {
+	return s.attachAttribution(ctx, tx, a, &tariff, expectedFunding)
+}
+
+func (s *Service) attachAttribution(ctx context.Context, tx pgx.Tx, a *partnerpb.Attribution, frozen *partner.Tariff, expectedFunding int64) error {
 	if err := lock(ctx, tx); err != nil {
 		return err
 	}
@@ -89,18 +114,14 @@ func (s *Service) ConfirmAttribution(ctx context.Context, tx pgx.Tx, a *partnerp
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	period := a.FixedAt.AsTime().In(time.FixedZone("Europe/Moscow", 10800))
-	start := time.Date(period.Year(), period.Month(), 1, 0, 0, 0, 0, period.Location()).AddDate(0, -1, 0)
-	var count int
-	if err := tx.QueryRow(ctx, `SELECT count(*) FROM settlement_financed_companies WHERE partner_id=$1 AND first_financed_on >= $2::date AND first_financed_on < $3::date`, a.PartnerId, start.Format("2006-01-02"), start.AddDate(0, 1, 0).Format("2006-01-02")).Scan(&count); err != nil {
-		return err
+	if frozen == nil {
+		tariff, err := SnapshotTariff(ctx, tx, a.PartnerId, a.FixedAt.AsTime())
+		if err != nil {
+			return err
+		}
+		frozen = &tariff
 	}
-	rate := 100
-	if count >= 5 {
-		rate = 110
-	}
-	tariff := partner.Tariff{RuleVersion: 2, RateBps: rate, Currency: currencyRUB, Basis: "POSTED_DISBURSEMENT", Incentive: &partner.AcquisitionIncentive{QualifyingPeriod: start.Format("2006-01"), FinancedCompanies: count, TierThreshold: 5, Bonus: money(200000), MinimumFunded: money(10000000)}}
-	_, err = tx.Exec(ctx, `INSERT INTO settlement_attributions(application_id,case_id,partner_id,originating_agent_id,fixed_at,tariff) VALUES($1,$2,$3,$4,$5,$6)`, a.ApplicationId, a.CaseId, a.PartnerId, a.OriginatingAgentId, a.FixedAt.AsTime(), encode(tariff))
+	_, err = tx.Exec(ctx, `INSERT INTO settlement_attributions(application_id,case_id,partner_id,originating_agent_id,fixed_at,tariff,expected_funding) VALUES($1,$2,$3,$4,$5,$6,$7)`, a.ApplicationId, a.CaseId, a.PartnerId, a.OriginatingAgentId, a.FixedAt.AsTime(), encode(frozen), expectedFunding)
 	if err != nil {
 		return err
 	}

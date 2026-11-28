@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/partnerevents"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/partnerstream"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	assistantclient "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/client/assistant"
 	bureauclient "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/client/bureau"
@@ -22,9 +23,11 @@ import (
 	documenthandler "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/case/document"
 	loanhandler "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/loan"
 	authmiddleware "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/middleware/auth"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/partnercollection"
 	jwtverifier "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/jwt"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/postgres"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/partnerintake"
 	caserepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/case"
 	catalogrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/catalog"
 	decisionrepository "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/repository/decision"
@@ -58,6 +61,7 @@ import (
 )
 
 type Container struct {
+	PartnerStream      *partnerstream.Worker
 	DB                 *pgxpool.Pool
 	Transactions       *transaction.Manager
 	Scoring            *scoringrepository.Repository
@@ -186,7 +190,13 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 		loanRelay = outboxworker.New(outboxrepository.NewLoan(db), publisher)
 	}
 	partnerRelay, err := partnerevents.New(db, brokerAddresses, cfg.KafkaGroup+"-partner-settlements", []string{"partner.settlements.agent"}, settlement.New().Apply)
+	intakes := partnerintake.New(db)
+	var stream *partnerstream.Worker
+	if err == nil {
+		stream, err = partnerstream.New(db, brokerAddresses, cfg.KafkaGroup+"-partner-intake", []string{partnerintake.IncomingTopic}, intakes.Handle)
+	}
 	if err != nil {
+		partnerRelay.Close()
 		consumer.Close()
 		publisher.Close()
 		if client != nil {
@@ -203,6 +213,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 	}
 	return &Container{
 		PartnerEvents:      partnerRelay,
+		PartnerStream:      stream,
 		DB:                 db,
 		Transactions:       transactions,
 		Scoring:            scoringAttempts,
@@ -216,7 +227,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 		LoanOutboxWorker:   loanRelay,
 		OutboxWorker:       outboxworker.New(outboxrepository.New(db), publisher),
 		ClientEvents:       consumer,
-		HTTPHandler:        telemetry.HTTP(authmiddleware.RequireEmployee(jwtverifier.New(cfg.JWT), loanhandler.New(loanUseCase).Wrap(assessmenthandler.New(db, transactions, cfg.AssistantTarget).Wrap(httpapi.New(logger, db, cfg.ReadinessTimeout, listCases, getCase, takeCase, decideCase, auditCase, summarycase.New(caseRepository, summarizer), catalogRepository, documenthandler.New(getCase, cfg.ClientDocumentURL, cfg.ClientDocumentTimeout))))), logger),
+		HTTPHandler:        telemetry.HTTP(authmiddleware.RequireEmployee(jwtverifier.New(cfg.JWT), loanhandler.New(loanUseCase).Wrap(assessmenthandler.New(db, transactions, cfg.AssistantTarget).Wrap(httpapi.New(logger, db, cfg.ReadinessTimeout, listCases, getCase, takeCase, decideCase, auditCase, summarycase.New(caseRepository, summarizer), catalogRepository, documenthandler.New(getCase, cfg.ClientDocumentURL, cfg.ClientDocumentTimeout, intakes), partnercollection.New(intakes))))), logger),
 		scoringClient:      client,
 		bureauClient:       bureau,
 		assistantClient:    assistant,
@@ -230,6 +241,9 @@ func (c *Container) Close() {
 	}
 
 	c.closeOnce.Do(func() {
+		if c.PartnerStream != nil {
+			c.PartnerStream.Close()
+		}
 		if c.PartnerEvents != nil {
 			c.PartnerEvents.Close()
 		}

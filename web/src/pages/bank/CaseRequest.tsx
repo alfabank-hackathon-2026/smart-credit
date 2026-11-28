@@ -3,6 +3,7 @@ import { isMock } from "../../api/http";
 import type { BankCase } from "../../api/types";
 import type { BankAttribution } from "../../assistance/model";
 import { demoAssistance } from "../../assistance/useDemo";
+import { BankCollection } from "../partner/BankCollection";
 import { DownloadDocument } from "../../components/inputs";
 import { securityKindLabel } from "../client/CreditTerms";
 import { Dl, ErrorNote } from "../../components/ui";
@@ -65,6 +66,7 @@ export function CaseRequest({ kase }: { kase: BankCase }) {
         <summary>Реквизиты дела</summary>
         <Dl items={[["Номер дела", kase.id], ["Обновлено", dateTime(kase.updated_at)]]} />
       </details>
+      {!isMock && kase.submission_channel === "AGENT" && <BankCollection id={kase.id} />}
       {kase.documents.length > 0 && (
         <details className="case-files">
           <summary>Файлы заявки <span className="case-files-count">({kase.documents.length})</span></summary>

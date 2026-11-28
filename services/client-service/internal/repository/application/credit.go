@@ -42,7 +42,7 @@ func validateCreditRequest(request *common.CreditRequest, product productSnapsho
 	return nil
 }
 
-func creditRequestProto(request *common.CreditRequest) *commonpb.CreditRequest {
+func CreditRequestProto(request *common.CreditRequest) *commonpb.CreditRequest {
 	if request == nil {
 		return nil
 	}

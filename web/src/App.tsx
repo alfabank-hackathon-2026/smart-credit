@@ -9,6 +9,10 @@ import { ErrorBoundary, ErrorNote, Loading } from "./components/ui";
 import { AgentLayout } from "./pages/agent/AgentLayout";
 import { LoginPage } from "./pages/Login";
 
+const Portfolio = lazy(() => import("./pages/partner/Portfolio").then(m => ({ default: m.Portfolio })));
+const PartnerCasePage = lazy(() => import("./pages/partner/Portfolio").then(m => ({ default: m.PartnerCasePage })));
+const Invitation = lazy(() => import("./pages/partner/Invitation").then(m => ({ default: m.Invitation })));
+const IntakePage = lazy(() => import("./pages/bank/Case").then(m => ({ default: m.IntakePage })));
 const QueuePage = lazy(() => import("./pages/bank/Queue").then((m) => ({ default: m.QueuePage })));
 const CasePage = lazy(() => import("./pages/bank/Case").then((m) => ({ default: m.CasePage })));
 const ApplicationsPage = lazy(() => import("./pages/client/Applications").then((m) => ({ default: m.ApplicationsPage })));
@@ -65,6 +69,7 @@ export function App() {
           </RequireRole>
         }
       >
+        {!isMock && <Route path="/cabinet/partner-invitation/:id?" element={<Invitation />} />}
         <Route path="/cabinet" element={<ApplicationsPage />} />
         <Route path="/cabinet/loans" element={<LoansPage />} />
         <Route path="/cabinet/loans/:id" element={<LoanPage />} />
@@ -80,6 +85,7 @@ export function App() {
           </RequireRole>
         }
       >
+        {!isMock && <Route path="/bank/intakes/:id" element={<IntakePage />} />}
         <Route path="/bank" element={<QueuePage />} />
         <Route path="/bank/loans" element={<LoansPage bank />} />
         <Route path="/bank/loans/:id" element={<LoanPage bank />} />
@@ -90,6 +96,8 @@ export function App() {
         <Route path="/agent/wallet/cases/:id" element={<CaseCommission />} />
         <Route path="/agent/wallet/statements/:id" element={<PartnerStatement />} />
         <Route path="/agent/coins" element={<HistoricalCoins />} />
+        {!isMock && <Route path="/agent/portfolio" element={<Portfolio />} />}
+        {!isMock && <Route path="/agent/portfolio/:id" element={<PartnerCasePage />} />}
         <Route path="/agent/assignments/:id/workspace" element={<LiveWorkspace />} />
         <Route path="/agent" element={AgentPage ? <AgentPage /> : <LiveAssignments />} />
         {AgentCasePage && <Route path="/agent/:id" element={<AgentCasePage />} />}

@@ -20,6 +20,13 @@ func (r *Repository) Activate(ctx context.Context, id, key uuid.UUID, in api.Act
 		if err != nil {
 			return api.Grant{}, err
 		}
+		var partner bool
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM partner_applications WHERE assistance_id=$1)`, id).Scan(&partner); err != nil {
+			return api.Grant{}, err
+		}
+		if partner {
+			return api.Grant{}, domain.ErrAssignmentConflict
+		}
 		g := api.Grant{GrantId: uuid.New(), GrantVersion: 1, AssistanceId: id, AssistanceRequestId: a.AssistanceRequestId, OrgId: a.OrgId, Scope: a.Scope, AgentId: in.AgentId, AssignmentId: in.AssignmentId, Status: api.GrantStatusACTIVE}
 		err = tx.QueryRow(ctx, `INSERT INTO client_assistance_grants(id,assistance_id,assignment_id,agent_id,org_id,need_id,application_id)
        VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING RETURNING activated_at`, g.GrantId, id, in.AssignmentId, in.AgentId, in.OrgId, in.Scope.NeedId, in.Scope.ApplicationId).Scan(&g.ActivatedAt)
