@@ -49,24 +49,7 @@ func projectHelpRequest(original *pb.HelpRequest) *pb.HelpRequest {
 		includeRelatedTopics(r, topics, keep, targets, statements, eligible)
 	}
 	includeProjectionCompanions(keep, statements)
-	evidence := map[string]bool{}
-	c.Statements = slices.DeleteFunc(c.Statements, func(s *pb.Statement) bool { return !keep[s.Id] })
-	for _, s := range c.Statements {
-		targets[s.TargetId] = true
-		for _, id := range s.EvidenceIds {
-			evidence[id] = true
-		}
-	}
-	if r.Mode == pb.HelpMode_HELP_MODE_NEXT_STEP && c.InterfaceContext != nil && keep["s:application"] {
-		for _, action := range c.Actions {
-			if action.Id == actionOpenApplication {
-				targets[action.TargetId] = true
-			}
-		}
-	}
-	c.Targets = slices.DeleteFunc(c.Targets, func(t *pb.Target) bool { return !targets[t.Id] })
-	c.Evidence = slices.DeleteFunc(c.Evidence, func(e *pb.Evidence) bool { return !evidence[e.Id] })
-	c.Actions = slices.DeleteFunc(c.Actions, func(a *pb.Action) bool { return blocked || !targets[a.TargetId] })
+	pruneHelpContext(r, keep, targets, blocked)
 	return r
 }
 
@@ -406,4 +389,26 @@ func attachStructuredActions(r *pb.HelpRequest, plan *pb.AnswerPlan, statements 
 	if r.Mode == pb.HelpMode_HELP_MODE_CASE_SUMMARY && len(selected) == len(statements) {
 		plan.Status = pb.AnswerStatus_ANSWER_STATUS_ANSWERED
 	}
+}
+
+func pruneHelpContext(r *pb.HelpRequest, keep, targets map[string]bool, blocked bool) {
+	c := r.Context
+	evidence := map[string]bool{}
+	c.Statements = slices.DeleteFunc(c.Statements, func(s *pb.Statement) bool { return !keep[s.Id] })
+	for _, s := range c.Statements {
+		targets[s.TargetId] = true
+		for _, id := range s.EvidenceIds {
+			evidence[id] = true
+		}
+	}
+	if r.Mode == pb.HelpMode_HELP_MODE_NEXT_STEP && c.InterfaceContext != nil && keep["s:application"] {
+		for _, action := range c.Actions {
+			if action.Id == actionOpenApplication {
+				targets[action.TargetId] = true
+			}
+		}
+	}
+	c.Targets = slices.DeleteFunc(c.Targets, func(t *pb.Target) bool { return !targets[t.Id] })
+	c.Evidence = slices.DeleteFunc(c.Evidence, func(e *pb.Evidence) bool { return !evidence[e.Id] })
+	c.Actions = slices.DeleteFunc(c.Actions, func(a *pb.Action) bool { return blocked || !targets[a.TargetId] })
 }

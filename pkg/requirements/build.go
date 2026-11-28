@@ -9,6 +9,7 @@ import (
 )
 
 const (
+	cashFlowCode             = "CASH_FLOW"
 	policyVersion            = "sme-profile-v1"
 	SourceFirstPolicyVersion = "sme-profile-v2"
 )
@@ -31,7 +32,7 @@ var fieldLabels = map[string]string{
 }
 
 var documentLabels = map[string]string{
-	"CASH_FLOW":            "Банковская выписка",
+	cashFlowCode:           "Банковская выписка",
 	"BUSINESS_RESULT":      "Подтверждение результатов бизнеса",
 	"PATENT_RIGHT":         "Действующий патент",
 	"RECEIVABLES_PAYABLES": "Расшифровка дебиторской и кредиторской задолженности",
