@@ -71,7 +71,7 @@ test.describe("кабинеты: страницы и изоляция ролей
     const problems = trackProblems(page);
     await page.setViewportSize({ width: 320, height: 800 });
     await loginAs(page, DEMO.agent);
-    await expect(page.getByRole("heading", { level: 1, name: "Кабинет агента" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Дела агентства" })).toBeVisible();
     const wallet = page.getByRole("banner").getByRole("link", { name: "Кошелёк · ₽" });
     await expect(wallet).toBeVisible();
     const nav = page.getByRole("navigation", { name: "Разделы" });
@@ -79,8 +79,8 @@ test.describe("кабинеты: страницы и изоляция ролей
     const navBounds = (await nav.boundingBox())!;
     expect(walletBounds.y + walletBounds.height).toBeLessThanOrEqual(navBounds.y);
     await wallet.click();
-    await expect(page.getByText(/В автономном демо рублёвые начисления и банковские выплаты не поддерживаются/)).toBeVisible();
-    await page.getByRole("link", { name: "История монет прежней программы" }).click();
+    await expect(page.getByRole("heading", { name: "Рублёвый кошелёк" })).toBeVisible();
+    await page.getByRole("link", { name: "Исторические монеты" }).click();
     await expect(page.getByRole("heading", { name: "Монеты прежней программы", exact: true })).toBeVisible();
     await expect(page.getByText(/Они не переводятся в рубли и не входят в рублёвый кошелёк/)).toBeVisible();
     const coins = page.getByRole("button", { name: /^Исторические монеты/ });
@@ -103,8 +103,8 @@ test.describe("кабинеты: страницы и изоляция ролей
     await expect(page).toHaveURL(/\/login/);
     await loginAs(page, DEMO.agent);
     await page.goto("/cabinet");
-    await expect(page).toHaveURL(/\/agent$/);
+    await expect(page).toHaveURL(/\/agent\/portfolio$/);
     await page.goto("/bank");
-    await expect(page).toHaveURL(/\/agent$/);
+    await expect(page).toHaveURL(/\/agent\/portfolio$/);
   });
 });

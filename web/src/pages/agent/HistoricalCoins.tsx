@@ -1,11 +1,11 @@
 import { Link } from "react-router-dom";
 import { isMock } from "../../api/http";
 import { useTitle } from "../../components/ui";
-import { useDemoAgentCases } from "./AgentLayout";
+import { useAssistanceCases } from "../../assistance/useDemo";
 import { AgentCoinLedger, DemoAgentCoinLedger } from "./AgentCoinLedger";
 
 function DemoHistory() {
-  return <DemoAgentCoinLedger {...useDemoAgentCases()} />;
+  return <DemoAgentCoinLedger {...useAssistanceCases()} />;
 }
 
 export function HistoricalCoinsPage() {

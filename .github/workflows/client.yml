@@ -3,6 +3,7 @@ name: Client service
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     paths:
       - ".github/workflows/client.yml"
       - ".env.example"
@@ -39,6 +40,10 @@ on:
       - "proto/**"
       - "services/client-service/**"
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -49,7 +54,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:16.15
+        image: ${{ github.event_name != 'pull_request' && 'postgres:16.15' || '' }}
         env:
           POSTGRES_USER: client_test
           POSTGRES_PASSWORD: client_test
@@ -72,8 +77,13 @@ jobs:
           go-version-file: go.mod
           cache: true
       - name: Prepare local configuration
+        if: github.event_name != 'pull_request'
         run: cp .env.example .env
+      - name: Quick unit tests
+        if: github.event_name == 'pull_request'
+        run: make check-client
       - name: All client tests with PostgreSQL and race detector
+        if: github.event_name != 'pull_request'
         run: make client-test
       - name: Go lint
         uses: golangci/golangci-lint-action@v7
@@ -81,4 +91,5 @@ jobs:
           version: v2.15.0
           args: ./services/client-service/...
       - name: Validate Compose configuration
+        if: github.event_name != 'pull_request'
         run: docker compose --env-file .env -f deploy/docker-compose.yml config --quiet

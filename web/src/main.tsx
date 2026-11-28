@@ -10,12 +10,23 @@ import "./styles.css";
 import { App } from "./App";
 import { SessionProvider } from "./auth/session";
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <BrowserRouter>
-      <SessionProvider>
-        <App />
-      </SessionProvider>
-    </BrowserRouter>
-  </StrictMode>,
-);
+import { activeScenario, demoBase } from "./demo/scenarios";
+
+async function mount() {
+  if (activeScenario) {
+    const { enterScenario } = await import("./mock/server");
+    const target = enterScenario(activeScenario, window.location.pathname.slice(demoBase.length));
+    if (target) window.history.replaceState(null, "", demoBase + target);
+  }
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <BrowserRouter basename={demoBase || "/"}>
+        <SessionProvider>
+          <App />
+        </SessionProvider>
+      </BrowserRouter>
+    </StrictMode>,
+  );
+}
+
+void mount();

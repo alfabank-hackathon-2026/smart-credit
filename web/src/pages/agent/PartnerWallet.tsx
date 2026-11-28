@@ -1,13 +1,13 @@
 import { useCallback, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import type { components } from "../../api/generated/partner-common";
-import { isMock, partnerOriginationApi, partnerSettlementApi } from "../../api/http";
+import { partnerOriginationApi, partnerSettlementApi } from "../../api/http";
 import { call } from "../../api/problem";
 import { Dl, ErrorNote, Field, Loading, useTitle } from "../../components/ui";
 import { dateTime, money, rate } from "../../lib/format";
 import { useCursorPage } from "../../lib/useCursorPage";
 import { isUuid } from "../../lib/util";
-import { EntryTable, StatementList, UnsupportedSettlements, useSettlementRead } from "../settlements/SettlementShared";
+import { EntryTable, StatementList, useSettlementRead } from "../settlements/SettlementShared";
 import "../settlements/settlements.css";
 
 type Schemas = components["schemas"];
@@ -33,7 +33,7 @@ function ReceiptLookup() {
 
 export function PartnerWalletPage() {
   useTitle("Рублёвый кошелёк");
-  return isMock ? <UnsupportedSettlements /> : <PartnerWalletAccess />;
+  return <PartnerWalletAccess />;
 }
 
 function PartnerWalletAccess() {
@@ -99,7 +99,7 @@ function ManagerWallet() {
 export function CaseCommissionPage() {
   const { id = "" } = useParams();
   useTitle("Квитанция по сделке");
-  return isMock ? <UnsupportedSettlements /> : <CaseReceipt key={id} id={id} />;
+  return <CaseReceipt key={id} id={id} />;
 }
 
 function CaseReceipt({ id }: { id: string }) {

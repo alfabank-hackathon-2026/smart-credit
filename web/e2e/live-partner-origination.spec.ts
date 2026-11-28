@@ -42,12 +42,12 @@ test("agent hands the plan to the bank and the director supplies a private state
   try {
     const [agent, director, analyst] = await Promise.all(contexts.map(c => c.newPage()));
     await Promise.all([
-      signIn(agent, "AGENT", "/agent"),
+      signIn(agent, "AGENT", "/agent/portfolio"),
       signIn(director, "CLIENT", "/cabinet"),
       signIn(analyst, "ANALYST", "/bank"),
     ]);
 
-    await agent.getByRole("link", { name: "Дела агентства" }).click();
+    await expect(agent.getByRole("heading", { name: "Дела агентства" })).toBeVisible();
     const inn = process.env.E2E_PARTNER_INN ?? "7707083893";
     const search = agent.waitForResponse(r => r.url().includes("/api/agent/prospects?search=") && r.ok());
     await agent.getByLabel("ИНН компании").fill(inn);

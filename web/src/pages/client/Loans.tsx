@@ -32,17 +32,8 @@ const loanKey = (loan: Loan) => loan.id;
 
 type ViewProps = { bank?: boolean };
 
-function DemoLoans({ bank }: ViewProps) {
-  const title = bank ? "Кредиты" : "Мои кредиты";
-  useTitle(title);
-  return <section className="panel"><h1>{title}</h1>
-    <p>Обслуживание кредитов доступно при подключении к банку.</p>
-    <Link to={bank ? "/bank" : "/cabinet"}>{bank ? "К очереди дел" : "К моим заявкам"}</Link>
-  </section>;
-}
-
 export function LoansPage({ bank = false }: ViewProps) {
-  return isMock ? <DemoLoans bank={bank} /> : <LoanList bank={bank} />;
+  return <LoanList bank={bank} />;
 }
 
 function LoanList({ bank }: ViewProps) {
@@ -172,7 +163,7 @@ async function loadCard(id: string, path: LoanPath, signal: AbortSignal, cached:
 
 export function LoanPage({ bank = false }: ViewProps) {
   const { id = "" } = useParams();
-  return isMock ? <DemoLoans bank={bank} /> : <LoanDetails key={id + bank} bank={bank} id={id} />;
+  return <LoanDetails key={id + bank} bank={bank} id={id} />;
 }
 
 function LoanDetails({ id, bank }: { id: string; bank: boolean }) {
@@ -252,7 +243,7 @@ function LoanDetails({ id, bank }: { id: string; bank: boolean }) {
     <p>{bank && <>{loan.borrower_name} · </>}{loanStatus[loan.status]} · <Link to={bank ? `/bank/cases/${loan.application_id}` : `/cabinet/applications/${loan.application_id}`}>Открыть заявку</Link></p>
     <ErrorNote error={error} onRetry={() => void load()} />
     <button className="btn btn-secondary" onClick={() => void load()}>Обновить данные</button>
-    <LoanOperations loan={loan} etag={card.etag} tranches={card.tranches} bank={bank} reload={load} more={more("tranches", "Ещё транши")} />
+    {!isMock && <LoanOperations loan={loan} etag={card.etag} tranches={card.tranches} bank={bank} reload={load} more={more("tranches", "Ещё транши")} />}
     <section className="panel"><h2>Состояние на {date(loan.as_of_date)}</h2>
       <Dl items={[["Совокупный лимит выдач", money(loan.limit_amount, true)], ["Выдано за всё время", money(loan.total_disbursed, true)], ["Доступный лимит по данным банка", money(loan.available_limit, true)], ["Основной долг, включая просроченную часть", money(loan.principal_outstanding, true)], ["Начисленные неоплаченные проценты, включая просроченные", money(loan.accrued_interest, true)], ["Из основного долга просрочено", money(loan.overdue_principal, true)], ["Из процентов просрочено", money(loan.overdue_interest, true)], ["Ставка годовых", rate(loan.rate_bps)], ["Погашение до", date(loan.maturity_date)]]} />
       {loan.next_payment && <p>Ближайший платёж: {date(loan.next_payment.due_date)}. Основной долг {money(loan.next_payment.principal_due, true)}, проценты {money(loan.next_payment.interest_due, true)}.</p>}

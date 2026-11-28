@@ -283,6 +283,6 @@ export function DownloadDocument({ applicationId, document: file, audience = "cl
   document: DocumentMetadata;
   audience?: "bank" | "client";
 }) {
-  if (isMock) return <span>{file.file_name}</span>;
+  if (isMock && !file.content_type) return <span>{file.file_name}</span>;
   return <DocumentViewer name={file.file_name} load={download => readApplicationDocument(audience, applicationId, file.id, download)} />;
 }
