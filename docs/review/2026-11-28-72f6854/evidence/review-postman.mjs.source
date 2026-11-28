@@ -1,0 +1,23 @@
+import { readFileSync, readdirSync } from "node:fs";
+import vm from "node:vm";
+import assert from "node:assert/strict";
+for (const name of readdirSync("../postman").filter(n => n.includes("collection"))) {
+  const collection = JSON.parse(readFileSync("../postman/" + name, "utf8"));
+  const step = collection.item.find(it => it.name === "10 Wait for offer");
+  if (!step) continue;
+  const code = step.event[0].script.exec.join("\n");
+  const vals = new Map();
+  let next, polled = 0;
+  for (const attempt of [1, 60]) {
+    vals.set("poll_attempt", attempt - 1);
+    next = "auto-advance";
+    const data = { status: "OFFER_AVAILABLE", offer: { id: "00000000-0000-4000-8000-000000000001" } };
+    const pm = { info: {requestId: "wait"}, environment: {get: k => vals.get(k),set:(k,v)=>vals.set(k,v)},
+      execution: {setNextRequest: r => { next=r; }}, test: (n,fn)=>fn(),
+      response: {code:200,json:()=>data,to:{have:{status:x=>assert.equal(x,200)}}},
+      expect: v => ({to:{eql:x=>assert.equal(x,v),match:regex=>assert.match(v,regex)}}) };
+    vm.runInNewContext(code,{pm});
+    console.log(name, "poll", attempt, "next", JSON.stringify(next), "offer_id_stored", vals.has("offer_id"));
+    if (next === "wait") polled++;
+  }
+}

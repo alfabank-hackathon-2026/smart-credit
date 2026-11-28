@@ -1,0 +1,76 @@
+--- deploy/docker-compose.yml
++++ diagnostic/docker-compose.yml
+@@ -380,6 +380,11 @@
+     restart: unless-stopped
+ 
+   assistant:
++    healthcheck:
++      test: ["CMD", ".venv/bin/python", "-c", "import grpc; grpc.channel_ready_future(grpc.insecure_channel('127.0.0.1:50052')).result(2)"]
++      interval: 5s
++      timeout: 4s
++      retries: 12
+     build:
+       context: ..
+       dockerfile: deploy/docker/assistant.Dockerfile
+--- scripts/assessment_docker_smoke.py
++++ diagnostic/audit_assessment_probe.py
+@@ -271,7 +271,7 @@
+             final = api("GET", f"/api/client/applications/{application_id}/assessment", client)
+             assert final["assessment"]["assessment_id"] == current["assessment"]["assessment_id"]
+             count = run(compose + ["exec", "-T", "postgres", "psql", "-X", "-At", "-U", "postgres", "-d", "bank_db", "-c",
+-                                   f"SELECT count(*) FROM audit_log WHERE action='DEMO_DISBURSED' AND case_id='{application_id}'"])
++                                   f"SELECT count(*) FROM audit_log WHERE action='LOAN_DISBURSED' AND case_id='{application_id}'"])
+             assert count == "1", count
+             print("Confirmation → acceptance → repeated signing → exactly one demo disbursement passed", flush=True)
+ 
+@@ -377,7 +377,7 @@
+                 after_restart = wait_case(recovery_id, {"MANUAL_REVIEW"})
+                 assert after_restart["version"] == recovered["version"]
+                 wait_app(recovery_id, "UNDER_REVIEW")
+-                assert count_rows("bank_db", f"SELECT count(*) FROM audit_log WHERE case_id='{application_id}' AND action='DEMO_DISBURSED'") == 1
++                assert count_rows("bank_db", f"SELECT count(*) FROM audit_log WHERE case_id='{application_id}' AND action='LOAN_DISBURSED'") == 1
+                 print("Recovery passed: queued submission delivered once, state and single disbursement preserved after restart", flush=True)
+             print("All assessment E2E scenarios passed", flush=True)
+         except Exception:
+--- scripts/profile_v2_docker_smoke.py
++++ diagnostic/audit_q1_probe.py
+@@ -311,7 +311,7 @@
+                 time.sleep(1)
+             if args.k6_smoke or args.k6_flow:
+                 load_env = {
+-                    "BASE_URL": "http://gateway:8080",
++                    "BASE_URL": "http://client-gateway:8080",
+                     "LOAD_PROFILE": args.k6_flow or "smoke",
+                     "K6_CLIENT_PASSWORD": secret,
+                     "K6_PRODUCT_ID": PRODUCT_ID,
+--- scripts/profile_v2_docker_smoke.py
++++ diagnostic/audit_agent_paced.py
+@@ -202,7 +202,7 @@
+                  "auth-db-up", "client-db-up", "bank-db-up", "auth-dev-seed", *(["agent-db-up"] if args.agent_workflow else [])])
+             if args.agent_telemetry:
+                 env["AGENT_TEST_DATABASE_URL"] = db_urls["AGENT_DATABASE_URL"]
+-                print(run(["go","test","-race","-count=1","-timeout=3m","./services/agent-service/..."]), flush=True)
++                print(run(["go","test","-race","-count=1","-p","2","-timeout=6m","./services/agent-service/..."]), flush=True)
+             if args.quality:
+                 verify_comments = (ROOT / "scripts/quality/check_table_comments.sql").read_text()
+                 for database in ("auth_db", "client_db", "bank_db"):
+@@ -521,6 +521,8 @@
+                     from agent_telemetry_smoke import verify
+                     def endpoint(service, port):
+                         return "http://127.0.0.1:"+run(compose+["port",service,str(port)]).rsplit(":",1)[1]
++                    print("Diagnostic pause between login batches: 65 seconds",flush=True)
++                    time.sleep(65)
+                     verify(api,login,endpoint, control=lambda *command: run(compose+list(command)), agent_base=agent_base)
+             if args.servicing:
+                 from client_servicing_smoke import run_servicing
+--- scripts/quality/client-load.js
++++ diagnostic/client-load.js
+@@ -91,7 +91,7 @@
+   const payload = body === null || multipart ? body : JSON.stringify(body);
+   const category = name.split('.', 1)[0];
+   const scope = ['auth', 'setup'].includes(category) ? category : 'api';
+-  const response = http.request(method, base + path, payload, {
++  const response = http.request(method, (path.startsWith('/api/backoffice/') ? 'http://backoffice-gateway:8080' : base) + path, payload, {
+     headers, tags: { name, scope }, timeout: httpTimeout,
+     redirects: 0, responseCallback: Array.isArray(status) ? pendingCaseStatuses : statusOK,
+   });

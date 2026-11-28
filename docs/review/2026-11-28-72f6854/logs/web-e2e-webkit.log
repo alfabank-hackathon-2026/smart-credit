@@ -1,0 +1,220 @@
+Start 2026-11-28T09:03:47.879538+00:00 cwd /private/tmp/smart-web-review.HKye8y/web command env CI=1 E2E_BROWSER=webkit PLAYWRIGHT_BROWSERS_PATH=/private/tmp/credit-catalog-browser-cache npm run e2e -- --config=playwright.webkit-audit.ts --workers=3 
+
+> smart-credit-web@0.1.0 e2e
+> playwright test --config=playwright.webkit-audit.ts --workers=3
+
+[WebServer] (node:13776) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:13798) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 83 tests using 3 workers
+
+(node:13803) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:13802) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:13801) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 [demo] › e2e/limits.spec.ts:5:3 › лимиты полей › название компании: 256 символов, эмодзи считаются одним символом (3.0s)
+  ✓   2 [demo] › e2e/loan-servicing.spec.ts:5:1 › demo loan links explain availability without a transport error (3.7s)
+  ✓   3 [demo] › e2e/frontend-audit.spec.ts:12:1 › draft delete confirmation moves focus to safe action and restores it (4.0s)
+  ✓   4 [demo] › e2e/limits.spec.ts:20:3 › лимиты полей › ИНН ООО: десятая цифра принимается, одиннадцатая отклоняется с пояснением (1.9s)
+  ✓   5 [demo] › e2e/queue-layout.spec.ts:4:1 › the compact header follows its visual tab order and links directly to help from the calculator (1.6s)
+  ✓   7 [demo] › e2e/limits.spec.ts:30:3 › лимиты полей › ОКВЭД: 16 символов, семнадцатый отклоняется (2.0s)
+  ✓   8 [demo] › e2e/queue-layout.spec.ts:23:1 › queue metrics leave filters in place and each case fits the mobile viewport (1.6s)
+  ✓   9 [demo] › e2e/limits.spec.ts:42:3 › лимиты полей › пояснение цели: длинный текст обрезается до 1000 символов, а не отправляется целиком (1.8s)
+  ✓   6 [demo] › e2e/frontend-audit.spec.ts:23:1 › dirty form survives reload before debounce; conflicting version is never silently retried (4.8s)
+  ✓  12 [demo] › e2e/frontend-audit.spec.ts:44:1 › logout clears session data and old local assistance references (1.3s)
+  ✓  11 [demo] › e2e/limits.spec.ts:54:3 › лимиты полей › сумма: слишком длинный ввод отклоняется, а не превращается в другое число (2.2s)
+  ✓  14 [demo] › e2e/limits.spec.ts:65:3 › лимиты полей › срок ограничен диапазоном каталога при наборе и вставке (1.9s)
+  ✓  15 [demo] › e2e/limits.spec.ts:83:3 › лимиты полей › вставка из нескольких строк не склеивает сумму и срок (1.7s)
+  ✓  13 [demo] › e2e/frontend-audit.spec.ts:53:3 › client routes reflow at 375px (4.5s)
+  ✓  16 [demo] › e2e/limits.spec.ts:110:3 › лимиты полей › слишком большие положительные числа получают ошибку диапазона (2.6s)
+  ✓  10 [demo] › e2e/scenario-assist.spec.ts:10:3 › сценарий трёх ролей: сопровождение › клиент → агент → клиент (11.2s)
+  ✓  17 [demo] › e2e/frontend-audit.spec.ts:53:3 › client routes reflow at 430px (4.2s)
+  ✓  20 [demo] › e2e/frontend-audit.spec.ts:53:3 › client routes reflow at 768px (4.3s)
+  ✓  18 [demo] › e2e/scenario-draft-profile.spec.ts:4:1 › черновик забирает сохранённые данные компании по явному действию (8.9s)
+  ✓  21 [demo] › e2e/frontend-audit.spec.ts:53:3 › client routes reflow at 1024px (5.7s)
+  ✓  22 [demo] › e2e/scenario.spec.ts:5:3 › сквозной сценарий банк ↔ клиент › аналитик отказывает по делу, клиент видит отказ и причину (6.1s)
+  ✓  23 [demo] › e2e/frontend-audit.spec.ts:53:3 › client routes reflow at 1440px (4.7s)
+  ✓  24 [demo] › e2e/smoke.spec.ts:5:3 › кабинеты: страницы и изоляция ролей › вход имеет основную область, а все разделы доступны на узком экране с клавиатуры (2.2s)
+  ✓  26 [demo] › e2e/smoke.spec.ts:23:3 › кабинеты: страницы и изоляция ролей › условия продукта можно раскрыть с клавиатуры отдельно от оформления заявки (1.9s)
+  ✓  25 [demo] › e2e/frontend-audit.spec.ts:53:3 › client routes reflow at 1920px (4.7s)
+  ✓  28 [demo] › e2e/frontend-audit.spec.ts:64:1 › logout also closes a company profile open in another tab (2.3s)
+(node:14624) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  27 [demo] › e2e/smoke.spec.ts:40:3 › кабинеты: страницы и изоляция ролей › клиент открывает все разделы без ошибок консоли и сети (4.6s)
+  ✓  19 [demo] › e2e/scenario-info.spec.ts:9:3 › сценарий банк ↔ клиент: запрос данных › аналитик запрашивает данные, клиент отвечает (23.1s)
+(node:14655) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  30 [demo] › e2e/smoke.spec.ts:57:3 › кабинеты: страницы и изоляция ролей › аналитик видит очередь и открывает дело (2.3s)
+  ✓  29 [api] › e2e/live-bank-case.spec.ts:114:1 › risk score shows the bank's category and discloses the inclusive ranges on a narrow screen (2.4s)
+  ✓  32 [demo] › e2e/smoke.spec.ts:69:3 › кабинеты: страницы и изоляция ролей › агент видит свой кабинет (1.6s)
+  ✓  33 [api] › e2e/live-bank-case.spec.ts:140:1 › the original channel and the agent's participation in individual responses are shown independently (2.4s)
+  ✓  31 [api] › e2e/live-client-application.spec.ts:46:1 › an application disappears when a refresh reports loss of access (4.4s)
+  ✓  34 [demo] › e2e/smoke.spec.ts:89:3 › кабинеты: страницы и изоляция ролей › чужая роль не открывает раздел: клиента уводит из банка, агента — из кабинета клиента (3.0s)
+(node:14796) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  37 [api] › e2e/live-help-panel.spec.ts:4:3 › client: help response keeps useful warnings and role-appropriate details (2.0s)
+  ✓  36 [api] › e2e/live-client-application.spec.ts:56:1 › a client supplies financial inputs to a bank request, including known zero and an unknown month (4.5s)
+[WebServer] 12:04:41 PM [vite] http proxy error: /api/client/applications/20000000-0000-4000-8000-000000000021/timeline
+[WebServer] Error: connect ECONNREFUSED 127.0.0.1:8000
+[WebServer]     at TCPConnectWrap.afterConnect [as oncomplete] (node:net:2021:16)
+[WebServer] 12:04:41 PM [vite] http proxy error: /api/client/applications/20000000-0000-4000-8000-000000000021/assessment
+[WebServer] Error: connect ECONNREFUSED 127.0.0.1:8000
+[WebServer]     at TCPConnectWrap.afterConnect [as oncomplete] (node:net:2021:16)
+  ✓  38 [api] › e2e/live-help-panel.spec.ts:4:3 › analyst: help response keeps useful warnings and role-appropriate details (452ms)
+  ✓  35 [api] › e2e/live-bank-case.spec.ts:155:1 › an employee can inspect a bank document and send a secured line offer with the same payload on retry (5.5s)
+  ✓  40 [api] › e2e/live-help-panel.spec.ts:35:3 › purchase STAGED: confirmed needs reach the explicit coverage calculation (570ms)
+  ✓  42 [api] › e2e/live-help-panel.spec.ts:35:3 › purchase ALL_NOW: confirmed needs reach the explicit coverage calculation (502ms)
+  ✓  43 [api] › e2e/live-help-panel.spec.ts:56:1 › invalid purchase edits block sending and only a valid explicit save releases it (650ms)
+  ✓  44 [api] › e2e/live-help-panel.spec.ts:84:1 › assistant opens the exact application form before the company profile fallback (634ms)
+  ✓  41 [api] › e2e/live-bank-case.spec.ts:202:1 › an assigned employee can restart a waiting case and an unassigned viewer cannot (2.2s)
+  ✓  39 [api] › e2e/live-client-application.spec.ts:88:1 › saving draft preferences retains the submitted financial input (3.3s)
+  ✓  46 [api] › e2e/live-bank-case.spec.ts:212:1 › case help keeps the selected requirement and detail level when its context expires (921ms)
+  ✓  47 [api] › e2e/live-client-application.spec.ts:102:1 › a status filter queries the server and resets pagination (710ms)
+  ✓  45 [api] › e2e/live-loans.spec.ts:48:1 › reload after lost payment reply reuses the original amount, version and key (1.9s)
+  ✓  49 [api] › e2e/live-client-application.spec.ts:122:1 › the company profile submits historical regimes and a closed period (975ms)
+  ✓  50 [api] › e2e/live-loans.spec.ts:69:1 › unchanged loan version reuses history and loss of access removes financial details (767ms)
+  ✓  51 [api] › e2e/live-client-application.spec.ts:151:1 › a draft uses its original product terms after a catalog update (719ms)
+  ✓  52 [api] › e2e/live-loans.spec.ts:87:1 › bank analyst opens a credit and confirms the requested repayment (825ms)
+  ✓  54 [api] › e2e/live-loans.spec.ts:101:1 › additional history is loaded on demand and a repeated cursor stops pagination (738ms)
+[WebServer] 12:04:48 PM [vite] http proxy error: /api/client/applications/20000000-0000-4000-8000-000000000021/timeline
+[WebServer] Error: connect ECONNREFUSED 127.0.0.1:8000
+[WebServer]     at TCPConnectWrap.afterConnect [as oncomplete] (node:net:2021:16)
+[WebServer] 12:04:48 PM [vite] http proxy error: /api/client/applications/20000000-0000-4000-8000-000000000021/assessment
+[WebServer] Error: connect ECONNREFUSED 127.0.0.1:8000
+[WebServer]     at TCPConnectWrap.afterConnect [as oncomplete] (node:net:2021:16)
+  ✓  53 [api] › e2e/live-client-application.spec.ts:162:1 › the financial editor validates debt payments and the balance sheet before writing (1.8s)
+  ✓  55 [api] › e2e/live-loans.spec.ts:113:1 › rejecting a bank operation requires a visible reason and a single decision (1.3s)
+[WebServer] 12:04:49 PM [vite] http proxy error: /api/backoffice/loans/01010101-0000-4000-8000-000000000001/tranche-requests?limit=100
+[WebServer] Error: connect ECONNREFUSED 127.0.0.1:8001
+[WebServer]     at TCPConnectWrap.afterConnect [as oncomplete] (node:net:2021:16)
+[WebServer] 12:04:49 PM [vite] http proxy error: /api/backoffice/loans/01010101-0000-4000-8000-000000000001/schedule?limit=100
+[WebServer] Error: connect ECONNREFUSED 127.0.0.1:8001
+[WebServer]     at TCPConnectWrap.afterConnect [as oncomplete] (node:net:2021:16)
+[WebServer] 12:04:49 PM [vite] http proxy error: /api/backoffice/loans/01010101-0000-4000-8000-000000000001/repayments?limit=100
+[WebServer] Error: connect ECONNREFUSED 127.0.0.1:8001
+[WebServer]     at TCPConnectWrap.afterConnect [as oncomplete] (node:net:2021:16)
+[WebServer] 12:04:49 PM [vite] http proxy error: /api/backoffice/loans/01010101-0000-4000-8000-000000000001/transactions?limit=100
+[WebServer] Error: connect ECONNREFUSED 127.0.0.1:8001
+[WebServer]     at TCPConnectWrap.afterConnect [as oncomplete] (node:net:2021:16)
+  ✓  56 [api] › e2e/live-client-application.spec.ts:197:1 › a bank request for one monthly amount only asks for that amount (1.3s)
+[WebServer] 12:04:50 PM [vite] http proxy error: /api/client/applications/20000000-0000-4000-8000-000000000021/assessment
+[WebServer] Error: connect ECONNREFUSED 127.0.0.1:8000
+[WebServer]     at TCPConnectWrap.afterConnect [as oncomplete] (node:net:2021:16)
+[WebServer] 12:04:50 PM [vite] http proxy error: /api/client/applications/20000000-0000-4000-8000-000000000021/timeline
+[WebServer] Error: connect ECONNREFUSED 127.0.0.1:8000
+[WebServer]     at TCPConnectWrap.afterConnect [as oncomplete] (node:net:2021:16)
+  ✓  58 [api] › e2e/live-queue-layout.spec.ts:11:1 › the full client menu, including loans and sign-out, fits at each supported width (416ms)
+  ✓  57 [api] › e2e/live-loans.spec.ts:126:1 › bank verifies collateral only after its supporting document is attached (1.6s)
+  ✓  59 [api] › e2e/live-queue-layout.spec.ts:25:1 › waiting filter distinguishes an empty first page from the end of the queue (1.2s)
+  ✓  60 [api] › e2e/live-loans.spec.ts:161:1 › a newly opened credit line offers a tranche up to the bank's available limit (742ms)
+[WebServer] 12:04:51 PM [vite] http proxy error: /api/client/loans/01010101-0000-4000-8000-000000000001
+[WebServer] Error: connect ECONNREFUSED 127.0.0.1:8000
+[WebServer]     at TCPConnectWrap.afterConnect [as oncomplete] (node:net:2021:16)
+  ✓  61 [api] › e2e/live-security-fields.spec.ts:4:1 › security edits respect identifier and Unicode limits before an autosave (1.3s)
+  ✓  62 [api] › e2e/live-loans.spec.ts:181:1 › loan pagination restarts at the first page when the portfolio version changes (1.2s)
+  ✓  63 [api] › e2e/live-session.spec.ts:3:1 › a temporary session outage can be retried from the original protected URL (440ms)
+  ✓  65 [api] › e2e/live-session.spec.ts:15:1 › invalid email has a field error and makes no login request (440ms)
+  ✓  64 [api] › e2e/live-loans.spec.ts:197:1 › a bank analyst can find the posting for a settled repayment (1.2s)
+  ✓  66 [api] › e2e/live-workspace.spec.ts:14:1 › editing a company name preserves every tax period in the submitted profile (693ms)
+  ✓  67 [api] › e2e/live-workspace.spec.ts:44:1 › invalid agent financial input blocks a package; a valid edit sends the other figures unchanged (1.4s)
+  ✘  48 [api] › e2e/live-bank-case.spec.ts:223:1 › help keeps the conversation, the reader's scroll position and the question behind a clarification (11.0s)
+(node:15331) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  68 [api] › e2e/live-workspace.spec.ts:68:1 › a temporary outage and a newer draft preserve the edit until the agent reloads the form (1.3s)
+  ✓  70 [api] › e2e/live-workspace.spec.ts:89:1 › a removed or updated product requires the agent to review their comparison (1.1s)
+  ✓  69 [api] › e2e/live-bank-case.spec.ts:260:1 › requests distinguish repeatable fields from completed documents and accept legacy collateral documents (2.0s)
+  ✓  71 [api] › e2e/live-workspace.spec.ts:119:1 › the agent can operate product disclosures by keyboard and keep the recommended choice visible (975ms)
+  ✓  72 [api] › e2e/live-bank-case.spec.ts:281:1 › the queue loads subsequent overview pages and filters by an employee UUID (1.1s)
+  ✓  73 [api] › e2e/live-workspace.spec.ts:157:1 › assignment status filters server pages and survives reload (1.2s)
+  ✓  74 [api] › e2e/live-workspace.spec.ts:194:1 › a fresh client can page through server requests, open a closed case and return to the list (1.3s)
+  ✓  75 [api] › e2e/live-workspace.spec.ts:224:1 › a client with no requests can start a new assistance from their list (653ms)
+  ✓  76 [api] › e2e/live-workspace.spec.ts:236:1 › a draft resolves its saved assistance from the server on a fresh device (1.1s)
+  ✓  77 [api] › e2e/live-workspace.spec.ts:248:1 › an agent sees the server balance, award reasons and older entries even with no current assignments (684ms)
+  ✓  78 [api] › e2e/live-workspace.spec.ts:280:1 › the ledger distinguishes a temporary error from an empty balance (424ms)
+  ✓  79 [api] › e2e/live-workspace.spec.ts:300:1 › a client sees only changed draft fields and can save without sending or return them to the agent (1.3s)
+  ✓  80 [api] › e2e/live-workspace.spec.ts:343:1 › agent publication respects server catalog checks for incomplete needs, incompatible products and no-match (1.2s)
+  ✘  81 [api] › e2e/live-workspace.spec.ts:369:1 › an agent stages a v2 document and includes financing, an existing guarantee and the bank request in a package (1.4s)
+(node:15778) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  82 [api] › e2e/live-workspace.spec.ts:418:1 › confirming the same product with a newer version requires explicit draft transfer (922ms)
+  ✓  83 [api] › e2e/live-workspace.spec.ts:440:1 › client sees no-match reasons, then can read closed history without opening documents or mutating the workspace (2.1s)
+
+
+  1) [api] › e2e/live-bank-case.spec.ts:223:1 › help keeps the conversation, the reader's scroll position and the question behind a clarification 
+
+    Error: expect(locator).toBeInViewport() failed
+
+    Locator:  getByRole('log', { name: 'Переписка с помощником' }).getByText('Пояснение 1, пункт 24.', { exact: true })
+    Expected: in viewport
+    Received: viewport ratio 0
+    Timeout:  10000ms
+
+    Call log:
+      - Expect "toBeInViewport" getByRole('log', { name: 'Переписка с помощником' }).getByText('Пояснение 1, пункт 24.', { exact: true }) with timeout 10000ms
+      - waiting for getByRole('log', { name: 'Переписка с помощником' }).getByText('Пояснение 1, пункт 24.', { exact: true })
+        24 × locator resolved to <p>Пояснение 1, пункт 24.</p>
+           - unexpected value "viewport ratio 0"
+
+
+      240 |   await input.fill("Что влияет на сумму?");
+      241 |   await input.press("Enter");
+    > 242 |   await expect(log.getByText("Пояснение 1, пункт 24.", { exact: true })).toBeInViewport();
+          |                                                                          ^
+      243 |   await input.fill("Какие сроки?");
+      244 |   await input.press("Enter");
+      245 |   await expect(log.getByText("Готовлю ответ…")).toBeInViewport();
+        at /private/tmp/smart-web-review.HKye8y/web/e2e/live-bank-case.spec.ts:242:74
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    webkit-only-results/live-bank-case-help-keeps--27d96-tion-behind-a-clarification-api/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: webkit-only-results/live-bank-case-help-keeps--27d96-tion-behind-a-clarification-api/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    webkit-only-results/live-bank-case-help-keeps--27d96-tion-behind-a-clarification-api/trace.zip
+    Usage:
+
+        npx playwright show-trace webkit-only-results/live-bank-case-help-keeps--27d96-tion-behind-a-clarification-api/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [api] › e2e/live-workspace.spec.ts:369:1 › an agent stages a v2 document and includes financing, an existing guarantee and the bank request in a package 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "Записи книги"
+    Received: ""
+
+      401 |   expect(multipart?.get("requirement_id")).toBe(req.id);
+      402 |   expect(multipart?.get("coverage_to")).toBe(req.period.to);
+    > 403 |   expect(await (multipart?.get("file") as File).text()).toBe("Записи книги");
+          |                                                         ^
+      404 |   await page.getByLabel("Режим", { exact: true }).selectOption("NON_REVOLVING_LINE");
+      405 |   await page.getByRole("button", { name: "Добавить: Поручительство" }).click();
+      406 |   await page.getByLabel("Обеспечивающая сторона").fill("Поручитель");
+        at /private/tmp/smart-web-review.HKye8y/web/e2e/live-workspace.spec.ts:403:57
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    webkit-only-results/live-workspace-an-agent-st-02b8d-e-bank-request-in-a-package-api/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: webkit-only-results/live-workspace-an-agent-st-02b8d-e-bank-request-in-a-package-api/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    webkit-only-results/live-workspace-an-agent-st-02b8d-e-bank-request-in-a-package-api/trace.zip
+    Usage:
+
+        npx playwright show-trace webkit-only-results/live-workspace-an-agent-st-02b8d-e-bank-request-in-a-package-api/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2 failed
+    [api] › e2e/live-bank-case.spec.ts:223:1 › help keeps the conversation, the reader's scroll position and the question behind a clarification 
+    [api] › e2e/live-workspace.spec.ts:369:1 › an agent stages a v2 document and includes financing, an existing guarantee and the bank request in a package 
+  81 passed (1.4m)
+Finish 2026-11-28T09:05:12.397524+00:00 exit 1 elapsed_seconds 84.52

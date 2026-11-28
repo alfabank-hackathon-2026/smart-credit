@@ -6,6 +6,7 @@ import { homeFor, useSession } from "../auth/session";
 import { Field, Loading, useTitle } from "../components/ui";
 
 import { demoCompanies } from "../lib/demoCompanies";
+import servicingProfiles from "../../../pkg/demodata/servicing.json";
 
 const EMAIL_MAX_LENGTH = 254;
 const LOGIN_REQUEST_MAX_BYTES = 64 * 1024;
@@ -222,6 +223,23 @@ export function LoginPage() {
                     <button type="button" disabled={busy} onClick={() => void enterDemo(company.email)}>{company.name}</button>
                   </li>
                 ))}</ul>
+              </div>
+            </details>
+            <details className="archive">
+              <summary>Выдача и погашение кредитов</summary>
+              <div className="demo-group">
+                <ul>
+                  {servicingProfiles.map(profile => (
+                    <li key={profile.id}>
+                      <button type="button" disabled={busy} onClick={() => void enterDemo(profile.email)}>
+                        <span>
+                          <strong>{profile.number}. {profile.title}</strong>
+                          <span>{profile.name}. {profile.description}</span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
               </div>
             </details>
             {demoError && <p className="note note-danger" role="alert">{demoError}</p>}

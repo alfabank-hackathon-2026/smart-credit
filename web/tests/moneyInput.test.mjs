@@ -22,3 +22,9 @@ test("exact amounts preserve kopecks at both ends of the supported range", () =>
   assert.equal(money(rub(10050), true), "100,5 ₽");
   assert.equal(money(rub(10001), true), "100,01 ₽");
 });
+
+test("currency amounts retain kopecks by default", () => {
+  assert.equal(money(rub(10049)), "100,49 ₽");
+  assert.equal(money(rub(10050)), "100,5 ₽");
+  assert.equal(money(rub(10000)), "100 ₽");
+});

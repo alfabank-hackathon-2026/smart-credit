@@ -1,0 +1,22 @@
+2026-11-28T09:00:56.756594+00:00 cwd=/private/tmp/scredit-finance-review.CFgp3H/src
+cmd=make scoring-test
+UV_CACHE_DIR=/private/tmp/scredit-finance-review.CFgp3H/uv-cache PYTHONPATH=proto/gen/python:ml/scoring/src:ml/telemetry PYTHONDONTWRITEBYTECODE=1 uv=/private/tmp/smart-credit-protogen.soxaxC/bin/uv
+uv run --project ml/scoring --locked pytest ml/scoring/tests
+============================= test session starts ==============================
+platform darwin -- Python 3.12.12, pytest-8.4.2, pluggy-1.7.0
+rootdir: /private/tmp/scredit-finance-review.CFgp3H/src/ml/scoring
+configfile: pyproject.toml
+plugins: hypothesis-6.140.3
+collected 179 items
+
+ml/scoring/tests/test_contract.py ....                                   [  2%]
+ml/scoring/tests/test_fixtures.py ........                               [  6%]
+ml/scoring/tests/test_grpc.py ....................................       [ 26%]
+ml/scoring/tests/test_model.py ......................................... [ 49%]
+.........................                                                [ 63%]
+ml/scoring/tests/test_validation.py .................................... [ 83%]
+.............................                                            [100%]
+
+============================= 179 passed in 9.04s ==============================
+
+exit=0 duration=9.401s

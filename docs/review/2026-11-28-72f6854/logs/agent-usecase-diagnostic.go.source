@@ -1,0 +1,26 @@
+package workflow
+
+import (
+	"context"
+	api "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/assistance"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
+	"github.com/google/uuid"
+	"testing"
+)
+
+func TestAuditNeedEditMatchesCreateValidation(t *testing.T) {
+	amount, minimum, term := int64(1000000), int64(2000000), 121
+	for name, need := range map[string]api.CreateNeed{"term": {RequestedTermMonths: &term}, "minimum": {RequestedAmountKopecks: &amount, MinimumUsefulAmountKopecks: &minimum}} {
+		t.Run(name, func(t *testing.T) {
+			called := false
+			repo := &RepositoryMock{ExecuteFunc: func(context.Context, model.WorkflowCommand) (model.WorkflowWorkspace, error) {
+				called = true
+				return model.WorkflowWorkspace{}, nil
+			}}
+			_, err := New(repo).Execute(context.Background(), model.WorkflowCommand{Action: "need", Actor: model.Principal{UserID: uuid.New(), OrgID: uuid.New(), Role: "CLIENT"}, AssistanceID: uuid.New(), Need: &need, Key: uuid.New(), Version: 1})
+			if err == nil || called {
+				t.Errorf("edit forwarded invalid need to persistence=%v, err=%v", called, err)
+			}
+		})
+	}
+}

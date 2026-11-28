@@ -1,0 +1,8 @@
+from pathlib import Path
+import subprocess,sys
+c=dict(line.split('=',1) for line in Path('.env').read_text().splitlines() if line and not line.startswith('#') and '=' in line)
+assert Path.cwd().parent.name=='review-runtime-72f6854' and c['COMPOSE_PROJECT_NAME']=='sc-jury-audit-fd5576e5'
+args=['docker','compose','--env-file','.env','-p',c['COMPOSE_PROJECT_NAME'],'-f','deploy/docker-compose.yml','-f','deploy/compose.agent-demo.yml','-f','review-ports.yml','-f','review-health.yml']
+assert not subprocess.check_output(args+['ps','-aq']).strip(), 'previous test project still running'
+print('Only assistant healthcheck probes gRPC readiness. Ollama disabled. web http://127.0.0.1:'+c['WEB_PORT'],flush=True)
+sys.exit(subprocess.run(['make','COMPOSE='+' '.join(args),'demo-up']).returncode)

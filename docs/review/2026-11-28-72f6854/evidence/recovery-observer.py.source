@@ -1,0 +1,201 @@
+"""Audit an isolated, fully populated Compose project. Emit only aggregate comparisons."""
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import tarfile
+import tempfile
+from urllib.request import Request, urlopen
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def verify(compose, env, temp, env_file, key, public, sql, root):
+    def run(args, **kw):
+        result = subprocess.run(args, env=env, cwd=root, check=False, stderr=subprocess.PIPE, timeout=120, **kw)
+        if result.returncode:
+            import re
+            raw = (result.stderr or b"").decode(errors="replace").splitlines()
+            safe = [line for line in raw if not re.search("password|token|dsn|private|secret|postgres://|-----",line,re.I)]
+            raise RuntimeError(f"isolated restore subcommand failed rc={result.returncode} tool={args[0]}: {' '.join(safe[-2:])[:140]}")
+        return result
+    def output(*args):
+        return run(compose+list(args), stdout=subprocess.PIPE).stdout
+    def report(label, **items):
+        print("RECOVERY", label, json.dumps(items, sort_keys=True), flush=True)
+    tables = {
+        'auth': ['users','organizations'],
+        'client': ['applications','application_documents','document_objects','client_assistances',
+                   'client_assistance_grants','assistance_change_sets','assistance_recommendations','assistance_outbox','outbox'],
+        'agent': ['assistance_requests','assignments','assignment_audit','agent_coin_ledger','outbox','processed_events'],
+        'bank': ['cases','audit_log','assessments','outbox','processed_events'],
+    }
+    metadata = sql('client_db', "SELECT application_id,id,sha256 FROM application_documents WHERE storage_bucket<>'' AND file_name='agent.txt' LIMIT 1;")
+    app, doc, digest = metadata.split('|')
+    port=output('port','client-gateway','8080').decode().strip().split(':')[-1]
+    base='http://127.0.0.1:'+port
+    def login(email):
+        body=json.dumps({'email':email, 'password':env['AUTH_DEV_CLIENT_PASSWORD']}).encode()
+        with urlopen(Request(base+'/api/auth/login', data=body, headers={'Content-Type':'application/json'}),timeout=15) as res:
+            return json.load(res)['access_token']
+    token=login('client@smart-credit.test')
+    with urlopen(Request(f'{base}/api/client/applications/{app}/documents/{doc}/content',headers={'Authorization':'Bearer '+token}),timeout=15) as res:
+        source_bytes=res.read()
+    assert sha(source_bytes)==digest
+    report('s3_source', content_read_matches_catalog=True, size=len(source_bytes))
+    work=Path(tempfile.mkdtemp(prefix='backup-audit-',dir=temp))
+    shared=work/'shared'
+    (work/'backups').mkdir(mode=0o700)
+    ident=shared/'agent-identity'
+    ident.mkdir(mode=0o700,parents=True)
+    shutil.copyfile(key, ident/'private.pem')
+    shutil.copyfile(public, ident/'public.pem')
+    shutil.copyfile(env_file, shared/'runtime.env')
+    wrapper=work/'compose'
+    wrapper.write_text('#!/bin/sh\nexec '+shlex.join(compose)+' "$@"\n')
+    wrapper.chmod(0o700)
+    old_umask=os.umask(0o077)
+    try:
+        deployspec=importlib.util.spec_from_file_location('recovery_deploy',root/'deploy/server/deploy.py')
+        deploy=importlib.util.module_from_spec(deployspec)
+        deployspec.loader.exec_module(deploy)
+        deploy.ROOT=work
+        deploy.SHARED=shared
+        # Keep auth/client running: the stock backup executes tar in those services.
+        # Databases are compared after restoring, while identical table counts/digests are also verified.
+        saved=Path(deploy.backup(str(wrapper),'audit',('auth','client','bank','agent'),final=True))
+    finally:
+        os.umask(old_umask)
+    report('stock_artifacts', files=sorted(p.name for p in saved.iterdir()))
+    auth_hash=output('exec','-T','auth','sha256sum','/var/lib/smart-credit/auth/private.pem').decode().split()[0]
+    with tarfile.open(saved/'auth-keys.tar.gz') as tar:
+        matching=[m for m in tar.getmembers() if m.isfile() and sha(tar.extractfile(m).read())==auth_hash]
+        assert len(matching)>=1
+        auth_restore=work/'auth-restored.pem'
+        auth_restore.write_bytes(tar.extractfile(matching[0]).read())
+        auth_restore.chmod(0o600)
+        run(['openssl','pkey','-in',str(auth_restore),'-pubout'],stdout=subprocess.DEVNULL)
+    restore_identity=work/'restored-identity'
+    shutil.copytree(saved/'agent-identity',restore_identity)
+    pub=run(['openssl','pkey','-in',str(restore_identity/'private.pem'),'-pubout'],stdout=subprocess.PIPE).stdout
+    assert pub==(restore_identity/'public.pem').read_bytes() and sha(pub)==sha(public.read_bytes())
+    restored_env=work/'restored-runtime.env'
+    shutil.copyfile(saved/'runtime.env',restored_env)
+    assert sha(restored_env.read_bytes())==sha(env_file.read_bytes())
+    report('keys_and_config',auth_private_key_matches=True,auth_openssl_valid=True,delegation_keypair_matches=True,synthetic_config_bytes_match=True)
+    with tarfile.open(saved/'documents.tar.gz') as tar:
+        files=[m for m in tar.getmembers() if m.isfile()]
+        count=sum(sha(tar.extractfile(m).read())==digest for m in files)
+    report('stock_documents',files=len(files),copies_of_required_document=count)
+    assert count==0, 'stock documents unexpectedly contain sampled S3 object'
+    for name in ['auth','client','bank','agent']:
+        orig=name+'_db'
+        dest='recovery_'+name
+        sql('postgres','CREATE DATABASE '+dest+';')
+        with (saved/(orig+'.dump')).open('rb') as dump:
+            run(compose+['exec','-T','postgres','pg_restore','--exit-on-error','-U','postgres','-d',dest],stdin=dump,stdout=subprocess.DEVNULL)
+        inventory=lambda db: sql(db,"SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename;").splitlines()
+        live_tables=inventory(orig)
+        assert live_tables==inventory(dest)
+        fingerprints={}
+        for tbl in tables[name]:
+            if tbl not in live_tables:
+                report('absent_selected_table', database=name, table=tbl)
+                continue
+            query=f"SELECT count(*),md5(coalesce(string_agg(h,'' ORDER BY h),'')) FROM (SELECT md5(to_jsonb(t)::text) h FROM {tbl} t) s;"
+            live=sql(orig,query); copied=sql(dest,query)
+            if live!=copied:
+                raise AssertionError(f'stock DB row fingerprint mismatch: {name}.{tbl}')
+            fingerprints[tbl]=int(copied.split('|')[0])
+        report('db_verified',database=name,public_tables=len(live_tables),same_row_fingerprints=fingerprints)
+        if name=='agent':
+            def ledger():
+                return sql(dest,"SELECT count(*),count(DISTINCT (application_id,stage)),coalesce(sum(amount),0),count(*) FILTER (WHERE stage='SUBMISSION'),count(*) FILTER (WHERE stage='TERMINAL') FROM agent_coin_ledger;")
+            before=ledger()
+            assert before==sql(orig,"SELECT count(*),count(DISTINCT (application_id,stage)),coalesce(sum(amount),0),count(*) FILTER (WHERE stage='SUBMISSION'),count(*) FILTER (WHERE stage='TERMINAL') FROM agent_coin_ledger;")
+            for _ in range(2):
+                sql(dest,'SELECT record_agent_coins(assistance_id) FROM assistance_requests;')
+            after=ledger()
+            rows,unique,total,submission,terminal=map(int,before.split('|'))
+            assert before==after and rows==unique and submission>0 and terminal>0 and total==60*submission+40*terminal
+            report('ledger_replay',rows=rows,unique_stages=unique,total=total,submission=submission,terminal=terminal,replays=2,unchanged=True)
+    same=sql('recovery_client',f"SELECT sha256 FROM application_documents WHERE id='{doc}'")==digest
+    assert same
+    report('stock_restore_gap',catalog_restored=True,object_recoverable_from_stock_backup=False)
+    # Compare an empty S3 restore with restoring the actual S3 volume. This also
+    # tests the document through client-service, bypassing no authorization layer.
+    def read_status():
+        from urllib.error import HTTPError
+        try:
+            with urlopen(Request(f'{base}/api/client/applications/{app}/documents/{doc}/content',headers={'Authorization':'Bearer '+token}),timeout=15) as response:
+                return response.status,sha(response.read())
+        except HTTPError as error:
+            return error.code,None
+    snapshot=work/'full-s3.tar.gz'
+    output('stop','minio')
+    with snapshot.open('wb') as stream:
+        run(compose+['run','--rm','--no-deps','-T','--entrypoint','tar','minio','-czf','-','-C','/data','.'],stdout=stream)
+    name=env['COMPOSE_PROJECT_NAME']
+    assert name.startswith('smart-credit-v2-smoke-')
+    override=work/'s3-restore.json'
+    volumes=['audit_empty','audit_restored']
+    def switch_volume(selected):
+        override.write_text(json.dumps({'services':{'minio':{'volumes':[{'type':'volume','source':selected,'target':'/data'}]}},'volumes':{v:{} for v in volumes}}))
+        return compose+['-f',str(override)]
+    restore_compose=switch_volume(volumes[0])
+    try:
+        run(restore_compose+['up','-d','--no-deps','--force-recreate','--wait','minio'],stdout=subprocess.DEVNULL)
+        run(restore_compose+['run','--rm','--no-deps','-T','document-storage-init'],stdout=subprocess.DEVNULL)
+        missing,_=read_status()
+        assert missing!=200
+        report('stock_restore_read',empty_initialized_bucket=True,authorized_http_status=missing)
+        restore_compose=switch_volume(volumes[1])
+        with snapshot.open('rb') as stream:
+            run(restore_compose+['run','--rm','--no-deps','-T','--entrypoint','tar','minio','-xzf','-','-C','/data'],stdin=stream,stdout=subprocess.DEVNULL)
+        run(restore_compose+['up','-d','--no-deps','--force-recreate','--wait','minio'],stdout=subprocess.DEVNULL)
+        restored_status, restored_hash=read_status()
+        assert restored_status==200 and restored_hash==digest
+        report('s3_volume_recovery',authorized_http_status=restored_status,sha256_matches_restored_metadata=True,cold_store_archive_bytes=snapshot.stat().st_size)
+        # Repoint the isolated app to restored DBs and recovered key material.
+        # Source broker offsets are intentionally retained to model a warm broker.
+        original=json.loads(Path(compose[-1]).read_text())['services']
+        patch=json.loads(override.read_text())
+        services={'auth':'auth','client-service':'client','bank-service':'bank','agent-service':'agent'}
+        patch['volumes']['audit_auth_keys']={}
+        for service, role in services.items():
+            var=role.upper()+'_DATABASE_URL'
+            source=original[service]['environment'][var]
+            old='/'+role+'_db?'
+            assert old in source
+            patch['services'][service]={'environment':{var:source.replace(old,'/recovery_'+role+'?')}}
+        patch['services']['auth']['volumes']=['audit_auth_keys:/var/lib/smart-credit/auth']
+        patch['services']['client-service']['volumes']=[{'type':'bind','source':str(restore_identity/'public.pem'),'target':'/etc/workflow-agent-public.pem','read_only':True}]
+        patch['services']['agent-service']['volumes']=[{'type':'bind','source':str(restore_identity/'private.pem'),'target':'/etc/workflow-agent-private.pem','read_only':True}]
+        override.write_text(json.dumps(patch))
+        with auth_restore.open('rb') as stream:
+            run(restore_compose+['run','--rm','--no-deps','-T','--entrypoint','sh','auth','-ec','umask 077; cat > /var/lib/smart-credit/auth/private.pem'],stdin=stream,stdout=subprocess.DEVNULL)
+        run(restore_compose+['up','-d','--no-deps','--wait','--force-recreate',*services],stdout=subprocess.DEVNULL)
+        run(restore_compose+['restart','client-gateway','agent-gateway','backoffice-gateway'],stdout=subprocess.DEVNULL)
+        from time import sleep
+        sleep(2)
+        active_port=output('port','client-gateway','8080').decode().strip().split(':')[-1]
+        base='http://127.0.0.1:'+active_port
+        token=login('client@smart-credit.test')
+        runtime_status,runtime_digest=read_status()
+        agent_port=output('port','agent-gateway','8080').decode().strip().split(':')[-1]
+        agent_token=login('workflow-agent@smart-credit.test')
+        agent_req=Request('http://127.0.0.1:'+agent_port+'/api/agent/coins',headers={'Authorization':'Bearer '+agent_token})
+        with urlopen(agent_req,timeout=15) as res:
+            api_ledger=json.load(res)
+        assert runtime_status==200 and runtime_digest==digest
+        assert api_ledger['balance']==total and len(api_ledger['items'])==rows
+        report('restored_runtime',application_services=4,restored_databases=4,document_http_status=runtime_status,document_sha256_match=True,agent_api_balance=total,agent_api_items=rows)
+    finally:
+        # The script owns this unique project; cover both supplemental volumes too.
+        run(restore_compose+['down','--volumes','--remove-orphans'],stdout=subprocess.DEVNULL)

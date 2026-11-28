@@ -1,0 +1,49 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/document/statement"
+	"os"
+	"path/filepath"
+)
+
+func inspect(path string) (statement.Result, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		panic(err)
+	}
+	return statement.Parse(data)
+}
+func main() {
+	root := os.Args[1]
+	pos := 0
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.Name() == "bank_statement.txt" {
+			if _, e := inspect(path); e != nil {
+				return e
+			}
+			pos++
+		}
+		return nil
+	})
+	if err != nil {
+		panic(err)
+	}
+	if pos != 14 {
+		panic(pos)
+	}
+	_, err = inspect(filepath.Join(root, "negative", "statement_bad_totals.txt"))
+	var p *statement.ParseError
+	if !errors.As(err, &p) || p.Code != statement.InconsistentTotals {
+		panic(err)
+	}
+	wrong, err := inspect(filepath.Join(root, "negative", "statement_wrong_period.txt"))
+	if err != nil {
+		panic(err)
+	}
+	fmt.Printf("positive_statements=%d bad_totals=%s wrong_period_internally_valid=true range=%s/%s\n", pos, p.Code, wrong.PeriodStart.Format("2006-01-02"), wrong.PeriodEnd.Format("2006-01-02"))
+}

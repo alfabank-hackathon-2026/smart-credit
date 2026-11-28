@@ -73,6 +73,7 @@ function CaseWorkspace({ id }: { id: string }) {
   if (error && !kase) return <ErrorNote error={error} onRetry={load} />;
   if (!kase) return <Loading />;
 
+  const lineOpened = !!kase.loan_id && kase.offer?.credit_terms?.financing_mode === "NON_REVOLVING_LINE";
   return (
     <>
       <Link to="/bank" className="back">
@@ -86,10 +87,10 @@ function CaseWorkspace({ id }: { id: string }) {
           </p>
         </div>
         <span aria-live="polite">
-          <Badge tone={bankStatusTone[kase.status]}>{bankStatusLabel[kase.status]}</Badge>
+          <Badge tone={bankStatusTone[kase.status]}>{lineOpened ? "Линия открыта" : bankStatusLabel[kase.status]}</Badge>
         </span>
       </section>
-      <BankPipeline status={kase.status} />
+      <BankPipeline status={kase.status} lineOpened={lineOpened} />
       <ErrorNote error={error} />
 
       <div className="case-grid">

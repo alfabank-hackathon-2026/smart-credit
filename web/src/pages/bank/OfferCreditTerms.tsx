@@ -32,7 +32,7 @@ export function offerTermsProblem(draft: Draft, product: Product | undefined, mo
   if (!(product.financing_modes ?? ["SINGLE"]).includes(draft.mode)) return "Выберите доступный для продукта режим финансирования.";
   if (draft.mode === "NON_REVOLVING_LINE") {
     const last = lastDrawdownDate(months);
-    if (!draft.deadline || (last && draft.deadline > last)) return "Укажите дату окончания выборки в пределах срока кредита.";
+    if (!draft.deadline || draft.deadline < new Date().toISOString().slice(0, 10) || (last && draft.deadline > last)) return "Укажите дату окончания выборки в пределах срока кредита.";
   }
   const kinds = product.security_kinds ?? [];
   for (const row of draft.rows) {
@@ -72,7 +72,7 @@ export function OfferCreditTerms({ draft, product, months, error, onChange }: {
       </Select>
     </Field>
     {draft.mode === "NON_REVOLVING_LINE" && <Field label="Последний день выборки транша" htmlFor="d-deadline">
-      <input type="date" id="d-deadline" required max={lastDrawdownDate(months)} value={draft.deadline}
+      <input type="date" id="d-deadline" required min={new Date().toISOString().slice(0, 10)} max={lastDrawdownDate(months)} value={draft.deadline}
         onChange={e => onChange({ ...draft, deadline: e.target.value })} />
     </Field>}
     {draft.rows.map(row => <fieldset key={row.key} className="sub-form">

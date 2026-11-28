@@ -1,5 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
+import { once } from "node:events";
 import { readFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { buffer } from "node:stream/consumers";
 
 const cases = JSON.parse(readFileSync(new URL("../../pkg/requirements/testdata/cases.json", import.meta.url), "utf8")).cases;
 const { profile, product, form } = cases.find((value: { scenario_id: string }) => value.scenario_id === "regime_changed");
@@ -154,6 +158,62 @@ test("the agent can operate product disclosures by keyboard and keep the recomme
   await expect(radio).toBeChecked();
 });
 
+test("the agent portfolio identifies active clients, cases and next steps within the current grant", async ({ page }) => {
+  await session(page, "AGENT");
+  await page.clock.install();
+  const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const cases = [
+    { company: "ООО Мастерская", org: 1, stage: "Черновик", status: "DRAFT" },
+    { company: "ООО Мастерская", org: 1, stage: "Запрошены сведения", status: "NEEDS_INFO" },
+    { company: "ИП Волкова", org: 2, stage: "На рассмотрении", status: "UNDER_REVIEW" },
+  ];
+  const assignments = cases.map((item, n) => ({
+    assignment_id: id(30 + n), assignment_version: 2, assistance_id: id(40 + n), org_id: id(item.org),
+    scope: { application_id: id(50 + n), need_id: id(60 + n) }, status: "ACTIVE",
+    offered_at: "2026-01-10T12:00:00Z", expires_at: "2099-01-10T12:00:00Z", grant_id: id(70 + n), grant_version: 1,
+  }));
+  const offered = { ...assignments[0], assignment_id: id(90), scope: { need_id: id(91) }, status: "OFFERED" };
+  let denied = false;
+  let mismatchedScope = false;
+  const opened = new Set<string>();
+  await page.route("**/api/agent/coins?*", route => route.fulfill({ json: { balance: 0, items: [] } }));
+  await page.route("**/api/agent/assignments?*", route => route.fulfill({ json: { items: [...assignments, offered] } }));
+  await page.route("**/api/agent/assignments/*/workspace", route => {
+    const assignmentId = new URL(route.request().url()).pathname.split("/").at(-2)!;
+    opened.add(assignmentId);
+    const n = assignments.findIndex(assignment => assignment.assignment_id === assignmentId);
+    if (n === -1 || (n === 2 && denied)) return route.fulfill({ status: 403, json: {} });
+    const assignment = assignments[n], item = cases[n];
+    return route.fulfill({ json: {
+      assistance: { ...assignment, lifecycle: "OPEN", scope: mismatchedScope && n === 0 ? assignments[1].scope : assignment.scope }, profile: { name: item.company },
+      application: { id: assignment.scope.application_id, status: item.status, stage_label: item.stage, next_action: "Ожидайте решения банка" },
+    } });
+  });
+  await page.goto("/agent");
+  const first = page.getByRole("article", { name: /00000050/ });
+  const second = page.getByRole("article", { name: /00000051/ });
+  const third = page.getByRole("article", { name: /00000052/ });
+  await expect(first).toContainText("ООО Мастерская");
+  await expect(first).toContainText("Подготовьте пакет заявки");
+  await expect(second).toContainText("ООО Мастерская");
+  await expect(second).toContainText("Подготовьте ответ на запрос банка");
+  await expect(third).toContainText("ИП Волкова");
+  await expect(third).toContainText("Ожидайте решения банка");
+  await expect(third.getByRole("link", { name: /ИП Волкова/ })).toHaveAttribute("href", `/agent/assignments/${id(32)}/workspace`);
+  await expect(page.getByRole("article", { name: /00000091/ })).toContainText("Принять назначение");
+  expect(opened).toEqual(new Set(assignments.map(row => row.assignment_id)));
+
+  denied = true;
+  mismatchedScope = true;
+  await page.getByRole("button", { name: "Обновить", exact: true }).click();
+  await expect(first).toContainText("Доступ к делу изменился");
+  await expect(first).not.toContainText("ООО Мастерская");
+  await expect(second).toContainText("ООО Мастерская");
+  await expect(third).toContainText("Доступ к делу изменился");
+  await expect(third).not.toContainText("ИП Волкова");
+  await expect(third.getByRole("link")).toHaveCount(0);
+});
+
 test("assignment status filters server pages and survives reload", async ({ page }) => {
   await session(page, "AGENT");
   const assignment = { assignment_version: 1, scope: {}, offered_at: "2026-01-10T12:00:00Z" };
@@ -161,6 +221,7 @@ test("assignment status filters server pages and survives reload", async ({ page
   const expired = { ...assignment, assignment_id: olderAssistanceId, status: "EXPIRED" };
   const queries: string[] = [];
   await page.route("**/api/agent/coins?*", route => route.fulfill({ json: { balance: 0, items: [] } }));
+  await page.route(`**/api/agent/assignments/${assistanceId}/workspace`, route => route.fulfill({ status: 503, json: {} }));
   await page.route("**/api/agent/assignments?*", route => {
     const query = new URL(route.request().url()).searchParams;
     expect(query.get("skip_revoked")).toBe("true");
@@ -366,7 +427,17 @@ test("agent publication respects server catalog checks for incomplete needs, inc
   await expect(editor.getByText(/В каталоге есть подходящие продукты/)).toBeVisible();
 });
 
-test("an agent stages a v2 document and includes financing, an existing guarantee and the bank request in a package", async ({ page }) => {
+const uploadTest = test.extend<{ uploadServer: Server }>({
+  uploadServer: async ({}, use) => {
+    const server = createServer();
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    try { await use(server); }
+    finally { await new Promise<void>(resolve => server.close(() => resolve())); }
+  },
+});
+
+uploadTest("an agent stages a v2 document and includes financing, an existing guarantee and the bank request in a package", async ({ page, uploadServer }) => {
   const { data } = await workspace(page);
   const req = { id: "income-ledger", kind: "DOCUMENT", label: "Книга учёта доходов", accepted_document_types: ["INCOME_LEDGER"], period: { from: "2026-01-01", to: "2026-03-31" } };
   const existing = { id: "existing-guarantee", document_type: "GUARANTEE_AGREEMENT", file_name: "Договор.txt" };
@@ -379,12 +450,22 @@ test("an agent stages a v2 document and includes financing, an existing guarante
   await expect(page.locator("#agent-document-from")).toHaveValue(req.period.from);
   const staged = { id: "staged-ledger", document_type: "INCOME_LEDGER", file_name: "Книга.txt", requirement_id: req.id };
   let multipart: FormData | undefined;
-  await page.route("**/api/agent/assignments/test/workspace/documents", async route => {
-    const request = route.request();
-    multipart = await new Response(request.postDataBuffer(), { headers: { "Content-Type": request.headers()["content-type"] } }).formData();
+  // Read the actual upload: WebKit's intercepted request omits file bytes.
+  uploadServer.on("request", async (req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", new URL(page.url()).origin);
+    if (req.method === "OPTIONS") {
+      res.setHeader("Access-Control-Allow-Headers", req.headers["access-control-request-headers"] ?? "");
+      res.setHeader("Access-Control-Allow-Methods", "POST");
+      res.writeHead(204).end();
+      return;
+    }
+    multipart = await new Response(await buffer(req), { headers: { "Content-Type": req.headers["content-type"]! } }).formData();
     Object.assign(data, { prepared_documents: [staged] });
-    return route.fulfill({ json: staged });
+    res.writeHead(201, { "Content-Type": "application/json" }).end(JSON.stringify(staged));
   });
+  const uploadURL = `http://127.0.0.1:${(uploadServer.address() as AddressInfo).port}/upload`;
+  await page.route("**/api/agent/assignments/test/workspace/documents", route =>
+    route.continue({ url: uploadURL }));
   const fileInput = page.getByLabel("Файл документа", { exact: true });
   const fileField = page.locator(".field").filter({ has: fileInput });
   await expect(fileField.getByText("Выбрать файл")).toBeVisible();

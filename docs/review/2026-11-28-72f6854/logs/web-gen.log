@@ -1,0 +1,28 @@
+Start 2026-11-28T08:59:45.753822+00:00 cwd /private/tmp/smart-web-review.HKye8y/web command npm run gen 
+
+> smart-credit-web@0.1.0 gen
+> openapi-typescript ../api/auth.yaml -o src/api/generated/auth.ts && openapi-typescript ../api/client.yaml -o src/api/generated/client.ts && openapi-typescript ../api/bank.yaml -o src/api/generated/bank.ts && openapi-typescript ../api/assessment.yaml -o src/api/generated/assessment.ts && openapi-typescript ../api/assistance-common.yaml -o src/api/generated/assistance-common.ts && openapi-typescript ../api/agent.yaml -o src/api/generated/agent.ts && openapi-typescript ../api/client-assistance.yaml -o src/api/generated/client-assistance.ts && openapi-typescript ../api/client-assistance-internal.yaml -o src/api/generated/client-assistance-internal.ts && openapi-typescript ../api/client-credit.yaml -o src/api/generated/client-credit.ts && openapi-typescript ../api/bank-credit.yaml -o src/api/generated/bank-credit.ts && openapi-typescript ../api/assistance-workflow.yaml -o src/api/generated/assistance-workflow.ts
+
+✨ openapi-typescript 7.13.0
+🚀 ../api/auth.yaml → src/api/generated/auth.ts [20.3ms]
+✨ openapi-typescript 7.13.0
+🚀 ../api/client.yaml → src/api/generated/client.ts [35.6ms]
+✨ openapi-typescript 7.13.0
+🚀 ../api/bank.yaml → src/api/generated/bank.ts [47ms]
+✨ openapi-typescript 7.13.0
+🚀 ../api/assessment.yaml → src/api/generated/assessment.ts [31.2ms]
+✨ openapi-typescript 7.13.0
+🚀 ../api/assistance-common.yaml → src/api/generated/assistance-common.ts [20.9ms]
+✨ openapi-typescript 7.13.0
+🚀 ../api/agent.yaml → src/api/generated/agent.ts [23.5ms]
+✨ openapi-typescript 7.13.0
+🚀 ../api/client-assistance.yaml → src/api/generated/client-assistance.ts [25ms]
+✨ openapi-typescript 7.13.0
+🚀 ../api/client-assistance-internal.yaml → src/api/generated/client-assistance-internal.ts [24.9ms]
+✨ openapi-typescript 7.13.0
+🚀 ../api/client-credit.yaml → src/api/generated/client-credit.ts [24.7ms]
+✨ openapi-typescript 7.13.0
+🚀 ../api/bank-credit.yaml → src/api/generated/bank-credit.ts [25.4ms]
+✨ openapi-typescript 7.13.0
+🚀 ../api/assistance-workflow.yaml → src/api/generated/assistance-workflow.ts [43.6ms]
+Finish 2026-11-28T08:59:48.444249+00:00 exit 0 elapsed_seconds 2.69
