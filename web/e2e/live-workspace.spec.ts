@@ -115,11 +115,6 @@ test("a removed or updated product requires the agent to review their comparison
 const assistanceId = "00000000-0000-4000-8000-000000000001";
 const applicationId = "00000000-0000-4000-8000-000000000002";
 const olderAssistanceId = "00000000-0000-4000-8000-000000000003";
-const completed = {
-  assistance_id: assistanceId, request_version: 1, lifecycle: "CLOSED", scope: { application_id: applicationId },
-  created_at: "2026-01-10T12:00:00Z",
-};
-
 test("the agent can operate product disclosures by keyboard and keep the recommended choice visible", async ({ page }, testInfo) => {
   await workspace(page);
   const card = page.getByRole("heading", { name: "Подготовить рекомендацию" }).locator("..").locator("details").first();
@@ -252,60 +247,6 @@ test("assignment status filters server pages and survives reload", async ({ page
   await expect(page.getByRole("link", { name: "Открыть сопровождение" })).toBeVisible();
 });
 
-test("a fresh client can page through server requests, open a closed case and return to the list", async ({ page }) => {
-  await session(page, "CLIENT");
-  let nextAttempts = 0;
-  await page.route("**/api/client/assistances?*", (route) => {
-    if (!new URL(route.request().url()).searchParams.has("cursor")) {
-      return route.fulfill({ json: { items: [completed], next_cursor: "older" } });
-    }
-    if (++nextAttempts === 1) return route.fulfill({ status: 503, json: {} });
-    return route.fulfill({ json: { items: [{ ...completed, assistance_id: olderAssistanceId, scope: {}, lifecycle: "OPEN" }] } });
-  });
-  await page.route(`**/api/client/assistances/${assistanceId}`, (route) => route.fulfill({ json: completed }));
-  await page.goto("/cabinet/assistance");
-  const request = page.getByRole("link", { name: "Помощь с заявкой" });
-  await expect(request).toBeHidden();
-  await page.getByText("Архив сопровождений", { exact: true }).click();
-  await expect(request).toBeVisible();
-  await page.getByRole("button", { name: "Ещё сопровождения" }).click();
-  await expect(page.getByRole("alert")).toBeVisible();
-  await expect(request).toBeVisible();
-  await page.getByRole("button", { name: "Повторить" }).click();
-  await expect(page.getByText("Ищем агента", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Ещё сопровождения" })).toHaveCount(0);
-  await request.click();
-  await expect(page.getByRole("heading", { name: "Помощь завершена" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Открыть заявку" })).toHaveAttribute("href", `/cabinet/applications/${applicationId}`);
-  await page.getByRole("link", { name: "К своим сопровождениям" }).click();
-  await page.getByText("Архив сопровождений", { exact: true }).click();
-  await expect(request).toBeVisible();
-});
-
-test("a client with no requests can start a new assistance from their list", async ({ page }) => {
-  await session(page, "CLIENT");
-  await page.route("**/api/client/assistances?*", (route) => route.fulfill({ json: { items: [] } }));
-  await page.route("**/api/client/products**", (route) => route.fulfill({ json: { items: [] } }));
-  await page.goto("/cabinet/assistance");
-  await expect(page.getByRole("heading", { name: "Мои сопровождения" })).toBeVisible();
-  await expect(page.getByText(/Сопровождений пока нет/)).toBeVisible();
-  await page.getByRole("link", { name: "Запросить помощь" }).click();
-  await expect(page.locator("#help-amount")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Запросить помощь" })).toBeDisabled();
-});
-
-test("a draft resolves its saved assistance from the server on a fresh device", async ({ page }) => {
-  await session(page, "CLIENT");
-  await page.route("**/api/client/assistances?*", (route) => {
-    const query = new URL(route.request().url()).searchParams;
-    return route.fulfill({ json: { items: query.get("application_id") === applicationId ? [completed] : [] } });
-  });
-  await page.route(`**/api/client/assistances/${assistanceId}`, (route) => route.fulfill({ json: completed }));
-  await page.goto(`/cabinet/assistance?draft=${applicationId}`);
-  await expect(page).toHaveURL(new RegExp("id=" + assistanceId));
-  await expect(page.getByRole("heading", { name: "Помощь завершена" })).toBeVisible();
-});
-
 test("an agent sees the server balance, award reasons and older entries even with no current assignments", async ({ page }) => {
   await session(page, "AGENT");
   await page.route("**/api/agent/assignments?*", (route) => route.fulfill({ json: { items: [] } }));
@@ -360,49 +301,6 @@ test("the ledger distinguishes a temporary error from an empty balance", async (
   await expect(history.getByText("Начислений пока нет.")).toBeVisible();
   await history.getByRole("button", { name: "Закрыть" }).click();
   await expect(coins).toHaveText("0");
-});
-
-test("a client sees only changed draft fields and can save without sending or return them to the agent", async ({ page }, testInfo) => {
-  await session(page, "CLIENT");
-  const item = { ...completed, lifecycle: "OPEN", assignment: { status: "ACTIVE" } };
-  const application = { id: applicationId, version: 3, stage_label: "Черновик", status: "DRAFT", product_id: product.id, company: profile, draft_fields: form, documents: [] };
-  const patch = { ...form, amount: { ...form.amount, amount_kopecks: form.amount.amount_kopecks + 12500000 }, company: profile };
-  const change = {
-    id: "package", version: 1, status: "AWAITING_CLIENT", created_at: item.created_at, input: { context: "SUBMISSION", patch },
-    before: application, documents: [],
-  };
-  const url = `**/api/client/assistances/${assistanceId}`;
-  await page.route(url, route => route.fulfill({ json: item }));
-  await page.route(url + "/workspace", route => route.fulfill({ json: {
-    assistance: item, application, change_set: change, profile, need: { need_version: 1 },
-    products: [product], prepared_documents: [],
-  } }));
-  const actions: string[] = [];
-  await page.route(url + "/workspace/package-review", route => {
-    actions.push(route.request().postDataJSON().action);
-    return route.fulfill({ json: {} });
-  });
-
-  await page.goto(`/cabinet/assistance?id=${assistanceId}`);
-  const review = page.getByRole("heading", { name: "Что предложил агент" }).locator("../..");
-  const table = review.getByRole("table", { name: "Изменения в заявке" });
-  await expect(table.getByRole("row")).toHaveCount(2);
-  await expect(table.getByRole("rowheader")).toHaveText("Сумма кредита");
-  await expect(table.getByRole("cell")).toHaveText(["1 000 000 ₽", "1 125 000 ₽"]);
-  for (const width of [375, 768, 1440]) {
-    await page.setViewportSize({ width, height: 850 });
-    await expect(review.getByRole("button", { name: "Сохранить без отправки" })).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    if (width !== 768) await review.screenshot({ path: testInfo.outputPath(`agent-package-${width}.png`) });
-  }
-  await review.getByRole("button", { name: "Сохранить без отправки" }).click();
-  await expect.poll(() => actions).toEqual(["APPLY"]);
-  await expect(review.getByRole("textbox")).toHaveCount(0);
-  await review.getByRole("button", { name: "Вернуть агенту" }).click();
-  await expect(review.getByRole("textbox")).toBeFocused();
-  await review.getByRole("textbox").fill("Проверьте сумму");
-  await review.getByRole("button", { name: "Отправить на доработку" }).click();
-  await expect.poll(() => actions).toEqual(["APPLY", "REJECT"]);
 });
 
 test("agent publication respects server catalog checks for incomplete needs, incompatible products and no-match", async ({ page }) => {
@@ -498,50 +396,4 @@ uploadTest("an agent stages a v2 document and includes financing, an existing gu
   expect(request.postDataJSON()).toMatchObject({ context: "INFO_RESPONSE", request_id: "bank-request", document_ids: [staged.id, existing.id],
     patch: { credit_request: { financing_mode: "NON_REVOLVING_LINE", securities: [{ kind: "GUARANTEE", document_ids: [existing.id] }] } } });
   await expect(page.getByRole("button", { name: "Отправить ответ в банк" })).toHaveCount(0);
-});
-
-test("confirming the same product with a newer version requires explicit draft transfer", async ({ page }) => {
-  await session(page, "CLIENT");
-  const item = { ...completed, lifecycle: "OPEN", assignment: { status: "ACTIVE" } };
-  const url = `**/api/client/assistances/${assistanceId}`;
-  await page.route(url, route => route.fulfill({ json: item }));
-  await page.route(url + "/workspace", route => route.fulfill({ json: {
-    assistance: item, profile, need: { need_version: 2 }, prepared_documents: [], products: [product],
-    application: { id: applicationId, product_id: product.id, product_version: product.version - 1, status: "DRAFT", documents: [] },
-    recommendation: { id: "recommendation", version: 1, status: "AWAITING_CLIENT", created_at: completed.created_at, input: {
-      kind: "PRODUCTS", reason: "Подходит для закупки", selected_product_id: product.id, options: [{ product_id: product.id, product_version: product.version }],
-    } },
-  } }));
-  await page.route(url + "/workspace/recommendation-review", route => route.fulfill({ json: {} }));
-  await page.goto(`/cabinet/assistance?id=${assistanceId}`);
-  const confirm = page.getByRole("button", { name: "Подтвердить выбор продукта" });
-  await expect(confirm).toBeDisabled();
-  await page.getByLabel(/Создать новый черновик и перенести сопровождение/).check();
-  const request = page.waitForRequest(r => r.method() === "POST" && r.url().endsWith("/recommendation-review"));
-  await confirm.click();
-  expect((await request).postDataJSON()).toMatchObject({ product_id: product.id, recommendation_version: 1, need_version: 2, move_assistance: true });
-});
-
-test("client sees no-match reasons, then can read closed history without opening documents or mutating the workspace", async ({ page }) => {
-  await session(page, "CLIENT");
-  const item = { ...completed, lifecycle: "OPEN", scope: {}, assignment: { status: "ACTIVE" } };
-  const url = `**/api/client/assistances/${assistanceId}`;
-  await page.route(url, route => route.fulfill({ json: item }));
-  await page.route(url + "/workspace", route => route.fulfill({ json: {
-    assistance: item, profile, need: { need_version: 2 }, prepared_documents: [], products: [product],
-    recommendation: { id: "no-match", version: 1, status: "AWAITING_CLIENT", created_at: completed.created_at,
-      input: { kind: "NO_MATCH", reason: "Подходящих условий нет", options: [] },
-      no_match_products: [{ product_id: product.id, product_name: "Архивный продукт", limitations: [{ code: "AMOUNT_BELOW_MIN", limit: 1200000 }] }] },
-    history: [{ stage: "PACKAGE_APPLIED", resource_id: "package", occurred_at: completed.created_at }],
-  } }));
-  await page.goto(`/cabinet/assistance?id=${assistanceId}`);
-  await expect(page.getByText("Архивный продукт")).toBeVisible();
-  await expect(page.getByText(/меньше минимума продукта/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Подтвердить выбор продукта" })).toHaveCount(0);
-  item.lifecycle = "CLOSED";
-  await page.reload();
-  await page.getByText("История сопровождения", { exact: true }).click();
-  await expect(page.getByRole("heading", { name: "История работы" })).toBeVisible();
-  await expect(page.getByText(/Архивный продукт/)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Вернуть агенту" })).toHaveCount(0);
 });

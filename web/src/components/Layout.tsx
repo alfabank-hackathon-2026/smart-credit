@@ -9,7 +9,6 @@ const clientNav = [
   ...(!isMock ? [{ to: "/cabinet/loans", label: "Мои кредиты" }] : []),
   { to: "/cabinet/products", label: "Подобрать кредит" },
   { to: "/cabinet/company", label: "Компания" },
-  { to: "/cabinet/assistance", label: "Сопровождение" },
 ];
 
 const bankNav = [

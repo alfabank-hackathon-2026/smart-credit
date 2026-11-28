@@ -15,7 +15,7 @@
 | Агент | В пакете уже есть значения из снимка заявки. Изменения выручки, прибыли и обязательств включаются отдельно. Клиент подтверждает пакет по условиям второго этапа. | Подтверждение сохранить. Повторный ввод нужен при фактическом расхождении. |
 | Документы и извлечение | Парсер демонстрационной TXT-выписки создан отдельно. Загрузка сохраняет документ. Автоматическое извлечение сумм из файла никогда не обеспечивало исходное предзаполнение. | Использовать локальный источник банка, а документ запрашивать при пробеле в покрытии. При реализации разбора показывать, какие операции требуют классификации. |
 
-Основания в репозитории: [формирование требований](../pkg/requirements/build.go), [сид продуктов](../services/bank-service/seeds/demo.sql), [источник помесячных данных](../pkg/assessment/demo.go), [сопоставление источника и требования](../services/bank-service/internal/repository/assessment/repository.go), [каталог профилей интерфейса](../web/src/lib/demoCompanies.ts), [пакет агента](../web/src/pages/client/AssistanceWorkspace.tsx), [контракт парсера](../services/bank-service/internal/document/statement/README.md).
+Основания в репозитории: [формирование требований](../pkg/requirements/build.go), [сид продуктов](../services/bank-service/seeds/demo.sql), [источник помесячных данных](../pkg/assessment/demo.go), [сопоставление источника и требования](../services/bank-service/internal/repository/assessment/repository.go), [каталог профилей интерфейса](../web/src/lib/demoCompanies.ts), [пакет агента](../web/src/pages/agent/AssistanceWorkspace.tsx), [контракт парсера](../services/bank-service/internal/document/statement/README.md).
 
 ## Какие источники стоит моделировать
 

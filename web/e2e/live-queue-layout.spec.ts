@@ -13,7 +13,8 @@ test("the full client menu, including loans and sign-out, fits at each supported
   await page.route("**/api/client/products*", route => route.fulfill({ json: { items: [] } }));
   await page.goto("/cabinet/products");
   const nav = page.getByRole("navigation", { name: "Разделы" });
-  await expect(nav.getByRole("link", { name: "Мои кредиты" })).toBeVisible();
+  await expect(nav.getByRole("link")).toHaveText(["Мои заявки", "Мои кредиты", "Подобрать кредит", "Компания"]);
+  await expect(page.getByRole("link", { name: "Помогите подобрать кредит" })).toHaveCount(0);
   for (const width of [375, 430, 768, 960, 961, 1024, 1060, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     const bounds = await page.getByRole("button", { name: "Выйти" }).boundingBox();

@@ -2,8 +2,8 @@ import type { components } from "../api/generated/assistance-common";
 import type { ApplicationForm, ClientStatus, DocumentMetadata, DocumentType, InfoField, Product, PurposeTag } from "../api/types";
 
 export const AGENT_CAPACITY = 5;
-export const ASSISTANCE_CONSENT_VERSION = 1;
 export const ASSIGNMENT_WINDOW_MS = 5 * 60_000;
+export const MAX_NEED_TERM_MONTHS = 120;
 
 export type NeedFields = components["schemas"]["CreateNeed"];
 export type AssistanceStage = "QUEUED" | "OFFERED" | "PENDING_ACTIVATION" | "ACTIVE" | "DECLINED" | "EXPIRED" | "CLOSED";

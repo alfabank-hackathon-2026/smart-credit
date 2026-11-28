@@ -2676,12 +2676,6 @@ fieldset.group > legend {
   grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr));
 }
 
-.catalog-help {
-  display: inline-block;
-  margin-top: 10px;
-  padding-block: 4px;
-}
-
 .calc-result {
   grid-column: 1 / -1;
   color: var(--ink-2);
