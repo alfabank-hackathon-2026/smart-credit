@@ -20,7 +20,7 @@ bash deploy/server/publish-final.sh root@212.113.117.16 /путь/к/ssh-клю�
 
 ## Автодеплой из GitHub
 
-Workflow `Deploy final server` запускается на серверном runner с меткой `smart-credit-ci`. Он вызывает `/usr/local/sbin/smart-credit-deploy-main`, который сверяет SHA с текущим `main`, скачивает этот коммит из GitHub и передаёт архив установленному `receive.py`. Сервер сохраняет данные и проверяет HTTPS и демо-входы перед активацией релиза. [Workflow деплоя](../../.github/workflows/deploy-final.yml)
+Workflow [Deploy final server](../../.github/workflows/deploy-final.yml) передаёт архив коммита из `main` на `212.113.117.16`. Сервер использует уже установленные файлы деплоя, сохраняет данные и проверяет HTTPS и демо-входы перед активацией релиза. При изменении серверных файлов обновите их через `publish-final.sh`. GitHub Actions подключается только по SSH. Кабинет и Grafana доступны через SSH-туннель.
 
 1. После первого релиза установите `receive.py` на финальный сервер. Используйте рабочий административный ключ и ранее проверенный ключ хоста.
 
@@ -30,15 +30,15 @@ Workflow `Deploy final server` запускается на серверном ru
      < deploy/server/receive.py
    ```
 
-2. Перед слиянием изменений в `main` обновите установленный `/usr/local/sbin/smart-credit-deploy-main`. Старый скрипт ждёт результаты удалённых workflow, поэтому без обновления новый релиз пропускается. Runner вызывает этот скрипт через `sudo -n`.
+2. Создайте отдельную пару SSH-ключей для CI. В `/root/.ssh/authorized_keys` добавьте открытый ключ этой пары с указанными ограничениями.
 
-   ```sh
-   ssh -i /путь/к/административному-ключу -o StrictHostKeyChecking=yes root@212.113.117.16 \
-     'umask 077; tmp=$(mktemp /usr/local/sbin/.smart-credit-deploy-main.XXXXXXXX) && cat > "$tmp" && chmod 0755 "$tmp" && mv -f "$tmp" /usr/local/sbin/smart-credit-deploy-main' \
-     < deploy/server/deploy-main.py
+   ```text
+   restrict,command="/usr/bin/python3 /opt/smart-credit-final/deployer/receive.py --final" ssh-ed25519 <публичный-ключ>
    ```
 
-3. Проверьте, что переменная репозитория `FINAL_DEPLOY_ENABLED` равна `true` для автодеплоя после обновлений `main`. Если правила `main` требуют статусы удалённых workflow, снимите эти требования перед слиянием. Для ручной проверки запустите `Deploy final server` из GitHub Actions с ветки `main` и сверьте `Deployment status: healthy` и `Active revision`.
+   Создайте окружение GitHub `smart-credit-final` и разрешите деплой только из ветки `main` в настройках `Deployment branches and tags`. Добавьте в это окружение секрет `FINAL_DEPLOY_SSH_KEY` с приватным ключом и переменную `FINAL_DEPLOY_KNOWN_HOSTS` с проверенной записью `known_hosts` для `212.113.117.16`. Для приватного репозитория организации окружения доступны на GitHub Team и Enterprise. [Настройка окружений GitHub](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+
+3. Когда workflow появится в `main`, запустите его вручную из GitHub Actions с ветки `main`. Для обновления проверьте `Deployment status: healthy` и совпадение `Active revision` с коммитом запуска. После успешной проверки добавьте переменную репозитория `FINAL_DEPLOY_ENABLED` со значением `true`, чтобы включить деплой после обновлений `main`.
 
 ## Проверка через SSH-туннель
 

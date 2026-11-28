@@ -109,10 +109,8 @@ def main():
                                "kafka:19092", "--create", "--if-not-exists", "--topic", topic,
                                "--partitions", "1", "--replication-factor", "1"])
             print("Starting auth, client, and bank", flush=True)
-            # The model is deliberately offline. Wait for the other services' readiness.
-            run(compose + ["up", "-d", "assistant"])
             run(compose + ["up", "-d", "--wait", "auth", "client-service", "bank-service", "scoring",
-                           "bureau-mocks", "client-gateway", "backoffice-gateway"])
+                           "bureau-mocks", "assistant", "client-gateway", "backoffice-gateway"])
             port = int(run(compose + ["port", "client-gateway", "8080"]).rsplit(":", 1)[1])
             base = f"http://127.0.0.1:{port}"
             bank_port = int(run(compose + ["port", "backoffice-gateway", "8080"]).rsplit(":", 1)[1])

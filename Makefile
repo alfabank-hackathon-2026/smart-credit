@@ -47,7 +47,6 @@ OPENAPI_OUTPUT_DIRS := \
 	services/client-service/internal/generated/assistanceinternal
 
 .PHONY: help require-env gen gen-openapi lint docs-up docs-down docs-logs gateway-up gateway-down gateway-reload gateway-logs demo-up demo-reset infra-up infra-down infra-ps infra-logs bank-run bank-up bank-down bank-logs bank-db-up bank-db-down bank-db-status bank-demo-seed bank-submitted-smoke bank-info-smoke bank-outbox-test bank-decision-test bank-audit-test bank-catalog-test bank-offer-test bank-cancel-test bank-signing-test bank-offer-expiry-test
-.PHONY: all-test
 .PHONY: web-install web-gen web-dev web-mock web-build web-up web-down web-logs
 .PHONY: client-up client-down client-logs client-test assistant-up assistant-down assistant-logs assistant-smoke bureau-up bureau-down bureau-logs bureau-smoke
 
@@ -62,7 +61,6 @@ Q1_RECOVERY_DEPENDENCY ?= postgres
 
 help:
 	@echo 'Сначала: cp .env.example .env'
-	@echo 'make all-test         Прогнать локальные тесты, линтеры и smoke-проверки перед push'
 	@echo 'make WITH_OBSERVABILITY=1 demo-up  Запустить демо с наблюдаемостью'
 	@echo 'make agent-db-up     Применить миграции agent-service'
 	@echo 'make agent-db-test   Проверить схему на отдельной AGENT_TEST_DATABASE_URL'
@@ -284,9 +282,6 @@ gen-openapi:
 
 lint:
 	$(GOLANGCI_LINT) run ./...
-
-all-test:
-	python3 scripts/all_test.py
 
 q1-smoke:
 	python3 scripts/profile_v2_docker_smoke.py --quality --k6-smoke $(Q1_SMOKE_ARGS)

@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Deploy the current main revision using a short-lived GitHub Actions token."""
+"""Deploy a verified main revision using a short-lived GitHub Actions token."""
 
 import base64
 import json
@@ -14,6 +14,10 @@ import urllib.request
 
 REPO = "alfabank-hackathon-2026/smart-credit"
 ROOT = Path("/opt/smart-credit-final")
+CI_WORKFLOWS = {
+    f".github/workflows/{name}.yml"
+    for name in ("agent", "assistant", "auth", "bank", "client", "scoring", "web")
+}
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -41,6 +45,15 @@ def deploy(sha, token):
     state = json.loads((ROOT / "deploy-state.json").read_text())
     if state.get("active_sha") == sha and state.get("status") == "healthy":
         print("This revision is already active and healthy.")
+        return
+
+    data = github(f"actions/runs?branch=main&event=push&head_sha={sha}&per_page=100")
+    checks = {}
+    for run in sorted(data["workflow_runs"], key=lambda run: run["id"], reverse=True):
+        if run["path"] in CI_WORKFLOWS:
+            checks.setdefault(run["path"], run["conclusion"])
+    if data["total_count"] > 100 or not checks or any(value != "success" for value in checks.values()):
+        print("Waiting for successful CI checks on main.")
         return
 
     env = {"PATH": "/usr/bin:/bin", "HOME": "/root", "GIT_CONFIG_NOSYSTEM": "1",
