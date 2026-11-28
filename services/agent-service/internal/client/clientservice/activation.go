@@ -64,8 +64,8 @@ func (c *AccessClient) Activate(ctx context.Context, job model.ActivationJob) (d
 	}
 
 	var result api.Grant
-	if decodeActivation(response.Body, &result) != nil {
-		return domain.Grant{}, domain.ErrInvalidGrant
+	if err := decodeActivation(response.Body, &result); err != nil {
+		return domain.Grant{}, err
 	}
 
 	grant := domain.Grant{
@@ -85,7 +85,10 @@ func (c *AccessClient) Activate(ctx context.Context, job model.ActivationJob) (d
 func decodeActivation(body io.Reader, target any) error {
 	const maxBytes = 64 << 10
 	data, err := io.ReadAll(io.LimitReader(body, maxBytes+1))
-	if err != nil || len(data) > maxBytes {
+	if err != nil {
+		return domain.ErrActivationUnavailable
+	}
+	if len(data) > maxBytes {
 		return domain.ErrInvalidGrant
 	}
 
@@ -116,8 +119,14 @@ func activationError(response *http.Response) error {
 		return domain.ErrActivationUnavailable
 	}
 	var problem common.Problem
-	if !mediaType(response, "application/problem+json") || decodeActivation(response.Body, &problem) != nil ||
-		problem.Status != response.StatusCode {
+	if !mediaType(response, "application/problem+json") {
+		return domain.ErrActivationUnresolved
+	}
+	err := decodeActivation(response.Body, &problem)
+	if errors.Is(err, domain.ErrActivationUnavailable) {
+		return err
+	}
+	if err != nil || problem.Status != response.StatusCode {
 		return domain.ErrActivationUnresolved
 	}
 	switch {
