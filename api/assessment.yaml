@@ -1469,6 +1469,126 @@
           }
         }
       }
+    },
+    "/client/help": {
+      "post": {
+        "summary": "Ask about the product without giving access to application records",
+        "operationId": "clientCabinetHelp",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CabinetHelpQuestion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One result per question clause, in order. Application-specific clauses require an authorized record.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CabinetHelpReply"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid question"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Role unavailable"
+          },
+          "503": {
+            "description": "Assistant unavailable"
+          }
+        }
+      }
+    },
+    "/backoffice/help": {
+      "post": {
+        "summary": "Ask about the product without giving access to application records",
+        "operationId": "backofficeCabinetHelp",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CabinetHelpQuestion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One result per question clause, in order. Application-specific clauses require an authorized record.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CabinetHelpReply"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid question"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Role unavailable"
+          },
+          "503": {
+            "description": "Assistant unavailable"
+          }
+        }
+      }
+    },
+    "/agent/help": {
+      "post": {
+        "summary": "Ask about the product without giving access to application records",
+        "operationId": "agentCabinetHelp",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CabinetHelpQuestion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One result per question clause, in order. Application-specific clauses require an authorized record.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CabinetHelpReply"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid question"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Role unavailable"
+          },
+          "503": {
+            "description": "Assistant unavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4071,6 +4191,61 @@
           "expires_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "CabinetHelpQuestion": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "question"
+        ],
+        "properties": {
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        }
+      },
+      "CabinetHelpPart": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "question",
+          "kind",
+          "text"
+        ],
+        "properties": {
+          "question": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "answer",
+              "application",
+              "outside",
+              "missing"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "CabinetHelpReply": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "parts"
+        ],
+        "properties": {
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CabinetHelpPart"
+            }
           }
         }
       }

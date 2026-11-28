@@ -150,6 +150,10 @@ func New(params Params) http.Handler {
 		clientHandler = params.Partner.WrapBorrowerCommands(clientHandler)
 	}
 	protected := middleware.RequireClient(params.Verifier, middleware.ProfileJSON(clientHandler))
+	var agentCabinet http.Handler
+	if params.Assessment != nil {
+		agentCabinet = middleware.RequireAgent(params.Verifier, http.HandlerFunc(params.Assessment.Cabinet))
+	}
 	staffOnly := middleware.RequireStaff(params.Verifier, handler)
 	assistanceInternal := chi.NewRouter()
 	assistanceInternal.Use(telemetry.CaptureRoute)
@@ -160,6 +164,10 @@ func New(params Params) http.Handler {
 		params.Workflow.RegisterInternal(assistanceInternal)
 	}
 	return domainerror.Trace(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/agent/help" && agentCabinet != nil {
+			agentCabinet.ServeHTTP(w, r)
+			return
+		}
 		if params.Partner != nil && params.Partner.IsRoute(r.URL.Path) {
 			params.Partner.ServeHTTP(w, r)
 			return

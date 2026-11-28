@@ -1,3 +1,4 @@
+import { demoHelp } from "./help";
 import type {
   AnalystDecisionRequest,
   AuditEntry,
@@ -765,7 +766,20 @@ type Handler = (request: Request, params: string[]) => Promise<Response> | Respo
 const A = "/api/client/applications/([0-9a-f-]{36})";
 const B = "/api/backoffice/applications/([0-9a-f-]{36})";
 
+async function help(request: Request, id: string, analyst: boolean) {
+  const record = analyst ? caseView(bankCase(id), requireAnalyst(request)) : view(ownApp(requireClient(request), id));
+  const binding = { context_id: `demo:${analyst ? "bank" : "client"}:${id}`, source_revision: String(record.version), catalog_version: "smart-credit-help-v1" };
+  if (request.method === "GET") return json(200, { ...binding, targets: [] });
+  const selection = await request.json();
+  if (selection.context_id !== binding.context_id || selection.source_revision !== binding.source_revision) return problem(409, "CONTEXT_STALE", "Данные заявки изменились.");
+  return json(200, { ...binding, ...demoHelp(record, selection) });
+}
+
 const routes: [string, RegExp, Handler][] = [
+  ["GET", new RegExp(`^${A}/help$`), (r, [id]) => help(r, id, false)],
+  ["POST", new RegExp(`^${A}/help$`), (r, [id]) => help(r, id, false)],
+  ["GET", new RegExp(`^${B}/help$`), (r, [id]) => help(r, id, true)],
+  ["POST", new RegExp(`^${B}/help$`), (r, [id]) => help(r, id, true)],
   [
     "POST",
     /^\/api\/auth\/login$/,

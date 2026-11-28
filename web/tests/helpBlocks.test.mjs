@@ -33,3 +33,11 @@ test("identical statements in different blocks are shown once", () => {
   assert.equal(out.length, 1);
   assert.equal(out[0].block.items[0].text, "Проверьте статус заявки.");
 });
+
+test("a warning quoted in the introduction only appears in the limitations block", () => {
+  const out = tidyBlocks([
+    { kind: "BLOCK_KIND_DETAILS", items: [{ text: limitation.text }] },
+    { kind: "BLOCK_KIND_LIMITATIONS", items: [limitation] },
+  ]);
+  assert.deepEqual(out.map(({ block }) => [block.kind, block.items.length]), [["BLOCK_KIND_LIMITATIONS", 1]]);
+});

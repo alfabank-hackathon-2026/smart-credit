@@ -248,7 +248,7 @@ func validateDocumentUpload(ctx context.Context, tx Tx, params model.AddApplicat
 			return &requirements.RuleError{Code: requirements.UnknownRequirement}
 		}
 		candidate := &commonpb.DocumentMetadata{DocumentId: "candidate", RequirementId: *params.RequirementID, DocumentType: commonpb.DocumentType(commonpb.DocumentType_value["DOCUMENT_TYPE_"+params.DocumentType]), CoveragePeriod: coverageProto(params.CoverageFrom, params.CoverageTo)}
-		if len(requirements.MatchDocuments(requirement, []*commonpb.DocumentMetadata{candidate})) == 0 {
+		if !requirements.DocumentPeriodMatches(requirement, candidate) {
 			return &requirements.RuleError{Code: requirements.InvalidDocumentCoverage}
 		}
 	} else {

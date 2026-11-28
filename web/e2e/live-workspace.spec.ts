@@ -451,7 +451,9 @@ uploadTest("an agent stages a v2 document and includes financing, an existing gu
   await page.clock.fastForward(5500);
   await expect(page.locator("#agent-document-requirement")).toHaveValue(req.id);
   await expect(page.locator("#agent-document-type")).toHaveValue("INCOME_LEDGER");
-  await expect(page.locator("#agent-document-from")).toHaveValue(req.period.from);
+  await expect(page.locator("#agent-document-from")).toHaveValue("");
+  await page.locator("#agent-document-from").fill(req.period.from);
+  await page.locator("#agent-document-to").fill(req.period.to);
   const staged = { id: "staged-ledger", document_type: "INCOME_LEDGER", file_name: "Книга.txt", requirement_id: req.id };
   let multipart: FormData | undefined;
   // Read the actual upload: WebKit's intercepted request omits file bytes.

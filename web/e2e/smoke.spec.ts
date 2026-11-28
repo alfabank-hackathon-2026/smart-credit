@@ -1,7 +1,37 @@
+import { askAssistant } from "./support";
 import { expect, test } from "@playwright/test";
 import { DEMO, loginAs, trackProblems } from "./support";
 
 test.describe("кабинеты: страницы и изоляция ролей", () => {
+  for (const user of [DEMO.client, DEMO.analyst, DEMO.agent]) {
+    test(`кнопка чата закреплена справа снизу в кабинете ${user}`, async ({ page }) => {
+      await page.goto("/login");
+      const launcher = page.getByRole("button", { name: "Помощник", exact: true });
+      await expect(launcher).toHaveCount(0);
+      await loginAs(page, user);
+      for (const width of [1280, 375]) {
+        await page.setViewportSize({ width, height: 800 });
+        await expect(launcher).toHaveCount(1);
+        await expect(launcher).toHaveCSS("position", "fixed");
+        const box = (await launcher.boundingBox())!;
+        const inset = width > 720 ? 24 : 16;
+        expect(width - box.x - box.width).toBeCloseTo(inset);
+        expect(800 - box.y - box.height).toBeCloseTo(inset);
+        await launcher.click();
+        const dialog = page.getByRole("dialog", { name: "Помощник" });
+        await expect(dialog).toBeInViewport({ ratio: 1 });
+        await expect(dialog.getByRole("button", { name: /Что делать дальше|Где проверить документы|Где мои назначения/ })).toHaveCount(0);
+        await askAssistant(dialog, "Какая сегодня погода?");
+        await expect(dialog.getByRole("log").getByText(/Я могу подсказать|Я помогаю/u).last()).toBeVisible();
+        await askAssistant(dialog, "Что делать дальше?");
+        await expect(dialog.getByRole("log").getByRole("link").last()).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(dialog).toBeHidden();
+        await expect(launcher).toBeFocused();
+      }
+    });
+  }
+
   test("вход имеет основную область, а все разделы доступны на узком экране с клавиатуры", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 800 });
     await page.goto("/login");
@@ -62,7 +92,12 @@ test.describe("кабинеты: страницы и изоляция ролей
     await page.getByRole("link", { name: /Балтийский склад/ }).first().click();
     await expect(page).toHaveURL(/\/bank\/cases\//);
     await page.getByRole("button", { name: "Помощник", exact: true }).click();
-    await expect(page.getByRole("dialog", { name: "Помощник" }).getByRole("heading", { name: "Резюме дела" })).toBeVisible();
+    const chat = page.getByRole("dialog", { name: "Помощник" });
+    await askAssistant(chat, "Какой статус дела и какая сумма запрошена?");
+    await expect(chat.getByRole("log")).toContainText("Статус дела");
+    await expect(chat.getByRole("log")).toContainText("Запрошенная сумма");
+    await askAssistant(chat, "Какая сейчас погода?");
+    await expect(chat.getByRole("log")).toContainText("Я могу помочь с заявкой");
 
     expect(problems, problems.join("\n")).toEqual([]);
   });

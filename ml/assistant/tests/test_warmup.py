@@ -25,8 +25,7 @@ class WarmupTests(unittest.TestCase):
 
     def test_generation_uses_configured_threads(self):
         response = MagicMock()
-        response.__enter__.return_value.read.return_value = b'{"response":"{\"i\":1}"}'
-        response.__enter__.return_value.read.return_value = json.dumps({"message":{"content":json.dumps({"i":1})}}).encode()
+        response.__enter__.return_value.read.return_value = json.dumps({"model":server.LLM_MODEL, "message":{"content":json.dumps({"i":1})}}).encode()
         with patch.object(server,"LLM_PROVIDER","ollama"),patch.object(server,"LLM_NUM_THREADS",4),patch.object(server,"urlopen",return_value=response) as call:
             server.generate_json("Select",{}, {"properties":{"i":{}}},5)
         self.assertEqual(json.loads(call.call_args.args[0].data)["options"]["num_thread"],4)

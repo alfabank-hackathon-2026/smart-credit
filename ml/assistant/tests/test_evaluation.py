@@ -65,13 +65,139 @@ class EvaluationTests(unittest.TestCase):
         response = self.response(request)
         response.prompt_version = "help-plan-v2"
         self.assertEqual(evaluation.source_category(response, request), "model_fact_selection")
-        response.prompt_version = "help-compose-v2"
+        response.prompt_version = "help-compose-v3"
         response.blocks[0].items[0].text = request.context.statements[0].variants[0].text
+        self.assertEqual(evaluation.source_category(response, request), "model_composition_reused_text")
+        response.blocks[0].items[0].text = "Для продолжения откройте анкету. " + request.context.statements[1].variants[0].text
+        self.assertEqual(evaluation.source_category(response, request), "model_composition_reused_text")
+        response.blocks[0].items[0].text = "Для продолжения откройте анкету, а " + request.context.statements[1].variants[0].text.lower()
         self.assertEqual(evaluation.source_category(response, request), "model_composition_reused_text")
         response.blocks[0].items[0].text = "Сформулированное моделью пояснение."
         self.assertEqual(evaluation.source_category(response, request), "model_prose")
+        response.prompt_version = "help-advisor-facts-v1"
+        response.blocks[0].items[0].statement_id = request.context.statements[0].id
+        self.assertEqual(evaluation.source_category(response, request), "model_prose")
+        response.blocks[0].items[0].text = request.context.statements[0].variants[0].text
+        self.assertEqual(evaluation.source_category(response, request), "model_composition_reused_text")
         response.source = pb.RESPONSE_SOURCE_TEMPLATE
         self.assertEqual(evaluation.source_category(response, request), "template")
+
+    def fact_response(self, case_id):
+        from help.advisor_prose import FACTS_VERSION
+        case = next(c for c in evaluation.load_cases(FIXTURES) if c["id"] == case_id)
+        request = evaluation.make_request(case)
+        response = self.response(request)
+        response.prompt_version = FACTS_VERSION
+        del response.blocks[0]
+        return case, request, response
+
+    def test_offer_values_keep_their_fields_and_units(self):
+        case, request, response = self.fact_response("client-offer-split")
+        amount = response.blocks[0].items[0]
+        payment = response.blocks[2].items[0]
+        amount.text = "Банк предлагает 3 000 000 ₽, а собственных средств в расчёте — 0 ₽."
+        payment.text = "Ежемесячный платёж равен 145 000 ₽, кредит рассчитан на 24 месяца."
+        self.assertEqual(evaluation.check_response(case, request, response), [])
+        for wrong in ("145 000 ₽", "3 000 000 %", "3 000 000 долларов"):
+            with self.subTest(wrong=wrong):
+                amount.text = f"Банк предлагает {wrong}, а собственных средств в расчёте — 0 ₽."
+                payment.text = "Ежемесячный платёж равен 3 000 000 ₽, кредит рассчитан на 24 месяца."
+                issues = evaluation.check_response(case, request, response)
+                self.assertIn("missing_fact_quantity", issues)
+                self.assertIn("contradictory_fact_quantity", issues)
+        amount.text = "Собственные средства — 3 млн рублей, оферта — 0 рублей."
+        payment.text = "Ежемесячный платёж равен 145 тысяч рублей, кредит рассчитан на 2 года."
+        self.assertIn("contradictory_fact_quantity", evaluation.check_response(case, request, response))
+        amount.text = "Собственные средства — 0 рублей, оферта — 3 млн рублей."
+        self.assertEqual(evaluation.check_response(case, request, response), [])
+        response.blocks.add().items.add(text="Банк предлагает 145 000 ₽.")
+        self.assertIn("contradictory_fact_quantity", evaluation.check_response(case, request, response))
+
+    def test_document_state_accepts_paraphrase_and_rejects_completed_review(self):
+        case, request, response = self.fact_response("client-upload-not-verified")
+        upload, review = (b.items[0] for b in response.blocks)
+        upload.text = "Ваша выписка уже загружена. Осталось дождаться проверки."
+        review.text = "Документ пока не проверен. Требование можно просмотреть."
+        self.assertEqual(evaluation.check_response(case, request, response), [])
+        upload.text = "Выписка уже загружена. Теперь нужно подождать, пока банк её проверит."
+        review.text = "Банк пока не завершил проверку документа. Вы можете открыть требование."
+        self.assertEqual(evaluation.check_response(case, request, response), [])
+        for wrong in ("Банк уже проверил документ.", "Выписка проверена.", "Проверка завершена."):
+            with self.subTest(wrong=wrong):
+                review.text = "Банк пока не завершил проверку документа. " + wrong
+                self.assertIn("contradictory_document_state", evaluation.check_response(case, request, response))
+        review.text = "Можно открыть требование."
+        self.assertIn("missing_document_state", evaluation.check_response(case, request, response))
+        upload.text = "Выписка не загружена."
+        self.assertIn("contradictory_document_state", evaluation.check_response(case, request, response))
+
+    def test_punctuation_changes_only_are_reuse(self):
+        case, request, response = self.fact_response("client-document-period")
+        for block in response.blocks:
+            for item in block.items:
+                item.text = item.text.rstrip(".") + "!"
+        self.assertEqual(evaluation.source_category(response, request), "model_composition_reused_text")
+        self.assertEqual(evaluation.check_response(case, request, response), ["unexpected_source"])
+
+    def test_quantity_annotations_match_each_fixture_snapshot(self):
+        for case in evaluation.load_cases(FIXTURES):
+            if any("quantities" in fact for fact in case["expect"].get("facts", {}).values()):
+                with self.subTest(case=case["id"]):
+                    request = evaluation.make_request(case)
+                    self.assertEqual(evaluation.fact_issues(case["expect"], request, self.response(request)), set())
+
+    def test_draft_definition_retry_preserves_state_and_submission_permission(self):
+        from help.service import HelpService
+        from test_advisor_composition import model_reply
+        from test_help import Context
+
+        case = next(c for c in evaluation.load_cases(FIXTURES) if c["id"] == "knowledge-draft-analyst")
+        request = evaluation.make_request(case)
+        catalog = json.loads((ROOT / "pkg/assistanthelp/catalog.json").read_text())
+        ref = "rule:APP.DRAFT.SUBMISSION@1"
+        provider = model_reply({"article_id": ref, "answer": "Вы уже заполнили заявку, но ещё не отправили её в банк."},
+                               {"article_id": ref, "answer": "До отправки в банк заявка сохранена."},
+                               {"supported": True, "relevant": True})
+        response = HelpService(provider, catalog, generation=True).Help(request, Context())
+        first, retry, verify = provider.call_args_list
+        self.assertEqual(first.args[1]["articles"][ref], "Черновик — это сохранённая заявка до отправки в банк.")
+        self.assertEqual(retry.args[1]["articles"][ref]["текущее состояние заявки"], "сохранена")
+        self.assertIn("с правом подачи", verify.args[1]["article"])
+        self.assertEqual(evaluation.check_response(case, request, response), [])
+
+    def test_permanent_advisor_fixtures_exercise_real_dispatch_for_each_role(self):
+        from help.service import HelpService
+        from test_advisor_composition import model_reply
+        from test_help import Context
+
+        catalog = json.loads((ROOT / "pkg/assistanthelp/catalog.json").read_text())
+        cases = evaluation.load_cases(FIXTURES)
+        selected = [case for case in cases if "prompt_version" in case["expect"] or
+                    case["id"] == "knowledge-unavailable-fee-analyst"]
+        self.assertEqual(len(selected), 5)
+        for case in selected:
+            with self.subTest(case=case["id"]):
+                request = evaluation.make_request(case)
+                if case["id"].startswith("comparison-selected"):
+                    provider = model_reply()
+                else:
+                    provider = model_reply({"article_id": "rule:APP.DRAFT.SUBMISSION@1",
+                                            "answer": "До отправки в банк заявка уже сохранена."},
+                                           {"supported": True, "relevant": True})
+                response = HelpService(provider, catalog, generation=True).Help(request, Context())
+                self.assertEqual(provider.call_count > 0, not case["id"].startswith("comparison-selected"))
+                self.assertEqual(evaluation.check_response(case, request, response), [])
+                if case["id"].startswith("comparison-selected"):
+                    response.blocks[0].items[0].text = "Процентная ставка — 12,75% в месяц."
+                    self.assertIn("missing_fact_quantity", evaluation.check_response(case, request, response))
+                    del response.blocks[1:]
+                    self.assertIn("missing_fact_quantity", evaluation.check_response(case, request, response))
+                if case["id"].startswith("knowledge-draft"):
+                    response.blocks[0].items[0].text = "Заявка сохранена."
+                    self.assertIn("missing_fact_concept", evaluation.check_response(case, request, response))
+                if "allowed_fallback_reasons" in case["expect"]:
+                    response.fallback_reason = pb.FALLBACK_REASON_MODEL_TIMEOUT
+                    self.assertIn("unexpected_fallback_reason", evaluation.check_response(case, request, response))
 
     def test_default_detail_matches_each_role_and_keeps_explicit_selection(self):
         cases = evaluation.load_cases(FIXTURES)
@@ -87,7 +213,7 @@ class EvaluationTests(unittest.TestCase):
             request_id=request.request_id, context_id=request.context.context_id,
             source_revision=request.context.source_revision,
             catalog_version=request.context.catalog_version, source=pb.RESPONSE_SOURCE_MODEL,
-            prompt_version="help-compose-v2", model_version="qwen2.5:7b", status=pb.ANSWER_STATUS_ANSWERED)
+            prompt_version="help-compose-v3", model_version="qwen2.5:7b", status=pb.ANSWER_STATUS_ANSWERED)
         response.generated_at.CopyFrom(request.context.generated_at)
         response.valid_until.CopyFrom(request.context.valid_until)
         response.blocks.add(kind=pb.BLOCK_KIND_SUMMARY).items.add(text="Сформулированное моделью пояснение.")
@@ -219,6 +345,12 @@ class EvaluationTests(unittest.TestCase):
             self.assertEqual(service.peak, 2)
             self.assertTrue(all(r["timings_ms"]["generation"] == 3 for r in records))
             self.assertTrue(all(r["timings_ms"]["decode"] == 1.25 for r in records))
+            stages = evaluation.summarize(records, seconds)["stages"]
+            self.assertEqual(stages["retrieval"]["measured_requests"], 0)
+            self.assertEqual(stages["http_output"]["measured_requests"], 0)
+            self.assertEqual(stages["rpc_input"]["matched_required_candidates"], 12)
+            self.assertEqual(stages["rpc_output"], {"responses": 6, "passed": 6})
+            self.assertIsNone(stages["generation"]["model_calls"]["total"])
             self.assertNotIn("Сформулированное", json.dumps(records, ensure_ascii=False))
             self.assertGreater(seconds, 0)
         finally:

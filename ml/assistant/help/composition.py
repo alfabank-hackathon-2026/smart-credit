@@ -5,10 +5,11 @@ import time
 import unicodedata
 
 from proto.assistant import help_pb2
+from .advisor_prose import FACTS_VERSION, compose_facts, compose_knowledge, knowledge_facts
 from .composition_actions import command_support
-from .context_selection import project_request, question_candidates
+from .context_selection import advisor_composition, project_request, question_candidates
 from .prompts import POLICY, help_prompt
-from .prose_validation import source_bound, validate_claims
+from .prose_validation import bound_key, bound_sentences, claim_pairs, navigation_phrases, source_bound, validate_text
 from .observability import note_repair, note_validation_error
 from .render import control_plan, expand_required, fallback_plan, render_plan
 from .validation import PlanError, validate_plan
@@ -32,16 +33,6 @@ def compact_question(text):
     return re.sub(r"([^.!?\n]{1,80}[.!?])(?:\s*\1){2,}", r"\1", text)
 
 
-def validate_text(text, source, limit):
-    if not isinstance(text, str) or any(unicodedata.category(c) in ("Cc", "Cf", "Cs") and c not in "\n\t" for c in text):
-        raise PlanError("Invalid generated text")
-    if any(re.search(p, text.casefold()) for p in POLICY["forbidden_patterns"]):
-        raise PlanError("Unsupported product or markup")
-    validate_claims(text, source, POLICY)
-    if not text.strip() or len(text) > limit:
-        raise PlanError("TEXT_LENGTH")
-
-
 def compose(request, timeout, provider, full_refusals=False, can_retry=None):
     deadline = time.monotonic() + timeout
     original = request.SerializeToString(deterministic=True)
@@ -50,6 +41,12 @@ def compose(request, timeout, provider, full_refusals=False, can_retry=None):
     if controlled is not None:
         return controlled, "", ""
     base = expand_required(fallback_plan(scoped), scoped)
+    articles = knowledge_facts(scoped)
+    question = PRIVATE_SCORE.sub(r"\1", compact_question(scoped.question))
+    if articles and (len(articles) == 1 or not all(s.required for s in articles)):
+        return compose_knowledge(scoped, articles, question, provider, deadline)
+    if advisor_composition(scoped):
+        return compose_facts(scoped, base, question, provider, deadline)
     if scoped.mode == help_pb2.HELP_MODE_QUESTION:
         candidates = question_candidates(scoped, list(scoped.context.statements))
     else:
@@ -126,6 +123,29 @@ def compose(request, timeout, provider, full_refusals=False, can_retry=None):
     return plan, text, version
 
 
+_UPLOAD_PENDING = re.compile(r"(?:Выписка загружена|Справка загружена|Документ загружен); следующий шаг — дождаться проверки документа\.")
+_GENERIC_UPLOAD = re.compile(r"Документ загружен[,;] (?:ждите проверки|следующий шаг — дождаться проверки)\.")
+
+
+def grounded_lead(text, cited, actions):
+    # Resolve an abbreviated document reference only against one cited object.
+    # Keep the exact document kind and the wait instruction together.
+    uploads = {(s.target_id or s.id, v.text) for s in cited for v in s.variants if _UPLOAD_PENDING.fullmatch(v.text)}
+    navigation = {phrase for a in actions for phrase in navigation_phrases(a)}
+    pieces = bound_sentences(text)
+    if len(uploads) == 1:
+        specific = next(iter(uploads))[1]
+        pieces = [specific if _GENERIC_UPLOAD.fullmatch(piece) else piece for piece in pieces]
+    substantive = [piece for piece in pieces if piece not in navigation]
+    if substantive:
+        # The corresponding actions are already rendered as buttons.
+        return " ".join(substantive)
+    for action in actions:
+        if action.label.startswith("Открыть ") and text in navigation_phrases(action) and text.endswith(", чтобы продолжить."):
+            return "Откройте " + action.label.removeprefix("Открыть ") + ", чтобы продолжить."
+    return text
+
+
 def _validate_result(request, base, candidates, actions, result, statuses, limit, full_refusals):
     if not isinstance(result, dict) or set(result) != {"status", "text", "facts"} or result["status"] not in statuses:
         raise PlanError("Invalid composition")
@@ -187,8 +207,10 @@ def _validate_result(request, base, candidates, actions, result, statuses, limit
     # An unproved paraphrase cannot be repaired as a length/citation defect.
     # Preserve the verified plan and let the server render the supported facts.
     selected_actions = [a for a in actions if a.id in plan["action_ids"]]
-    proven = source_bound(text, [s for s in candidates if s.id in supported], selected_actions,
-                          request.context.interface_context.commands, POLICY)
+    selected_statements = [s for s in candidates if s.id in supported]
+    commands = request.context.interface_context.commands
+    lead = grounded_lead(text.strip(), cited, selected_actions)
+    proven = source_bound(lead, selected_statements, selected_actions, commands, POLICY)
     try:
         validate_text(text, source, limit)
     except PlanError as error:
@@ -198,10 +220,20 @@ def _validate_result(request, base, candidates, actions, result, statuses, limit
     if not proven:
         if len(set(refs)) != len(refs):
             raise PlanError("Invalid composition citations")
-        return base, None
+        note_validation_error(PlanError("Unsupported case claim"))
+        # Keep a separately proven claim. A causal explanation requires its
+        # own evidence, even when its opening sentence is supported.
+        originals = {bound_key(unit) for s in cited for v in s.variants for unit in composition_units(v.text)}
+        clauses = [re.split(r", (?:поэтому|потому что) ", sentence)[0] for sentence in bound_sentences(lead)]
+        clauses = [part if part.endswith((".", "?", "!")) else part + "." for part in clauses]
+        lead = next((part for part in clauses if bound_key(part) in originals
+                     and source_bound(part, selected_statements, selected_actions, commands, POLICY)), "")
+        if not lead:
+            return base, None
+    validate_text(lead, source, limit)
     if len(set(refs)) != len(refs):
         raise PlanError("CITATION_DUPLICATE")
-    return plan, text.strip()
+    return plan, lead
 
 
 def protected_statement_ids(request):
@@ -211,6 +243,63 @@ def protected_statement_ids(request):
         key for s in request.context.statements for key in s.companion_ids}
 
 
+def composition_units(text):
+    # A later amount may refer to the product, period or unit named earlier.
+    return [text] if re.search(r"[0-9]", text) else bound_sentences(text)
+
+
+def composed_blocks(text, canonical, statements, protected):
+    summary = help_pb2.BlockItem(text=text)
+    blocks = [help_pb2.Block(kind=help_pb2.BLOCK_KIND_SUMMARY)]
+    keys = {bound_key(piece) for piece in [text, *bound_sentences(text)]}
+    owners = {}
+    requirement_units = set()
+    subjects = set()
+    for block in canonical:
+        for item in block.items:
+            statement = statements[item.statement_id]
+            subject = statement.target_id or statement.id
+            subjects.add(subject)
+            for variant in statement.variants:
+                for unit in composition_units(variant.text):
+                    key = bound_key(unit)
+                    owners.setdefault(key, set()).add(subject)
+                    if statement.topic == help_pb2.STATEMENT_TOPIC_REQUIREMENT:
+                        requirement_units.add(key)
+    for sentence in bound_sentences(text):
+        if len(subjects) == 1:
+            for prefix in POLICY["sentence_prefixes"] + POLICY["requirement_prefixes"]:
+                if sentence.lower().startswith(prefix.lower()):
+                    key = bound_key(sentence[len(prefix):])
+                    if prefix in POLICY["sentence_prefixes"] or key in requirement_units:
+                        keys.add(key)
+        for left, right in claim_pairs(sentence):
+            left, right = bound_key(left), bound_key(right)
+            if left in owners and owners[left] == owners.get(right) and len(owners[left]) == 1:
+                keys.update((left, right))
+
+    def covered(unit):
+        key = bound_key(unit)
+        return key in keys and len(owners[key]) == 1
+
+    evidence = set()
+    for block in canonical:
+        kept = help_pb2.Block(kind=block.kind)
+        for item in block.items:
+            statement = statements[item.statement_id]
+            if any(covered(unit) for variant in statement.variants for unit in composition_units(variant.text)):
+                evidence.update(item.evidence_ids)
+            if item.statement_id in protected:
+                remaining = [unit for unit in composition_units(item.text) if not covered(unit)]
+                if remaining:
+                    kept.items.add(statement_id=item.statement_id, text=" ".join(remaining), evidence_ids=item.evidence_ids)
+        if kept.items:
+            blocks.append(kept)
+    summary.evidence_ids.extend(sorted(evidence))
+    blocks[0].items.append(summary)
+    return blocks
+
+
 def render_composition(plan, text, request, catalog, model, now):
     if not text:
         reason = "INVALID_MODEL_OUTPUT" if text is None else "NONE"
@@ -218,18 +307,29 @@ def render_composition(plan, text, request, catalog, model, now):
     response = render_plan(plan, request, catalog, help_pb2.RESPONSE_SOURCE_MODEL, model, "NONE", now, enforce_length=False)
     if response.source != help_pb2.RESPONSE_SOURCE_MODEL:
         return response
-    # Keep limitations and required companions verbatim. Metadata and buttons are server-owned.
-    keep = []
-    protected = protected_statement_ids(request)
-    for block in response.blocks:
-        items = [i for i in block.items if i.statement_id in protected]
-        if items:
-            keep.append(help_pb2.Block(kind=block.kind, items=items))
+    if isinstance(text, dict):
+        for block in response.blocks:
+            for item in block.items:
+                item.text = text[item.statement_id]
+        limit = 5000 if request.context.audience == help_pb2.AUDIENCE_ANALYST else 1800
+        if sum(len(i.text) for b in response.blocks for i in b.items) > limit:
+            raise PlanError("Composition too long")
+        response.prompt_version = FACTS_VERSION
+        return response
+    if knowledge_facts(request):
+        selection = plan["blocks"][0]["selections"][0]["statement_id"]
+        article = next(s for s in request.context.statements if s.id == selection)
+        del response.blocks[:]
+        item = response.blocks.add(kind=help_pb2.BLOCK_KIND_SUMMARY).items.add(text=text)
+        item.evidence_ids.extend(article.evidence_ids)
+        response.prompt_version = POLICY["knowledge_version"]
+        return response
+    statements = {s.id: s for s in request.context.statements}
+    blocks = composed_blocks(text, response.blocks, statements, protected_statement_ids(request))
     total_limit = 5000 if request.context.audience == help_pb2.AUDIENCE_ANALYST else 1800
-    if len(text) + sum(len(i.text) for b in keep for i in b.items) > total_limit:
+    if sum(len(i.text) for b in blocks for i in b.items) > total_limit:
         raise PlanError("Composition too long")
     del response.blocks[:]
-    response.blocks.add(kind=help_pb2.BLOCK_KIND_SUMMARY).items.add(text=text)
-    response.blocks.extend(keep)
+    response.blocks.extend(blocks)
     response.prompt_version = VERSION
     return response

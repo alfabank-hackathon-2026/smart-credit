@@ -38,6 +38,11 @@ func New(db transaction.Queryer, tx *transaction.Manager, target string) *Handle
 
 func (h *Handler) Wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/backoffice/help" {
+			telemetry.SetRoute(r.Context(), "/backoffice/help")
+			assistanthelp.ServeCabinet(w, r, h.assistant, "ANALYST")
+			return
+		}
 		parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 		if len(parts) != 4 || parts[0] != "backoffice" || parts[1] != "applications" || (parts[3] != "assessment" && parts[3] != "assessments" && parts[3] != "recheck" && parts[3] != "help" && parts[3] != "credit-guidance") {
 			next.ServeHTTP(w, r)

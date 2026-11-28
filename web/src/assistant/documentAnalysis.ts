@@ -1,9 +1,31 @@
+import { readApplicationDocument } from "../api/documentContent";
 import { bankApi, clientApi } from "../api/http";
 import { ApiError, call } from "../api/problem";
 import { analysisLabels, type SavedAnalysis } from "./savedAnalysis";
 import type { ReviewDocument } from "./documentReview";
 
 export const analysisAccessLost = "document-analysis-access-lost";
+
+export type DocumentAccessNotice = { audience: "analyst" | "client"; applicationId: string; documentId: string; message: string; fileOnly: boolean };
+
+export function fileUnavailable(error: unknown) {
+  return error instanceof ApiError && error.status === 404 && error.code === "DOCUMENT_NOT_FOUND";
+}
+
+function reportDocumentAccessError(audience: DocumentAccessNotice["audience"], applicationId: string, documentId: string, error: unknown, signal?: AbortSignal) {
+  if (signal?.aborted || !(error instanceof ApiError) || ![401, 403, 404].includes(error.status)) return;
+  const detail: DocumentAccessNotice = { audience, applicationId, documentId, message: error.message, fileOnly: fileUnavailable(error) };
+  window.dispatchEvent(new CustomEvent(analysisAccessLost, { detail }));
+}
+
+export async function readReviewOriginal(audience: DocumentAccessNotice["audience"], applicationId: string, documentId: string, signal?: AbortSignal) {
+  try {
+    return await readApplicationDocument(audience === "analyst" ? "bank" : "client", applicationId, documentId, false, signal);
+  } catch (error) {
+    reportDocumentAccessError(audience, applicationId, documentId, error, signal);
+    throw error;
+  }
+}
 
 function legacyRoute(error: unknown) {
   // Older gateways return a bare 404 for unknown routes; business errors carry a code.
@@ -25,9 +47,7 @@ export async function readAnalysis(audience: "client" | "analyst", applicationId
     }
     return call(Promise.resolve(response));
   }).catch(error => {
-    if (!signal?.aborted && error instanceof ApiError && [401, 403, 404].includes(error.status)) {
-      window.dispatchEvent(new CustomEvent(analysisAccessLost, { detail: { audience, applicationId, documentId: doc.id, message: error.message } }));
-    }
+    reportDocumentAccessError(audience, applicationId, doc.id, error, signal);
     throw error;
   });
   if (report && (report.document_id !== doc.id || (doc.sha256 && report.sha256 !== doc.sha256) ||

@@ -24,6 +24,7 @@ type Config struct {
 	AgentServiceJWT      AgentServiceJWTConfig
 	HTTP                 HTTPConfig
 	Database             DatabaseConfig
+	DocumentExtractorURL string        `env:"CLIENT_DOCUMENT_EXTRACTOR_URL" validate:"omitempty,http_url"`
 	DocumentAnalysisMode string        `env:"CLIENT_DOCUMENT_ANALYSIS_MODE" env-default:"off" validate:"oneof=off shadow on"`
 	DocumentStoragePath  string        `env:"CLIENT_DOCUMENT_STORAGE_PATH" env-default:".data/client-documents" validate:"required"`
 	KafkaBrokers         string        `env:"CLIENT_KAFKA_BROKERS" env-default:"127.0.0.1:9092" validate:"required"`

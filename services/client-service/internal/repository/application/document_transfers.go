@@ -62,9 +62,11 @@ func (r *Repository) restoreTransferBatch(ctx context.Context, app *uuid.UUID) (
 		return 0, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	rows, err := tx.Query(ctx, `SELECT b.event_id,o.aggregate_id,o.event_type,o.payload FROM document_transmission_backfill b
-		JOIN outbox o USING(event_id) WHERE NOT b.invalid AND ($1::uuid IS NULL OR o.aggregate_id=$1)
-		ORDER BY b.event_id LIMIT 32 FOR UPDATE OF b`, app)
+	rows, err := tx.Query(ctx, `SELECT o.event_id,o.aggregate_id,o.event_type,o.payload
+		FROM (SELECT event_id FROM document_transmission_backfill WHERE NOT invalid
+		      UNION SELECT event_id FROM document_reply_backfill WHERE $1::uuid IS NULL OR application_id=$1) b
+		JOIN outbox o USING(event_id) WHERE $1::uuid IS NULL OR o.aggregate_id=$1
+		ORDER BY o.event_id LIMIT 32 FOR UPDATE OF o`, app)
 	if err != nil {
 		return 0, err
 	}
@@ -105,6 +107,9 @@ func (e historicalTransfer) restore(ctx context.Context, tx Tx) error {
 	}
 	if !valid {
 		// Keep malformed historical references available for operator inspection. They grant no access.
+		if _, err := tx.Exec(ctx, `DELETE FROM document_reply_backfill WHERE event_id=$1`, e.id); err != nil {
+			return err
+		}
 		_, err := tx.Exec(ctx, `UPDATE document_transmission_backfill SET invalid=true WHERE event_id=$1`, e.id)
 		return err
 	}
@@ -114,6 +119,12 @@ func (e historicalTransfer) restore(ctx context.Context, tx Tx) error {
 		if id, err := uuid.Parse(doc.GetDocumentId()); err == nil && len(doc.GetSha256()) == 64 {
 			ids = append(ids, id)
 			hashes = append(hashes, doc.GetSha256())
+		}
+	}
+	if info := event.GetInfoProvided(); info != nil {
+		requestID, _ := uuid.Parse(info.GetRequestId())
+		if err := recordDocumentReplies(ctx, tx, e.app, e.id, requestID, ids, hashes, false); err != nil {
+			return err
 		}
 	}
 	return markPresented(ctx, tx, e.app, e.id, ids, hashes)

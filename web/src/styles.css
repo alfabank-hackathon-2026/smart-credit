@@ -2562,6 +2562,31 @@ main .score-categories > summary::after {
   }
 }
 
+@media (max-width: 720px) {
+  .app-agent .brand {
+    grid-area: 1 / 1;
+    overflow-wrap: anywhere;
+  }
+
+  .app-agent .whoami {
+    display: contents;
+  }
+
+  .app-agent .whoami > a {
+    grid-area: 1 / 2;
+    justify-self: end;
+  }
+
+  .app-agent .nav {
+    grid-area: 2 / 1;
+  }
+
+  .app-agent .whoami > .btn-quiet {
+    grid-area: 2 / 2;
+    justify-self: end;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -3970,6 +3995,24 @@ fieldset.group > legend {
   cursor: pointer;
 }
 
+.review-next-step, .review-draft, .review-file {
+  border-block-start: 1px solid var(--line);
+  padding-block-start: 0.6rem;
+}
+
+.review-next-step p, .review-draft > p {
+  margin-block: 0.25rem;
+}
+
+.review-file > summary {
+  color: var(--ink-2);
+  font-size: 0.9rem;
+}
+
+.document-review-answer .review-sources {
+  font-size: 0.85rem;
+}
+
 .helper-field-link {
   color: var(--info);
   text-decoration: underline;
@@ -4014,32 +4057,6 @@ fieldset.group > legend {
 
 .helper-head h2 {
   margin-bottom: 2px;
-}
-
-.helper-modes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.chip {
-  font: 500 0.88rem/1.2 var(--text);
-  border: 1px solid var(--line-strong);
-  background: var(--paper);
-  color: var(--ink);
-  border-radius: 999px;
-  padding: 8px 14px;
-  cursor: pointer;
-}
-
-.chip:hover {
-  border-color: var(--ink-2);
-}
-
-.chip-on {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: #fff;
 }
 
 .helper-question {
@@ -4102,18 +4119,6 @@ fieldset.group > legend {
 
   .helper-bubble {
     max-width: 94%;
-  }
-
-  .helper .helper-modes {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    padding: 4px;
-    margin: -4px 0;
-    scrollbar-width: thin;
-  }
-
-  .helper-modes .chip {
-    flex: none;
   }
 
   .helper-question .btn {
@@ -4313,3 +4318,9 @@ fieldset.panel > legend + *,
   overflow-wrap: anywhere;
   white-space: pre-line;
 }
+
+.review-sources { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; margin-block: .35rem; }
+.review-source-preview { flex-basis: 100%; min-width: 0; overflow-wrap: anywhere; }
+.review-source-preview ol { margin-block: .35rem; padding-inline-start: 3rem; }
+.review-source-preview li { white-space: pre-wrap; }
+.review-source-preview mark { background: #fff0a9; color: #28251a; }

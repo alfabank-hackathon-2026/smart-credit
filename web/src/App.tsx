@@ -1,6 +1,7 @@
 import { lazy, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { isMock } from "./api/http";
+import { getSessionEpoch, isMock } from "./api/http";
+import { CabinetQuestionProvider } from "./assistant/cabinetQuestion";
 import { ApiError } from "./api/problem";
 import type { CurrentUser } from "./api/types";
 import { homeFor, useSession } from "./auth/session";
@@ -50,7 +51,7 @@ function Home() {
 }
 
 export function App() {
-  const { restoreError, retryRestore } = useSession();
+  const { user, restoreError, retryRestore } = useSession();
   const { pathname } = useLocation();
   if (restoreError && pathname !== "/login") return (
     <main className="page">
@@ -59,7 +60,7 @@ export function App() {
     </main>
   );
   return (
-    <Routes>
+    <CabinetQuestionProvider key={JSON.stringify([getSessionEpoch(), user?.id, user?.organization?.id, user?.role])}><Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/" element={<Home />} />
       <Route
@@ -107,6 +108,6 @@ export function App() {
         <Route path="/bank/partner-settlements/statements/:id" element={<PartnerStatement bank />} />
       </Route>
       <Route path="*" element={<Home />} />
-    </Routes>
+    </Routes></CabinetQuestionProvider>
   );
 }

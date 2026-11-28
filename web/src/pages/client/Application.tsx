@@ -7,7 +7,8 @@ import type { AssessmentPreferences, ApplicationFormPatch, DocumentMetadata, Req
 import { useSession } from "../../auth/session";
 import { DownloadDocument, DocumentSlot, MoneyInput, TermInput } from "../../components/inputs";
 import { CompareBars, offerRows } from "../../components/Compare";
-import { HelpPanel, clientModes } from "../../components/HelpPanel";
+import { PageHelp, PageHelpError } from "../../components/AssistantDock";
+import { HelpPanel } from "../../components/HelpPanel";
 import { ClientPipeline } from "../../components/Pipeline";
 import { Select, Badge, Dl, ErrorNote, Field, Loading, useAction, useNow, useTitle } from "../../components/ui";
 import { date, dateTime, money, moneyShort, months, rate, rub, timeLeft, moneyInputIssueMessage, type MoneyInputIssue } from "../../lib/format";
@@ -113,7 +114,7 @@ function ApplicationDetails({ id }: { id: string }) {
   useTitle(app ? `Заявка: ${clientStatusLabel[app.status].toLowerCase()}` : "Заявка");
   usePolling(load, 3000, waiting);
 
-  if (error && !app) return <ErrorNote error={error} onRetry={load} />;
+  if (error && !app) return <><ErrorNote error={error} onRetry={load} /><PageHelpError error={error} onRetry={load} /></>;
   if (!app) return <Loading />;
 
   const isDraft = app.status === "DRAFT";
@@ -171,7 +172,10 @@ function ApplicationDetails({ id }: { id: string }) {
         </>
       )}
       {!isMock && app.documents.length > 0 && <DocumentAnalysisCard record={app} audience="client" />}
-      {!isMock && <HelpPanel applicationId={app.id} record={app} audience="client" modes={clientModes} onOpenProfile={() => navigate("/cabinet/company")} />}
+      <PageHelp>{dialog =>
+        <HelpPanel applicationId={app.id} record={app} audience="client"
+          dialog={dialog} onOpenProfile={() => navigate("/cabinet/company")} />
+      }</PageHelp>
     </div>
   );
 }

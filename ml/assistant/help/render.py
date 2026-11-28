@@ -1,7 +1,7 @@
 from datetime import timezone
 from proto.assistant import help_pb2
 
-from .context_selection import assessment_factor_question, project_request, question_control, topic_names
+from .context_selection import advisor_composition, assessment_factor_question, project_request, question_control, topic_names
 from .prompts import POLICY
 from .validation import BLOCK, STATUS, PlanError, has_primary_context, relevant_statement
 
@@ -55,7 +55,7 @@ def control_plan(request):
     targets = []
     if request.mode == help_pb2.HELP_MODE_QUESTION:
         status = question_control(request.question)
-        if not status and not request.target_ids and not topic_names(request.question):
+        if not status and not request.target_ids and not topic_names(request.question) and not advisor_composition(request):
             status = "CLARIFY"
         if not status and not request.context.statements:
             status = "INSUFFICIENT_DATA"
@@ -89,6 +89,13 @@ def fallback_plan(request) -> dict:
     controlled = control_plan(request)
     if controlled is not None:
         return controlled
+    if advisor_composition(request):
+        if all(not s.required for s in request.context.statements):
+            return {"status": "INSUFFICIENT_DATA", "blocks": [], "action_ids": [], "clarify_target_ids": []}
+        variant = "detailed" if request.detail == help_pb2.DETAIL_DETAILED else "concise"
+        selections = [{"statement_id": s.id, "variant_id": variant} for s in request.context.statements]
+        return {"status": "ANSWERED", "blocks": [{"kind": "DETAILS", "selections": selections}],
+                "action_ids": [a.id for a in request.context.actions], "clarify_target_ids": []}
     workflow = workflow_plan(request)
     if workflow is not None:
         return workflow

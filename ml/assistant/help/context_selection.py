@@ -69,6 +69,14 @@ def topic_names(question):
     return list(dict.fromkeys(topics))
 
 
+def advisor_composition(request):
+    statements = request.context.statements
+    return (request.mode == help_pb2.HELP_MODE_QUESTION and bool(statements)
+            and not request.context.HasField("interface_context")
+            and all((s.required or s.id.startswith("s:advice:knowledge-")) and s.target_id and s.evidence_ids and s.id in QUESTION_POLICY["advisor_statements"]
+                    for s in statements))
+
+
 def project_request(original):
     request = help_pb2.HelpRequest()
     request.CopyFrom(original)
@@ -98,6 +106,7 @@ def project_request(original):
         key = question_key(request.question)
         request.question = QUESTION_POLICY["normalize"].get(key, request.question.strip())
         topics = topic_names(request.question)
+    advisor = advisor_composition(request)
     control = question and question_control(request.question)
     factors_only = question and not original_targets and assessment_factor_question(request.question)
     factors = {t.id for t in context.targets if t.kind == help_pb2.TARGET_KIND_FACTOR}
@@ -114,15 +123,15 @@ def project_request(original):
         if control or not factor_eligible(item) or not relevant_statement(item, request):
             continue
         topic = help_pb2.StatementTopic.Name(item.topic).removeprefix("STATEMENT_TOPIC_")
-        if original_targets and item.target_id and item.target_id not in original_targets:
+        if not advisor and original_targets and item.target_id and item.target_id not in original_targets:
             continue
-        if question:
+        if question and not advisor:
             if not topics and not original_targets:
                 continue
             if topics and topic not in topics and not (item.required and topic == "DATA_QUALITY"):
                 continue
         chosen.add(item.id)
-    if question and not control:
+    if question and not control and not advisor:
         selected_targets = {by_id[key].target_id for key in chosen if by_id[key].topic != help_pb2.STATEMENT_TOPIC_DATA_QUALITY}
         quality_only = bool(topics) and all(s.topic == help_pb2.STATEMENT_TOPIC_DATA_QUALITY for s in by_id.values())
         chosen = {key for key in chosen if by_id[key].topic != help_pb2.STATEMENT_TOPIC_DATA_QUALITY or not by_id[key].target_id

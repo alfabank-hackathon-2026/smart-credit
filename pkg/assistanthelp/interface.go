@@ -56,7 +56,7 @@ func addInterfaceContext(c *pb.HelpContext, v View, now time.Time) {
 		}
 	}
 	c.ActiveRequestIds = append([]string(nil), v.ActiveRequestIDs...)
-	if v.Offer != nil && v.Offer.ExpiresAt != nil && v.Offer.ExpiresAt.AsTime().After(now) {
+	if v.Offer != nil && v.Offer.ExpiresAt.IsValid() && v.Offer.ExpiresAt.AsTime().After(now) {
 		c.CurrentOffer = proto.Clone(v.Offer).(*pb.OfferContext)
 		if v.Offer.ExpiresAt.AsTime().Before(c.ValidUntil.AsTime()) {
 			c.ValidUntil = proto.Clone(v.Offer.ExpiresAt).(*timestamppb.Timestamp)
@@ -71,7 +71,11 @@ func addInterfaceStatements(c *pb.HelpContext, now time.Time) {
 		c.Statements = append(c.Statements, &pb.Statement{Id: "s:" + id, TargetId: id, Topic: topic, Priority: 55, EvidenceIds: []string{evidence.Id}, Variants: []*pb.StatementVariant{{Id: variantConcise, Text: text}, {Id: variantDetailed, Text: text}}})
 	}
 	for _, document := range c.Documents {
-		text := fmt.Sprintf("Документ %s загружен %s. Статус: предоставлен; загрузка сама по себе не подтверждает банковскую проверку.", document.DocumentType, document.UploadedAt.AsTime().Format(time.DateOnly))
+		label := documentLabel(document.DocumentType)
+		if label == document.DocumentType {
+			label = "Документ"
+		}
+		text := fmt.Sprintf("%s есть во вложениях заявки. Дата загрузки — %s. Загрузка сама по себе не подтверждает банковскую проверку.", label, document.UploadedAt.AsTime().Format(time.DateOnly))
 		if document.PeriodFrom != "" {
 			text += fmt.Sprintf(" Период документа: %s–%s.", document.PeriodFrom, document.PeriodTo)
 		}

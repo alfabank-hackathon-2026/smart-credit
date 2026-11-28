@@ -471,6 +471,28 @@ export interface components {
             message: string;
             source?: string;
         };
+        DocumentPaymentRow: {
+            fingerprint: string;
+            number: string;
+            /** @description Booking date in YYYY-MM-DD format. */
+            date: string;
+            /** @enum {string} */
+            direction: "credit" | "debit";
+            /** @description Exact ruble amount with two decimal places. */
+            amount: string;
+            counterparty: string;
+            account_suffix: string;
+            purpose: string;
+            line: number;
+            end_line: number;
+        };
+        DocumentPaymentEvidence: {
+            count: number;
+            digest: string;
+            /** @description Whether the response includes all payment rows. */
+            complete: boolean;
+            rows: components["schemas"]["DocumentPaymentRow"][];
+        };
         DocumentAnalysis: {
             document_id: components["schemas"]["Id"];
             sha256: string;
@@ -485,6 +507,11 @@ export interface components {
             error_code?: string;
             fields: components["schemas"]["DocumentAnalysisField"][];
             checks: components["schemas"]["DocumentAnalysisCheck"][];
+            payment_evidence?: components["schemas"]["DocumentPaymentEvidence"];
+            /** @description Previously supplied documents that this original was sent to replace in a client response. */
+            reply_to_document_ids?: string[];
+            /** @description Extracted plain text with source line breaks. */
+            extracted_text?: string;
         };
         Problem: {
             /**

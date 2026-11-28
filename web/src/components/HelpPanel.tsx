@@ -1,9 +1,14 @@
+import { Link } from "react-router-dom";
+import { useCabinetQuestion, type CabinetQuestion } from "../assistant/cabinetQuestion";
+import { FinancialEvidence } from "../assistant/FinancialEvidence";
+import { analysisAccessLost, type DocumentAccessNotice } from "../assistant/documentAnalysis";
 import questionPolicy from "../../../pkg/assistanthelp/question-policy.json";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { focusHelpTarget, isFormGuidanceQuestion, openFormStep, useCurrentSteps, type FormStep, type ReviewFormValues } from "../assistant/formGuidance";
 import { DocumentReviewAnswer, type DocumentRequestDraft } from "../assistant/DocumentReviewAnswer";
 import { isStatusQuestion, planQuestion } from "../assistant/advisorQuestion";
-import { assessmentApi, getSessionEpoch } from "../api/http";
+import { isDocumentContinuation, refersToEarlierDocument, selectReviewDocuments, type DocumentSelection } from "../assistant/documentSelection";
+import { assessmentApi, getSessionEpoch, isMock } from "../api/http";
 import { ApiError, call, errorMessage } from "../api/problem";
 import { systemMessage } from "../lib/presentation";
 import type { BankCase, ClientApplication, HelpContext, HelpResponse, HelpSelectionRequest } from "../api/types";
@@ -16,25 +21,16 @@ const QUESTION_MAX_LENGTH = 1000;
 const serverOnlyQuestions = [...questionPolicy.deny, ...questionPolicy.clarify].map(pattern => new RegExp(pattern, "iu"));
 const advisorEnabled = import.meta.env.VITE_ASSISTANT_ADVISOR_ENABLED !== "false";
 
-export const clientModes: { mode: Mode; label: string }[] = [
-  { mode: "NEXT_STEP", label: "Что делать дальше" },
-  { mode: "REQUIREMENT", label: "Зачем эти документы" },
-  { mode: "ASSESSMENT", label: "Как банк оценил заявку" },
-  { mode: "COMPARE_OPTIONS", label: "Сравнить варианты" },
-  { mode: "DECISION", label: "Почему такое решение" },
-  { mode: "CHANGES", label: "Что изменилось" },
-];
-
-export const analystModes: { mode: Mode; label: string }[] = [
-  { mode: "CASE_SUMMARY", label: "Обзор дела" },
-  { mode: "REQUIREMENT", label: "Разобрать требование" },
-  { mode: "DECISION", label: "Объяснить решение" },
-  { mode: "ASSESSMENT", label: "Разбор оценки" },
-  { mode: "COMPARE_OPTIONS", label: "Сравнить варианты" },
-  { mode: "CHANGES", label: "Что изменилось" },
-  { mode: "NEXT_STEP", label: "Следующий шаг" },
-];
-
+// Specific questions keep their full text. A request for a whole view can use its structured selection.
+function selectionMode(question: string, audience: Props["audience"]): Mode {
+  const text = question.toLocaleLowerCase("ru").replace(/[?.!]+$/u, "").trim();
+  if (/^(?:разобрать|разбери(?:те)?|объясни(?:те)?|поясни(?:те)?) (?:мне )?(?:требование|запрос)(?: банка)?$/u.test(text)) return "REQUIREMENT";
+  if (/^(?:сравнить|сравни(?:те)?) (?:варианты|предложения)(?: банка)?$/u.test(text)) return "COMPARE_OPTIONS";
+  if (/^(?:что изменилось|покажи(?:те)? изменения)(?: (?:в|по) заявке)?$/u.test(text)) return "CHANGES";
+  if (/^(?:разбор оценки|разбери(?:те)? оценку|как банк оценил заявку)$/u.test(text)) return "ASSESSMENT";
+  if (audience === "analyst" && /^(?:(?:покажи(?:те)?|дай(?:те)?) )?(?:обзор|резюме|сводку) (?:по делу|дела|по заявке)$/u.test(text)) return "CASE_SUMMARY";
+  return "QUESTION";
+}
 
 const actionAnchor: Record<string, string> = {
   ACTION_KIND_OPEN_REQUIREMENT: "requirements",
@@ -72,7 +68,6 @@ const modeTargets: Partial<Record<Mode, { kind: string; min: number; max: number
 type Props = {
   applicationId: string;
   audience: "client" | "analyst";
-  modes: { mode: Mode; label: string }[];
   onOpenProfile?: () => void;
   dialog?: { open: boolean; onClose: () => void };
   record?: ClientApplication | BankCase;
@@ -80,10 +75,10 @@ type Props = {
   onDocumentDraft?: (draft: DocumentRequestDraft) => void;
 };
 
-type Prompt = { mode: Mode; label: string; detail: HelpSelectionRequest["detail"]; question?: string; targets?: string[] };
+type Prompt = { answers?: CabinetQuestion["answers"]; mode: Mode; label: string; detail: HelpSelectionRequest["detail"]; question?: string; targets?: string[] };
 type Reply = { status: "pending" } | { status: "answered"; response: HelpResponse; contextId: string; revision: string; question: string } | { status: "failed"; message: string }
   | { status: "local" };
-type LocalAnswer = { skipped?: boolean; steps?: readonly FormStep[]; documents?: { version: number; formValues?: ReviewFormValues } };
+type LocalAnswer = { skipped?: boolean; steps?: readonly FormStep[]; documents?: { version: number; selection: DocumentSelection; formValues?: ReviewFormValues } };
 type Turn = { id: number; prompt: Prompt; reply: Reply; local?: LocalAnswer };
 
 function GuidanceAnswer({ steps, onNavigate }: { steps: readonly FormStep[]; onNavigate?: () => void }) {
@@ -97,7 +92,8 @@ function GuidanceAnswer({ steps, onNavigate }: { steps: readonly FormStep[]; onN
   </li>)}</ol>{missing && <p role="status">Форма изменилась. Спросите ещё раз, чтобы увидеть актуальный шаг.</p>}</>;
 }
 
-function Answer({ response, prompt, busy, onClarify, onOpenProfile, onNavigate, audience }: {
+function Answer({ response, prompt, busy, onClarify, onOpenProfile, onNavigate, audience, record, binding, onAccessLost }: {
+  record?: Props["record"]; binding: { contextId: string; revision: string }; onAccessLost: () => void;
   audience: Props["audience"];
   response: HelpResponse; prompt: Prompt; busy: boolean; onClarify: (id: string, label: string) => void;
   onOpenProfile?: () => void;
@@ -117,7 +113,13 @@ function Answer({ response, prompt, busy, onClarify, onOpenProfile, onNavigate, 
 
   const actions = (response.actions ?? []).filter(a =>
     (a.kind === "ACTION_KIND_OPEN_PROFILE" && (!a.target_id || a.target_id === "profile") && onOpenProfile) || actionTarget(a.kind, a.target_id) !== null);
-  const evidence = (response.evidence ?? []).filter(e => audience === "analyst" || e.source_ref?.startsWith("rule:"));
+  function financialSource(ref: string | undefined) {
+    return audience === "client" && record && ref &&
+      ((ref.startsWith("offer:") && "offer" in record && record.offer && ref === "offer:" + record.offer.id) ||
+        ref === "assessment-input:" + binding.revision);
+  }
+  const evidence = (response.evidence ?? []).filter(e =>
+    !e.source_ref?.startsWith("rule:") && !e.id?.startsWith("rule:") && (audience === "analyst" || financialSource(e.source_ref)));
   const next = actions.find(action => action.id === "open:application");
   const destination = next && actionTarget(next.kind, next.target_id);
   const linked = destination && response.blocks?.some(block => block.items?.some(item => item.statement_id === "s:application" && item.text));
@@ -146,14 +148,18 @@ function Answer({ response, prompt, busy, onClarify, onOpenProfile, onNavigate, 
       <button className="btn btn-secondary btn-sm" type="button" key={target.id} disabled={busy || !target.id}
         onClick={() => onClarify(target.id!, target.label ?? "Уточнить вопрос")}>{target.label}</button>)}
     {!!evidence.length && <details><summary>На чём основан ответ</summary>
-      <ul>{evidence.map(item => <li key={item.id}>{item.label ?? item.source_ref}{item.period_from && ` · ${item.period_from} — ${item.period_to ?? ""}`}</li>)}</ul>
+      <ul>{evidence.map(item => <li key={item.id}>{record && item.source_ref && financialSource(item.source_ref)
+        ? <FinancialEvidence applicationId={record.id} version={record.version} contextId={binding.contextId} revision={binding.revision}
+            source={item.source_ref} label={item.label ?? "Данные заявки"} onAccessLost={onAccessLost} />
+        : item.label ?? item.source_ref}{item.period_from && ` · ${item.period_from} — ${item.period_to ?? ""}`}</li>)}</ul>
     </details>}
     {audience === "analyst" && <p className="helper-source">{response.source === "RESPONSE_SOURCE_MODEL" ? "Ответ помощника" : "Ответ по шаблону банка"}</p>}
   </>;
 }
 
 export function HelpPanel(props: Props) {
-  const key = JSON.stringify([getSessionEpoch(), props.applicationId, props.audience, props.record?.version, props.record && "audit_version" in props.record ? props.record.audit_version : undefined]);
+  const key = JSON.stringify([getSessionEpoch(), props.applicationId, props.audience, props.record?.version, props.record && "audit_version" in props.record ? props.record.audit_version : undefined,
+    props.record?.documents.map(doc => [doc.id, doc.sha256])]);
   return <ScopedHelpPanel key={key} {...props} />;
 }
 
@@ -162,8 +168,9 @@ const pickerProjection: Partial<Record<Mode, Projection>> = {
   ASSESSMENT: "assessment", REQUIREMENT: "requirements", COMPARE_OPTIONS: "options", CHANGES: "changes",
 };
 
-function ScopedHelpPanel({ applicationId, audience, modes, onOpenProfile, record, onDocumentDraft, onAccessLost, dialog }: Props) {
+function ScopedHelpPanel({ applicationId, audience, onOpenProfile, record, onDocumentDraft, onAccessLost, dialog }: Props) {
   const formSteps = useCurrentSteps();
+  const sessionEpoch = useRef(getSessionEpoch());
   const [turns, setTurns] = useState<Turn[]>([]);
   const requests = useRef<AbortController | null>(null);
   useLayoutEffect(() => {
@@ -173,9 +180,10 @@ function ScopedHelpPanel({ applicationId, audience, modes, onOpenProfile, record
   }, []);
   const [accessNotice, setAccessNotice] = useState("");
   const lastBinding = useRef("");
+  const unavailableIds = useRef(new Set<string>());
   const [question, setQuestion] = useState("");
   const [detail, setDetail] = useState<Prompt["detail"]>(audience === "client" ? "CONCISE" : "DETAILED");
-  const [picker, setPicker] = useState<{ mode: Mode; context: HelpContext; ids: string[] } | null>(null);
+  const [picker, setPicker] = useState<{ mode: Mode; label: string; context: HelpContext; ids: string[] } | null>(null);
   const log = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const nextId = useRef(0);
@@ -197,6 +205,32 @@ function ScopedHelpPanel({ applicationId, audience, modes, onOpenProfile, record
     observer.observe(element);
     return () => observer.disconnect();
   }, [resizable, visible]);
+
+  const forgetUnavailableSource = useEffectEvent((documentId: string) => {
+    unavailableIds.current.add(documentId);
+    if (!turns.some(turn => turn.local?.documents)) return;
+    requests.current?.abort();
+    requests.current = new AbortController();
+    setPicker(null);
+    lastBinding.current = "";
+    // A mixed answer may contain details derived from the unavailable source.
+    const current = turns.at(-1);
+    const selection = current?.local?.documents?.selection;
+    if (current?.local?.documents && selection?.kind === "review" && (!selection.limited || !selection.ids.includes(documentId))) {
+      setTurns([{ ...current, local: { documents: current.local.documents }, reply: { status: "local" } }]);
+    } else {
+      setTurns([]);
+      setAccessNotice("Документ недоступен");
+    }
+  });
+  useEffect(() => {
+    function forgetDocument(event: Event) {
+      const detail = (event as CustomEvent<DocumentAccessNotice>).detail;
+      if (detail.fileOnly && detail.audience === audience && detail.applicationId === applicationId) forgetUnavailableSource(detail.documentId);
+    }
+    window.addEventListener(analysisAccessLost, forgetDocument);
+    return () => window.removeEventListener(analysisAccessLost, forgetDocument);
+  }, [audience, applicationId]);
 
   const params = { path: { application_id: applicationId } };
   const context = (projection: Projection) => call(assessmentApi.GET(path, {
@@ -246,7 +280,7 @@ function ScopedHelpPanel({ applicationId, audience, modes, onOpenProfile, record
       const targets = (c.targets ?? []).filter(t => t.id && (!rule || t.kind === rule.kind));
       if (rule && targets.length < rule.min) throw new ApiError(422, rule.missing);
       if (rule && prompt.targets?.some(selected => !targets.some(t => t.id === selected))) {
-        if (rule) setPicker({ mode: prompt.mode, context: c, ids: [] });
+        if (rule) setPicker({ mode: prompt.mode, label: prompt.label, context: c, ids: [] });
         throw new ApiError(409, "Данные заявки изменились. Выберите актуальные сведения.");
       }
       const response = await call(assessmentApi.POST(path, {
@@ -282,6 +316,10 @@ function ScopedHelpPanel({ applicationId, audience, modes, onOpenProfile, record
 
   function ask(prompt: Prompt, initialContext?: HelpContext, retryId?: number) {
     void act.run(async () => {
+      if (sessionEpoch.current !== getSessionEpoch()) {
+        lostAccess();
+        return;
+      }
       setPicker(null);
       setAccessNotice("");
       if (prompt.question && serverOnlyQuestions.some(re => re.test(prompt.question!.trim().replace(/\s+/gu, " ")))) {
@@ -289,9 +327,26 @@ function ScopedHelpPanel({ applicationId, audience, modes, onOpenProfile, record
         return;
       }
       const currentSteps = formSteps?.current.steps ?? [];
-      const plan = planQuestion(prompt.question ?? "", !!record, part => currentSteps.length > 0 && isFormGuidanceQuestion(part), advisorEnabled);
+      const scopedRecord = record?.id === applicationId ? record : undefined;
+      const available = scopedRecord?.documents.filter(doc => !unavailableIds.current.has(doc.id)) ?? [];
+      const priorCount = retryId === undefined ? turns.length : turns.findIndex(turn => turn.id === retryId);
+      let selection = turns[priorCount - 1]?.local?.documents?.selection;
+      if (!selection && refersToEarlierDocument(prompt.question ?? "")) {
+        for (let index = priorCount - 2; index >= 0; index--) {
+          const last = turns[index].local?.documents?.selection;
+          if (!last) continue;
+          if (last.kind === "review" && last.limited && last.ids.length === 1) selection = last;
+          break;
+        }
+      }
+      const previous = selection && (selection.kind === "missing" || selection.ids.every(id => available.some(doc => doc.id === id))) ? selection : undefined;
+      const plan = planQuestion(prompt.question ?? "", !!scopedRecord, part => currentSteps.length > 0 && isFormGuidanceQuestion(part), advisorEnabled,
+        part => isDocumentContinuation(part, previous, available));
       const steps = (plan.guidance || (prompt.mode === "NEXT_STEP" && currentSteps.length)) ? currentSteps.slice(0, prompt.detail === "CONCISE" ? 1 : 3) : undefined;
-      const documents = plan.documents && record ? { version: record.version, formValues: formSteps?.current.formValues } : undefined;
+      const target = plan.documents && scopedRecord ? selectReviewDocuments(plan.documentParts, available, previous) : undefined;
+      // An explicit whole-package check revalidates the current record, including previously unavailable files.
+      if (target?.kind === "review" && !target.limited && scopedRecord) target.ids = scopedRecord.documents.map(doc => doc.id);
+      const documents = target && scopedRecord ? { version: scopedRecord.version, selection: target, formValues: formSteps?.current.formValues } : undefined;
       if (documents || steps || plan.skipped) {
         const local = { documents, steps, skipped: plan.skipped };
         if (plan.remaining) await send(prompt, initialContext, retryId, local, plan.remaining);
@@ -316,7 +371,7 @@ function ScopedHelpPanel({ applicationId, audience, modes, onOpenProfile, record
         const targets = (current.targets ?? []).filter(t => t.id && t.kind === rule.kind);
         if (targets.length < rule.min) throw new ApiError(422, rule.missing);
         if (targets.length) {
-          setPicker({ mode: prompt.mode, context: current, ids: targets.length === rule.min ? targets.map(t => t.id!) : [] });
+          setPicker({ mode: prompt.mode, label: prompt.label, context: current, ids: targets.length === rule.min ? targets.map(t => t.id!) : [] });
           return;
         }
         await send({ ...prompt, targets: [] }, current);
@@ -325,6 +380,21 @@ function ScopedHelpPanel({ applicationId, audience, modes, onOpenProfile, record
       await send(prompt, initialContext, retryId);
     });
   }
+
+  const handoff = useCabinetQuestion();
+  const incoming = handoff?.pending;
+  const startIncoming = useEffectEvent(() => {
+    if (!incoming) return;
+    handoff?.consumed();
+    ask({ mode: "QUESTION", detail, ...incoming });
+  });
+  useEffect(() => {
+    if (!incoming || !visible) return;
+    // Defer until mount completes so a discarded StrictMode effect sends nothing.
+    let active = true;
+    queueMicrotask(() => { if (active) startIncoming(); });
+    return () => { active = false; };
+  }, [incoming, visible]);
 
   const rule = picker ? modeTargets[picker.mode] : undefined;
   return (
@@ -351,30 +421,28 @@ function ScopedHelpPanel({ applicationId, audience, modes, onOpenProfile, record
         {turns.map(({ id, prompt, reply, local }) => <Fragment key={id}>
           <div className="helper-bubble helper-own"><span className="helper-sender">Вы</span><p>{prompt.label}</p></div>
           <div className="helper-bubble"><span className="helper-sender">Помощник</span>
+            {prompt.answers?.map((answer, i) => <Fragment key={i}><p>{answer.text}</p>
+              {answer.link && <Link className="helper-field-link" to={answer.link.to} onClick={dialog?.onClose}>{answer.link.label}</Link>}
+            </Fragment>)}
             {reply.status === "pending" && <p className="muted">Готовлю ответ…</p>}
             {local?.skipped && <p>Проверка файлов пропущена по вашему запросу.</p>}
             {local?.steps && <GuidanceAnswer steps={local.steps} onNavigate={dialog?.onClose} />}
-            {local?.documents && record && <DocumentReviewAnswer record={record} audience={audience} version={local.documents.version} formValues={local.documents.formValues} onDraft={onDocumentDraft} onAccessLost={() => lostAccess("Документ недоступен")} onNavigate={dialog?.onClose} />}
+            {local?.documents && record && (local.documents.selection.kind === "review"
+              ? <DocumentReviewAnswer record={record} audience={audience} version={local.documents.version} selection={local.documents.selection} detailed={prompt.detail === "DETAILED"} formValues={local.documents.formValues} onDraft={onDocumentDraft} onAccessLost={() => lostAccess("Документ недоступен")}
+                  onAvailable={ids => ids.forEach(id => unavailableIds.current.delete(id))} onNavigate={dialog?.onClose} />
+              : <p style={{ whiteSpace: "pre-line" }}>{local.documents.selection.message}</p>)}
             {reply.status === "failed" && <><p>{reply.message}</p>
               <button type="button" className="btn btn-secondary btn-sm" disabled={act.busy}
                 onClick={() => ask(prompt, undefined, id)}>Повторить</button></>}
-            {reply.status === "answered" && <Answer audience={audience} response={reply.response} prompt={prompt} busy={act.busy} onOpenProfile={onOpenProfile}
+            {reply.status === "answered" && <Answer audience={audience} record={record} binding={reply} onAccessLost={lostAccess} response={reply.response} prompt={prompt} busy={act.busy} onOpenProfile={onOpenProfile}
               onNavigate={dialog?.onClose}
               onClarify={(target, label) => ask({ ...prompt, label, targets: [target] })} />}
           </div>
         </Fragment>)}
       </div>
-      <div className="helper-modes" role="group" aria-label="Что объяснить">
-        {record && <button type="button" className="chip" disabled={act.busy}
-          onClick={() => ask({ mode: "QUESTION", question: "Проверить документы", label: "Проверить документы", detail })}>Проверить документы</button>}
-        {modes.map(({ mode, label }) => (
-          <button key={mode} type="button" className={`chip${picker?.mode === mode ? " chip-on" : ""}`} disabled={act.busy}
-            onClick={() => ask({ mode, label, detail })}>{label}</button>
-        ))}
-      </div>
       <ErrorNote error={act.error} />
       {picker && rule && <fieldset className="sub-form">
-        <legend>{modes.find(m => m.mode === picker.mode)?.label}</legend>
+        <legend>{picker.label}</legend>
         <p>{rule.min === 0 ? "Можно выбрать один фактор или получить общий разбор." : rule.max > 1 ? "Выберите от двух до трёх вариантов." : "Выберите один пункт."}</p>
         {(picker.context.targets ?? []).filter(t => t.kind === rule.kind && t.id).map(target => {
           const id = target.id!;
@@ -388,16 +456,16 @@ function ScopedHelpPanel({ applicationId, audience, modes, onOpenProfile, record
         })}
         <button type="button" className="btn btn-secondary btn-sm" disabled={act.busy || picker.ids.length < rule.min}
           onClick={() => {
-            const topic = modes.find(m => m.mode === picker.mode)!.label;
             const labels = picker.context.targets?.filter(t => t.id && picker.ids.includes(t.id)).map(t => t.label).filter(Boolean) ?? [];
-            ask({ mode: picker.mode, label: [topic, ...labels].join(" · "), detail, targets: picker.ids }, picker.context);
+            ask({ mode: picker.mode, label: [picker.label, ...labels].join(" · "), detail, targets: picker.ids }, picker.context);
           }}>Получить объяснение</button>
       </fieldset>}
       <form className="helper-question" onSubmit={event => {
         event.preventDefault();
         const text = question.trim();
         if (act.busy || !text || !isBoundedText(question, QUESTION_MAX_LENGTH)) return;
-        ask({ mode: "QUESTION", label: text, question: text, detail });
+        const mode = isMock ? "QUESTION" : selectionMode(text, audience);
+        ask({ mode, label: text, question: mode === "QUESTION" ? text : undefined, detail });
         setQuestion("");
       }}>
         <label className="visually-hidden" htmlFor={`helper-q-${audience}`}>Свой вопрос</label>

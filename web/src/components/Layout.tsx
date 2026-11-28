@@ -1,7 +1,8 @@
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
-import { NavLink, Outlet, useLocation, useNavigationType } from "react-router-dom";
+import { matchPath, NavLink, Outlet, useLocation, useNavigationType } from "react-router-dom";
 import { useSession } from "../auth/session";
-import { isMock } from "../api/http";
+import { getSessionEpoch, isMock } from "../api/http";
+import { AssistantDock } from "./AssistantDock";
 import { Loading } from "./ui";
 
 const clientNav = [
@@ -81,11 +82,14 @@ export function Layout({ accountAction, outletContext }: { accountAction?: React
           </div>
         </div>
       </header>
-      <main ref={main} className="page" id="main" tabIndex={-1}>
-        <Suspense fallback={<Loading />}>
-          <Outlet context={outletContext} />
-        </Suspense>
-      </main>
+      <AssistantDock key={JSON.stringify([getSessionEpoch(), user.id, user.organization?.id, user.role, pathname])} navigation={workspace.nav}
+        expectsPageHelp={!!matchPath("/bank/cases/:id", pathname) || !!matchPath("/cabinet/applications/:id", pathname)}>
+        <main ref={main} className="page" id="main" tabIndex={-1}>
+          <Suspense fallback={<Loading />}>
+            <Outlet context={outletContext} />
+          </Suspense>
+        </main>
+      </AssistantDock>
     </div>
   );
 }

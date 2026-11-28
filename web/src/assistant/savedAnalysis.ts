@@ -10,6 +10,13 @@ export const analysisLabels = {
 export const checkLabels = { passed: "Проверено", unknown: "Требует уточнения", issue: "Расхождение" };
 export const pendingAnalysis = (state: SavedAnalysis["state"]) => state === "queued" || state === "processing";
 
+export function needsReviewOriginal(report: SavedAnalysis | null | undefined, fileName: string): boolean {
+  if (!report || report.state === "not_analyzed") return true;
+  return (report.state === "partial" || report.state === "needs_review") && !report.format && !report.extracted_text && !report.fields.length &&
+    report.checks.some(check => check.code === "profile" && check.status === "unknown") &&
+    /\.(?:pdf|docx|xlsx|txt|csv|png|jpe?g)$/iu.test(fileName);
+}
+
 const amountFields = new Set(["opening", "credits", "debits", "closing"]);
 
 export function displayField(report: SavedAnalysis, field: SavedAnalysis["fields"][number]) {
@@ -21,6 +28,7 @@ export function displayField(report: SavedAnalysis, field: SavedAnalysis["fields
 
 export function failureReason(code?: string) {
   switch (code) {
+    case "EXTRACTOR_UNAVAILABLE": return "Сервис распознавания не смог обработать оригинал.";
     case "STORAGE_UNAVAILABLE": return "Хранилище не смогло выдать оригинал для проверки.";
     case "ORIGINAL_INTEGRITY": return "Контрольная сумма оригинала изменилась.";
     case "ANALYSIS_TIMEOUT": return "Истекло время автоматической проверки.";

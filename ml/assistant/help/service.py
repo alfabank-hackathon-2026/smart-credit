@@ -4,11 +4,13 @@ from datetime import datetime, timezone
 import grpc
 from proto.assistant import help_pb2, help_pb2_grpc
 
+from .advisor_prose import knowledge_facts
 from .context_selection import project_request
 from .composition import compose, render_composition
 from .guidance import MODEL_BUDGET_SECONDS, GuidanceProviderError, guide
-from .observability import observed_help, stage, note_failure, note_validation_error
+from .observability import observed_help, observe_parse, stage, note_failure, note_validation_error
 from .planner import can_answer_next_step_directly, has_single_factor, plan_answer, structured_task
+from .question_intent import parse_question, valid_question
 from .render import fallback, fallback_plan, render_plan, control_plan, workflow_plan
 from .routes import ENABLED_ROUTES, help_route
 from .validation import InputError, PlanError, validate_plan, validate_request
@@ -120,7 +122,33 @@ class HelpService(help_pb2_grpc.AssistantHelpServiceServicer):
             context.abort(grpc.StatusCode.CANCELLED, "Request cancelled")
         if request.context.valid_until.ToDatetime(tzinfo=timezone.utc) <= now:
             context.abort(grpc.StatusCode.FAILED_PRECONDITION, "CONTEXT_EXPIRED")
+        if knowledge_facts(request):
+            plan = {"status": "INSUFFICIENT_DATA", "blocks": [], "action_ids": [], "clarify_target_ids": []}
+            return render_plan(plan, request, self.catalog, help_pb2.RESPONSE_SOURCE_TEMPLATE, "", reason, now)
         return fallback(request, self.catalog, reason, now)
+
+    def ParseQuestion(self, request, context):
+        with observe_parse(request.audience, context):
+            if request.audience not in (help_pb2.AUDIENCE_CLIENT, help_pb2.AUDIENCE_ANALYST) or not valid_question(request.question):
+                context.abort(grpc.StatusCode.INVALID_ARGUMENT, "Invalid question")
+            if not self.inference_enabled or "finance-selector" not in self.routes or not self.ready():
+                context.abort(grpc.StatusCode.UNAVAILABLE, "Intent parser unavailable")
+            remaining = context.time_remaining()
+            timeout = min(MODEL_BUDGET_SECONDS, remaining - 0.3) if remaining is not None else MODEL_BUDGET_SECONDS
+            if timeout <= 0 or not context.is_active():
+                context.abort(grpc.StatusCode.DEADLINE_EXCEEDED, "Intent parser deadline")
+            if not self.slots.acquire(blocking=False):
+                context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, "Intent parser busy")
+            try:
+                return parse_question(request.question, self.provider, timeout)
+            except self.timeout_error:
+                context.abort(grpc.StatusCode.DEADLINE_EXCEEDED, "Intent parser deadline")
+            except (self.output_error, PlanError):
+                context.abort(grpc.StatusCode.DATA_LOSS, "Invalid intent plan")
+            except Exception:
+                context.abort(grpc.StatusCode.UNAVAILABLE, "Intent parser unavailable")
+            finally:
+                self.slots.release()
 
     def Guide(self, request, context):
         remaining = context.time_remaining()

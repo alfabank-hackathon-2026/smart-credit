@@ -1,10 +1,67 @@
+import { askAssistant } from "./support";
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { paymentDocuments, servePayments } from "./fixtures/payment-review";
 import type { AssessmentSubmission, ClientApplication } from "../src/api/types";
 
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`../../seed/profile-requirements/${name}.json`, import.meta.url), "utf8"));
 const product = fixture("product-v2");
 const user = { id: "test", full_name: "Test", email: "test@example.test", role: "CLIENT", can_submit: true };
+
+async function openAssistant(page: Page) {
+  await page.getByRole("button", { name: "Помощник", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Помощник", exact: true });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+test("client sees how to correct the changed payment and opens the cited statement row", async ({ page }) => {
+  const app = fixture("application-needs-info") as ClientApplication;
+  app.documents = paymentDocuments;
+  const { answer } = await serveApplication(page, app, { schema_version: 1, preferences: {} });
+  const reads = await servePayments(page, `/api/client/applications/${app.id}/documents`, app.company.inn, "test");
+  await page.reload();
+  const dialog = await openAssistant(page);
+  await askAssistant(dialog, "Проверь документы");
+  const chat = dialog.getByRole("log");
+  const finding = chat.getByRole("listitem").filter({ hasText: /Состав платежей различается/u });
+  await expect(finding).toContainText(/Что исправить.*№101.*№118/su);
+  await expect(chat.getByText("Черновик запроса клиенту", { exact: true })).toHaveCount(0);
+  expect(reads).toHaveLength(0);
+  await finding.getByRole("link", { name: "10-changed-payment.txt · строка 15" }).click();
+  await expect(finding.locator("mark")).toHaveText("Номер=118");
+  await expect(finding.locator("ol")).toHaveAttribute("start", "13");
+  await expect(finding.locator("mark")).toBeFocused();
+  expect(reads).toEqual([paymentDocuments[1].id]);
+  expect(answer()).toBeUndefined();
+});
+
+test("client opens a line from the saved PDF extraction without downloading binary content", async ({ page }) => {
+  const app = fixture("application-needs-info") as ClientApplication;
+  const file = { ...paymentDocuments[0], document_type: "BUSINESS_PLAN" as const, file_name: "План.pdf", content_type: "application/pdf" };
+  app.documents = [file];
+  const { answer } = await serveApplication(page, app, { schema_version: 1, preferences: {} });
+  const base = `/api/client/applications/${app.id}/documents/${file.id}`;
+  const extracted = "Бизнес-план\nТип документа: BUSINESS_PLAN\nИНН: 7707083893\nСрок: 18 месяцев";
+  let downloads = 0;
+  await page.route(url => url.pathname === base + "/content", route => { downloads++; return route.abort(); });
+  await page.route(url => url.pathname === base + "/analysis", route => route.fulfill({ json: {
+    document_id: file.id, sha256: file.sha256, profile_version: "statement-checks-v2", revision: 1, state: "partial",
+    format: "Apache Tika", extracted_text: extracted, fields: [],
+    checks: [{ code: "extraction", label: "Чтение оригинала", status: "passed", message: "Извлечён текст для сверки с заявкой." }],
+  } }));
+  await page.reload();
+  const dialog = await openAssistant(page);
+  const input = dialog.getByPlaceholder("Вопрос о вашей заявке");
+  await input.fill("Проверь документы");
+  await input.press("Enter");
+  const finding = dialog.getByRole("log").getByRole("listitem").filter({ hasText: "В прочитанном поле указан ИНН" });
+  await finding.getByRole("link", { name: "План.pdf · строка 3" }).click();
+  await expect(finding.locator("mark")).toHaveText("ИНН: 7707083893");
+  await expect(finding.locator("mark")).toBeFocused();
+  expect(downloads).toBe(0);
+  expect(answer()).toBeUndefined();
+});
 
 async function serveApplication(page: Page, app: ClientApplication, initial: AssessmentSubmission) {
   const path = "/api/client/applications/" + app.id;
@@ -321,7 +378,8 @@ test('client can review by asking in chat and must upload a replacement before r
   const slot = page.locator('.doc-slot').filter({ hasText: 'Для ответа банку приложите исправленную версию.' });
   await expect(slot).toContainText('ранее приложен');
   await expect(slot).not.toHaveClass(/doc-slot-done/);
-  const input = page.getByPlaceholder('Вопрос о вашей заявке');
+  const dialog = await openAssistant(page);
+  const input = dialog.getByPlaceholder('Вопрос о вашей заявке');
   expect(reads).toBe(0);
   await input.fill('Проверь мою выписку');
   await input.press('Enter');
@@ -329,11 +387,16 @@ test('client can review by asking in chat and must upload a replacement before r
   expect(reads).toBe(1);
   await expect(page.getByRole('button', { name: 'Перенести в форму запроса' })).toHaveCount(0);
   expect(answer()).toBeUndefined();
+  await dialog.getByRole('button', { name: 'Закрыть', exact: true }).click();
+  await expect(dialog).toBeHidden();
   await page.route(url => url.pathname === base, route => {
     expect(route.request().method()).toBe('POST');
     app.documents = [...app.documents, replacement];
     return route.fulfill({ status: 201, json: replacement });
   });
+  await expect(slot.getByRole("button", { name: /Добавить выписку|Заменить файл/ })).toBeDisabled();
+  await slot.getByLabel("С", { exact: true }).fill(period.from);
+  await slot.getByLabel("По", { exact: true }).fill(period.to);
   await page.locator('.doc-slot input[type="file"]').first().setInputFiles({ name: replacement.file_name, mimeType: 'text/plain', buffer: Buffer.from(`ИНН: ${app.company.inn}`) });
   await expect(send).toBeEnabled();
   await send.click();
@@ -354,18 +417,22 @@ test("draft guidance follows unsaved values and only asks for a document require
     { ...needed, id: "later", label: "Баланс по запросу", required_at: "ON_REQUEST", accepted_document_types: ["ACCOUNTING_REPORT"], document_ids: [] },
   ] };
   const { answer } = await serveApplication(page, app, { schema_version: 1, preferences: {} });
-  const next = page.getByRole("button", { name: "Что делать дальше" });
-  const log = page.getByRole("log");
-  await next.click();
+  const dialog = await openAssistant(page);
+  const log = dialog.getByRole("log");
+  await askAssistant(dialog, "Что делать дальше?");
   await log.getByRole("link", { name: "Укажите сумму кредита." }).click();
   await expect(page.locator("#amount")).toBeFocused();
   await expect(page.locator("#amount")).toHaveAttribute("data-assistant-focus", "");
+  await expect(dialog).toBeHidden();
   await page.locator("#amount").fill("1000000");
-  await next.click();
-  await log.getByRole("link", { name: /Приложите документ «Выписка за квартал»/ }).click();
-  await expect(page.locator('[id="help-target-requirement:statement"]')).toBeFocused();
+  await openAssistant(page);
+  await expect(log.getByRole("link", { name: "Укажите сумму кредита." })).toBeVisible();
+  await askAssistant(dialog, "Что делать дальше?");
   await expect(log).not.toContainText("Баланс по запросу");
   await expect(log).not.toContainText("Недоступные действия");
+  await log.getByRole("link", { name: /Приложите документ «Выписка за квартал»/ }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('[id="help-target-requirement:statement"]')).toBeFocused();
   expect(answer()).toBeUndefined();
 });
 
@@ -381,25 +448,28 @@ test("a free-text next-step question opens the requested financial field without
   }];
   const { writes, answer } = await serveApplication(page, app, { schema_version: 1, preferences: {} });
   await expect(page.locator("#financial-open")).toBeVisible();
-  const chat = page.getByRole("region", { name: "Помощник" });
+  const chat = await openAssistant(page);
   await chat.getByRole("textbox").fill("Что мне ещё нужно заполнить?");
   await chat.getByRole("button", { name: "Отправить", exact: true }).click();
   await chat.getByRole("link", { name: /Поступления от клиентов за январь/ }).click();
   const receipts = page.locator('[id="financial-field:' + path + '"]');
   await expect(receipts).toBeFocused();
   await expect(receipts).toHaveAttribute("data-assistant-focus", "");
+  await expect(chat).toBeHidden();
   await page.getByText("Поступления и расходы по месяцам", { exact: true }).click();
+  await openAssistant(page);
   await chat.getByRole("link", { name: /Поступления от клиентов за январь/ }).click();
   await expect(receipts).toBeFocused();
   await receipts.fill("0");
-  await chat.getByRole("button", { name: "Что делать дальше" }).click();
+  await openAssistant(page);
+  await askAssistant(chat, "Что делать дальше?");
   await chat.getByRole("link", { name: /Заполните показатель «Доступный денежный резерв»/ }).click();
   await expect(page.getByLabel("Доступный денежный резерв")).toBeFocused();
   expect(writes).toHaveLength(0);
   expect(answer()).toBeUndefined();
 });
 
-test("new attachment shows a saved check, mixed help preserves rule sources and lost access never reads the file", async ({ page }) => {
+test("new attachment shows a saved check, mixed help hides internal rule sources and lost access never reads the file", async ({ page }) => {
   const app = fixture("application-needs-info") as ClientApplication;
   app.documents = [];
   app.info_request!.requirements = [{ id: "cash", code: "CASH_FLOW", kind: "DOCUMENT", label: "Выписка", reason: "Проверка оборотов", status: "MISSING", accepted_document_types: ["BANK_STATEMENT"], document_ids: [], required_at: "ON_REQUEST" }];
@@ -434,18 +504,19 @@ test("new attachment shows a saved check, mixed help preserves rule sources and 
   ready = true;
   await expect(card).toContainText("Строка 12");
   expect(contentReads).toBe(0);
-  const input = page.getByPlaceholder("Вопрос о вашей заявке");
+  const dialog = await openAssistant(page);
+  const input = dialog.getByPlaceholder("Вопрос о вашей заявке");
   await input.fill("Проверь выписку, посчитай покрытие и объясни правило");
   await input.press("Enter");
-  const log = page.getByRole("log");
+  const log = dialog.getByRole("log");
   await expect(log).toContainText("Остатки расходятся на копейку");
   if (process.env.VITE_ASSISTANT_ADVISOR_ENABLED === "false") {
     expect(requests).toHaveLength(0);
     await expect(log).not.toContainText("Покрытие рассчитано");
   } else {
     await expect(log).toContainText("Покрытие рассчитано");
-    await log.getByText("На чём основан ответ").click();
-    await expect(log.getByText(/REQ.CASH_FLOW.COVERAGE/)).toBeVisible();
+    await expect(log.getByText("На чём основан ответ")).toHaveCount(0);
+    await expect(log).not.toContainText("REQ.CASH_FLOW.COVERAGE");
     await expect(log).not.toContainText("Внутренний комментарий");
     expect(requests).toHaveLength(1);
     expect(requests[0]).toMatch(/посчитай покрытие.*объясни правило/i);
@@ -455,6 +526,9 @@ test("new attachment shows a saved check, mixed help preserves rule sources and 
   await input.fill("Проверь документы");
   await input.press("Enter");
   await expect(log.getByText("Документ недоступен").last()).toBeVisible();
+  await expect(log).not.toContainText("Остатки расходятся на копейку");
+  await dialog.getByRole("button", { name: "Закрыть", exact: true }).click();
+  await openAssistant(page);
   await expect(log).not.toContainText("Остатки расходятся на копейку");
   expect(contentReads).toBe(0);
   expect(answer()).toBeUndefined();
@@ -476,10 +550,14 @@ test("standalone status uses the same narrow context for GET and POST without sc
     expect(Object.hasOwn(body, "untrusted_history")).toBe(false);
     return route.fulfill({ json: { blocks: [{ items: [{ text: "Банк ожидает ответ по заявке." }] }] } });
   });
-  const input = page.getByPlaceholder("Вопрос о вашей заявке");
+  const dialog = await openAssistant(page);
+  const suggestions = dialog.getByRole("button", { name: /Проверить документы|Что делать дальше|Зачем эти документы/ });
+  await expect(suggestions).toHaveCount(0);
+  const input = dialog.getByPlaceholder("Вопрос о вашей заявке");
   await input.fill("Подскажите, почему моя заявка застряла?");
   await input.press("Enter");
-  await expect(page.getByRole("log")).toContainText("Банк ожидает ответ по заявке.");
+  await expect(dialog.getByRole("log")).toContainText("Банк ожидает ответ по заявке.");
+  await expect(suggestions).toHaveCount(0);
   expect(methods).toEqual(["GET", "POST"]);
 });
 
@@ -495,14 +573,49 @@ test("help clears previous revisions and keeps conversation history out of reque
     histories.push(body.untrusted_history ?? []);
     return route.fulfill({ json: { context_id: contextId, source_revision: revision, blocks: [{ items: [{ text: "Ответ номер " + histories.length }] }] } });
   });
-  const input = page.getByPlaceholder("Вопрос о вашей заявке");
+  const dialog = await openAssistant(page);
+  const input = dialog.getByPlaceholder("Вопрос о вашей заявке");
   for (let i = 1; i <= 4; i++) {
     if (i === 2) revision = "B";
     if (i === 4) contextId = "second";
     await input.fill("Вопрос номер " + i);
     await input.press("Enter");
-    await expect(page.getByRole("log").getByText("Ответ номер " + i)).toBeVisible();
+    await expect(dialog.getByRole("log").getByText("Ответ номер " + i)).toBeVisible();
   }
   expect(histories).toEqual([[], [], [], []]);
-  await expect(page.getByRole("log")).not.toContainText("Ответ номер 3");
+  await expect(dialog.getByRole("log")).not.toContainText("Ответ номер 3");
+});
+
+test("financial evidence opens the matching offer and confirmed amounts and detects a changed source", async ({ page }) => {
+  const app = fixture("application-needs-info") as ClientApplication;
+  app.status = "OFFER_AVAILABLE";
+  app.allowed_actions = [];
+  app.offer = { id: "40000000-0000-4000-8000-000000000021", kind: "COUNTER_OFFER", product_id: app.product_id,
+    product_version: 1, product_name: "Оборотный кредит", amount: { amount_kopecks: 300000000, currency: "RUB" },
+    term_months: 18, rate_bps: 1800, expires_at: new Date(Date.now() + 86400000).toISOString(), explanation: "" };
+  const revision = "client:" + app.version + ":4";
+  let current = revision;
+  await serveApplication(page, app, { schema_version: 1, preferences: { purchase_need: {
+    confirmed: true, mode: "STAGED", total_kopecks: 500000000, required_now_kopecks: 280000000, own_funds_kopecks: 0,
+  } } });
+  await page.route(url => url.pathname.endsWith("/help"), route => route.fulfill({ json: route.request().method() === "GET"
+    ? { catalog_version: "smart-credit-help-v1", context_id: "finance", source_revision: current }
+    : { context_id: "finance", source_revision: revision, blocks: [{ kind: "BLOCK_KIND_DETAILS", items: [{ text: "На первый этап средств хватает." }] }],
+      evidence: [{ id: "offer", label: "Действующая оферта", source_ref: "offer:" + app.offer!.id },
+        { id: "budget", label: "Подтверждённый бюджет", source_ref: "assessment-input:" + revision },
+        { id: "private", label: "Служебная запись", source_ref: "internal:42" }] } }));
+  const chat = await openAssistant(page);
+  await askAssistant(chat, "Хватит ли денег на закупку?");
+  await chat.getByText("На чём основан ответ").click();
+  await expect(chat.getByText("Служебная запись")).toHaveCount(0);
+  const offer = chat.getByRole("button", { name: "Действующая оферта" });
+  await offer.click();
+  await expect(chat.getByRole("status").filter({ hasText: "Оборотный кредит" })).toContainText(/3\s*000\s*000/u);
+  const budget = chat.getByRole("button", { name: "Подтверждённый бюджет" });
+  await budget.click();
+  await expect(chat.getByRole("status").filter({ hasText: "Первый этап" })).toContainText(/2\s*800\s*000/u);
+  current = revision + "-new";
+  await budget.click();
+  await expect(chat.getByRole("status").filter({ hasText: "Источник изменился" })).toBeVisible();
+  await expect(chat.getByRole("status").filter({ hasText: "Первый этап" })).toHaveCount(0);
 });

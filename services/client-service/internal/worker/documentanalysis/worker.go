@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -18,25 +19,44 @@ import (
 const (
 	maxAttempts  = 3
 	pollInterval = 2 * time.Second
-	workTimeout  = 20 * time.Second
+	workTimeout  = 75 * time.Second
 )
 
 type Worker struct {
-	db    *pgxpool.Pool
-	store storage.Store
+	db           *pgxpool.Pool
+	store        storage.Store
+	extractorURL string
 }
 
 func New(db *pgxpool.Pool, store storage.Store) *Worker {
 	return &Worker{db: db, store: store}
 }
 
+func (w *Worker) WithExtractor(url string) *Worker {
+	w.extractorURL = url
+	return w
+}
+
 func (w *Worker) Run(ctx context.Context, logger *slog.Logger) {
 	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
+	var cursor uuid.UUID
+	scanHistory := true
 	for ctx.Err() == nil {
 		didWork, err := telemetry.Work(ctx, logger, "documentanalysis", w.ProcessOne)
 		if err == nil && didWork {
 			continue
+		}
+		if err == nil && scanHistory {
+			next, err := w.queueHistoricalOriginal(ctx, cursor)
+			if err != nil {
+				logger.ErrorContext(ctx, "recover historical document analysis", "error", err)
+			} else if next != uuid.Nil {
+				cursor = next
+				continue
+			} else {
+				scanHistory = false
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -44,6 +64,30 @@ func (w *Worker) Run(ctx context.Context, logger *slog.Logger) {
 		case <-ticker.C:
 		}
 	}
+}
+
+// Scan a bounded page only while the normal queue is idle. At most one historical
+// original enters the queue before the worker checks for new uploads again.
+func (w *Worker) queueHistoricalOriginal(ctx context.Context, after uuid.UUID) (uuid.UUID, error) {
+	var next uuid.UUID
+	err := w.db.QueryRow(ctx, `WITH page AS MATERIALIZED (
+		SELECT id,application_id FROM application_documents WHERE id>$1 ORDER BY id LIMIT 64
+	), candidate AS MATERIALIZED (
+		SELECT s.* FROM page p JOIN document_analysis_sources s ON s.application_document_id=p.id
+		JOIN document_objects o ON o.application_id=p.application_id AND o.bucket=s.storage_bucket AND o.object_key=s.storage_key
+			AND o.sha256=s.sha256 AND o.size_bytes=s.size_bytes AND o.deleted_at IS NULL AND o.delete_requested_at IS NULL
+		WHERE o.bucket<>'' AND o.object_key<>'' AND s.size_bytes BETWEEN 1 AND $3
+			AND NOT EXISTS (SELECT 1 FROM document_analysis_jobs j WHERE j.document_id=p.id AND j.profile_version=$2)
+		ORDER BY p.id LIMIT 1
+	), registered AS (
+		INSERT INTO document_analysis_jobs (document_id,application_document_id,org_id,sha256,profile_version,
+			company_inn,document_type,content_type,period_from,period_to)
+		SELECT document_id,application_document_id,org_id,sha256,$2,company_inn,document_type,content_type,period_from,period_to
+		FROM candidate ON CONFLICT DO NOTHING
+	)
+	SELECT COALESCE((SELECT document_id FROM candidate), (SELECT id FROM page ORDER BY id DESC LIMIT 1),
+		'00000000-0000-0000-0000-000000000000'::uuid)`, after, parser.ProfileVersion, storage.MaxOriginalSize).Scan(&next)
+	return next, err
 }
 
 type lease struct {
@@ -61,7 +105,7 @@ func (w *Worker) ProcessOne(ctx context.Context) (bool, error) {
 		ORDER BY available_at,id FOR UPDATE SKIP LOCKED LIMIT 1
 	) UPDATE document_analysis_jobs j SET
 		state=CASE WHEN attempts >= $2 THEN 'failed' ELSE 'processing' END,
-		lease_until=CASE WHEN attempts < $2 THEN now()+interval '45 seconds' END,
+		lease_until=CASE WHEN attempts < $2 THEN now()+interval '90 seconds' END,
 		completed_at=CASE WHEN attempts >= $2 THEN now() END,
 		error_code=CASE WHEN attempts >= $2 THEN 'RETRY_EXHAUSTED' END,
 		attempts=LEAST(attempts+1,$2), revision=nextval('document_analysis_revisions')
@@ -101,12 +145,15 @@ func (w *Worker) ProcessOne(ctx context.Context) (bool, error) {
 		return true, w.retry(ctx, job, "STORAGE_UNAVAILABLE")
 	}
 
-	report := parser.Analyze(data, input)
+	report, parseErr := parser.AnalyzeDocument(workCtx, data, input, w.extractorURL)
 	if workCtx.Err() != nil {
 		if ctx.Err() != nil {
 			return true, ctx.Err()
 		}
 		return true, w.retry(ctx, job, "ANALYSIS_TIMEOUT")
+	}
+	if parseErr != nil {
+		return true, w.retry(ctx, job, "EXTRACTOR_UNAVAILABLE")
 	}
 	payload, err := json.Marshal(report)
 	if err != nil {

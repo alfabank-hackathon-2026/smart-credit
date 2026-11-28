@@ -22,6 +22,7 @@ export interface DocumentFacts {
   details: string[];
   issues: string[];
   limits: string[];
+  conflicts?: { label: string; first: Fact<string>; second: Fact<string> }[];
 }
 
 const DATE = "(?:\\d{4}-\\d{2}-\\d{2}|\\d{2}\\.\\d{2}\\.\\d{4})";
@@ -50,6 +51,12 @@ export function formatAmount(value: number, currency?: string) {
   const number = (value < 0 ? "-" : "") + (cents / 100n).toLocaleString("ru-RU") +
     (fraction ? "," + String(fraction).padStart(2, "0") : "");
   return currency ? `${number} ${currency === "RUB" ? "₽" : currency}` : number;
+}
+
+export function statementBalance({ opening, credits, debits, closing }: DocumentFacts) {
+  if (!opening || !credits || !debits || !closing) return;
+  const matches = BigInt(opening.value) + BigInt(credits.value) - BigInt(debits.value) === BigInt(closing.value);
+  return { opening, credits, debits, closing, matches };
 }
 
 export function readFacts(extracted: Extraction, declaredType?: string): DocumentFacts {
@@ -89,15 +96,19 @@ export function readFacts(extracted: Extraction, declaredType?: string): Documen
     const start = lines.findIndex(line => /^(?:ОПЕРАЦИИ|Операция:|СекцияДокумент=|Движение средств по сч[её]ту)/iu.test(line.text));
     header = lines.slice(0, start >= 0 ? start : 150);
   }
-  const field = <T>(pattern: RegExp, convert: (input: string) => T | undefined): Fact<T> | undefined => {
+  const field = <T>(pattern: RegExp, convert: (input: string) => T | undefined, label?: string): Fact<T> | undefined => {
     let first: Fact<T> | undefined;
+    let firstRaw = "";
     for (const line of header) {
       const raw = pattern.exec(line.text)?.[1];
       if (!raw) continue;
       const value = convert(raw);
       if (value == null) continue;
-      if (first && first.value !== value) return undefined;
-      first ??= { value, at: line.at };
+      if (first && first.value !== value) {
+        if (label) (result.conflicts ??= []).push({ label, first: { value: firstRaw, at: first.at }, second: { value: raw, at: line.at } });
+        return undefined;
+      }
+      if (!first) { first = { value, at: line.at }; firstRaw = raw; }
     }
     return first;
   };
@@ -115,7 +126,7 @@ export function readFacts(extracted: Extraction, declaredType?: string): Documen
   }
   const first = field(/^(?:Начало периода|ДатаНачала|Период с)\s*[:=|;]\s*(.+)$/iu, date);
   const last = field(/^(?:Конец периода|ДатаКонца|Период по)\s*[:=|;]\s*(.+)$/iu, date);
-  let from = first?.value, to = last?.value, at = first?.at ?? "";
+  let from = first?.value, to = last?.value, at = [first?.at, last?.at].filter(Boolean).join(", ");
   if (!from && !to) {
     const labeled = header.find(line => /^(?:Период(?: покрытия| выписки)?|Выписка по сч[её]ту.{0,50}за период)\b/iu.test(line.text + " ") || /^Период[\s:=|;]/iu.test(line.text));
     const pair = labeled && datePair.exec(labeled.text);
@@ -125,15 +136,15 @@ export function readFacts(extracted: Extraction, declaredType?: string): Documen
     if (from <= to) result.period = { value: { from, to }, at };
     else result.issues.push(`Начало периода ${from} позже окончания ${to} (${at}).`);
   }
-  result.credits = field(/^(?:Всего поступлений|Оборот по кредиту|ВсегоПоступило)\s*[:=|;]\s*(.+)$/iu, parseDocumentMoney);
-  result.debits = field(/^(?:Всего списаний|Оборот по дебету|ВсегоСписано)\s*[:=|;]\s*(.+)$/iu, parseDocumentMoney);
-  result.opening = field(/^(?:Входящий остаток|НачальныйОстаток|Начальный остаток)\s*[:=|;]\s*(.+)$/iu, parseDocumentMoney);
-  result.closing = field(/^(?:Исходящий остаток|КонечныйОстаток|Конечный остаток)\s*[:=|;]\s*(.+)$/iu, parseDocumentMoney);
-  result.amount = field(/^(?:Запрашиваемая сумма|Сумма (?:заявки|кредита))\s*[:=|;]\s*([^;|]+)(?:[;|]|$)/iu, parseDocumentMoney);
+  result.credits = field(/^(?:Всего поступлений|Оборот по кредиту|ВсегоПоступило)\s*[:=|;]\s*(.+)$/iu, parseDocumentMoney, "Поступления");
+  result.debits = field(/^(?:Всего списаний|Оборот по дебету|ВсегоСписано)\s*[:=|;]\s*(.+)$/iu, parseDocumentMoney, "Списания");
+  result.opening = field(/^(?:Входящий остаток|НачальныйОстаток|Начальный остаток)\s*[:=|;]\s*(.+)$/iu, parseDocumentMoney, "Входящий остаток");
+  result.closing = field(/^(?:Исходящий остаток|КонечныйОстаток|Конечный остаток)\s*[:=|;]\s*(.+)$/iu, parseDocumentMoney, "Конечный остаток");
+  result.amount = field(/^(?:Запрашиваемая сумма|Сумма (?:заявки|кредита))\s*[:=|;]\s*([^;|]+)(?:[;|]|$)/iu, parseDocumentMoney, "Запрошенная сумма");
   result.term = field(/^(?:(?:Запрашиваемая сумма|Сумма (?:заявки|кредита))\s*[:=|;][^;|]+[;|]\s*)?(?:Срок кредита|Срок)\s*[:=|;]\s*(\d{1,3})\s*(?:мес|месяц)/iu, Number);
   result.purpose = field(/^Цель(?: кредита)?\s*[:=|;]\s*([^;|]{1,160})$/iu, short);
-  result.revenue = field(/^Выручка(?: за (?:12 месяцев|календарный год|отч[её]тный период))?\s*[:=|;]\s*([^;|]+?)(?:[;|]|\.?$)/iu, parseDocumentMoney);
-  result.profit = field(/^(?:Выручка[^;|]*[;|]\s*)?(?:Управленческая прибыль|Чистая прибыль(?:\s*\/\s*убыток)?)(?: за (?:12 месяцев|календарный год|отч[её]тный период))?\s*[:=|;]\s*(.+?)\.?$/iu, parseDocumentMoney);
+  result.revenue = field(/^Выручка(?: за (?:12 месяцев|календарный год|отч[её]тный период))?\s*[:=|;]\s*([^;|]+?)(?:[;|]|\.?$)/iu, parseDocumentMoney, "Выручка");
+  result.profit = field(/^(?:Выручка[^;|]*[;|]\s*)?(?:Управленческая прибыль|Чистая прибыль(?:\s*\/\s*убыток)?)(?: за (?:12 месяцев|календарный год|отч[её]тный период))?\s*[:=|;]\s*(.+?)\.?$/iu, parseDocumentMoney, "Прибыль");
   if (header.some(line => /(?:тыс(?:\.|яч[аи]?)?|млн\.?|миллион[а-я]*)\s*(?:руб|₽|RUB)/iu.test(line.text))) {
     result.limits.push("В документе встречаются суммы в тысячах или миллионах рублей. Сверьте суммы и единицы измерения вручную.");
     for (const key of ["revenue", "profit", "amount", "credits", "debits", "opening", "closing"] as const) delete result[key];
@@ -152,9 +163,9 @@ export function readFacts(extracted: Extraction, declaredType?: string): Documen
     if (value) result.details.push(`${label}: ${formatAmount(value.value, result.currency?.value)} (${value.at}).`);
   }
   if (result.term) result.details.push(`Срок: ${result.term.value} мес. (${result.term.at}).`);
-  const { opening, credits, debits, closing } = result;
-  if (opening && credits && debits && closing && BigInt(opening.value) + BigInt(credits.value) - BigInt(debits.value) !== BigInt(closing.value)) {
-    result.issues.push(`Конечный остаток не совпадает с начальным остатком плюс поступления минус списания (${closing.at}).`);
+  const balance = statementBalance(result);
+  if (balance && !balance.matches) {
+    result.issues.push(`Конечный остаток не совпадает с начальным остатком плюс поступления минус списания (${balance.closing.at}).`);
   }
   if (!result.details.length) {
     result.limits.push("Текст извлечён. Проверяемые поля заявки в нём не распознаны.");

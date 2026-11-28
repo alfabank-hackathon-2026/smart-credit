@@ -12,6 +12,27 @@ from help.observability import response_kind, model_timings, stage, measure_requ
 
 
 class MeasurementTests(unittest.TestCase):
+    def test_only_a_model_confirmed_by_the_provider_is_attributed(self):
+        import server
+        from help.observability import _usage_trailers
+        for observed, state in [(None, "missing"), ("another", "mismatch"), ("qwen2.5:7b", "confirmed")]:
+            with self.subTest(state=state):
+                payload = {"message": {"content": "{}"}}
+                if observed:
+                    payload["model"] = observed
+                with (measure_request("client", "QUESTION"), patch.object(server, "LLM_PROVIDER", "ollama"),
+                      patch.object(server, "LLM_MODEL", "qwen2.5:7b"), patch.object(server, "LLM_STREAM", False),
+                      patch.object(server, "inference_allowed", return_value=True),
+                      patch.object(server, "urlopen", return_value=io.BytesIO(json.dumps(payload).encode()))):
+                    if state == "confirmed":
+                        self.assertEqual(server.generate_json("", {}, {}, 1), ({}, observed))
+                    else:
+                        with self.assertRaises(server.ModelOutputError):
+                            server.generate_json("", {}, {}, 1)
+                    metadata = dict(_usage_trailers())
+                    self.assertEqual(metadata["assistant-requested-model"], "qwen2.5:7b")
+                    self.assertEqual(metadata["assistant-model-identity"], state)
+
     def test_repair_metrics_keep_only_bounded_outcomes_and_request_labels(self):
         with patch("help.observability._REPAIRS") as counter:
             with measure_request("client", "QUESTION"):
@@ -59,13 +80,13 @@ class MeasurementTests(unittest.TestCase):
 
     def test_fact_selection_and_rules_are_not_generated_prose(self):
         cases = [(help_pb2.RESPONSE_SOURCE_MODEL,"help-plan-v2","model_selection"),
-                 (help_pb2.RESPONSE_SOURCE_MODEL,"help-compose-v2","model_prose"),
+                 (help_pb2.RESPONSE_SOURCE_MODEL,"help-compose-v3","model_composition_without_prose"),
                  (help_pb2.RESPONSE_SOURCE_TEMPLATE,"help-plan-v2","rules")]
         for source,version,expected in cases:
             response = help_pb2.HelpResponse(source=source,prompt_version=version,model_version="qwen2.5:7b",fallback_reason=help_pb2.FALLBACK_REASON_NONE)
-            self.assertEqual(response_kind(response),expected)
+            self.assertEqual(response_kind(response, request()),expected)
         response.fallback_reason=help_pb2.FALLBACK_REASON_MODEL_TIMEOUT
-        self.assertEqual(response_kind(response),"fallback")
+        self.assertEqual(response_kind(response, request()),"fallback")
 
     def test_timings_are_numeric_bounded_and_do_not_include_payload(self):
         with measure_request("client","QUESTION") as measured:

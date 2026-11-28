@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/gabriel-vasile/mimetype"
+	"github.com/richardlehane/mscfb"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 )
@@ -38,9 +39,9 @@ func validateFile(name string, content []byte) error {
 	case ".xlsx":
 		valid = validOfficeArchive(content, "xl/workbook.xml")
 	case ".doc":
-		valid = mimetype.Detect(content).Is("application/msword")
+		valid = mimetype.Detect(content).Is("application/msword") || legacyOfficeStream(content, "WordDocument")
 	case ".xls":
-		valid = mimetype.Detect(content).Is("application/vnd.ms-excel")
+		valid = mimetype.Detect(content).Is("application/vnd.ms-excel") || legacyOfficeStream(content, "Workbook", "Book")
 	default:
 		return domain.InvalidFields(domain.ErrInvalidDocumentUpload,
 			"Формат файла не поддерживается. Используйте PDF, PNG, JPG/JPEG, DOC/DOCX, XLS/XLSX, CSV или TXT.")
@@ -50,6 +51,29 @@ func validateFile(name string, content []byte) error {
 			"Содержимое файла не соответствует расширению или формат не распознан. TXT и CSV должны быть в UTF-8; CSV — таблицей с разделителем запятая, точка с запятой или табуляция.")
 	}
 	return nil
+}
+
+// Some Office writers omit the CLSID used by MIME detection. Inspect the root data
+// stream so an embedded workbook in a Word document cannot qualify it as an XLS.
+func legacyOfficeStream(content []byte, names ...string) bool {
+	container, err := mscfb.New(bytes.NewReader(content))
+	if err != nil {
+		return false
+	}
+	for {
+		stream, err := container.Next()
+		if err != nil {
+			return false
+		}
+		if len(stream.Path) != 0 || stream.Size <= 0 || stream.FileInfo().IsDir() {
+			continue
+		}
+		for _, name := range names {
+			if strings.EqualFold(name, stream.Name) {
+				return true
+			}
+		}
+	}
 }
 
 func validText(content []byte) bool {

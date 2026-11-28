@@ -294,6 +294,24 @@ func (e DocumentAnalysisCheckStatus) Valid() bool {
 	}
 }
 
+// Defines values for DocumentPaymentRowDirection.
+const (
+	Credit DocumentPaymentRowDirection = "credit"
+	Debit  DocumentPaymentRowDirection = "debit"
+)
+
+// Valid indicates whether the value is a known member of the DocumentPaymentRowDirection enum.
+func (e DocumentPaymentRowDirection) Valid() bool {
+	switch e {
+	case Credit:
+		return true
+	case Debit:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DocumentType.
 const (
 	ACCOUNTINGREPORT    DocumentType = "ACCOUNTING_REPORT"
@@ -1076,16 +1094,23 @@ type DatePeriod struct {
 
 // DocumentAnalysis defines model for DocumentAnalysis.
 type DocumentAnalysis struct {
-	Checks         []DocumentAnalysisCheck `json:"checks"`
-	CompletedAt    *time.Time              `json:"completed_at,omitempty"`
-	DocumentId     Id                      `json:"document_id"`
-	ErrorCode      *string                 `json:"error_code,omitempty"`
-	Fields         []DocumentAnalysisField `json:"fields"`
-	Format         *string                 `json:"format,omitempty"`
-	ProfileVersion string                  `json:"profile_version"`
-	Revision       int64                   `json:"revision"`
-	Sha256         string                  `json:"sha256"`
-	State          DocumentAnalysisState   `json:"state"`
+	Checks      []DocumentAnalysisCheck `json:"checks"`
+	CompletedAt *time.Time              `json:"completed_at,omitempty"`
+	DocumentId  Id                      `json:"document_id"`
+	ErrorCode   *string                 `json:"error_code,omitempty"`
+
+	// ExtractedText Extracted plain text with source line breaks.
+	ExtractedText   *string                  `json:"extracted_text,omitempty"`
+	Fields          []DocumentAnalysisField  `json:"fields"`
+	Format          *string                  `json:"format,omitempty"`
+	PaymentEvidence *DocumentPaymentEvidence `json:"payment_evidence,omitempty"`
+	ProfileVersion  string                   `json:"profile_version"`
+
+	// ReplyToDocumentIds Previously supplied documents that this original was sent to replace in a client response.
+	ReplyToDocumentIds *[]openapi_types.UUID `json:"reply_to_document_ids,omitempty"`
+	Revision           int64                 `json:"revision"`
+	Sha256             string                `json:"sha256"`
+	State              DocumentAnalysisState `json:"state"`
 }
 
 // DocumentAnalysisState defines model for DocumentAnalysis.State.
@@ -1128,6 +1153,36 @@ type DocumentMetadata struct {
 	// UploadedAt RFC 3339, UTC.
 	UploadedAt Timestamp `json:"uploaded_at"`
 }
+
+// DocumentPaymentEvidence defines model for DocumentPaymentEvidence.
+type DocumentPaymentEvidence struct {
+	// Complete Whether the response includes all payment rows.
+	Complete bool                 `json:"complete"`
+	Count    int                  `json:"count"`
+	Digest   string               `json:"digest"`
+	Rows     []DocumentPaymentRow `json:"rows"`
+}
+
+// DocumentPaymentRow defines model for DocumentPaymentRow.
+type DocumentPaymentRow struct {
+	AccountSuffix string `json:"account_suffix"`
+
+	// Amount Exact ruble amount with two decimal places.
+	Amount       string `json:"amount"`
+	Counterparty string `json:"counterparty"`
+
+	// Date Booking date in YYYY-MM-DD format.
+	Date        string                      `json:"date"`
+	Direction   DocumentPaymentRowDirection `json:"direction"`
+	EndLine     int                         `json:"end_line"`
+	Fingerprint string                      `json:"fingerprint"`
+	Line        int                         `json:"line"`
+	Number      string                      `json:"number"`
+	Purpose     string                      `json:"purpose"`
+}
+
+// DocumentPaymentRowDirection defines model for DocumentPaymentRow.Direction.
+type DocumentPaymentRowDirection string
 
 // DocumentType defines model for DocumentType.
 type DocumentType string

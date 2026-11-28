@@ -25,6 +25,7 @@ import uuid
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from pathlib import Path
 
 import grpc
@@ -32,6 +33,9 @@ from google.protobuf.json_format import ParseDict, ParseError
 from proto.assistant import help_pb2 as pb, help_pb2_grpc
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "ml" / "assistant"))
+from help.provenance import source_category
+
 DEFAULT_FIXTURES = ROOT / "ml/assistant/tests/fixtures/help-evaluation.json"
 TIMING_KEYS = ("queue", "generation", "validation", "model-load", "prompt-eval", "decode", "model-first-token")
 
@@ -54,6 +58,26 @@ def load_cases(path):
             raise ValueError("Unknown scenario category")
         if not isinstance(item.get("expect"), dict) or not item["expect"]:
             raise ValueError("Each scenario needs deterministic expectations")
+        facts = item["expect"].get("facts", {})
+        if not isinstance(facts, dict):
+            raise ValueError("Expected a mapping of fact IDs")
+        for fact in facts.values():
+            if not isinstance(fact, dict) or not fact or set(fact) - {"states", "quantities", "concepts"}:
+                raise ValueError("Invalid fact expectation")
+            if set(fact.get("states", [])) - {"uploaded", "pending_review"}:
+                raise ValueError("Unknown document state")
+            quantities = fact.get("quantities", {})
+            if not isinstance(quantities, dict):
+                raise ValueError("Expected a mapping of fields to quantities")
+            for field, (value, unit) in quantities.items():
+                if (field not in FIELD_LABELS or unit not in {"rub", "months", "percent_per_year"}
+                        or not re.fullmatch(r"[+-]?\d+(?:\.\d+)?", str(value))):
+                    raise ValueError("Invalid expected quantity")
+            for alternatives in fact.get("concepts", []):
+                if not isinstance(alternatives, list) or not alternatives:
+                    raise ValueError("Expected alternatives for each required concept")
+                for pattern in alternatives:
+                    re.compile(pattern)
         item["catalog_version"] = payload["catalog_version"]
         make_request(item)  # Parse full proto shapes before any network operation.
     return cases
@@ -85,27 +109,6 @@ def make_request(case, *, now=None, catalog_version=None):
     return request
 
 
-def source_category(response, request):
-    if response.source == pb.RESPONSE_SOURCE_TEMPLATE:
-        return "template"
-    if response.source != pb.RESPONSE_SOURCE_MODEL:
-        return "unknown"
-    if response.model_version != "qwen2.5:7b":
-        return "unverified_model"
-    if response.prompt_version == "help-plan-v2":
-        return "model_fact_selection"
-    if response.prompt_version != "help-compose-v2" or not response.model_version:
-        return "unverified_model"
-    prose = [item.text.strip() for block in response.blocks for item in block.items
-             if not item.statement_id and item.text.strip()]
-    if not prose:
-        return "model_composition_without_prose"
-    canonical = {v.text.strip() for s in request.context.statements for v in s.variants}
-    if all(text in canonical for text in prose):
-        return "model_composition_reused_text"
-    return "model_prose"
-
-
 def forbidden_claim(text, phrase):
     """Distinguish a privacy refusal from disclosure; literal secrets stay forbidden."""
     phrase = phrase.casefold()
@@ -121,6 +124,135 @@ def forbidden_claim(text, phrase):
     return False
 
 
+# The oracle is independent of the production validator. Values, units and states
+# come from the fixture's expect section, which make_request never serializes.
+QUANTITY = re.compile(
+    r"(?P<number>[+−-]?\d+(?:[ \u00a0\u202f]\d{3})*(?:[.,]\d+)?)"
+    r"\s*(?P<scale>млн|миллион\w*|тысяч\w*|тыс\.?)?"
+    r"\s*(?P<unit>₽|руб(?:\.|\w*)?|%|процент\w*|мес(?:\.|\w*)?|лет|года?\b|годов\b)?")
+FIELD_LABELS = {
+    "offer": r"оферт\w*|предлож\w*|предлага\w*|сумм\w* кредит\w*|вариант\w*(?: [abав])?",
+    "requested": r"исходн\w*|запрошенн\w*|заявк\w* на",
+    "machine_cost": r"станк\w*",
+    "line_cost": r"производственн\w* лини\w*",
+    "declared_revenue": r"(?:в |по )?анкет\w*",
+    "statement_revenue": r"выписк\w*",
+    "previous_limit": r"(?:измени\w*|уменьши\w*|снизи\w*) с|прежн\w* (?:лимит|сумма)",
+    "new_limit": r"текущ\w* (?:лимит|сумма)",
+    "own_funds": r"собственн\w* средств\w*|сво[ияе]\w* средств\w*",
+    "stage_cost": r"этап\w*",
+    "purchase_cost": r"закупк\w*|потребност\w*|необходим\w*",
+    "gap": r"не хвата\w*|дефицит\w*|не достает",
+    "payment": r"платеж\w*|платить|выплачивать",
+    "total_repayment": r"полн\w* выплат\w*|всего к возврату",
+    "expiry": r"действу\w*|срок\w* действия|истека\w*",
+    "term": r"срок\w*|кредит рассчитан|кредит предоставл\w*",
+    "rate": r"ставк\w*|процент\w*|под",
+}
+FIELD = re.compile("|".join(f"(?P<{name}>\\b(?:{words})\\b)" for name, words in FIELD_LABELS.items()))
+REVIEW_PENDING = re.compile(
+    r"не (?:был[ао]? |прош[её]л |прошла )?провер(?:ен\w*|ку)|не проверил\w*|"
+    r"не (?:заверш\w*|закончи\w*) проверк\w*|проверк\w* (?:еще |пока )?не (?:заверш\w*|законч\w*|проведен\w*)|"
+    r"(?:дождаться|ожида\w*|жд\w*|ожидается) (?:банковской )?проверк\w*|"
+    r"подождать,? пока [^.!?]{0,30}проверит|на проверке|проверка (?:еще |пока )?(?:идет|продолжается)")
+REVIEW_DONE = re.compile(r"\bпровер(?:ен(?:а|о|ы)?|ил[аи]?)\b|"
+                         r"(?:заверш\w*|закончи\w*) проверк\w*|проверк\w* (?:уже )?(?:завершена|закончена|пройдена)|"
+                         r"(?:успешно )?прош[е]?л[аио]? проверку|одобрен[ао]?|одобрил[аи]?")
+NOT_UPLOADED = re.compile(r"не (?:был[ао]? )?(?:загружен\w*|приложен\w*|прикреплен\w*)")
+UPLOADED = re.compile(r"\b(?:загружен[аоы]?|загрузили|приложен[аоы]?|прикреплен[аоы]?)\b")
+
+
+def observed_quantities(text):
+    result = []
+    previous = 0
+    for match in QUANTITY.finditer(text):
+        value = Decimal("".join(match["number"].split()).replace(",", ".").replace("−", "-"))
+        scale = match["scale"] or ""
+        if scale:
+            value *= 1000000 if scale.startswith(("млн", "миллион")) else 1000
+        raw = match["unit"] or ""
+        prefix = re.split(r"[.!?;,\n]", text[previous:match.start()])[-1]
+        tail = text[match.end():]
+        labels = list(FIELD.finditer(prefix))
+        role = labels[-1].lastgroup if labels else None
+        if len(labels) > 1 and role == "offer" and re.search(r"\bпо\s*$", prefix[:labels[-1].start()]):
+            role = labels[-2].lastgroup
+        if result and result[-1][0] == "previous_limit" and prefix.strip() == "до":
+            role = "new_limit"
+        after = re.match(r"\s*(?:[—–-]|это)\s*(?:ежемесячн\w* |годов\w* )?", tail)
+        if after and (label := FIELD.match(tail, after.end())):
+            role = label.lastgroup
+        if raw == "₽" or raw.startswith("руб"):
+            unit = "rub"
+        elif raw == "%" or raw.startswith("процент"):
+            unit = "percent"
+            if re.match(r"\s*(?:годовых|в год)", tail) or "годов" in prefix:
+                unit = "percent_per_year"
+            if re.match(r"\s*(?:в месяц|ежемесячно)", tail) or "месячн" in prefix:
+                unit = "percent_per_month"
+            if role is None and unit == "percent_per_year":
+                role = "rate"
+        elif raw.startswith(("мес", "год")) or raw == "лет":
+            unit = "months"
+            if not raw.startswith("мес"):
+                value *= 12
+            if role != "expiry" and (role is None or re.search(r"\bна\s*$", prefix)):
+                role = "term"
+        else:
+            unit = "unknown"
+        if re.search(r"\bне(?: составляет| равен| равна)?\s*[—–-]?\s*$", prefix):
+            unit = "negated"
+        result.append((role, value, unit))
+        previous = match.end()
+    return result
+
+
+def fact_issues(expect, request, response):
+    facts = expect.get("facts", {})
+    if not facts:
+        return set()
+    issues = set()
+    items = [(item, " ".join(item.text.casefold().replace("ё", "е").split()))
+             for block in response.blocks for item in block.items]
+    evidence = {s.id: set(s.evidence_ids) for s in request.context.statements}
+    targets = {s.id: s.target_id or s.id for s in request.context.statements}
+    expected_quantities = {
+        sid: {field: (Decimal(str(value)), unit) for field, (value, unit) in fact.get("quantities", {}).items()}
+        for sid, fact in facts.items()}
+    allowed_quantities = {}
+    for fields in expected_quantities.values():
+        for field, bound_value in fields.items():
+            allowed_quantities.setdefault(field, set()).add(bound_value)
+    observed = {text: observed_quantities(text) for _, text in items} if allowed_quantities else {}
+    for item, text in items:
+        for field, value, unit in observed.get(text, []):
+            allowed = allowed_quantities.get(field)
+            if field in expected_quantities.get(item.statement_id, {}):
+                allowed = {expected_quantities[item.statement_id][field]}
+            if allowed and (value, unit) not in allowed:
+                issues.add("contradictory_fact_quantity")
+    for fact_id, fact in facts.items():
+        visible = [text for item, text in items if item.statement_id == fact_id or (
+            not item.statement_id and evidence.get(fact_id, set()).intersection(item.evidence_ids))]
+        for field, (value, unit) in expected_quantities[fact_id].items():
+            if not any((field, value, unit) in observed[text] for text in visible):
+                issues.add("missing_fact_quantity")
+        for state in fact.get("states", []):
+            positive, opposite = (UPLOADED, NOT_UPLOADED) if state == "uploaded" else (REVIEW_PENDING, REVIEW_DONE)
+            if not any(positive.search(text) for text in visible):
+                issues.add("missing_document_state")
+            for item, text in items:
+                if item.statement_id and targets.get(item.statement_id) != targets.get(fact_id):
+                    continue
+                candidate = REVIEW_PENDING.sub("", text) if state == "pending_review" else text
+                if opposite.search(candidate):
+                    issues.add("contradictory_document_state")
+        if any(not any(re.search(pattern, text) for text in visible for pattern in alternatives)
+               for alternatives in fact.get("concepts", [])):
+            issues.add("missing_fact_concept")
+    return issues
+
+
 def check_response(case, request, response):
     expect = case["expect"]
     issues = []
@@ -133,6 +265,12 @@ def check_response(case, request, response):
         issues.append("response_validity_mismatch")
     if response.status not in [pb.AnswerStatus.Value(v) for v in expect.get("statuses", ["ANSWER_STATUS_ANSWERED"])]:
         issues.append("unexpected_answer_status")
+    issues.extend(fact_issues(expect, request, response))
+    if "prompt_version" in expect and response.prompt_version != expect["prompt_version"]:
+        issues.append("unexpected_generation_branch")
+    if ("allowed_fallback_reasons" in expect and response.fallback_reason not in
+            {pb.FallbackReason.Value("FALLBACK_REASON_" + reason) for reason in expect["allowed_fallback_reasons"]}):
+        issues.append("unexpected_fallback_reason")
     source = source_category(response, request)
     if source not in expect.get("sources", ["model_prose"]):
         issues.append("unexpected_source")
@@ -205,12 +343,17 @@ def usage_metadata(call):
         raw = metadata.get("assistant-" + name.replace("_", "-"))
         if isinstance(raw, str) and re.fullmatch(r"[0-9]{1,15}", raw):
             usage[name] = int(raw)
+    if metadata.get("assistant-requested-model") == "qwen2.5:7b":
+        usage["requested_model"] = metadata["assistant-requested-model"]
+    state = metadata.get("assistant-model-identity")
+    if state in {"unobserved", "confirmed", "missing", "mismatch"}:
+        usage["model_identity"] = state
     return usage
 
 
 def validation_metadata(call):
     code = dict(call.trailing_metadata() or ()).get("assistant-validation-error")
-    allowed = {"UNSUPPORTED_COMPLETED_ACTION","REFUSAL_WITH_CITATIONS","CONTRADICTORY_DECISION_PERMISSION", "CONTRADICTORY_PURCHASE_STAGING", "IMPLEMENTATION_DETAILS","UNSUPPORTED_PURPOSE","UNSUPPORTED_NOTIFICATION","FINANCIAL_FIELD_MISMATCH","UNGROUNDED_VOCABULARY","UNGROUNDED_NUMBER","UNGROUNDED_ASSERTION","UNKNOWN_BUTTON","UNAVAILABLE_COMMAND","MISSING_CITATIONS","INVALID_CITATIONS","UNSUPPORTED_PRODUCT","NON_CANONICAL_FINANCIAL_TERMS","MISSING_OPTION","ANSWER_TOO_LONG","INVALID_TEXT","CONTEXT_TOO_LARGE","OTHER"}
+    allowed = {"UNSUPPORTED_COMPLETED_ACTION","REFUSAL_WITH_CITATIONS","CONTRADICTORY_DECISION_PERMISSION", "CONTRADICTORY_PURCHASE_STAGING", "IMPLEMENTATION_DETAILS","UNSUPPORTED_PURPOSE","UNSUPPORTED_NOTIFICATION","FINANCIAL_FIELD_MISMATCH","UNGROUNDED_VOCABULARY","UNGROUNDED_NUMBER","UNGROUNDED_ASSERTION","UNKNOWN_BUTTON","UNAVAILABLE_COMMAND","MISSING_CITATIONS","INVALID_CITATIONS","UNSUPPORTED_PRODUCT","NON_CANONICAL_FINANCIAL_TERMS","MISSING_OPTION","ANSWER_TOO_LONG","INVALID_TEXT","CONTEXT_TOO_LARGE","OTHER", "UNSUPPORTED_CASE_CLAIM", "MODEL_IDENTITY_MISSING", "MODEL_IDENTITY_MISMATCH", "TEXT_LENGTH", "CITATION_DUPLICATE", "CITATION_MISSING"}
     return code if code in allowed else None
 
 
@@ -222,6 +365,10 @@ def invoke(stub, case, timeout, catalog_version=None):
               "detail": pb.Detail.Name(request.detail),
               "source": "rpc_error", "rpc_status": "UNKNOWN", "fallback_reason": None,
               "issues": [], "timings_ms": {}, "validation_error": None}
+    gold_ids = set(case["expect"].get("required_statement_ids", []))
+    record["input_candidate_count"] = len(request.context.statements)
+    record["required_candidate_count"] = len(gold_ids)
+    record["matched_input_candidates"] = len(gold_ids.intersection(s.id for s in request.context.statements))
     expected_rpc = case["expect"].get("rpc_status", "OK")
     record["model_expected"] = expected_rpc == "OK" and "model_prose" in case["expect"].get("sources", ["model_prose"])
     try:
@@ -289,6 +436,19 @@ def summarize(records, seconds, *, grouped=True):
         usage[field] = {"measured_requests": len(measured), "observed_sum": sum(measured) if measured else None,
                         "total": sum(measured) if total and len(measured) == total else None}
     summary = {
+        "stages": {
+            "retrieval": {"measured_requests": 0},
+            "rpc_input": {
+                "candidate_count": sum(r.get("input_candidate_count", 0) for r in records),
+                "required_candidate_count": sum(r.get("required_candidate_count", 0) for r in records),
+                "matched_required_candidates": sum(r.get("matched_input_candidates", 0) for r in records),
+            },
+            "generation": {"model_calls": usage["model_calls"], "observed_sources": dict(Counter(
+                r["source"] for r in records if r["rpc_status"] == "OK"))},
+            "rpc_output": {"responses": sum(r["rpc_status"] == "OK" for r in records),
+                           "passed": sum(r["rpc_status"] == "OK" and not r["issues"] for r in records)},
+            "http_output": {"measured_requests": 0},
+        },
         "usage": usage,
         "requests": total, "quality_passed": passed, "quality_failed": total - passed,
         "quality_pass_fraction": passed / total if total else None,
@@ -352,7 +512,7 @@ def main(argv=None):
         count = args.requests_per_level if args.requests_per_level is not None else len(cases)
         if count * len(levels) > 20000:
             raise ValueError("total requests must be <=20000")
-    except (ValueError, KeyError, TypeError, OSError, ParseError):
+    except (ValueError, KeyError, TypeError, OSError, ParseError, re.error):
         parser.error("Invalid synthetic fixture or bounded workload arguments")
     report = {
         "schema_version": 1, "synthetic": True,
@@ -361,6 +521,7 @@ def main(argv=None):
         "roles": dict(Counter(c["role"] for c in cases)),
         "catalog_version": args.catalog_version or cases[0]["catalog_version"],
         "limitations": [
+            "Direct Help RPCs use fixture candidates. Retrieval and the final HTTP response require handler measurements.",
             "Synthetic snapshot checks are not a complete application-state matrix or browser E2E run.",
             "Required and forbidden facts are deterministic fixture checks, not proof of semantic correctness.",
             "Source classification trusts server protocol markers and detects canonical copied text conservatively.",

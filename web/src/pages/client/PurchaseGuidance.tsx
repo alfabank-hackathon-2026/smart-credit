@@ -56,13 +56,13 @@ export function PurchaseGuidance({ applicationId, version, offer_id }: Props) {
 
   async function extract() {
     setExtraction(undefined);
+    setTotal(undefined);
+    setRequiredNow(undefined);
+    setAllAtOnce(false);
     const response = await request({ description: description.trim() });
     if (!response) return;
-    if (response.suggestion?.total_kopecks != null || response.suggestion?.required_now_kopecks != null) {
-      setTotal(response.suggestion?.total_kopecks);
-      setRequiredNow(response.suggestion?.required_now_kopecks);
-      setAllAtOnce(false);
-    }
+    setTotal(response.suggestion?.total_kopecks);
+    setRequiredNow(response.suggestion?.required_now_kopecks);
     setExtraction(response.source);
   }
 
@@ -85,8 +85,8 @@ export function PurchaseGuidance({ applicationId, version, offer_id }: Props) {
         </button>
         {extraction && (
           <p className="muted" role="status">
-            {extraction === "rules" && total == null && first == null
-              ? "Введите суммы вручную. Укажите, сколько стоит вся закупка и что нужно оплатить сейчас."
+            {total == null && first == null
+              ? "В описании не нашлись суммы. Укажите стоимость всей закупки и расходы на первый этап."
               : total && first ? "Проверьте суммы перед расчётом." : "Заполните недостающие суммы. Что нужно купить сейчас, а что может подождать?"}
           </p>
         )}
