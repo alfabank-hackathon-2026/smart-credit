@@ -718,12 +718,12 @@ test("new attachment shows a saved check, mixed help hides internal rule sources
   await input.fill("Проверь выписку, посчитай покрытие и объясни правило");
   await input.press("Enter");
   const log = dialog.getByRole("log");
-  await expect(log).toContainText("Остатки расходятся на копейку");
+  await expect(log.getByText(/Остатки расходятся на копейку/).first()).toBeVisible();
   if (process.env.VITE_ASSISTANT_ADVISOR_ENABLED === "false") {
     expect(requests).toHaveLength(0);
     await expect(log).not.toContainText("Покрытие рассчитано");
   } else {
-    await expect(log).toContainText("Покрытие рассчитано");
+    await expect(log.getByText("Покрытие рассчитано по данным заявки.", { exact: true })).toBeVisible();
     await expect(log.getByText("На чём основан ответ")).toHaveCount(0);
     await expect(log).not.toContainText("REQ.CASH_FLOW.COVERAGE");
     await expect(log).not.toContainText("Внутренний комментарий");
