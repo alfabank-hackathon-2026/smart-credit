@@ -19,6 +19,7 @@ export default defineConfig(({ mode }) => {
     cacheDir: mode === "mock" ? "node_modules/.vite-mock" : "node_modules/.vite",
     server: {
       port: 5173,
+      fs: { allow: [fileURLToPath(new URL(".", import.meta.url)), fileURLToPath(new URL("../demo/jury-documents", import.meta.url))] },
       proxy: env.VITE_API_MOCK === "true" ? undefined : {
         "/api/agent": { target: agentTarget, changeOrigin: false },
         "/api/backoffice": { target: backofficeTarget, changeOrigin: false },

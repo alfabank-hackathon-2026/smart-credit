@@ -52,6 +52,8 @@ function Home() {
 export function App() {
   const { user, restoreError, retryRestore } = useSession();
   const onLoginPage = useMatch("/login");
+  // Keep preparation state while authentication changes the cabinet context key.
+  if (onLoginPage) return <LoginPage />;
   if (restoreError && !onLoginPage) return (
     <PublicAssistant page="recovery"><main className="page">
       <h1>Вход в кабинет</h1>
@@ -60,7 +62,6 @@ export function App() {
   );
   return (
     <CabinetQuestionProvider key={JSON.stringify([getSessionEpoch(), user?.id, user?.organization?.id, user?.role])}><Routes>
-      <Route path="/login" element={<LoginPage />} />
       <Route path="/" element={<Home />} />
       <Route
         element={
