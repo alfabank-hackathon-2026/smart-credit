@@ -957,19 +957,30 @@ function InfoResponse({ app, product, onChange, reload }: Pick<StepProps, "app" 
   const [preferencesDirty, setPreferencesDirty] = useState(false);
   const financials = assessmentInput.envelope?.assessment_input.financials;
   const financialsReady = !financialsDirty && financialReplyReady(financials, historyPeriods(new Date()));
+  const profileRead = useRef(0);
   const fetchProfile = useCallback(async () => {
-    setProfileError(null);
+    const read = ++profileRead.current;
     try {
       const result = await call(clientApi.GET("/client/company"));
+      if (read !== profileRead.current) return;
       setCurrentProfile(result.profile);
+      setProfileError(null);
     } catch (error) {
+      if (read !== profileRead.current) return;
       setCurrentProfile(null);
       setProfileError(error);
     }
   }, []);
   useEffect(() => {
-    if (needsProfile) void fetchProfile();
+    if (!needsProfile) return;
+    void fetchProfile();
+    window.addEventListener("focus", fetchProfile);
+    return () => {
+      profileRead.current++;
+      window.removeEventListener("focus", fetchProfile);
+    };
   }, [fetchProfile, needsProfile]);
+  usePolling(fetchProfile, 5000, needsProfile);
   const plan = app.requirements_plan;
   const expectedPeriod = asksReportingPeriod && plan?.reason_codes.includes("FINANCIAL_PERIOD_UNSUPPORTED") && Number.isFinite(Date.parse(plan.reference_date))
     ? lastFullYear(new Date(plan.reference_date)) : null;
@@ -1115,7 +1126,7 @@ function InfoResponse({ app, product, onChange, reload }: Pick<StepProps, "app" 
       {needsProfile && (
         <div className="note note-attention">
           <p>{profileCorrections.length ? profileCorrections.join(" ") : profileReply && !profileReply.missing.length ? "Ответ будет включать запрошенные сведения из профиля компании." : "Банк просит уточнить сведения о компании. Заполните их в профиле и вернитесь к ответу."}{" "}
-            <Link id="info-company-profile" to="/cabinet/company">Открыть сведения о бизнесе</Link></p>
+            <Link id="info-company-profile" to="/cabinet/company" target="_blank" rel="noopener">Открыть сведения о бизнесе в новой вкладке</Link></p>
           {asksReportingPeriod && currentProfile?.financial_period && <p>Отчётный период в ответе банку: {date(currentProfile.financial_period.from)} — {date(currentProfile.financial_period.to)}.</p>}
           <ErrorNote error={profileError} onRetry={fetchProfile} />
         </div>

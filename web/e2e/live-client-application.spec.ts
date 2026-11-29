@@ -111,17 +111,20 @@ async function serveApplication(page: Page, app: ClientApplication, initial: Ass
   const writes: AssessmentSubmission[] = [];
   let submission = initial;
   let answered: unknown;
-  await page.route(/\/api\/(?:auth|client)\//, async route => {
+  await (profile ? page.context() : page).route(/\/api\/(?:auth|client)\//, async route => {
     const request = route.request();
     const { pathname } = new URL(request.url());
     if (pathname.endsWith("/refresh")) return route.fulfill({ json: { access_token: "test" } });
     if (pathname.endsWith("/me")) return route.fulfill({ json: user });
     if (pathname.endsWith("/products")) return route.fulfill({ json: { items: [product] } });
-    if (pathname === "/api/client/company" && profile) return route.fulfill({ json: { profile, version: 1 } });
+    if (pathname === "/api/client/company" && profile) {
+      if (request.method() === "PUT") Object.assign(profile, request.postDataJSON());
+      return route.fulfill({ json: { profile, version: request.method() === "PUT" ? 2 : 1 } });
+    }
     if (pathname === path) return route.fulfill({ json: app });
     if (pathname.endsWith("/assessment-input")) {
       if (request.method() === "PUT") {
-        expect(request.headers()["if-match"]).toBe('"' + app.version + '"');
+        if (request.headers()["if-match"] !== '"' + app.version + '"') return route.fulfill({ status: 412, json: { title: "Version conflict" } });
         submission = request.postDataJSON();
         writes.push(submission);
         app.version++;
@@ -382,6 +385,11 @@ test("a client supplies financial inputs to a bank request, including known zero
   await page.getByRole("button", { name: "Сохранить финансовые сведения" }).click();
   await expect.poll(() => writes.length).toBe(2);
   expect(writes[1].financials?.initial_cash_kopecks).toBe(5000);
+  await page.getByLabel("Максимальный платёж в месяц").fill("10500");
+  await page.getByRole("button", { name: "Сохранить потребность" }).click();
+  await expect.poll(() => writes.length).toBe(3);
+  expect(writes[2].preferences.max_payment_kopecks).toBe(1050000);
+  expect(writes[2].financials).toEqual(writes[1].financials);
   await send.click();
   await expect.poll(answer).toMatchObject({ request_id: app.info_request!.id });
 });
@@ -823,35 +831,47 @@ test("financial evidence opens the matching offer and confirmed amounts and dete
   await expect(chat.getByRole("status").filter({ hasText: "Первый этап" })).toHaveCount(0);
 });
 
-test("a client replies with the corrected reporting period and its confirmed figures", async ({ page }) => {
-  const app = fixture("application-needs-info") as ClientApplication;
-  const period = { from: "2025-11-01", to: "2026-10-31" };
-  const paths = ["company.financial_period", "company.revenue_12m", "company.profit_12m", "company.obligations_as_of", "company.obligations", "company.tax_periods"];
-  app.info_request!.requirements = app.requirements_plan!.items.filter(item => paths.includes(item.field_path ?? ""));
-  expect(app.info_request!.requirements).toHaveLength(6);
-  app.requirements_plan!.reference_date = "2026-11-29";
-  app.requirements_plan!.reason_codes = ["FINANCIAL_PERIOD_UNSUPPORTED", "DEBT_DATE_STALE", "TAX_REGIME_REQUIRES_REVIEW"];
-  const profile = { ...app.company, obligations_as_of: "2026-10-20", financial_period: { from: "2025-10-01", to: "2026-09-30" } };
-  const { answer } = await serveApplication(page, app, { schema_version: 1, preferences: {} }, profile);
-  const submit = page.locator("#info-submit");
-  await page.locator("#info-COMPANY_REVENUE_12M").fill("1500000");
-  await page.locator("#info-COMPANY_PROFIT_12M").fill("0");
-  await page.locator("#info-COMPANY_OBLIGATIONS").fill("0");
-  await expect(page.getByText(/В разделе «Компания» укажите период/).first()).toContainText("01.11.2025 — 31.10.2026");
-  await expect(submit).toBeDisabled();
-  await expect(page.getByText(/Обновите в профиле дату остатка долга/).first()).toContainText("29 октября 2026");
-  profile.obligations_as_of = "2026-10-29";
-  profile.financial_period = period;
-  await page.reload();
-  await expect(page.getByText(/Отчётный период в ответе банку/)).toContainText("31 октября 2026");
-  await expect(submit).toBeDisabled();
-  await page.locator("#info-COMPANY_REVENUE_12M").fill("1500000");
-  await page.locator("#info-COMPANY_PROFIT_12M").fill("0");
-  await page.locator("#info-COMPANY_OBLIGATIONS").fill("0");
-  await submit.click();
-  await expect.poll(answer).toMatchObject({ company: { financial_period: period, obligations_as_of: "2026-10-29", obligations: { amount_kopecks: 0 },
-    revenue_12m: { amount_kopecks: 150000000 }, profit_12m: { amount_kopecks: 0 } } });
-});
+for (const legalForm of ["IP", "LLC"]) {
+  test(`a ${legalForm} client sees the bank request and replies with the corrected reporting period`, async ({ page }) => {
+    const app = fixture("application-needs-info") as ClientApplication;
+    app.company = fixture(legalForm === "LLC" ? "company-llc-usn" : "company-ip-psn");
+    const period = { from: "2025-11-01", to: "2026-10-31" };
+    const paths = ["company.financial_period", "company.revenue_12m", "company.profit_12m", "company.obligations_as_of", "company.obligations", "company.tax_periods"];
+    app.info_request!.requirements = app.requirements_plan!.items.filter(item => paths.includes(item.field_path ?? ""));
+    expect(app.info_request!.requirements).toHaveLength(6);
+    app.requirements_plan!.reference_date = "2026-11-29";
+    app.requirements_plan!.reason_codes = ["FINANCIAL_PERIOD_UNSUPPORTED", "DEBT_DATE_STALE", "TAX_REGIME_REQUIRES_REVIEW"];
+    const profile = { ...app.company, obligations_as_of: "2026-10-20", financial_period: { from: "2025-10-01", to: "2026-09-30" } };
+    const reviewing = { ...app, status: "UNDER_REVIEW" as const, stage_label: "На рассмотрении", info_request: undefined, allowed_actions: [] };
+    const { answer } = await serveApplication(page, reviewing, { schema_version: 1, preferences: {} }, profile);
+    await expect(page.getByRole("heading", { name: "На рассмотрении" })).toBeVisible();
+    Object.assign(reviewing, app, { version: app.version + 1 });
+    const submit = page.locator("#info-submit");
+    await page.locator("#info-COMPANY_REVENUE_12M").fill("1500000");
+    await page.locator("#info-COMPANY_PROFIT_12M").fill("0");
+    await page.locator("#info-COMPANY_OBLIGATIONS").fill("0");
+    await expect(page.getByText(/В разделе «Компания» укажите период/).first()).toContainText("01.11.2025 — 31.10.2026");
+    await expect(submit).toBeDisabled();
+    await expect(page.getByText(/Обновите в профиле дату остатка долга/).first()).toContainText("29 октября 2026");
+    const profileLink = page.getByRole("link", { name: /Открыть сведения о бизнесе/ });
+    const opened = page.waitForEvent("popup");
+    await profileLink.click();
+    const companyPage = await opened;
+    await companyPage.getByLabel("Начало периода", { exact: true }).fill(period.from);
+    await companyPage.getByLabel("Конец периода", { exact: true }).fill(period.to);
+    await companyPage.getByLabel("Долг указан на дату").fill("2026-10-29");
+    await companyPage.getByRole("button", { name: "Сохранить", exact: true }).click();
+    await expect(companyPage.getByText("Сохранено", { exact: true })).toBeVisible();
+    await companyPage.close();
+    await page.bringToFront();
+    await expect(page.getByText(/Отчётный период в ответе банку/)).toContainText("31 октября 2026");
+    await expect(submit).toBeEnabled();
+    await submit.click();
+    await expect(submit).toBeHidden();
+    await expect.poll(answer).toMatchObject({ company: { financial_period: period, obligations_as_of: "2026-10-29", obligations: { amount_kopecks: 0 },
+      revenue_12m: { amount_kopecks: 150000000 }, profit_12m: { amount_kopecks: 0 } } });
+  });
+}
 
 test("a manual reporting period in the draft explains when documents will be determined", async ({ page }) => {
   const app = fixture("application-draft-ip-psn") as ClientApplication;
