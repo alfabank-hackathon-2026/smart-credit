@@ -42,16 +42,11 @@ const topics: Record<string, Topic> = {
     words: /кошелек|комисси|вознагражден|начислен|выплат|рубл|реестр/u,
     step: "В рублёвом кошельке выберите месячный реестр или запись в журнале начислений.",
   },
-  "/agent/coins": {
-    words: /монет|балл/u,
-    step: "Откройте историю монет прежней программы.",
-  },
 };
 
 const agentLinks = [
   { to: "/agent/portfolio", label: "Дела агентства" },
   { to: "/agent/wallet", label: "Рублёвый кошелёк" },
-  { to: "/agent/coins", label: "Исторические монеты" },
 ];
 
 export function cabinetAnswer(role: CurrentUser["role"], pathname: string, navigation: readonly CabinetLink[], mock: boolean, question: string): CabinetAnswer {

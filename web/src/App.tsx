@@ -26,7 +26,6 @@ const LoanPage = lazy(() => import("./pages/client/Loans").then((m) => ({ defaul
 const CompanyPage = lazy(() => import("./pages/client/Company").then((m) => ({ default: m.CompanyPage })));
 const PartnerWallet = lazy(() => import("./pages/agent/PartnerWallet").then((m) => ({ default: m.PartnerWalletPage })));
 const CaseCommission = lazy(() => import("./pages/agent/PartnerWallet").then((m) => ({ default: m.CaseCommissionPage })));
-const HistoricalCoins = lazy(() => import("./pages/agent/HistoricalCoins").then((m) => ({ default: m.HistoricalCoinsPage })));
 const PartnerStatement = lazy(() => import("./pages/settlements/StatementPage").then((m) => ({ default: m.PartnerStatementPage })));
 const BankPartnerSettlements = lazy(() => import("./pages/bank/PartnerSettlements").then((m) => ({ default: m.BankPartnerSettlementsPage })));
 
@@ -96,7 +95,6 @@ export function App() {
         <Route path="/agent/wallet" element={<PartnerWallet />} />
         <Route path="/agent/wallet/cases/:id" element={<CaseCommission />} />
         <Route path="/agent/wallet/statements/:id" element={<PartnerStatement />} />
-        <Route path="/agent/coins" element={<HistoricalCoins />} />
         <Route path="/agent/portfolio" element={<Portfolio />} />
         <Route path="/agent/portfolio/:id" element={<PartnerCasePage />} />
         <Route path="/agent/*" element={<Navigate to="/agent/portfolio" replace />} />

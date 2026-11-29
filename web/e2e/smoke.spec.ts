@@ -67,7 +67,6 @@ test.describe("кабинеты: страницы и изоляция ролей
     ]],
     [DEMO.agent, [
       ["/agent/wallet", "Как открыть квитанцию по сделке?", "идентификатор дела"],
-      ["/agent/coins", "Можно ли перевести монеты в рубли?", "условные начисления"],
     ]],
     [DEMO.analyst, [["/bank/loans", "Где посмотреть выданный кредит?", "карточка обслуживания"]]],
   ] as const) {
@@ -183,16 +182,8 @@ test.describe("кабинеты: страницы и изоляция ролей
     expect(walletBounds.y + walletBounds.height).toBeLessThanOrEqual(navBounds.y);
     await wallet.click();
     await expect(page.getByRole("heading", { name: "Рублёвый кошелёк" })).toBeVisible();
-    await page.getByRole("link", { name: "Исторические монеты" }).click();
-    await expect(page.getByRole("heading", { name: "Монеты прежней программы", exact: true })).toBeVisible();
-    await expect(page.getByText(/Они не переводятся в рубли и не входят в рублёвый кошелёк/)).toBeVisible();
-    const coins = page.getByRole("button", { name: /^Исторические монеты/ });
-    await expect(coins).toHaveText("0");
-    await coins.click();
-    const history = page.getByRole("dialog", { name: "Исторические начисления монет" });
-    await expect(history.getByText("Начислений пока нет.")).toBeVisible();
-    await history.getByRole("button", { name: "Закрыть" }).click();
-    await expect(history).toBeHidden();
+    await expect(page.getByRole("heading", { name: "Журнал рублёвых начислений" })).toBeVisible();
+    await expect(page.locator('a[href="/agent/coins"]')).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     expect(problems, problems.join("\n")).toEqual([]);
   });

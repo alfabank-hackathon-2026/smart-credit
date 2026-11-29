@@ -16,6 +16,7 @@ import { documentLabel, purposeLabel, type Tone } from "../../lib/labels";
 import { AgentCollection } from "./Collection";
 import { AgentApplication } from "./AgentApplication";
 import { AgentCounteroffer } from "./AgentCounteroffer";
+import { CaseProgress } from "./CaseProgress";
 import { type Schema, usePartnerRead, usePartnerWrite, partnerFile } from "./api";
 import "./portfolio.css";
 
@@ -167,17 +168,18 @@ export function PartnerCasePage() {
   const membership = account.data?.membership;
   const assignedToMe = !!membership && item.assigned_agent_id === membership.agent_id;
   const isManager = membership?.role === "MANAGER";
+  const applicationLink = item.status === "LINKED" && assignedToMe ? item.link : undefined;
   return <div className="agency-case-view"><Link className="agency-case-back" to="/agent/portfolio">К портфелю</Link>
     <header className="agency-portfolio-head agency-case-head"><h1>{item.company_name}</h1><Badge tone={caseTone[item.status]}>{caseStatus[item.status]}</Badge></header>
-    {item.link && item.status === "LINKED" && assignedToMe && <AgentApplication caseId={item.id} />}
-    {item.link && item.status === "LINKED" && assignedToMe && membership?.active &&
-      <AgentCounteroffer key={`${item.id}:${membership.agent_id}:${item.link.assignment_id}`} caseId={item.id} agentId={membership.agent_id} />}
+    {applicationLink ? <AgentApplication key={applicationLink.assignment_id} caseId={item.id} showProgress /> : <CaseProgress status={item.status} />}
+    {applicationLink && membership?.active &&
+      <AgentCounteroffer key={`${item.id}:${membership.agent_id}:${applicationLink.assignment_id}`} caseId={item.id} agentId={membership.agent_id} />}
     {item.link && (isManager || membership?.agent_id === item.originating_agent_id) &&
       <p><Link to={"/agent/wallet/cases/" + item.id}>Вознаграждение по делу</Link></p>}
     {item.status === "AVAILABLE" && <div><button className="btn btn-primary" disabled={action.busy} onClick={() => void action.run(async () => { await write(path + "/claim", undefined, item.version); await record.reload(); })}>Взять в работу</button></div>}
     {["IN_PROGRESS", "AWAITING_CLIENT"].includes(item.status) &&
       <DossierEditor key={item.id} item={item} after={record.reload} />}
-    {item.link && item.status === "LINKED" && assignedToMe && <AgentCollection id={item.id} prospectId={item.prospect_id} />}
+    {applicationLink && <AgentCollection id={item.id} prospectId={item.prospect_id} />}
     {(assignedToMe || isManager) && item.status !== "LINKING" && item.status !== "CLOSED" && <details className="panel agency-manage">
       <summary className="agency-panel-heading">
         <span className="agency-panel-icon agency-panel-icon-info"><CaseIcon name="people" /></span>
