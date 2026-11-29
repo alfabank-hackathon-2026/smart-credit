@@ -104,6 +104,17 @@ func (s *Service) agentApplicationHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		out = agentApplicationState(a)
+		if a.Status == "FORMALIZING" {
+			out.DocumentsUrl, err = s.clientSessionLink(r.Context(), tx, l, p.UserID)
+			if err != nil {
+				var failure problem
+				if errors.As(err, &failure) {
+					return failure
+				}
+				return unavailable
+			}
+			return nil
+		}
 		return nil
 	})
 	if err != nil {

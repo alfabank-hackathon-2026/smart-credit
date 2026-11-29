@@ -39,3 +39,16 @@ type LoginResult struct {
 	RefreshToken     string
 	RefreshExpiresAt time.Time
 }
+
+// HandoffIdentity is resolved from a server-verified protected application link.
+type HandoffIdentity struct {
+	UserID        uuid.UUID `json:"user_id"`
+	OrgID         uuid.UUID `json:"org_id"`
+	ApplicationID uuid.UUID `json:"application_id"`
+}
+
+type HandoffParams struct{ Token, PreviousRefresh string }
+type HandoffResult struct {
+	LoginResult
+	RedirectPath string
+}

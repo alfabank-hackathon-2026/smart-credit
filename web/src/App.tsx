@@ -10,6 +10,7 @@ import { Layout } from "./components/Layout";
 import { ErrorBoundary, ErrorNote, Loading } from "./components/ui";
 import { AgentLayout } from "./pages/agent/AgentLayout";
 import { LoginPage } from "./pages/Login";
+import { ClientAccessPage } from "./pages/ClientAccess";
 
 const Portfolio = lazy(() => import("./pages/partner/Portfolio").then(m => ({ default: m.Portfolio })));
 const PartnerCasePage = lazy(() => import("./pages/partner/Portfolio").then(m => ({ default: m.PartnerCasePage })));
@@ -49,8 +50,10 @@ function Home() {
 export function App() {
   const { user, restoreError, retryRestore } = useSession();
   const onLoginPage = useMatch("/login");
+  const onClientAccessPage = useMatch("/client-access");
   // Keep preparation state while authentication changes the cabinet context key.
   if (onLoginPage) return <LoginPage />;
+  if (onClientAccessPage) return <ClientAccessPage />;
   if (restoreError && !onLoginPage) return (
     <PublicAssistant page="recovery"><main className="page">
       <h1>Вход в кабинет</h1>

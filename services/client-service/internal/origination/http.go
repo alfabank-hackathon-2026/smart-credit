@@ -116,13 +116,17 @@ func actor(r *http.Request) model.Principal {
 }
 
 func (s *Service) IsRoute(path string) bool {
-	return strings.HasPrefix(path, "/internal/client/assistances/") && strings.Contains(path, "/workspace/collection") || strings.HasPrefix(path, representationBase) || path == representationResolve || strings.HasPrefix(path, "/internal/client/assistances/") && strings.HasSuffix(path, "/workspace/application") || strings.HasPrefix(path, "/internal/client/partner-cases/") && strings.HasSuffix(path, "/application") || strings.HasSuffix(path, "/application") && strings.HasPrefix(path, "/agent/partner-cases/") || strings.HasPrefix(path, "/client/partner-invitations/") || strings.HasPrefix(path, "/agent/partner-cases/") ||
+	return path == sessionHandoffResolve || strings.HasPrefix(path, "/internal/client/assistances/") && strings.Contains(path, "/workspace/collection") || strings.HasPrefix(path, representationBase) || path == representationResolve || strings.HasPrefix(path, "/internal/client/assistances/") && strings.HasSuffix(path, "/workspace/application") || strings.HasPrefix(path, "/internal/client/partner-cases/") && strings.HasSuffix(path, "/application") || strings.HasSuffix(path, "/application") && strings.HasPrefix(path, "/agent/partner-cases/") || strings.HasPrefix(path, "/client/partner-invitations/") || strings.HasPrefix(path, "/agent/partner-cases/") ||
 		path == "/agent/partner-products" || strings.HasPrefix(path, "/internal/client/partner-cases/") ||
 		(strings.HasPrefix(path, "/client/applications/") && strings.Contains(path, "/partner-collection"))
 }
 
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	if r.URL.Path == sessionHandoffResolve {
+		s.resolveSessionHandoffHTTP(w, r)
+		return
+	}
 	if reviewPath(r.URL.Path) {
 		if s.reviewVerifier == nil || s.reviewRoutes == nil {
 			fail(w, r, reviewUnavailable)
