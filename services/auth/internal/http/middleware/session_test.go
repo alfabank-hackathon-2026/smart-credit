@@ -88,3 +88,45 @@ func TestLoginPeerUsesProxyAddressOnlyFromPrivateNetwork(t *testing.T) {
 		t.Fatalf("invalid header was trusted: %q", got)
 	}
 }
+
+func TestHandoffRequiresBoundedCredentialOnlyJSONAndNeverCaches(t *testing.T) {
+	for _, tc := range []struct {
+		name, contentType, body string
+		status                  int
+	}{
+		{"credential", "application/json", `{"token":"secret"}`, 204},
+		{"form", "text/plain", `{"token":"secret"}`, 400},
+		{"missing", "application/json", `{}`, 400},
+		{"user override", "application/json", `{"token":"secret","user_id":"other"}`, 400},
+		{"oversize", "application/json", `{"token":"` + strings.Repeat("a", maxLoginBytes) + `"}`, 400},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := NewSessions(config.CookieConfig{})
+			handler := s.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) }))
+			r := httptest.NewRequest(http.MethodPost, "/auth/client-handoff", strings.NewReader(tc.body))
+			r.Header.Set("Content-Type", tc.contentType)
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, r)
+			if w.Code != tc.status || w.Header().Get("Cache-Control") != "no-store" {
+				t.Fatalf("status=%d cache=%s", w.Code, w.Header().Get("Cache-Control"))
+			}
+		})
+	}
+}
+
+func TestHandoffAttemptsUseSessionRateLimit(t *testing.T) {
+	handler := NewSessions(config.CookieConfig{}).Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) }))
+	for i := 0; i <= loginAttempts; i++ {
+		r := httptest.NewRequest(http.MethodPost, "/auth/client-handoff", strings.NewReader(`{"token":"secret"}`))
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		want := 204
+		if i == loginAttempts {
+			want = 429
+		}
+		if w.Code != want {
+			t.Fatalf("attempt %d: status=%d", i, w.Code)
+		}
+	}
+}

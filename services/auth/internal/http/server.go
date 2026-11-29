@@ -16,6 +16,7 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/http/health"
 	keyget "github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/http/key/get"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/http/middleware"
+	handoffhttp "github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/http/session/handoff"
 	loginhttp "github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/http/session/login"
 	logouthttp "github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/http/session/logout"
 	refreshhttp "github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/http/session/refresh"
@@ -27,6 +28,7 @@ type Params struct {
 	DB               health.Pinger
 	ReadinessTimeout time.Duration
 	JWKS             keyget.Usecase
+	Handoff          handoffhttp.Usecase
 	Login            loginhttp.Usecase
 	Refresh          refreshhttp.Usecase
 	Logout           logouthttp.Usecase
@@ -39,6 +41,7 @@ type Params struct {
 type server struct {
 	health  *health.Handler
 	keys    *keyget.Handler
+	handoff *handoffhttp.Handler
 	login   *loginhttp.Handler
 	refresh *refreshhttp.Handler
 	logout  *logouthttp.Handler
@@ -69,6 +72,7 @@ func New(params Params) http.Handler {
 	strict := generated.NewStrictHandlerWithOptions(&server{
 		health:  health.New(params.DB, params.ReadinessTimeout),
 		keys:    keyget.New(params.JWKS),
+		handoff: handoffhttp.New(params.Handoff, cookies),
 		login:   loginhttp.New(loginhttp.Params{Usecase: params.Login, Cookies: cookies}),
 		refresh: refreshhttp.New(params.Refresh),
 		logout:  logouthttp.New(logouthttp.Params{Usecase: params.Logout, Cookies: cookies}),
@@ -119,4 +123,8 @@ func (s *server) AuthReady(ctx context.Context, request generated.AuthReadyReque
 
 func (s *server) GetJwks(ctx context.Context, request generated.GetJwksRequestObject) (generated.GetJwksResponseObject, error) {
 	return s.keys.Get(ctx, request)
+}
+
+func (s *server) ExchangeClientHandoff(ctx context.Context, request generated.ExchangeClientHandoffRequestObject) (generated.ExchangeClientHandoffResponseObject, error) {
+	return s.handoff.Exchange(ctx, request)
 }

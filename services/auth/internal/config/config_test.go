@@ -84,3 +84,15 @@ func TestLoadHTTPSCookie(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestClientHandoffOriginCannotContainUserCredentialsOrRoutingData(t *testing.T) {
+	for _, origin := range []string{"http://user:password@client-service:8080", "http://client-service:8080/path", "http://client-service:8080?redirect=elsewhere", "http://client-service:8080#fragment"} {
+		t.Run(origin, func(t *testing.T) {
+			setEnvironment(t)
+			t.Setenv("AUTH_CLIENT_SERVICE_URL", origin)
+			if _, err := Load(); err == nil || !strings.Contains(err.Error(), "AUTH_CLIENT_SERVICE_URL") {
+				t.Fatal("accepted invalid client-service origin")
+			}
+		})
+	}
+}
