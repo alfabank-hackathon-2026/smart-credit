@@ -273,17 +273,17 @@ function DossierEditor({ item, after }: { item: Schema["PartnerCase"]; after: ()
           </Field>
           <ErrorNote error={catalog.error} onRetry={catalog.reload} />
         </div>
+        <Field label="Тип документа" htmlFor="agency-file-type">
+          <Select id="agency-file-type" value={fileType} disabled={action.busy} onChange={event => setFileType(event.target.value as Schema["DocumentType"])}>
+            {Object.entries(documentLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </Select>
+        </Field>
         <Field label="Период с" htmlFor="agency-period-from" error={fromError}>
           <input id="agency-period-from" type="date" min={COMPANY_DATE_MIN} max={maxStart} value={from}
             required={hasPeriod} disabled={action.busy} onInput={event => {
               const { value, validity } = event.currentTarget;
               setStart({ value, incomplete: validity.badInput });
             }} />
-        </Field>
-        <Field label="Тип документа" htmlFor="agency-file-type">
-          <Select id="agency-file-type" value={fileType} disabled={action.busy} onChange={event => setFileType(event.target.value as Schema["DocumentType"])}>
-            {Object.entries(documentLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </Select>
         </Field>
         <Field label="Период по" htmlFor="agency-period-to" error={toError}>
           <input id="agency-period-to" type="date" min={minEnd} max={today} value={to}

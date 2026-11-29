@@ -1,6 +1,6 @@
 import { analysisAccessLost, type DocumentAccessNotice } from "../../assistant/documentAnalysis";
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { bankApi, getSessionEpoch, isMock } from "../../api/http";
 import { ApiError, assertPage, call } from "../../api/problem";
 import type { AnalystDecisionRequest, BankCase, Candidate, DocumentType, InfoField, Product } from "../../api/types";
@@ -48,8 +48,9 @@ const settled = new Set(["DISBURSED", "REJECTED", "CANCELLED", "EXPIRED"]);
 
 export function IntakePage() {
   const { id } = useParams();
+  const { search } = useLocation();
   useTitle("Папка до подачи заявки");
-  return <div className="case-workspace"><Link to="/bank" className="back">Очередь</Link><h1>Папка до подачи заявки</h1>
+  return <div className="case-workspace"><Link to={{ pathname: "/bank", search }} className="back">Очередь</Link><h1>Папка до подачи заявки</h1>
     {id && <BankCollection id={id} early />}</div>;
 }
 
@@ -61,6 +62,7 @@ export function CasePage() {
 
 function CaseWorkspace({ id }: { id: string }) {
   const { user } = useSession();
+  const { search } = useLocation();
   const [kase, setCase] = useState<BankCase | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [prefill, setPrefill] = useState<Prefill | null>(null);
@@ -112,7 +114,7 @@ function CaseWorkspace({ id }: { id: string }) {
   const lineOpened = !!kase.loan_id && kase.offer?.credit_terms?.financing_mode === "NON_REVOLVING_LINE";
   return (
     <div className="case-workspace">
-      <Link to="/bank" className="back">Очередь</Link>
+      <Link to={{ pathname: "/bank", search }} className="back">Очередь</Link>
       <section className="case-head">
         <div>
           <h1>{kase.company.name}</h1>

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { DownloadDocument } from "../../components/inputs";
 import { ErrorNote, Loading, useAction } from "../../components/ui";
 import type { components } from "../../api/generated/agent-origination";
@@ -7,11 +7,12 @@ import { itemName, type Schema, usePartnerRead, usePartnerWrite } from "./api";
 
 export function IntakeQueue() {
   const [cursor, setCursor] = useState("");
+  const { search } = useLocation();
   const list = usePartnerRead<components["schemas"]["BankPartnerIntakePage"]>("/backoffice/partner-intakes?limit=30" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""), false, true);
   return <section className="panel"><h2>Папки до подачи заявки</h2>
     <ErrorNote error={list.error} onRetry={list.reload} />
     {list.data && !list.data.items.length && <p>Новых папок нет.</p>}
-    {list.data?.items.map(v => <p key={v.application_id}><Link to={"/bank/intakes/" + v.application_id}>Папка {v.application_id}</Link> · Версия {v.dossier_version}</p>)}
+    {list.data?.items.map(v => <p key={v.application_id}><Link to={{ pathname: `/bank/intakes/${v.application_id}`, search }}>Папка {v.application_id}</Link> · Версия {v.dossier_version}</p>)}
     {list.data?.next_cursor && <button className="btn" onClick={() => setCursor(list.data?.next_cursor ?? "")}>Следующая страница</button>}
     {cursor && <button className="btn" onClick={() => setCursor("")}>В начало</button>}
   </section>;

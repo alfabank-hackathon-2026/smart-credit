@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { IntakeQueue } from "../partner/BankCollection";
 import { bankApi } from "../../api/http";
 import { assertPage, call } from "../../api/problem";
@@ -128,6 +128,7 @@ function QueueOverview({ me, onFilter }: Pick<Parameters<typeof QueueSummary>[0]
 }
 
 function QueueResults({ workingOnly, status, assignee, productId, stale, me }: { workingOnly: boolean; status?: BankStatus; assignee?: string; productId?: string; stale: boolean; me?: string }) {
+  const { search } = useLocation();
   const { items, cursor, error, load, pager, more, pollInterval } = useQueuePages({ status, assignee, productId, limit: 50 }, 8_000);
   const filtered = workingOnly ? items?.filter(c => !["DISBURSED", "REJECTED", "CANCELLED", "EXPIRED"].includes(c.status)) : items;
   const rows = stale ? filtered?.filter(c => isStale(c)).sort((a, b) => a.created_at.localeCompare(b.created_at)) : filtered;
@@ -156,7 +157,7 @@ function QueueResults({ workingOnly, status, assignee, productId, stale, me }: {
               {rows.map((c) => (
                 <tr role="row" key={c.id} className={c.status === "MANUAL_REVIEW" ? "row-manual" : ""}>
                   <td role="cell">
-                    <Link to={`/bank/cases/${c.id}`}>{c.company_name || "Открыть дело"}</Link>
+                    <Link to={{ pathname: `/bank/cases/${c.id}`, search }}>{c.company_name || "Открыть дело"}</Link>
                     <small>{date(c.created_at)}</small>
                   </td>
                   <td role="cell" className="num"><span className="queue-cell-label" aria-hidden="true">Сумма</span>{money(c.requested_amount)}</td>

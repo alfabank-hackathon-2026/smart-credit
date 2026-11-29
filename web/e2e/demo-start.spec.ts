@@ -48,10 +48,14 @@ test("поля папки выровнены, а неверный период �
   const dossier = page.getByRole("region", { name: "Папка для банка" });
   const from = dossier.getByLabel("Период с");
   const to = dossier.getByLabel("Период по");
+  const documentType = dossier.getByLabel("Тип документа");
   const upload = dossier.getByRole("button", { name: "Приложить документ" });
-  for (const [left, right] of [[dossier.getByLabel("Кредитный продукт"), from], [dossier.getByLabel("Тип документа"), to]]) {
+  for (const [left, right] of [[dossier.getByLabel("Кредитный продукт"), documentType], [from, to]]) {
     expect((await left.boundingBox())!.y).toBeCloseTo((await right.boundingBox())!.y, 0);
   }
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect((await documentType.boundingBox())!.y).toBeLessThan((await from.boundingBox())!.y);
+  expect((await from.boundingBox())!.y).toBeLessThan((await to.boundingBox())!.y);
   await dossier.getByLabel("Файл PDF").setInputFiles(fileURLToPath(new URL("../public/demo-statement.pdf", import.meta.url)));
   await expect(upload).toBeEnabled();
   await from.fill("2025-10-15");
@@ -119,7 +123,14 @@ test("агент возвращает условия, банк меняет ве
   await expect(agent.getByRole("row", { name: /Сумма/ })).toContainText(/900\s000/);
   await agent.getByRole("button", { name: "Согласовать условия" }).click();
   await expect(agent.getByText("Банк направил итоговую оферту клиенту.")).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
   await participant(page, "Клиент");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/900\s000\s₽/);
+  await expect(page.getByText(/Вы запрашивали 1\s000\s000\s₽/)).toBeVisible();
+  const schedule = page.getByRole("region", { name: "Таблица графика платежей" });
+  await expect(schedule).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  expect(await schedule.evaluate(element => element.scrollWidth)).toBeGreaterThan(await schedule.evaluate(element => element.clientWidth));
   await expect(page.getByRole("button", { name: "Принять предложение" })).toBeVisible();
   await sign(page);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(/900\s000/);

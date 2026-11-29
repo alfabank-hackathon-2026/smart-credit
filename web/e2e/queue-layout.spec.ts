@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { DEMO, loginAs } from "./support";
 
-test("the compact header follows its visual tab order and links directly to help from the calculator", async ({ page, browserName }) => {
+test("the compact header follows its visual tab order", async ({ page, browserName }) => {
   await page.setViewportSize({ width: 375, height: 900 });
   await loginAs(page, DEMO.clientWarehouse);
   await page.goto("/cabinet/products");
@@ -18,8 +18,6 @@ test("the compact header follows its visual tab order and links directly to help
   const loans = nav.getByRole("link", { name: "Мои кредиты", exact: true });
   await expect(loans).toBeVisible();
   await expect(loans).toHaveAttribute("href", "/cabinet/loans");
-  await page.getByRole("region", { name: "Параметры кредита" }).getByRole("link", { name: "Помогите подобрать кредит" }).click();
-  await expect(page).toHaveURL(/\/cabinet\/assistance/);
 });
 
 test("queue metrics leave filters in place and each case fits the mobile viewport", async ({ page }) => {
@@ -43,4 +41,22 @@ test("queue metrics leave filters in place and each case fits the mobile viewpor
     expect(left!.x).toBeGreaterThanOrEqual(0);
     expect(right!.x + right!.width, String(width)).toBeLessThanOrEqual(width);
   }
+});
+
+test("returning from a case restores queue filters after a reload", async ({ page }) => {
+  await loginAs(page, DEMO.analyst);
+  await page.goto("/bank?status=MANUAL_REVIEW&waiting=day");
+  const waitingFilter = page.getByText(/Показаны дела на ручном разборе, которые ждут больше суток/);
+  await expect(waitingFilter).toBeVisible();
+  const assignee = page.getByRole("combobox", { name: "Исполнитель" });
+  await assignee.selectOption("unassigned");
+  const filteredUrl = /\/bank\?status=MANUAL_REVIEW&waiting=day&assignee=unassigned$/;
+  await expect(page).toHaveURL(filteredUrl);
+  await page.getByRole("link", { name: /Балтийский склад/ }).click();
+  await page.getByRole("heading", { name: /Балтийский склад/ }).waitFor();
+  await page.reload();
+  await page.getByRole("link", { name: /Очередь$/ }).click();
+  await expect(page).toHaveURL(filteredUrl);
+  await expect(assignee).toHaveValue("unassigned");
+  await expect(waitingFilter).toBeVisible();
 });

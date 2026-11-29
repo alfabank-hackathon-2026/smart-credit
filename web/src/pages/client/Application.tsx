@@ -29,10 +29,7 @@ import { productName, systemMessage } from "../../lib/presentation";
 import { CreditRequestEditor, securitySubmitHint } from "./CreditRequest";
 import { FormGuidance, FormGuidanceScope, type FormStep } from "../../assistant/formGuidance";
 import { CreditTermsView, SecuritiesView } from "./CreditTerms";
-import { ApplicationAssistanceLink } from "./ApplicationAssistanceLink";
 import { BorrowerCollection } from "../partner/Collection";
-import { usePartnerRead, type Schema } from "../partner/api";
-import { assistanceHref } from "./clientAssistanceState";
 import { isCompanyReplyField, mergeRequestedProfile } from "./clientInfoReply";
 
 const settled = new Set(["DRAFT", "DISBURSED", "REJECTED", "CLOSED"]);
@@ -126,7 +123,10 @@ function ApplicationDetails({ id }: { id: string }) {
   const isDraft = app.status === "DRAFT";
   const negotiating = app.status === "TERMS_NEGOTIATION";
   const amount = app.form?.amount;
+  const availableOffer = app.status === "OFFER_AVAILABLE" ? app.offer : undefined;
   const issued = app.status === "FORMALIZING" || app.status === "DISBURSED" ? (app.offer ?? recallOffer(app.id)) : null;
+  const headlineOffer = availableOffer ?? issued;
+  const headlineAmount = headlineOffer?.amount ?? amount;
   const hasCreditLine = (app.offer ?? issued)?.credit_terms?.financing_mode === "NON_REVOLVING_LINE";
   const lineOpened = hasCreditLine && !!app.loan_id;
   return (
@@ -136,15 +136,19 @@ function ApplicationDetails({ id }: { id: string }) {
       </Link>
       <header className="app-head">
         <div>
-          <p className="app-head-product">{productName(issued?.product_name ?? product?.name ?? "Кредит для бизнеса")}</p>
-          <h1 className={isDraft ? undefined : "amount"}>{isDraft ? "Заявка на кредит" : issued ? money(issued.amount) : amount ? money(amount) : "Заявка на кредит"}</h1>
+          <p className="app-head-product">{productName(headlineOffer?.product_name ?? product?.name ?? "Кредит для бизнеса")}</p>
+          <h1 className={isDraft ? undefined : "amount"}>{!isDraft && headlineAmount ? money(headlineAmount) : "Заявка на кредит"}</h1>
           {!isDraft && (
             <p className="app-head-meta">
-              {issued
-                ? `${months(issued.term_months)} под ${rate(issued.rate_bps)}`
+              {headlineOffer
+                ? `${months(headlineOffer.term_months)} под ${rate(headlineOffer.rate_bps)}`
                 : app.form && `${months(app.form.term_months)} · ${purposeLabel[app.form.purpose]}`}
             </p>
           )}
+          {availableOffer && app.form && amount &&
+            (availableOffer.amount.amount_kopecks !== amount.amount_kopecks || availableOffer.term_months !== app.form.term_months) && (
+              <p className="muted">Вы запрашивали {money(amount)} на {months(app.form.term_months)}</p>
+            )}
         </div>
         <Badge tone={clientStatusTone[app.status]}>{lineOpened ? "Линия открыта" : clientStatusLabel[app.status]}</Badge>
       </header>
@@ -157,7 +161,6 @@ function ApplicationDetails({ id }: { id: string }) {
         <>
           <ErrorNote error={!snapshot && productError} onRetry={() => loadProduct(true)} />
           <BorrowerCollection id={app.id} onAnswered={load} />
-          {!isMock && <ApplicationAssistanceLink applicationId={app.id} />}
           <DraftEditor key={app.id} app={app} product={product} onChange={apply} fetchApp={fetchApp} />
         </>
       ) : (
@@ -173,7 +176,6 @@ function ApplicationDetails({ id }: { id: string }) {
             </Link></p>}
             <NextStep app={app} product={product} reload={load} onChange={apply} />
           </section>
-          <ApplicationAssistanceLink applicationId={app.id} />
           {!negotiating && <AssessmentView app={app} />}
           <Summary app={app} />
           <Timeline id={app.id} version={app.version} />
@@ -242,7 +244,6 @@ function Pending({ action }: { action: string }) {
 type FormState = { amount: number | null | undefined; term: number | undefined; purpose: PurposeTag | undefined; description: string | undefined };
 
 function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "reload">) {
-  const partnerLink = usePartnerRead<Schema["CollectionTaskList"]>(isMock ? undefined : "/client/applications/" + app.id + "/partner-collection", true);
   const { user } = useSession();
   const [recovered] = useState(() => recallDraft(app.id));
   const hasRecovered = !!(recovered.pendingPrefill || recovered.pendingPrefs);
@@ -264,7 +265,6 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
   const [conflict, setConflict] = useState(recoveredConflict);
   const conflictRef = useRef(recoveredConflict);
   const submit = useAction();
-  const help = useAction();
   const companyUpdate = useAction();
   const [companyUpdated, setCompanyUpdated] = useState(false);
   const submitIntent = useIntent();
@@ -556,14 +556,6 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
     if (result) { forgetDraft(app.id); onChange(result); }
   }
 
-  function openAssistance() {
-    if (help.busy) return;
-    void help.run(async () => {
-      if (!(await flush())) throw new ApiError(0, "Черновик не сохранился. Повторите сохранение, чтобы агент увидел актуальные данные.");
-      navigate(assistanceHref({ draft: app.id }));
-    });
-  }
-
   async function updateCompany() {
     setCompanyUpdated(false);
     const updated = await companyUpdate.run(async () => {
@@ -654,7 +646,6 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
         : app.allowed_actions.includes("EDIT_DRAFT") ? steps : []}
         formValues={{ amountKopecks: amountError ? undefined : form.amount ?? undefined, termMonths: termError ? undefined : form.term, purpose: purposeError ? undefined : form.purpose }} />
       <DraftToolbar
-        allowAssistance={isMock || !!partnerLink.data}
         canDelete={app.allowed_actions.includes("DELETE_DRAFT")}
         saveState={saveState}
         savedAt={savedAt}
@@ -662,9 +653,6 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
         onRetry={conflict ? undefined : retry}
         onDiscardConflict={conflict ? discardConflict : undefined}
         onDelete={remove}
-        onAssistance={openAssistance}
-        assistanceBusy={help.busy}
-        assistanceError={help.error}
       />
       <CreditRequestEditor product={product} request={app.form?.credit_request ?? app.draft_fields?.credit_request} documents={app.documents} applicationId={app.id} beforeUpload={flush} onUploaded={onUploaded} onChange={(credit_request, valid) => {
         setCreditHint(securitySubmitHint(credit_request, valid));
@@ -820,7 +808,6 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
 }
 
 type ToolbarProps = {
-  allowAssistance: boolean;
   canDelete: boolean;
   saveState: "idle" | "dirty" | "saving" | "saved" | "error";
   savedAt: Date | null;
@@ -828,12 +815,9 @@ type ToolbarProps = {
   onRetry?: () => void;
   onDiscardConflict?: () => void;
   onDelete: () => Promise<string | null>;
-  onAssistance: () => void;
-  assistanceBusy: boolean;
-  assistanceError: unknown;
 };
 
-function DraftToolbar({ allowAssistance, canDelete, saveState, savedAt, saveError, onRetry, onDiscardConflict, onDelete, onAssistance, assistanceBusy, assistanceError }: ToolbarProps) {
+function DraftToolbar({ canDelete, saveState, savedAt, saveError, onRetry, onDiscardConflict, onDelete }: ToolbarProps) {
   const [confirming, setConfirming] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const del = useAction();
@@ -870,11 +854,6 @@ function DraftToolbar({ allowAssistance, canDelete, saveState, savedAt, saveErro
           {status}
         </p>
         <div className="draft-toolbar-actions">
-          {!confirming && allowAssistance && (
-            <button type="button" className="btn btn-quiet btn-sm" disabled={assistanceBusy} onClick={onAssistance}>
-              {assistanceBusy ? "Открываем…" : "Помогите подобрать кредит"}
-            </button>
-          )}
           {canDelete && !confirming && (
             <button type="button" ref={trigger} className="btn btn-quiet btn-sm" onClick={() => setConfirming(true)}>
               Удалить черновик
@@ -884,7 +863,6 @@ function DraftToolbar({ allowAssistance, canDelete, saveState, savedAt, saveErro
       </div>
       {saveState === "error" && <ErrorNote error={saveError} onRetry={onRetry} />}
       {onDiscardConflict && <button type="button" className="btn btn-secondary btn-sm" onClick={onDiscardConflict}>Загрузить серверную версию</button>}
-      <ErrorNote error={assistanceError} onRetry={onAssistance} />
       {confirming && (
         <div className="note note-danger" role="group" aria-labelledby="delete-draft-title">
           <p id="delete-draft-title">

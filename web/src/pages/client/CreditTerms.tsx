@@ -13,7 +13,7 @@ export function CreditTermsView({ terms }: { terms?: Schemas["CreditTerms"] }) {
     {!!terms.payment_schedule?.length && <details open><summary>Согласованный график платежей</summary>
       <p>Максимальный платёж: {money(rub(Math.max(...terms.payment_schedule.map(p => p.payment_kopecks))), true)}.</p>
       <p>Даты закреплены от {date(terms.schedule_date!)}. Выдача возможна до первой даты платежа. При более поздней выдаче проценты до первого платежа уменьшатся, даты сохранятся. После первой даты потребуются новое предложение и ваше согласие. Суммы предполагают своевременное погашение.</p>
-      <div className="table-wrap"><table className="cases"><thead><tr><th>Дата</th><th>Платёж</th><th>Основной долг</th><th>Проценты</th><th>Остаток</th></tr></thead><tbody>
+      <div className="table-wrap" role="region" aria-label="Таблица графика платежей" tabIndex={0}><table className="cases"><thead><tr><th>Дата</th><th>Платёж</th><th>Основной долг</th><th>Проценты</th><th>Остаток</th></tr></thead><tbody>
         {terms.payment_schedule.map(p => <tr key={p.number}><th scope="row">{date(p.due_date)}</th>{[p.payment_kopecks,p.principal_kopecks,p.interest_kopecks,p.balance_kopecks].map((v,i)=><td key={i}>{money(rub(v),true)}</td>)}</tr>)}
       </tbody></table></div>
     </details>}
