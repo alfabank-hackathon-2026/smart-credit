@@ -128,6 +128,7 @@ def merge_env(release, final=False):
                 "AUTH_DEV_CLIENT_PASSWORD", "AUTH_DEV_ANALYST_PASSWORD", "AUTH_DEV_ADMIN_PASSWORD"]
     if final:
         ensure_agent_identity(SHARED / "agent-identity")
+        ensure_agent_identity(SHARED / "client-partner-identity")
         signing_path = settings.get("AGENT_SERVICE_JWT_PRIVATE_KEY_PATH")
         verification_path = settings.get("CLIENT_AGENT_SERVICE_JWT_PUBLIC_KEY_PATH")
         if not signing_path and not verification_path:
@@ -255,6 +256,7 @@ def backup(old_compose, tag, databases=DATABASES, final=False):
     shutil.copy2(SHARED / "runtime.env", destination / "runtime.env")
     if final:
         shutil.copytree(SHARED / "agent-identity", destination / "agent-identity")
+        shutil.copytree(SHARED / "client-partner-identity", destination / "client-partner-identity")
         for service, name, directory in (("auth", "auth-keys", "auth"), ("client-service", "documents", "documents")):
             archive = destination / (name + ".tar.gz")
             with archive.open("wb") as stream:

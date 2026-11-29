@@ -25,6 +25,16 @@ class ArchiveTests(unittest.TestCase):
         environment = {**os.environ, "DEPLOY_ROOT": "/opt/smart-credit-final", "RELEASE_DIR": str(repo),
                        "RELEASE_TAG": "test", "AGENT_DATABASE_URL": "postgres://fixture.test/agent"}
         services = json.loads(subprocess.check_output(command, cwd=repo, env=environment))["services"]
+        client, agent = services["client-service"], services["agent-service"]
+        self.assertEqual(client["environment"]["CLIENT_PARTNER_AGENT_URL"], "http://agent-service:8084")
+        self.assertTrue(client["environment"]["CLIENT_PARTNER_JWT_KEY_ID"])
+        self.assertEqual(client["environment"]["CLIENT_PARTNER_JWT_KEY_ID"],
+                         agent["environment"]["AGENT_PARTNER_CLIENT_KEY_ID"])
+        for service, key, filename in ((client, "CLIENT_PARTNER_JWT_PRIVATE_KEY_PATH", "private.pem"),
+                                       (agent, "AGENT_PARTNER_CLIENT_PUBLIC_KEY_PATH", "public.pem")):
+            mount, = [v for v in service["volumes"] if v["target"] == service["environment"][key]]
+            self.assertEqual(mount["source"], f"/opt/smart-credit-final/shared/client-partner-identity/{filename}")
+            self.assertTrue(mount["read_only"])
         initializer = services["kafka-topics"]
         self.assertEqual(initializer["depends_on"]["kafka"]["condition"], "service_healthy")
         for name in ("bank-service", "client-service", "agent-service"):
