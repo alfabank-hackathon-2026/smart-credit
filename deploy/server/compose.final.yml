@@ -39,8 +39,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      kafka:
-        condition: service_healthy
+      kafka-topics:
+        condition: service_completed_successfully
     volumes:
       - ${DEPLOY_ROOT}/shared/agent-identity/private.pem:/run/agent-delegation-private.pem:ro
       - ${RELEASE_DIR}/.data/agent-service/private:/etc/smart-credit/agent-service:ro
