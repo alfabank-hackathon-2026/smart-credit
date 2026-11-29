@@ -153,6 +153,32 @@ func Run(ctx context.Context, db *pgxpool.Pool, credentials Credentials) ([]Acco
 			name:    persona.name, orgID: persona.org.id, canSubmit: true, secret: credentials.ClientPassword,
 		})
 	}
+	return seedAccounts(ctx, db, organizations, identities, credentials.ResetPasswords)
+}
+
+func RunPreparedCredit(ctx context.Context, db *pgxpool.Pool, secret string) ([]Account, error) {
+	if db == nil {
+		return nil, errors.New("auth database is required")
+	}
+	if strings.TrimSpace(secret) == "" {
+		return nil, errors.New("AUTH_PREPARED_PROFILE_PASSWORD must be set to a nonempty password")
+	}
+	profiles := demodata.PreparedCreditProfiles()
+	organizations := make([]organization, 0, len(profiles))
+	identities := make([]identity, 0, len(profiles))
+	for _, profile := range profiles {
+		orgID := uuid.MustParse(fmt.Sprintf("20000000-0000-4000-8000-%012d", profile.Number))
+		userID := uuid.MustParse(fmt.Sprintf("30000000-0000-4000-8000-%012d", profile.Number))
+		organizations = append(organizations, organization{orgID, profile.INN, profile.Name})
+		identities = append(identities, identity{
+			Account: Account{ID: userID, Email: profile.Email, Role: model.RoleClient},
+			name:    profile.Name, orgID: orgID, canSubmit: true, secret: secret,
+		})
+	}
+	return seedAccounts(ctx, db, organizations, identities, false)
+}
+
+func seedAccounts(ctx context.Context, db *pgxpool.Pool, organizations []organization, identities []identity, resetPasswords bool) ([]Account, error) {
 	tx, err := db.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
 		return nil, fmt.Errorf("start auth dev seed: %w", err)
@@ -165,7 +191,7 @@ func Run(ctx context.Context, db *pgxpool.Pool, credentials Credentials) ([]Acco
 	}
 	accounts := make([]Account, 0, len(identities))
 	for _, person := range identities {
-		if err := ensureUser(ctx, tx, person, credentials.ResetPasswords); err != nil {
+		if err := ensureUser(ctx, tx, person, resetPasswords); err != nil {
 			return nil, err
 		}
 		accounts = append(accounts, person.Account)

@@ -1,0 +1,114 @@
+[
+  {
+    "number": 201,
+    "id": "approval",
+    "email": "scenario-approval@smart-credit.test",
+    "inn": "9900002014",
+    "name": "ООО «Янтарный склад» — одобрение",
+    "registered_at": "2018-04-15",
+    "okved": "46.90",
+    "purpose_description": "Пополнение запасов для сезонных заказов",
+    "amount_kopecks": 100000000,
+    "term_months": 12,
+    "preferences": {
+      "priority": "KEEP_AMOUNT",
+      "minimum_useful_amount_kopecks": 100000000,
+      "max_term_months": 12,
+      "max_payment_kopecks": 12000000
+    },
+    "financials": {
+      "initial_cash_kopecks": 250000000,
+      "largest_customer_share_bps": 1600,
+      "operating_receipts_kopecks": 210000000,
+      "variable_costs_kopecks": 92000000,
+      "fixed_costs_kopecks": 30000000,
+      "taxes_kopecks": 28000000,
+      "maintenance_capex_kopecks": 1000000,
+      "owner_drawings_kopecks": 0
+    }
+  },
+  {
+    "number": 202,
+    "id": "counteroffer",
+    "email": "scenario-counteroffer@smart-credit.test",
+    "inn": "9900002021",
+    "name": "ООО «Медный лист» — контрпредложение",
+    "registered_at": "2019-04-15",
+    "okved": "46.90",
+    "purpose_description": "Закупка партии металла для текущих заказов",
+    "amount_kopecks": 240000000,
+    "term_months": 12,
+    "preferences": {
+      "priority": "KEEP_AMOUNT",
+      "minimum_useful_amount_kopecks": 120000000,
+      "max_term_months": 24,
+      "max_payment_kopecks": 14000000
+    },
+    "financials": {
+      "initial_cash_kopecks": 200000000,
+      "largest_customer_share_bps": 1600,
+      "operating_receipts_kopecks": 195000000,
+      "variable_costs_kopecks": 84000000,
+      "fixed_costs_kopecks": 30000000,
+      "taxes_kopecks": 26000000,
+      "maintenance_capex_kopecks": 1000000,
+      "owner_drawings_kopecks": 0
+    }
+  },
+  {
+    "number": 203,
+    "id": "review-rejection",
+    "email": "scenario-review-rejection@smart-credit.test",
+    "inn": "9900002039",
+    "name": "ООО «Северный прокат» — ручной отказ",
+    "registered_at": "2022-04-15",
+    "okved": "46.90",
+    "purpose_description": "Финансирование закупок при низкой марже",
+    "amount_kopecks": 450000000,
+    "term_months": 6,
+    "preferences": {
+      "priority": "KEEP_AMOUNT",
+      "minimum_useful_amount_kopecks": 450000000,
+      "max_term_months": 6,
+      "max_payment_kopecks": 15000000
+    },
+    "financials": {
+      "initial_cash_kopecks": 12000000,
+      "largest_customer_share_bps": 1600,
+      "operating_receipts_kopecks": 110000000,
+      "variable_costs_kopecks": 76000000,
+      "fixed_costs_kopecks": 26000000,
+      "taxes_kopecks": 22000000,
+      "maintenance_capex_kopecks": 1000000,
+      "owner_drawings_kopecks": 0
+    }
+  },
+  {
+    "number": 204,
+    "id": "documents",
+    "email": "scenario-documents@smart-credit.test",
+    "inn": "9900002046",
+    "name": "ООО «Сосновая тара» — запрос документов",
+    "registered_at": "2020-04-15",
+    "okved": "46.90",
+    "purpose_description": "Закупка материалов для транспортной упаковки",
+    "amount_kopecks": 130000000,
+    "term_months": 18,
+    "preferences": {
+      "priority": "KEEP_AMOUNT",
+      "minimum_useful_amount_kopecks": 100000000,
+      "max_term_months": 24,
+      "max_payment_kopecks": 12000000
+    },
+    "financials": {
+      "initial_cash_kopecks": 170000000,
+      "largest_customer_share_bps": 1600,
+      "operating_receipts_kopecks": 175000000,
+      "variable_costs_kopecks": 75000000,
+      "fixed_costs_kopecks": 27000000,
+      "taxes_kopecks": 25000000,
+      "maintenance_capex_kopecks": 1000000,
+      "owner_drawings_kopecks": 0
+    }
+  }
+]
