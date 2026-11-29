@@ -519,8 +519,26 @@ type AgentReadDocumentParams struct {
 	Download *bool `form:"download,omitempty" json:"download,omitempty"`
 }
 
+// AgentPackageReviewParams defines parameters for AgentPackageReview.
+type AgentPackageReviewParams struct {
+	// IdempotencyKey UUID действия. Повтор с другим телом возвращает 409.
+	IdempotencyKey externalRef1.IdempotencyKey `json:"Idempotency-Key"`
+
+	// IfMatch ETag из GET, равный версии ресурса в двойных кавычках.
+	IfMatch externalRef1.IfMatch `json:"If-Match"`
+}
+
 // AgentPackagesParams defines parameters for AgentPackages.
 type AgentPackagesParams struct {
+	// IdempotencyKey UUID действия. Повтор с другим телом возвращает 409.
+	IdempotencyKey externalRef1.IdempotencyKey `json:"Idempotency-Key"`
+
+	// IfMatch ETag из GET, равный версии ресурса в двойных кавычках.
+	IfMatch externalRef1.IfMatch `json:"If-Match"`
+}
+
+// AgentRecommendationReviewParams defines parameters for AgentRecommendationReview.
+type AgentRecommendationReviewParams struct {
 	// IdempotencyKey UUID действия. Повтор с другим телом возвращает 409.
 	IdempotencyKey externalRef1.IdempotencyKey `json:"Idempotency-Key"`
 
@@ -663,8 +681,14 @@ type AgentReviewDocumentJSONRequestBody = DocumentReview
 // AgentStageDocumentMultipartRequestBody defines body for AgentStageDocument for multipart/form-data ContentType.
 type AgentStageDocumentMultipartRequestBody AgentStageDocumentMultipartBody
 
+// AgentPackageReviewJSONRequestBody defines body for AgentPackageReview for application/json ContentType.
+type AgentPackageReviewJSONRequestBody = PackageReview
+
 // AgentPackagesJSONRequestBody defines body for AgentPackages for application/json ContentType.
 type AgentPackagesJSONRequestBody = PackageInput
+
+// AgentRecommendationReviewJSONRequestBody defines body for AgentRecommendationReview for application/json ContentType.
+type AgentRecommendationReviewJSONRequestBody = RecommendationReview
 
 // AgentRecommendationsJSONRequestBody defines body for AgentRecommendations for application/json ContentType.
 type AgentRecommendationsJSONRequestBody = RecommendationInput

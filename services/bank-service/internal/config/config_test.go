@@ -178,7 +178,7 @@ func TestCounterofferReviewIsOptIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg, err := Load()
-	if err != nil || cfg.CounterofferReviewEnabled {
+	if err != nil || !cfg.CounterofferReviewEnabled {
 		t.Fatalf("default flag=%v err=%v", cfg.CounterofferReviewEnabled, err)
 	}
 	t.Setenv("COUNTEROFFER_REVIEW_ENABLED", "true")

@@ -362,7 +362,7 @@ export interface components {
             id: components["schemas"]["Id"];
             action: string;
             /** @enum {string} */
-            actor_type: "SYSTEM" | "ANALYST" | "CLIENT";
+            actor_type: "SYSTEM" | "ANALYST" | "CLIENT" | "AGENT";
             /**
              * @description Активное сопровождение на момент события или пакет агента, отправку которого клиент подтвердил для этой операции.
              * @enum {string}
@@ -441,7 +441,7 @@ export interface components {
          */
         Timestamp: string;
         /** @enum {string} */
-        CounterofferStatus: "PENDING_AGENT" | "CHANGES_REQUESTED" | "APPROVED" | "SUPERSEDED" | "EXPIRED";
+        CounterofferStatus: "PENDING_AGENT" | "CHANGES_REQUESTED" | "APPROVED" | "SUPERSEDED" | "EXPIRED" | "DECLINED";
         /** @description Immutable original borrower request. No assessment, private documents or servicing data. No invented original interest rate. */
         CounterofferOriginalTerms: {
             product_id: components["schemas"]["Id"];
@@ -524,7 +524,7 @@ export interface components {
             final_offer_id?: components["schemas"]["Id"];
         };
         /** @enum {string} */
-        CounterofferAction: "APPROVE" | "REQUEST_CHANGES";
+        CounterofferAction: "APPROVE" | "REQUEST_CHANGES" | "DECLINE";
         /** @enum {string} */
         CounterofferDecisionResult: "PENDING" | "APPLIED" | "STALE_VERSION" | "EXPIRED" | "STATE_CONFLICT" | "TERMS_STALE";
         /** @description Durable receipt. PENDING means authorised and queued, not bank agreement. Final offer ID exists only after applied approval. Terminal conflicts are retained and acknowledged, not retried forever. */

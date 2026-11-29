@@ -11,7 +11,10 @@ from help.service import HelpService
 from help.observability import response_kind, model_timings, stage, measure_request, note_repair
 
 
-class MeasurementTests(unittest.TestCase):
+from model_test_support import LocalInferenceTestCase
+
+
+class MeasurementTests(LocalInferenceTestCase):
     def test_only_a_model_confirmed_by_the_provider_is_attributed(self):
         import server
         from help.observability import _usage_trailers

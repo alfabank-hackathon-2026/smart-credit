@@ -94,6 +94,7 @@ type ApplicationOffer struct {
 }
 
 type CreateApplicationParams struct {
+	ActorType     string
 	OrgID         uuid.UUID
 	UserID        uuid.UUID
 	ProductID     uuid.UUID
@@ -137,6 +138,7 @@ type AddApplicationDocumentParams struct {
 }
 
 type SubmitApplicationParams struct {
+	ActorType            string
 	ConfirmedChangeSetID *uuid.UUID
 	OrgID                uuid.UUID
 	UserID               uuid.UUID
@@ -145,6 +147,7 @@ type SubmitApplicationParams struct {
 }
 
 type ProvideInfoParams struct {
+	ActorType            string
 	ConfirmedChangeSetID *uuid.UUID
 	OrgID                uuid.UUID
 	UserID               uuid.UUID
@@ -159,6 +162,7 @@ type ProvideInfoParams struct {
 }
 
 type AcceptOfferParams struct {
+	ActorType     string
 	OrgID         uuid.UUID
 	UserID        uuid.UUID
 	ApplicationID uuid.UUID
@@ -168,6 +172,7 @@ type AcceptOfferParams struct {
 }
 
 type DeclineOfferParams struct {
+	ActorType     string
 	OrgID         uuid.UUID
 	UserID        uuid.UUID
 	ApplicationID uuid.UUID

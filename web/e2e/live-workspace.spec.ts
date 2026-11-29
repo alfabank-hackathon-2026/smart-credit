@@ -32,17 +32,17 @@ const completed = {
 test("old agent bookmarks open the agency portfolio", async ({ page }) => {
   await session(page, "AGENT");
   await page.route("**/api/agent/partner-cases?*", route => route.fulfill({ json: { items: [] } }));
-  for (const path of ["/", "/agent", "/agent/assignments/test/workspace"]) {
+  for (const path of ["/", "/agent"]) {
     await page.goto(path);
     await expect(page).toHaveURL(/\/agent\/portfolio$/);
     await expect(page.getByRole("heading", { name: "Дела агентства" })).toBeVisible();
     await expect(page.getByRole("navigation").getByRole("link", { name: "Дела агентства" })).toHaveAttribute("aria-current", "page");
-    await expect(page.getByRole("link", { name: "Сопровождения" })).toHaveCount(0);
+    await expect(page.getByRole("navigation").getByRole("link", { name: "Сопровождения", exact: true })).toHaveAttribute("href", "/agent/assignments");
   }
 });
 
-// Client assistance screens are hidden; retain the scenarios for when they are restored.
-test.skip("a fresh client can page through server requests, open a closed case and return to the list", async ({ page }) => {
+// Historical mutation scenarios below are retained separately from the agent-led flow.
+test("a fresh client can page through server requests, open a closed case and return to the list", async ({ page }) => {
   await session(page, "CLIENT");
   let nextAttempts = 0;
   await page.route("**/api/client/assistances?*", (route) => {
@@ -72,7 +72,7 @@ test.skip("a fresh client can page through server requests, open a closed case a
   await expect(request).toBeVisible();
 });
 
-test.skip("a client with no requests can start a new assistance from their list", async ({ page }) => {
+test("a client with no requests can start a new assistance from their list", async ({ page }) => {
   await session(page, "CLIENT");
   await page.route("**/api/client/assistances?*", (route) => route.fulfill({ json: { items: [] } }));
   await page.route("**/api/client/products**", (route) => route.fulfill({ json: { items: [] } }));
@@ -235,4 +235,52 @@ test.skip("client sees no-match reasons, then can read closed history without op
   await expect(page.getByRole("heading", { name: "История работы" })).toBeVisible();
   await expect(page.getByText(/Архивный продукт/)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Вернуть агенту" })).toHaveCount(0);
+});
+
+
+test("an old workspace link lets the assigned agent choose a product without a client review", async ({ page }) => {
+  await session(page, "AGENT");
+  const other = { ...product, id: product.id + "_alternative", name: "Альтернативный продукт" };
+  const url = `**/api/agent/assignments/${assistanceId}/workspace`;
+  await page.route(url, route => route.fulfill({ json: {
+    assistance: { ...completed, lifecycle: "OPEN" }, profile, need: { need_version: 2 },
+    products: [product, other], prepared_documents: [], document_requests: [],
+    recommendation: { id: "recommendation", version: 1, status: "AWAITING_CLIENT", created_at: completed.created_at, input: {
+      kind: "PRODUCTS", reason: "Подходит для закупки", selected_product_id: product.id,
+      options: [{ product_id: product.id, product_version: product.version }, { product_id: other.id, product_version: other.version }],
+    } },
+  } }));
+  await page.route(url + "/recommendation-review", route => route.fulfill({ json: {} }));
+  await page.goto(`/agent/assignments/${assistanceId}/workspace`);
+  await expect(page).toHaveURL(new RegExp(`/agent/assignments/${assistanceId}/workspace$`));
+  await page.getByRole("radio", { name: "Выбрать Альтернативный продукт" }).check();
+  const request = page.waitForRequest(r => r.method() === "POST" && r.url().endsWith("/recommendation-review"));
+  await page.getByRole("button", { name: "Подтвердить выбор продукта" }).click();
+  expect((await request).postDataJSON()).toMatchObject({ product_id: other.id, recommendation_version: 1, need_version: 2 });
+});
+
+
+test("an agent can prepare visible draft fields while a private explanation remains omitted", async ({ page }) => {
+  await session(page, "AGENT");
+  const url = `**/api/agent/assignments/${assistanceId}/workspace`;
+  await page.route(url, route => route.fulfill({ json: {
+    assistance: { ...completed, lifecycle: "OPEN" }, profile, need: { need_version: 2 },
+    application: { id: applicationId, version: 3, product_id: product.id, status: "DRAFT", documents: [], company: profile,
+      draft_fields: { amount: form.amount, term_months: form.term_months, purpose: "OTHER" } },
+    products: [product], prepared_documents: [], document_requests: [],
+  } }));
+  await page.route(url + "/application", route => route.fulfill({ json: {
+    application_id: applicationId, version: 3, status: "DRAFT", documents_url: `/cabinet/applications/${applicationId}#documents`,
+  } }));
+  await page.route(url + "/collection", route => route.fulfill({ json: { bank_status: "COMPLETE", tasks: [] } }));
+  await page.route(url + "/packages", route => route.fulfill({ json: {} }));
+  await page.goto(`/agent/assignments/${assistanceId}/workspace`);
+  const save = page.getByRole("button", { name: "Сохранить подготовленный пакет" });
+  await expect(save).toBeEnabled();
+  const request = page.waitForRequest(r => r.method() === "POST" && r.url().endsWith("/packages"));
+  await save.click();
+  const input = (await request).postDataJSON();
+  expect(input.patch.amount).toEqual(form.amount);
+  expect(input.patch.purpose).toEqual("OTHER");
+  expect(input.patch).not.toHaveProperty("purpose_description");
 });

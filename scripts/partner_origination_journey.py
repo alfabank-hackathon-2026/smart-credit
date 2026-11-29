@@ -3,7 +3,8 @@
 Run python -m scripts.partner_origination_journey with demo credentials in the environment.
 PARTNER_{CLIENT,AGENT,BANK,AUTH}_BASE are gateway base URLs including /api.
 PARTNER_TRANSFER=1 verifies a handoff between employees on a fresh mixed dossier.
-The requests create cases, signed consents and applications for the selected demo company.
+The requests create cases and applications under the bank-seeded documentary authority.
+No client confirmation, invitation acceptance or client submission is performed in the agency channel.
 """
 import json
 import os
@@ -134,10 +135,30 @@ def direct_bank_request(api, users, draft):
     return {"client_status": outcome["status"], "bank_status": bank["status"], "documents_received": len(ids)}
 
 
+def fixture_document(item):
+    """Use the bank's exact selector and coverage; never infer a monthly period."""
+    typ = item["document_type"]
+    if typ == "BANK_STATEMENT":
+        if not item.get("period"):
+            raise AssertionError("The bank statement requirement must specify coverage")
+        return statement_pdf(item["period"])
+    filename = {"TAX_DECLARATION_USN": "tax_declaration_usn_usn_income"}.get(typ, typ.lower()) + ".pdf"
+    path = ROOT / "demo/jury-documents/01_llc_approval" / filename
+    if not path.is_file():
+        raise AssertionError("No synthetic fixture for requested document type: " + typ)
+    return path.read_bytes()
+
+
 def run(api, users, product_id=PRODUCT_ID, *, transfer=False, mixed_only=False):
     agent, director, analyst = (users[key] for key in ("agent", "director", "analyst"))
-    company = ensure_profile(api, director)
-    ensure_profile(api, users["other_client"], secondary=True)
+    # These are published synthetic preparation facts, never copied from a private
+    # client API response. Signed representation is registered by the ordinary
+    # bank seed before the journey; this runner does not invent client consent.
+    company = company_fixture("company-llc-usn.json", datetime.now(timezone.utc).date())
+    company.update(inn="7707083893", name="ООО «Северная пекарня»")
+    form = {"company": company, "amount": {"amount_kopecks": 100_000_000, "currency": "RUB"},
+            "term_months": 12, "purpose": "WORKING_CAPITAL", "purpose_description": "Пополнение оборотных средств",
+            "credit_request": {"financing_mode": "SINGLE", "securities": []}}
     catalog = api("GET", "/agent/partner-products", agent)
     product = next((p for p in catalog["items"] if p["id"] == product_id), None)
     if not product:
@@ -147,201 +168,194 @@ def run(api, users, product_id=PRODUCT_ID, *, transfer=False, mixed_only=False):
     if not prospect:
         prospect = api("POST", "/agent/prospects", agent, {"company_name": company["name"], "inn": company["inn"]},
                        headers(), want=201)
-    docs = ROOT / "demo/jury-documents/01_llc_approval"
-    plan = (docs / "business_plan.pdf").read_bytes()
-    report = (docs / "management_report.pdf").read_bytes()
 
     def open_case(kind):
-        agent = users["agent"]
-        case = api("POST", "/agent/partner-cases", agent, {"prospect_id": prospect["id"]}, headers(), want=201)
+        current_agent = users["agent"]
+        case = api("POST", "/agent/partner-cases", current_agent, {"prospect_id": prospect["id"]}, headers(), want=201)
         a = "/agent/partner-cases/" + case["id"]
-        api("POST", a + "/claim", agent, extra=headers(case["version"]))
-        dossier = api("GET", a + "/dossier", agent)
-        draft = {"product_id": product["id"], "product_version": product["version"]}
-        if kind != "private":
-            draft["fields"] = {"amount": {"amount_kopecks": 100_000_000, "currency": "RUB"}, "term_months": 12,
-                               "purpose": "WORKING_CAPITAL", "purpose_description": "Пополнение оборотных средств",
-                               "credit_request": {"financing_mode": "SINGLE", "securities": []}}
-        dossier = api("PUT", a + "/dossier", agent, draft, headers(dossier["version"]))
+        api("POST", a + "/claim", current_agent, extra=headers(case["version"]))
+        dossier = api("GET", a + "/dossier", current_agent)
+        draft = {"product_id": product["id"], "product_version": product["version"], "fields": form}
+        dossier = api("PUT", a + "/dossier", current_agent, draft, headers(dossier["version"]))
         options = {o["item"]["document_type"]: o["item"] for o in dossier["collection_options"]
                    if o["item"]["kind"] == "DOCUMENT"}
-        statement = options["BANK_STATEMENT"]
-        pdf = statement_pdf(statement["period"])
-        if kind in ("mixed", "private"):
-            draft["request_from_client"] = [statement] if kind == "mixed" else list(options.values())
+        if kind == "mixed":
+            draft["request_from_client"] = [options["BANK_STATEMENT"]]
+        elif kind == "private":
+            draft["request_from_client"] = list(options.values())
         elif kind == "full":
             draft["request_from_client"] = []
-        dossier = api("PUT", a + "/dossier", agent, draft, headers(dossier["version"]))
-        uploads = [] if kind == "private" else [("BUSINESS_PLAN", "business-plan.pdf", plan, {})]
-        if kind in ("full", "omitted"):
-            uploads.append(("BANK_STATEMENT", "shared-statement.pdf", pdf,
-                            {"coverage_from": statement["period"]["from"], "coverage_to": statement["period"]["to"]}))
-        for typ, filename, contents, coverage in uploads:
-            body, mime = multipart(filename, contents, {"document_type": typ, **coverage})
-            dossier = api("POST", a + "/dossier/documents", agent, body, {**headers(dossier["version"]), **mime})
+        # The omitted case deliberately keeps request_from_client absent.
+        dossier = api("PUT", a + "/dossier", current_agent, draft, headers(dossier["version"]))
+        if kind != "private":
+            body, mime = multipart("business-plan.pdf", fixture_document({"document_type": "BUSINESS_PLAN"}),
+                                   {"document_type": "BUSINESS_PLAN"})
+            dossier = api("POST", a + "/dossier/documents", current_agent, body,
+                          {**headers(dossier["version"]), **mime})
         if transfer and kind == "mixed":
             colleague = api("GET", "/agent/partner", users["colleague"])
             outsider = api("GET", "/agent/partner", users["outsider"])
             assert colleague["partner_id"] == case["partner_id"] != outsider["partner_id"]
-            assert colleague["membership"]["agent_id"] != case["originating_agent_id"]
-            current = api("GET", a, agent)
-            api("POST", a + "/assign", agent, {"agent_id": outsider["membership"]["agent_id"]},
+            current = api("GET", a, current_agent)
+            api("POST", a + "/assign", current_agent, {"agent_id": outsider["membership"]["agent_id"]},
                 headers(current["version"]), want=404)
             api("GET", a + "/dossier", users["outsider"], want=404)
-            replacement = api("POST", a + "/assign", agent, {"agent_id": colleague["membership"]["agent_id"]},
-                              headers(current["version"]))
+            replacement = api("POST", a + "/assign", current_agent,
+                              {"agent_id": colleague["membership"]["agent_id"]}, headers(current["version"]))
             assert replacement["originating_agent_id"] == case["originating_agent_id"]
-            assert replacement["assigned_agent_id"] == colleague["membership"]["agent_id"]
-            agent = users["colleague"]
-            assert api("GET", a + "/dossier", agent)["documents"] == dossier["documents"]
+            current_agent = users["colleague"]
+            assert api("GET", a + "/dossier", current_agent)["documents"] == dossier["documents"]
         command = headers(dossier["version"])
-        invitation = api("POST", a + "/invitations", agent, extra=command, want=201)
-        replay = api("POST", a + "/invitations", agent, extra=command, want=201)
-        assert replay == invitation, "Invitation retry changed the sealed version"
-        token = {"invitation_token": invitation["invitation_token"]}
-        api("POST", "/client/partner-invitations/resolve", users["other_client"], token, headers(), want=404)
-        review = api("POST", "/client/partner-invitations/resolve", director, token, headers())
-        invitation_path = "/client/partner-invitations/" + review["invitation"]["id"]
-        decision = {"action": "CONFIRM", "consent_version": review["consent_version"],
-                    "dossier_version": review["dossier"]["version"]}
-        command = headers(review["invitation"]["version"])
-        api("POST", invitation_path + "/decision", director, decision, command, want=202)
-        api("POST", invitation_path + "/decision", director, decision, command, want=202)
-
-        def linked(value):
-            if value["invitation"]["status"] == "LINK_FAILED":
-                raise AssertionError("Sealed dossier import failed")
-            return value["invitation"].get("link")
-
-        link = wait(lambda: api("GET", invitation_path, director), linked, "dossier import")["invitation"]["link"]
-        app = link["application_id"]
-        b = "/backoffice/applications/" + app
-        c = "/client/applications/" + app
-        bank = wait(lambda: api("GET", b + "/partner-collection", analyst, want=(200, 404)), bool, "early bank intake")
-        assert api("GET", c, director)["status"] == "DRAFT"
-        assert bank["request_from_client"] == draft.get("request_from_client", [])
-        assert len(bank["supplied_documents"]) == len(uploads)
-        for typ, _, contents, _ in uploads:
-            row = next(doc for doc in bank["supplied_documents"] if doc["document_type"] == typ)
-            assert api("GET", b + "/documents/" + row["id"] + "/content", analyst, binary=True) == contents
-        return a, b, c, link, options, pdf
-
-    a, b, c, link, options, private_pdf = open_case("mixed")
-    if transfer:
-        agent = users["colleague"]
-    sealed = options["BANK_STATEMENT"]
-    collection = c + "/partner-collection"
-    bank_path = b + "/partner-collection"
-    agency = a + "/collection"
-
-    def task(item, source, path, role, status="OPEN"):
-        def read():
-            rows = api("GET", path, role)[source]
-            return next((row for row in rows if row["item"] == item and row["status"] == status), None)
-        return wait(read, bool, f"{status} task {item['document_type']}")
+        submission = api("POST", a + "/submit", current_agent, extra=command, want=202)
+        replay = api("POST", a + "/submit", current_agent, extra=command, want=202)
+        assert replay == submission, "Agent submission retry changed its durable result"
+        assert submission["status"] == "LINKING"
+        linked = wait(lambda: api("GET", a, current_agent), lambda row: row.get("link"),
+                      "agent-led formal submission and linkage")
+        link = linked["link"]
+        b = "/backoffice/applications/" + link["application_id"]
+        c = "/client/applications/" + link["application_id"]
+        bank = wait(lambda: api("GET", b, analyst, want=(200, 404)), bool, "ordinary bank application")
+        assert bank["submission_channel"] == "AGENT"
+        state = api("GET", a + "/application", current_agent)
+        assert state["status"] != "DRAFT", "Linkage must include real formal submission"
+        api("GET", a + "/dossier", current_agent, want=404)
+        intake = wait(lambda: api("GET", b + "/partner-collection", analyst, want=(200, 404)), bool,
+                      "bank intake projection")
+        assert intake["request_from_client"] == draft.get("request_from_client", [])
+        return a, b, c, link, options, current_agent
 
     def item_path(base, item):
         return base + "/" + quote(item["requirement_id"], safe="")
 
-    def open_request(item):
-        return api("POST", bank_path + "/requests", analyst, item, headers())
+    def complete_collection(a, b, c, link, options, current_agent, kind):
+        collection, agency = c + "/partner-collection", a + "/collection"
+        private_ids, agent_answers, client_answers = [], 0, 0
+        expected_documents = {}
+        initial_private = {item["requirement_id"] for item in
+                           ([options["BANK_STATEMENT"]] if kind == "mixed" else list(options.values()) if kind == "private" else [])}
+        for outsider in (users["agent"] if current_agent != users["agent"] else users["colleague"], users["outsider"]):
+            api("GET", agency, outsider, want=404)
+        # Initial privacy requests and ordinary bank info requirements share the
+        # scoped collection API. Re-read after every answer, as the last answer
+        # atomically sends InfoProvided and may start the next request revision.
+        for _ in range(100):
+            app = api("GET", c, director)
+            tasks = api("GET", collection, director)["items"]
+            pending = [row for row in tasks if row["status"] == "OPEN"]
+            if not pending:
+                if app["status"] in ("SUBMITTED", "UNDER_REVIEW") or app.get("pending_action"):
+                    time.sleep(.3)
+                    continue
+                if app["status"] == "NEEDS_INFO":
+                    # The collection read above reconciles an ordinary bank
+                    # request under the application lock; never skip its tasks.
+                    time.sleep(.3)
+                    continue
+                break
+            # Leave an agent response last when the request is mixed, proving
+            # that private answers require no subsequent client confirmation.
+            pending.sort(key=lambda row: row["item"].get("document_type") != "BANK_STATEMENT")
+            task = pending[0]
+            item = task["item"]
+            private = (kind == "private" or item["requirement_id"] in initial_private or
+                       kind == "mixed" and item.get("document_type") == "BANK_STATEMENT")
+            path = item_path(collection, item)
+            if private and task["recipient"] != "BORROWER_DIRECT":
+                # Choosing privacy is allowed client participation; it is not
+                # approval of any agent action or a submission confirmation.
+                task = api("PUT", path + "/access", director, {"recipient": "BORROWER_DIRECT"}, headers(task["version"]))
+            if private:
+                assert task["recipient"] == "BORROWER_DIRECT"
+                visible = api("GET", agency, current_agent)
+                assert item["requirement_id"] not in {row["item"]["requirement_id"] for row in visible["tasks"]}
+                role, answer_path = director, path + "/answer"
+            else:
+                assert task["recipient"] == "ASSIGNED_AGENT", "Authorized agent task unexpectedly requires a client delegation click"
+                role, answer_path = current_agent, item_path(agency, item) + "/answer"
+            if item["kind"] == "DOCUMENT":
+                data = fixture_document(item)
+                filename = "fixture-" + uuid4().hex + ".pdf"
+                body, mime = multipart(filename, data)
+            else:
+                root, field = item["field_path"].split(".", 1)
+                value = (company if root == "company" else form)[field]
+                body, mime = {"value": json.dumps(value, ensure_ascii=False)}, {}
+            command = {**headers(task["version"]), **mime}
+            if private:
+                api("POST", item_path(agency, item) + "/answer", current_agent, body, command, want=404)
+            answer = api("POST", answer_path, role, body, command)
+            assert api("POST", answer_path, role, body, command) == answer, "Answer retry changed its result"
+            if item["kind"] == "DOCUMENT":
+                matches = [doc for doc in api("GET", c, director)["documents"] if doc["file_name"] == filename]
+                assert len(matches) == 1, "Upload retry duplicated a document"
+                expected_documents[matches[0]["id"]] = data
+                if private:
+                    private_ids.append(matches[0]["id"])
+            client_answers += int(private)
+            agent_answers += int(not private)
+        else:
+            raise AssertionError("Collection failed to settle after 100 reconciliations")
+        settled = wait(lambda: api("GET", c, director),
+                       lambda row: row["status"] not in ("DRAFT", "SUBMITTED", "NEEDS_INFO", "UNDER_REVIEW") and not row.get("pending_action"),
+                       "ordinary bank processing after the scoped answers")
+        bank = wait(lambda: api("GET", b, analyst),
+                    lambda row: set(expected_documents) <= {doc["id"] for doc in row["documents"]},
+                    "bank receipt of every scoped PDF")
+        for document_id, contents in expected_documents.items():
+            assert api("GET", b + "/documents/" + document_id + "/content", analyst, binary=True) == contents
+        visible = json.dumps(api("GET", agency, current_agent)) + json.dumps(api("GET", a + "/application", current_agent))
+        for document_id in private_ids:
+            assert document_id not in visible
+            api("GET", a + "/dossier/documents/" + document_id, current_agent, want=404)
+            api("GET", "/agent/assignments/" + link["assignment_id"] + "/workspace/documents/" + document_id,
+                current_agent, want=(403, 404))
+        assert not [row for row in api("GET", collection, director)["items"] if row["status"] == "OPEN"]
+        assert client_answers > 0 if kind in ("mixed", "private") else agent_answers > 0
+        if kind == "mixed":
+            assert agent_answers > 0, "Mixed request did not exercise an agent answer"
+        print(f"OK: {kind} agent submission {link['application_id']}, client private answers {client_answers}, "
+              f"agent answers {agent_answers}, ordinary bank {bank['status']}, client {settled['status']}", flush=True)
+        return private_ids
 
-    current_request = task(sealed, "tasks", bank_path, analyst)
-    assert open_request(sealed)["request_revision"] == current_request["request_revision"]
-    direct = task(sealed, "items", collection, director)
-    assert direct["recipient"] == "BORROWER_DIRECT" and not direct["can_delegate"]
-    scoped = item_path(collection, sealed)
-    denied = item_path(agency, sealed) + "/answer"
-    assert api("GET", agency, agent) == {"bank_status": "WAITING", "tasks": []}
-    for outsider in (users["agent"] if transfer else users["colleague"], users["outsider"]):
-        api("GET", agency, outsider, want=404)
-    api("PUT", scoped + "/access", director, {"recipient": "ASSIGNED_AGENT"}, headers(direct["version"]),
-        want=(403, 409, 422))
-    body, mime = multipart("private-statement.pdf", private_pdf)
-    api("POST", denied, agent, body, {**headers(direct["version"]), **mime}, want=404)
-    command = {**headers(direct["version"]), **mime}
-    answered = api("POST", scoped + "/answer", director, body, command)
-    assert api("POST", scoped + "/answer", director, body, command) == answered
-    received = task(sealed, "tasks", bank_path, analyst, "ANSWERED")
-    private_id = received["document"]["id"]
-    assert api("GET", b + "/documents/" + private_id + "/content", analyst, binary=True) == private_pdf
-    assert api("GET", agency, agent) == {"bank_status": "COMPLETE", "tasks": []}
-    api("GET", a + "/dossier/documents/" + private_id, agent, want=404)
-    api("GET", "/agent/assignments/" + link["assignment_id"] + "/workspace/documents/" + private_id,
-        agent, want=(403, 404))
-    assert private_id not in json.dumps(api("GET", a + "/dossier", agent))
-    print("Mixed application " + link["application_id"], flush=True)
-    print("OK: mixed dossier, pre-submission bank PDF reads, actor-scoped denial and HTTP retries", flush=True)
+    a, b, c, link, options, current_agent = open_case("mixed")
+    private_ids = complete_collection(a, b, c, link, options, current_agent, "mixed")
+    result = {"application_id": link["application_id"], "case_id": a.rsplit("/", 1)[1]}
     if mixed_only:
-        return {"application_id": link["application_id"], "case_id": a.rsplit("/", 1)[1]}
-
+        return result
     if transfer:
         manager = users["agent"]
-        initial = api("GET", a, manager)
+        original = api("GET", a, manager)
         owner = api("GET", "/agent/partner", manager)
-        assert initial["originating_agent_id"] == owner["membership"]["agent_id"]
-        assert initial["partner_id"] == owner["partner_id"] and initial["link"] == link
-        changes = [(manager, owner["membership"]["agent_id"], agent), (agent, initial["assigned_agent_id"], manager)]
-        current = initial
-        for next_user, next_id, former in changes:
+        current = original
+        for next_user, next_id, former in [(manager, owner["membership"]["agent_id"], current_agent),
+                                          (current_agent, original["assigned_agent_id"], manager)]:
             previous = current["link"]["assignment_id"]
             current = api("POST", a + "/assign", manager, {"agent_id": next_id}, headers(current["version"]))
-            assert current["assigned_agent_id"] == next_id and current["link"]["assignment_id"] != previous
-            assert current["originating_agent_id"] == initial["originating_agent_id"]
-            assert current["partner_id"] == initial["partner_id"] and current["link"]["application_id"] == link["application_id"]
-            assert api("GET", agency, next_user) == {"bank_status": "COMPLETE", "tasks": []}
+            assert current["originating_agent_id"] == original["originating_agent_id"]
+            assert current["partner_id"] == original["partner_id"]
+            assert current["link"]["application_id"] == link["application_id"] and current["link"]["assignment_id"] != previous
+            api("GET", a + "/collection", next_user)
+            api("GET", a + "/dossier", next_user, want=404)
             for unauthorized in (former, users["outsider"]):
-                api("GET", agency, unauthorized, want=404)
+                api("GET", a + "/collection", unauthorized, want=404)
                 api("GET", "/agent/assignments/" + previous + "/workspace", unauthorized, want=(403, 404))
-            api("GET", a + "/dossier/documents/" + private_id, next_user, want=404)
-        print("OK: manager prepared the dossier, colleague obtained consent, linked assignments rotated twice; "
-              "private documents, foreign company and former assignments remained scoped", flush=True)
-        return {"application_id": link["application_id"], "case_id": initial["id"],
-                "partner_id": initial["partner_id"], "originating_agent_id": initial["originating_agent_id"],
-                "assigned_agent_id": current["assigned_agent_id"]}
-
-    extra = options["MANAGEMENT_REPORT"]
-    open_request(extra)
-    extra_path = item_path(collection, extra)
-    direct = task(extra, "items", collection, director)
-    assert direct["can_delegate"] and direct["recipient"] == "BORROWER_DIRECT"
-    granted = api("PUT", extra_path + "/access", director, {"recipient": "ASSIGNED_AGENT"}, headers(direct["version"]))
-    assert task(extra, "tasks", agency, agent)["version"] == granted["version"]
-    upload, mime = multipart("management-report.pdf", report)
-    command = {**headers(granted["version"]), **mime}
-    agent_answer = item_path(agency, extra) + "/answer"
-    revoke_during_upload(api.base_for(agent_answer) + agent_answer, agent, upload, command,
-                         lambda: api("PUT", extra_path + "/access", director, {"recipient": "BORROWER_DIRECT"},
-                                     headers(granted["version"])))
-    reopened = task(extra, "items", collection, director)
-    assert reopened["recipient"] == "BORROWER_DIRECT" and not api("GET", agency, agent)["tasks"]
-    granted = api("PUT", extra_path + "/access", director, {"recipient": "ASSIGNED_AGENT"}, headers(reopened["version"]))
-    command = {**headers(granted["version"]), **mime}
-    api("POST", agent_answer, agent, upload, command)
-    received = task(extra, "tasks", bank_path, analyst, "ANSWERED")
-    assert api("GET", b + "/documents/" + received["document"]["id"] + "/content", analyst, binary=True) == report
-    finished = task(extra, "items", collection, director, "ANSWERED")
-    api("PUT", extra_path + "/access", director, {"recipient": "BORROWER_DIRECT"}, headers(finished["version"]))
-    api("POST", agent_answer, agent, upload, command, want=404)
-    assert not api("GET", agency, agent)["tasks"]
-    print("OK: separately delegated report, denied in-flight upload, bank PDF read and denied replay after revocation", flush=True)
-
+            for private_id in private_ids:
+                api("GET", a + "/dossier/documents/" + private_id, next_user, want=404)
+        result.update(partner_id=original["partner_id"], originating_agent_id=original["originating_agent_id"],
+                      assigned_agent_id=current["assigned_agent_id"])
+        print("OK: documented agency submission, two assignment rotations and private originals remained inaccessible", flush=True)
+        return result
     for kind in ("full", "omitted", "private"):
-        _, bank, borrower, _, opts, _ = open_case(kind)
-        tasks = api("GET", bank + "/partner-collection", analyst)["tasks"]
-        assert len(tasks) == (len(opts) if kind == "private" else 0)
-        if kind == "private":
-            wait(lambda: api("GET", borrower + "/partner-collection", director)["items"],
-                 lambda rows: len(rows) == len(opts) and all(x["recipient"] == "BORROWER_DIRECT" for x in rows),
-                 "private folder routing")
+        case_data = open_case(kind)
+        complete_collection(*case_data, kind)
+    # The direct channel continues with its own ordinary client preparation,
+    # submission and response; no assistance or agent authority is introduced.
+    api("PUT", "/client/company", director, company)
     direct = api("POST", "/client/applications", director, {"product_id": product["id"]}, headers(), want=201)
-    api("GET", "/client/applications/" + direct["id"] + "/partner-collection", director, want=404)
-    api("POST", "/client/assistance-requests", director, {"application_id": direct["id"],
-        "expected_application_version": direct["version"], "consent_version": 1}, headers(), want=404)
-    print("OK: explicit empty, omitted and fully private checklists; direct application without agent assistance", flush=True)
     direct_outcome = direct_bank_request(api, users, direct)
-    return {"application_id": link["application_id"], "case_id": a.rsplit("/", 1)[1],
-            "direct_application_id": direct["id"], "direct_info_response": direct_outcome}
+    result.update(direct_application_id=direct["id"], direct_info_response=direct_outcome)
+    return result
 
 
 def environment():

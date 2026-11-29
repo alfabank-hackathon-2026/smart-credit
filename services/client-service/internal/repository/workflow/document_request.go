@@ -58,6 +58,9 @@ func (r *Repository) createDocumentRequest(ctx context.Context, tx pgx.Tx, c mod
 	}
 	request := model.DocumentRequest{ID: uuid.New(), AssistanceID: c.AssistanceID, GrantID: s.grant.GrantId, Version: 1, CreatedAt: time.Now().UTC(), BankRequestID: in.BankRequestID, Items: []model.DocumentRequirement{}}
 	for _, item := range in.Items {
+		if err := checkDocumentMetadataPrivacy(ctx, tx, c, common.DocumentMetadata{DocumentType: item.DocumentType, RequirementId: item.RequirementID}); err != nil {
+			return err
+		}
 		if in.BankRequestID != nil {
 			params := requirementParams(item)
 			params.ApplicationID = s.workspace.Application.Id
@@ -184,6 +187,9 @@ func (r *Repository) reviewRequestedDocument(ctx context.Context, tx pgx.Tx, c m
 		return err
 	}
 	item := &request.Items[i]
+	if err := checkDocumentPrivacy(ctx, tx, c, in.DocumentID); err != nil {
+		return err
+	}
 	if c.Version != request.Version || item.Status != statusUploaded || len(item.Documents) == 0 || item.Documents[len(item.Documents)-1].Id != in.DocumentID {
 		return domain.ErrAssistanceVersion
 	}

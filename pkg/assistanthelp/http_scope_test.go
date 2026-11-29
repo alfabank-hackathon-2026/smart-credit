@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -111,5 +112,35 @@ func TestReviewQuestionSelectsOnlyStatusAndNextStep(t *testing.T) {
 				t.Fatalf("%s %d: %s", q, w.Code, w.Body)
 			}
 		}
+	}
+}
+
+func TestAnalystMixedSourceReviewKeepsIndependentQuotedTerms(t *testing.T) {
+	for _, tc := range []struct {
+		question, field string
+		topic           adviceTopic
+	}{
+		{"Сверьте данные в анкете и выписке. Какова ставка?", "rate", offerRateAdvice},
+		{"Сверьте данные в анкете и выписке. Какой срок?", "term", offerTermAdvice},
+		{"Сверьте данные в анкете и выписке. Какая сумма?", "amount", offerAmountAdvice},
+		{"Сверьте данные в анкете и выписке. Какой платеж?", "monthly_payment", offerPaymentAdvice},
+	} {
+		t.Run(tc.field, func(t *testing.T) {
+			in := SelectionRequest{Mode: modeQuestion, Question: tc.question}
+			topics := []adviceTopic{unrecognizedAdvice, tc.topic}
+			if !isFinancialSourceReview(in, pb.Audience_AUDIENCE_ANALYST, decisionAccept, topics) {
+				t.Fatal("mixed source review diverted to generic offer advice")
+			}
+			scope := financialSourceScope(in)
+			if !scope.SourceReview || !scope.Workflow || !slices.Equal(scope.QuoteFields, []string{tc.field}) || scope.Financial || scope.Requirements || scope.Events {
+				t.Fatalf("unscoped mixed review: %+v", scope)
+			}
+			if isFinancialSourceReview(in, pb.Audience_AUDIENCE_CLIENT, decisionAccept, topics) {
+				t.Fatal("analyst source review exposed outside bank")
+			}
+			if isFinancialSourceReview(in, pb.Audience_AUDIENCE_ANALYST, decisionDeny, topics) || isFinancialSourceReview(in, pb.Audience_AUDIENCE_ANALYST, decisionAccept, []adviceTopic{tc.topic, restrictedAdvice}) {
+				t.Fatal("restricted source review accepted")
+			}
+		})
 	}
 }

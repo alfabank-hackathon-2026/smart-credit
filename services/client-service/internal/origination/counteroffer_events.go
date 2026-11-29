@@ -80,7 +80,7 @@ func validReviewRevision(r, c *pb.CounterofferRevision) bool {
 			return false
 		}
 	}
-	if r.Status < 1 || r.Status > 5 || r.CreatedAt == nil || r.CreatedAt.CheckValid() != nil || r.ExpiresAt == nil || r.ExpiresAt.CheckValid() != nil {
+	if r.Status < 1 || r.Status > 6 || r.CreatedAt == nil || r.CreatedAt.CheckValid() != nil || r.ExpiresAt == nil || r.ExpiresAt.CheckValid() != nil {
 		return false
 	}
 	if r.SourceOfferId != nil && !validReviewID(*r.SourceOfferId) {
@@ -158,7 +158,7 @@ func validReviewDecision(d *pb.CounterofferDecision, c *pb.CounterofferRevision,
 	if strings.ContainsRune(comment, 0) || len([]rune(comment)) > 1000 || d.Comment != nil && comment == "" {
 		return false
 	}
-	if d.Action != pb.CounterofferAction_COUNTEROFFER_ACTION_APPROVE && d.Action != pb.CounterofferAction_COUNTEROFFER_ACTION_REQUEST_CHANGES {
+	if d.Action != pb.CounterofferAction_COUNTEROFFER_ACTION_APPROVE && d.Action != pb.CounterofferAction_COUNTEROFFER_ACTION_REQUEST_CHANGES && d.Action != pb.CounterofferAction_COUNTEROFFER_ACTION_DECLINE {
 		return false
 	}
 	if d.Action == pb.CounterofferAction_COUNTEROFFER_ACTION_REQUEST_CHANGES && strings.TrimSpace(comment) == "" {

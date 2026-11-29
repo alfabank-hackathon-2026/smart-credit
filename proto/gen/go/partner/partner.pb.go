@@ -40,6 +40,7 @@ const (
 	CounterofferStatus_COUNTEROFFER_STATUS_APPROVED          CounterofferStatus = 3
 	CounterofferStatus_COUNTEROFFER_STATUS_SUPERSEDED        CounterofferStatus = 4
 	CounterofferStatus_COUNTEROFFER_STATUS_EXPIRED           CounterofferStatus = 5
+	CounterofferStatus_COUNTEROFFER_STATUS_DECLINED          CounterofferStatus = 6
 )
 
 // Enum value maps for CounterofferStatus.
@@ -51,6 +52,7 @@ var (
 		3: "COUNTEROFFER_STATUS_APPROVED",
 		4: "COUNTEROFFER_STATUS_SUPERSEDED",
 		5: "COUNTEROFFER_STATUS_EXPIRED",
+		6: "COUNTEROFFER_STATUS_DECLINED",
 	}
 	CounterofferStatus_value = map[string]int32{
 		"COUNTEROFFER_STATUS_UNSPECIFIED":       0,
@@ -59,6 +61,7 @@ var (
 		"COUNTEROFFER_STATUS_APPROVED":          3,
 		"COUNTEROFFER_STATUS_SUPERSEDED":        4,
 		"COUNTEROFFER_STATUS_EXPIRED":           5,
+		"COUNTEROFFER_STATUS_DECLINED":          6,
 	}
 )
 
@@ -95,6 +98,7 @@ const (
 	CounterofferAction_COUNTEROFFER_ACTION_UNSPECIFIED     CounterofferAction = 0
 	CounterofferAction_COUNTEROFFER_ACTION_APPROVE         CounterofferAction = 1
 	CounterofferAction_COUNTEROFFER_ACTION_REQUEST_CHANGES CounterofferAction = 2
+	CounterofferAction_COUNTEROFFER_ACTION_DECLINE         CounterofferAction = 3
 )
 
 // Enum value maps for CounterofferAction.
@@ -103,11 +107,13 @@ var (
 		0: "COUNTEROFFER_ACTION_UNSPECIFIED",
 		1: "COUNTEROFFER_ACTION_APPROVE",
 		2: "COUNTEROFFER_ACTION_REQUEST_CHANGES",
+		3: "COUNTEROFFER_ACTION_DECLINE",
 	}
 	CounterofferAction_value = map[string]int32{
 		"COUNTEROFFER_ACTION_UNSPECIFIED":     0,
 		"COUNTEROFFER_ACTION_APPROVE":         1,
 		"COUNTEROFFER_ACTION_REQUEST_CHANGES": 2,
+		"COUNTEROFFER_ACTION_DECLINE":         3,
 	}
 )
 
@@ -853,19 +859,23 @@ func (x *Attribution) GetChannel() Attribution_Channel {
 // agent-service -> client-service. Import the sealed dossier via the internal
 // contract. Never send invitation secrets, documents or contact details to Kafka.
 type InvitationConfirmed struct {
-	state                      protoimpl.MessageState `protogen:"open.v1"`
-	InvitationId               string                 `protobuf:"bytes,1,opt,name=invitation_id,json=invitationId,proto3" json:"invitation_id,omitempty"`
-	CaseId                     string                 `protobuf:"bytes,2,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`
-	PartnerId                  string                 `protobuf:"bytes,3,opt,name=partner_id,json=partnerId,proto3" json:"partner_id,omitempty"`
-	OriginatingAgentId         string                 `protobuf:"bytes,4,opt,name=originating_agent_id,json=originatingAgentId,proto3" json:"originating_agent_id,omitempty"`
-	AssignedAgentId            string                 `protobuf:"bytes,5,opt,name=assigned_agent_id,json=assignedAgentId,proto3" json:"assigned_agent_id,omitempty"`
-	OrgId                      string                 `protobuf:"bytes,6,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
-	ConfirmedByUserId          string                 `protobuf:"bytes,7,opt,name=confirmed_by_user_id,json=confirmedByUserId,proto3" json:"confirmed_by_user_id,omitempty"`
-	DossierVersion             int64                  `protobuf:"varint,8,opt,name=dossier_version,json=dossierVersion,proto3" json:"dossier_version,omitempty"`
-	ConsentVersion             int64                  `protobuf:"varint,9,opt,name=consent_version,json=consentVersion,proto3" json:"consent_version,omitempty"`
-	ConfirmedAt                *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=confirmed_at,json=confirmedAt,proto3" json:"confirmed_at,omitempty"`
-	AssignmentId               string                 `protobuf:"bytes,11,opt,name=assignment_id,json=assignmentId,proto3" json:"assignment_id,omitempty"`                                               // Reserved by agent-service for the assigned employee.
-	AgentAllowedRequirementIds []string               `protobuf:"bytes,12,rep,name=agent_allowed_requirement_ids,json=agentAllowedRequirementIds,proto3" json:"agent_allowed_requirement_ids,omitempty"` // Explicit borrower permissions; default empty.
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	InvitationId       string                 `protobuf:"bytes,1,opt,name=invitation_id,json=invitationId,proto3" json:"invitation_id,omitempty"`
+	CaseId             string                 `protobuf:"bytes,2,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`
+	PartnerId          string                 `protobuf:"bytes,3,opt,name=partner_id,json=partnerId,proto3" json:"partner_id,omitempty"`
+	OriginatingAgentId string                 `protobuf:"bytes,4,opt,name=originating_agent_id,json=originatingAgentId,proto3" json:"originating_agent_id,omitempty"`
+	AssignedAgentId    string                 `protobuf:"bytes,5,opt,name=assigned_agent_id,json=assignedAgentId,proto3" json:"assigned_agent_id,omitempty"`
+	OrgId              string                 `protobuf:"bytes,6,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	ConfirmedByUserId  string                 `protobuf:"bytes,7,opt,name=confirmed_by_user_id,json=confirmedByUserId,proto3" json:"confirmed_by_user_id,omitempty"`
+	DossierVersion     int64                  `protobuf:"varint,8,opt,name=dossier_version,json=dossierVersion,proto3" json:"dossier_version,omitempty"`
+	ConsentVersion     int64                  `protobuf:"varint,9,opt,name=consent_version,json=consentVersion,proto3" json:"consent_version,omitempty"`
+	ConfirmedAt        *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=confirmed_at,json=confirmedAt,proto3" json:"confirmed_at,omitempty"`
+	AssignmentId       string                 `protobuf:"bytes,11,opt,name=assignment_id,json=assignmentId,proto3" json:"assignment_id,omitempty"` // Reserved by agent-service for the assigned employee.
+	// New agent-led intake uses verified documentary authority, never a borrower token.
+	ActingAgentId              string   `protobuf:"bytes,13,opt,name=acting_agent_id,json=actingAgentId,proto3" json:"acting_agent_id,omitempty"`
+	RepresentationId           string   `protobuf:"bytes,14,opt,name=representation_id,json=representationId,proto3" json:"representation_id,omitempty"`
+	RepresentedUserId          string   `protobuf:"bytes,15,opt,name=represented_user_id,json=representedUserId,proto3" json:"represented_user_id,omitempty"`
+	AgentAllowedRequirementIds []string `protobuf:"bytes,12,rep,name=agent_allowed_requirement_ids,json=agentAllowedRequirementIds,proto3" json:"agent_allowed_requirement_ids,omitempty"` // Explicit borrower permissions; default empty.
 	unknownFields              protoimpl.UnknownFields
 	sizeCache                  protoimpl.SizeCache
 }
@@ -973,6 +983,27 @@ func (x *InvitationConfirmed) GetConfirmedAt() *timestamppb.Timestamp {
 func (x *InvitationConfirmed) GetAssignmentId() string {
 	if x != nil {
 		return x.AssignmentId
+	}
+	return ""
+}
+
+func (x *InvitationConfirmed) GetActingAgentId() string {
+	if x != nil {
+		return x.ActingAgentId
+	}
+	return ""
+}
+
+func (x *InvitationConfirmed) GetRepresentationId() string {
+	if x != nil {
+		return x.RepresentationId
+	}
+	return ""
+}
+
+func (x *InvitationConfirmed) GetRepresentedUserId() string {
+	if x != nil {
+		return x.RepresentedUserId
 	}
 	return ""
 }
@@ -3133,7 +3164,7 @@ const file_proto_partner_partner_proto_rawDesc = "" +
 	"\achannel\x18\x06 \x01(\x0e2+.smartcredit.partner.v1.Attribution.ChannelR\achannel\"-\n" +
 	"\aChannel\x12\x17\n" +
 	"\x13CHANNEL_UNSPECIFIED\x10\x00\x12\t\n" +
-	"\x05AGENT\x10\x01\"\x91\x04\n" +
+	"\x05AGENT\x10\x01\"\x96\x05\n" +
 	"\x13InvitationConfirmed\x12#\n" +
 	"\rinvitation_id\x18\x01 \x01(\tR\finvitationId\x12\x17\n" +
 	"\acase_id\x18\x02 \x01(\tR\x06caseId\x12\x1d\n" +
@@ -3147,7 +3178,10 @@ const file_proto_partner_partner_proto_rawDesc = "" +
 	"\x0fconsent_version\x18\t \x01(\x03R\x0econsentVersion\x12=\n" +
 	"\fconfirmed_at\x18\n" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\vconfirmedAt\x12#\n" +
-	"\rassignment_id\x18\v \x01(\tR\fassignmentId\x12A\n" +
+	"\rassignment_id\x18\v \x01(\tR\fassignmentId\x12&\n" +
+	"\x0facting_agent_id\x18\r \x01(\tR\ractingAgentId\x12+\n" +
+	"\x11representation_id\x18\x0e \x01(\tR\x10representationId\x12.\n" +
+	"\x13represented_user_id\x18\x0f \x01(\tR\x11representedUserId\x12A\n" +
 	"\x1dagent_allowed_requirement_ids\x18\f \x03(\tR\x1aagentAllowedRequirementIds\"\x8e\x02\n" +
 	"\x11PartnerCaseLinked\x12#\n" +
 	"\rinvitation_id\x18\x01 \x01(\tR\finvitationId\x12E\n" +
@@ -3356,18 +3390,20 @@ const file_proto_partner_partner_proto_rawDesc = "" +
 	"\fblock_reason\x18\b \x01(\x0e2/.smartcredit.partner.v1.CounterofferBlockReasonR\vblockReason\x129\n" +
 	"\n" +
 	"checked_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tcheckedAtB\x14\n" +
-	"\x12_assigned_agent_id*\xf2\x01\n" +
+	"\x12_assigned_agent_id*\x94\x02\n" +
 	"\x12CounterofferStatus\x12#\n" +
 	"\x1fCOUNTEROFFER_STATUS_UNSPECIFIED\x10\x00\x12%\n" +
 	"!COUNTEROFFER_STATUS_PENDING_AGENT\x10\x01\x12)\n" +
 	"%COUNTEROFFER_STATUS_CHANGES_REQUESTED\x10\x02\x12 \n" +
 	"\x1cCOUNTEROFFER_STATUS_APPROVED\x10\x03\x12\"\n" +
 	"\x1eCOUNTEROFFER_STATUS_SUPERSEDED\x10\x04\x12\x1f\n" +
-	"\x1bCOUNTEROFFER_STATUS_EXPIRED\x10\x05*\x83\x01\n" +
+	"\x1bCOUNTEROFFER_STATUS_EXPIRED\x10\x05\x12 \n" +
+	"\x1cCOUNTEROFFER_STATUS_DECLINED\x10\x06*\xa4\x01\n" +
 	"\x12CounterofferAction\x12#\n" +
 	"\x1fCOUNTEROFFER_ACTION_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bCOUNTEROFFER_ACTION_APPROVE\x10\x01\x12'\n" +
-	"#COUNTEROFFER_ACTION_REQUEST_CHANGES\x10\x02*\xd7\x02\n" +
+	"#COUNTEROFFER_ACTION_REQUEST_CHANGES\x10\x02\x12\x1f\n" +
+	"\x1bCOUNTEROFFER_ACTION_DECLINE\x10\x03*\xd7\x02\n" +
 	"\x1aCounterofferDecisionResult\x12,\n" +
 	"(COUNTEROFFER_DECISION_RESULT_UNSPECIFIED\x10\x00\x12(\n" +
 	"$COUNTEROFFER_DECISION_RESULT_PENDING\x10\x01\x12(\n" +

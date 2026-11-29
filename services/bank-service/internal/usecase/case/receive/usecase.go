@@ -31,6 +31,7 @@ var ErrEventSkipped = errors.New("client event skipped")
 var innPattern = regexp.MustCompile(`^[0-9]{10}([0-9]{2})?$`)
 
 type Input struct {
+	Actor                     *eventspb.CommandActor
 	PartnerAttribution        *partnerpb.Attribution
 	SubmissionChannel         string
 	AgentParticipation        string
@@ -111,6 +112,10 @@ func (uc *UseCase) Execute(ctx context.Context, event *eventspb.Event) (bool, er
 
 func parse(event *eventspb.Event) (Input, error) {
 	input, err := parseEventHeader(event)
+	if err != nil {
+		return Input{}, err
+	}
+	input.Actor, err = parseCommandActor(event)
 	if err != nil {
 		return Input{}, err
 	}
@@ -438,4 +443,30 @@ func validOptionalMoney(value *commonpb.Money, allowNegative bool) bool {
 func validDate(value string) bool {
 	parsed, err := time.Parse("2006-01-02", value)
 	return err == nil && parsed.Format("2006-01-02") == value
+}
+
+func parseCommandActor(event *eventspb.Event) (*eventspb.CommandActor, error) {
+	var actor *eventspb.CommandActor
+	switch {
+	case event.GetApplicationSubmitted() != nil:
+		actor = event.GetApplicationSubmitted().Actor
+	case event.GetInfoProvided() != nil:
+		actor = event.GetInfoProvided().Actor
+	case event.GetOfferAccepted() != nil:
+		actor = event.GetOfferAccepted().Actor
+	case event.GetOfferDeclined() != nil:
+		actor = event.GetOfferDeclined().Actor
+	}
+	if actor != nil {
+		if actor.Role != "AGENT" {
+			return nil, fmt.Errorf("%w: command actor role", ErrInvalidEvent)
+		}
+		for _, id := range []string{actor.UserId, actor.RepresentationId, actor.AssignmentId, actor.GrantId, actor.PartnerId} {
+			if _, err := nonzeroUUID(id); err != nil {
+				return nil, fmt.Errorf("%w: command actor identity", ErrInvalidEvent)
+			}
+		}
+	}
+
+	return actor, nil
 }

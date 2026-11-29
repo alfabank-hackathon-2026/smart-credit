@@ -21,7 +21,10 @@ from help.service import HelpService
 from test_help import CATALOG, NOW, Context, request
 
 
-class ProviderPolicyTests(unittest.TestCase):
+from model_test_support import LocalInferenceTestCase
+
+
+class ProviderPolicyTests(LocalInferenceTestCase):
     def test_origins_and_model_are_pinned_before_any_dispatch(self):
         with patch.object(server, "ALLOWED_ORIGIN", "http://127.0.0.1:11434"), patch.object(server, "urlopen") as fetch:
             for origin in ("https://example.test", "http://localhost:11434", "http://127.0.0.1:11435"):

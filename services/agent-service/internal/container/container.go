@@ -147,7 +147,7 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 		return nil, err
 	}
 	verifier := jwt.New(cfg.JWT)
-	handler := httpapi.New(db, consumer, cfg.ReadinessTimeout, verifier, read.New(assignments, access, cfg.ClientAccess.ReadTimeout), respond.New(transactions, requests, assignments, idempotencyrepository.New(db), events), coins.New(db), workflowhandler.New(read.New(assignments, access, cfg.ClientAccess.ReadTimeout), access))
+	handler := httpapi.New(db, consumer, cfg.ReadinessTimeout, verifier, read.New(assignments, access, cfg.ClientAccess.ReadTimeout), respond.New(transactions, requests, assignments, idempotencyrepository.New(db), events), coins.New(db), workflowhandler.New(read.New(assignments, access, cfg.ClientAccess.ReadTimeout), access).WithDB(db))
 	handler = settlement.NewHandler(settlements, verifier).Wrap(handler)
 	return &Container{
 		Counteroffer:  review,

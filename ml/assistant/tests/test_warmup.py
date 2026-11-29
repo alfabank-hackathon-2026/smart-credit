@@ -1,7 +1,6 @@
 import json
 import sys
 import threading
-import unittest
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
@@ -9,7 +8,10 @@ from urllib.error import HTTPError
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import server
 
-class WarmupTests(unittest.TestCase):
+from model_test_support import LocalInferenceTestCase
+
+
+class WarmupTests(LocalInferenceTestCase):
     def test_vision_installer_only_downloads_missing_model(self):
         origin = "http://ollama:11434"
         missing = HTTPError(origin + "/api/show", 404, "missing", {}, BytesIO())

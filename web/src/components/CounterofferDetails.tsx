@@ -13,6 +13,7 @@ type Revision = Schema["CounterofferRevision"];
 const statusLabel: Record<Schema["CounterofferStatus"], [string, Tone]> = {
   PENDING_AGENT: ["Ждёт согласования", "progress"],
   CHANGES_REQUESTED: ["Возвращено на доработку", "attention"],
+  DECLINED: ["Отклонено", "neutral"],
   APPROVED: ["Согласовано", "success"],
   SUPERSEDED: ["Заменено новой версией", "neutral"],
   EXPIRED: ["Срок истёк", "attention"],
@@ -71,7 +72,7 @@ export function CounterofferHistory({ review }: { review: Review }) {
     <summary>История согласования</summary>
     <ul className="counteroffer-history">
       {review.decisions.slice().reverse().map(decision => <li key={decision.decision_id}>
-        <strong>{decision.action === "APPROVE" ? "Согласование" : "Возврат на доработку"}</strong>
+        <strong>{decision.action === "APPROVE" ? "Согласование" : decision.action === "DECLINE" ? "Отказ от предложения" : "Возврат на доработку"}</strong>
         <p className="muted">Версия {decision.proposal_version}, {dateTime(decision.decided_at)}</p>
         <p>{counterofferResultLabel[decision.result]}</p>
         {decision.comment && <p className="counteroffer-comment">{decision.comment}</p>}

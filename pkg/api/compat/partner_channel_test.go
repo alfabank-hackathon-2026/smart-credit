@@ -5,9 +5,10 @@ import (
 	"os"
 	"testing"
 
+	"google.golang.org/protobuf/encoding/protojson"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/partner"
 	partnerpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/partner"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 func readPartnerExample(t *testing.T, name string, dst any) {

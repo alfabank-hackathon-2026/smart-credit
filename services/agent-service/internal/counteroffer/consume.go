@@ -207,7 +207,7 @@ func validReview(b *pb.CounterofferRouted) bool {
 func validReviewDecisions(decisions []*pb.CounterofferDecision, negotiation string, seen map[int64]bool) bool {
 	ids := map[string]bool{}
 	for _, d := range decisions {
-		if d == nil || !validID(d.DecisionId) || ids[d.DecisionId] || d.NegotiationId != negotiation || !seen[d.ProposalVersion] || !validID(d.AgentId) || d.DecidedAt == nil || d.DecidedAt.CheckValid() != nil || d.Result < 1 || d.Result > 6 || d.Action < 1 || d.Action > 2 {
+		if d == nil || !validID(d.DecisionId) || ids[d.DecisionId] || d.NegotiationId != negotiation || !seen[d.ProposalVersion] || !validID(d.AgentId) || d.DecidedAt == nil || d.DecidedAt.CheckValid() != nil || d.Result < 1 || d.Result > 6 || d.Action < 1 || d.Action > 3 {
 			return false
 		}
 		if d.Comment != nil && (utf8.RuneCountInString(*d.Comment) > 1000 || strings.ContainsRune(*d.Comment, '\x00')) {
@@ -225,7 +225,7 @@ func validReviewDecisions(decisions []*pb.CounterofferDecision, negotiation stri
 }
 
 func validRevision(r *pb.CounterofferRevision, b *pb.CounterofferRouted) bool {
-	if r == nil || r.ApplicationId != b.ApplicationId || r.CaseId != b.CaseId || r.PartnerId != b.PartnerId || r.ProposalVersion < 1 || r.Status < 1 || r.Status > 5 || r.CreatedAt == nil || r.ExpiresAt == nil || r.CreatedAt.CheckValid() != nil || r.ExpiresAt.CheckValid() != nil || !r.ExpiresAt.AsTime().After(r.CreatedAt.AsTime()) || r.OriginalTerms == nil || r.ProposedTerms == nil {
+	if r == nil || r.ApplicationId != b.ApplicationId || r.CaseId != b.CaseId || r.PartnerId != b.PartnerId || r.ProposalVersion < 1 || r.Status < 1 || r.Status > 6 || r.CreatedAt == nil || r.ExpiresAt == nil || r.CreatedAt.CheckValid() != nil || r.ExpiresAt.CheckValid() != nil || !r.ExpiresAt.AsTime().After(r.CreatedAt.AsTime()) || r.OriginalTerms == nil || r.ProposedTerms == nil {
 		return false
 	}
 	if r.SourceOfferId != nil && !validID(*r.SourceOfferId) || r.FinalOfferId != nil && (!validID(*r.FinalOfferId) || r.Status != pb.CounterofferStatus_COUNTEROFFER_STATUS_APPROVED) {

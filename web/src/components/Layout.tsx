@@ -11,6 +11,7 @@ const clientNav = [
   { to: "/cabinet", label: "Мои заявки", end: true },
   { to: "/cabinet/loans", label: "Мои кредиты" },
   { to: "/cabinet/products", label: "Подобрать кредит" },
+  { to: "/cabinet/assistance", label: "Помощь агента" },
   { to: "/cabinet/company", label: "Компания" },
 ];
 
@@ -18,7 +19,10 @@ const bankNav = [
   { to: "/bank", label: "Очередь дел", end: true },
   { to: "/bank/loans", label: "Кредиты" },
 ];
-const agentNav = [{ to: "/agent/portfolio", label: "Дела агентства", end: false }];
+const agentNav = [
+  { to: "/agent/portfolio", label: "Дела агентства", end: false },
+  { to: "/agent/assignments", label: "Сопровождения", end: false },
+];
 
 const workspaces = {
   CLIENT: { className: "app-client", nav: clientNav, subtitle: "для бизнеса" },

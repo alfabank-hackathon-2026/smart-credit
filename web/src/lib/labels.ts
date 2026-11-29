@@ -159,6 +159,7 @@ export const recommendationLabel: Record<string, string> = {
 export const actorLabel: Record<string, string> = {
   SYSTEM: "Система",
   ANALYST: "Аналитик",
+  AGENT: "Агент",
   CLIENT: "Клиент",
 };
 

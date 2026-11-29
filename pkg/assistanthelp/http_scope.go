@@ -100,7 +100,16 @@ func isFinancialSourceReview(in SelectionRequest, audience pb.Audience, decision
 		return false
 	}
 	key := questionKey(in.Question)
-	return sourceMentions(key) >= 2 && sourceReviewQuestion(key) && !slices.ContainsFunc(topics, func(t adviceTopic) bool { return t != unrecognizedAdvice && t != workflowAdvice })
+	return sourceMentions(key) >= 2 && sourceReviewQuestion(key) && !slices.ContainsFunc(topics, func(t adviceTopic) bool {
+		// Independent questions about an authorized quote retain the financial
+		// source review. Other advisor topics still take their scoped route.
+		switch t {
+		case unrecognizedAdvice, workflowAdvice, offerRateAdvice, offerTermAdvice, offerAmountAdvice, offerPaymentAdvice:
+			return false
+		default:
+			return true
+		}
+	})
 }
 
 // A separate question about financing retains its own evidence source.

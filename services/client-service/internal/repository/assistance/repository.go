@@ -20,11 +20,8 @@ import (
 )
 
 type Repository struct {
-	db                   *pgxpool.Pool
-	requirePartnerOrigin bool
+	db *pgxpool.Pool
 }
-
-func (r *Repository) RequirePartnerOrigin() { r.requirePartnerOrigin = true }
 
 func New(db *pgxpool.Pool) *Repository { return &Repository{db: db} }
 
@@ -102,17 +99,16 @@ func (r *Repository) Request(ctx context.Context, cmd model.AssistanceCommand, i
 		if err != nil {
 			return api.Assistance{}, notFound(err)
 		}
-		if r.requirePartnerOrigin && scope.ApplicationId != nil {
+		if scope.ApplicationId != nil {
 			// The confirmed invitation creates the grant directly. A second request
 			// must never enter the generic agent queue.
 			var linked bool
 			if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM partner_applications WHERE org_id=$1 AND application_id=$2)`, cmd.Actor.OrgID, *scope.ApplicationId).Scan(&linked); err != nil {
 				return api.Assistance{}, err
 			}
-			if !linked {
-				return api.Assistance{}, domain.ErrAssistanceNotFound
+			if linked {
+				return api.Assistance{}, domain.ErrAssistanceOpen
 			}
-			return api.Assistance{}, domain.ErrAssistanceOpen
 		}
 		a, err := scan(tx.QueryRow(ctx, `INSERT INTO client_assistances(id,request_id,org_id,need_id,application_id,requested_by,consent_version)
         VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING RETURNING `+mutationFields, uuid.New(), uuid.New(), cmd.Actor.OrgID, scope.NeedId, scope.ApplicationId, cmd.Actor.UserID, input.ConsentVersion))

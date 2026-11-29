@@ -41,6 +41,7 @@ function Answer({ base, task, reload, borrower }: {
 export function BorrowerCollection({ id, onAnswered }: {id: string; onAnswered: () => Promise<void>}) {
   const base = "/client/applications/" + id + "/partner-collection";
   const result = usePartnerRead<Schema["CollectionTaskList"]>(base, true, true);
+  if (result.missing) return null;
   if (!result.data) return <ErrorNote error={result.error} onRetry={result.reload} />;
   return <section className="panel"><h2>Запросы по папке</h2>
     {result.data.items.length === 0 && <p>Открытых запросов пока нет.</p>}
@@ -48,8 +49,8 @@ export function BorrowerCollection({ id, onAnswered }: {id: string; onAnswered: 
   </section>;
 }
 
-export function AgentCollection({ id }: {id: string}) {
-  const base = "/agent/partner-cases/" + id + "/collection";
+export function AgentCollection({ id, path }: {id: string; path?: string}) {
+  const base = path ?? "/agent/partner-cases/" + id + "/collection";
   const result = usePartnerRead<Schema["AgentCollection"]>(base, false, true);
   return <section className="panel"><h2>Ответы банку</h2><ErrorNote error={result.error} />
     {result.data && <><p role="status">{result.data.bank_status === "COMPLETE" ? "Сбор завершён" : "Ожидаем ответы"}</p>

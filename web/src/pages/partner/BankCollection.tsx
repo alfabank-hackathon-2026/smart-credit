@@ -1,3 +1,4 @@
+import { RepresentationRegistration } from "./Representation";
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { DownloadDocument } from "../../components/inputs";
@@ -9,13 +10,13 @@ export function IntakeQueue() {
   const [cursor, setCursor] = useState("");
   const { search } = useLocation();
   const list = usePartnerRead<components["schemas"]["BankPartnerIntakePage"]>("/backoffice/partner-intakes?limit=30" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""), false, true);
-  return <section className="panel"><h2>Папки до подачи заявки</h2>
+  return <><RepresentationRegistration /><section className="panel"><h2>Папки до подачи заявки</h2>
     <ErrorNote error={list.error} onRetry={list.reload} />
     {list.data && !list.data.items.length && <p>Новых папок нет.</p>}
     {list.data?.items.map(v => <p key={v.application_id}><Link to={{ pathname: `/bank/intakes/${v.application_id}`, search }}>Папка {v.application_id}</Link> · Версия {v.dossier_version}</p>)}
     {list.data?.next_cursor && <button className="btn" onClick={() => setCursor(list.data?.next_cursor ?? "")}>Следующая страница</button>}
     {cursor && <button className="btn" onClick={() => setCursor("")}>В начало</button>}
-  </section>;
+  </section></>;
 }
 
 function ExtraRequest({ options, send, busy }: {
@@ -52,6 +53,6 @@ export function BankCollection({ id, early = false }: { id: string; early?: bool
       {t.text && <p>{t.text.value}</p>}
       {t.status === "ANSWERED" && <button className="btn" disabled={action.busy} onClick={() => request(t.item)}>Запросить исправление</button>}
     </article>)}
-    {early && <ExtraRequest options={data.collection_options ?? data.request_from_client} busy={action.busy} send={request} />}<ErrorNote error={action.error} />
+    {<ExtraRequest options={data.collection_options ?? data.request_from_client} busy={action.busy} send={request} />}<ErrorNote error={action.error} />
   </section>;
 }

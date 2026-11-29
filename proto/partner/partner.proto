@@ -64,6 +64,10 @@ message InvitationConfirmed {
   int64 consent_version = 9;
   google.protobuf.Timestamp confirmed_at = 10;
   string assignment_id = 11; // Reserved by agent-service for the assigned employee.
+  // New agent-led intake uses verified documentary authority, never a borrower token.
+  string acting_agent_id = 13;
+  string representation_id = 14;
+  string represented_user_id = 15;
   repeated string agent_allowed_requirement_ids = 12; // Explicit borrower permissions; default empty.
 }
 
@@ -224,11 +228,13 @@ enum CounterofferStatus {
   COUNTEROFFER_STATUS_APPROVED = 3;
   COUNTEROFFER_STATUS_SUPERSEDED = 4;
   COUNTEROFFER_STATUS_EXPIRED = 5;
+  COUNTEROFFER_STATUS_DECLINED = 6;
 }
 enum CounterofferAction {
   COUNTEROFFER_ACTION_UNSPECIFIED = 0;
   COUNTEROFFER_ACTION_APPROVE = 1;
   COUNTEROFFER_ACTION_REQUEST_CHANGES = 2;
+  COUNTEROFFER_ACTION_DECLINE = 3;
 }
 enum CounterofferDecisionResult {
   COUNTEROFFER_DECISION_RESULT_UNSPECIFIED = 0;
