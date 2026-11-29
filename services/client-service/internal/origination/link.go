@@ -34,6 +34,9 @@ const (
 var badDossier = problem{422, "DOSSIER_INVALID"}
 
 func (s *Service) HandleEvent(ctx context.Context, e *pb.PartnerEvent) error {
+	if e.GetCounterofferStatePublished() != nil || e.GetCounterofferAvailabilityChanged() != nil {
+		return s.HandleCounteroffer(ctx, e)
+	}
 	if c := e.GetCollectionRequested(); c != nil && c.ApplicationId == e.AggregateId {
 		return s.request(ctx, c)
 	}

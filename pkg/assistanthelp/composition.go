@@ -167,18 +167,7 @@ func applyComposition(r *pb.HelpRequest, canonical, received *pb.HelpResponse) (
 		return nil, err
 	}
 	if received.PromptVersion == compositionPolicy.KnowledgeVersion {
-		// Only the internal knowledge verifier can return this version. Bind it to
-		// the exact published article, never to an offer, action or case status.
-		if len(facts) != 1 || sourceNarration.MatchString(text) || !verifiedArticleRequest(r, canonical, facts[0]) || !slices.Equal(received.Blocks[0].Items[0].EvidenceIds, facts[0].EvidenceIds) || len(received.Blocks) != 1 {
-			return nil, errors.New("INVALID_KNOWLEDGE_COMPOSITION")
-		}
-		if articleCopy(text, facts[0].Variants[0].Text) || !preservesArticleMeaning(facts[0].Id, text) {
-			return nil, errors.New("VERBATIM_KNOWLEDGE_REPLY")
-		}
-		out := proto.Clone(canonical).(*pb.HelpResponse)
-		out.Blocks = []*pb.Block{{Kind: pb.BlockKind_BLOCK_KIND_SUMMARY, Items: []*pb.BlockItem{{Text: strings.TrimSpace(text), EvidenceIds: slices.Clone(facts[0].EvidenceIds)}}}}
-		out.PromptVersion = received.PromptVersion
-		return out, nil
+		return applyKnowledgeComposition(r, canonical, received, facts, text)
 	}
 	if !sourceBound(text, facts, canonical.Actions, r.Context.GetInterfaceContext().GetCommands()) {
 		return nil, errors.New("UNSUPPORTED_CASE_CLAIM")
@@ -361,7 +350,7 @@ func sourceBound(text string, facts []*pb.Statement, actions []*pb.Action, comma
 	for _, s := range compositionPolicy.NeutralSentences {
 		add(s)
 	}
-	allowFactPhrases(facts, add)
+	addBoundFactPhrases(facts, add)
 	for _, action := range actions {
 		phrases := []string{}
 		for _, template := range []string{"Нажмите кнопку «%s».", "Нажмите на кнопку «%s».", "Нажмите «%s».", "Нажмите кнопку %s."} {
@@ -393,13 +382,19 @@ func sourceBound(text string, facts []*pb.Statement, actions []*pb.Action, comma
 	})
 }
 
-func invalidCompositionEnvelope(r *pb.HelpRequest, canonical, received *pb.HelpResponse) bool {
-	return (r.Context.Audience != pb.Audience_AUDIENCE_CLIENT && r.Context.Audience != pb.Audience_AUDIENCE_ANALYST) || !compositionVersion(received.PromptVersion) ||
-		received.Source != pb.ResponseSource_RESPONSE_SOURCE_MODEL || received.FallbackReason != pb.FallbackReason_FALLBACK_REASON_NONE ||
-		canonical.Source != pb.ResponseSource_RESPONSE_SOURCE_MODEL ||
-		(canonical.Status != pb.AnswerStatus_ANSWER_STATUS_ANSWERED && canonical.Status != pb.AnswerStatus_ANSWER_STATUS_PARTIAL) ||
-		len(received.Blocks) == 0 || received.Blocks[0] == nil || received.Blocks[0].Kind != pb.BlockKind_BLOCK_KIND_SUMMARY ||
-		len(received.Blocks[0].Items) != 1 || received.Blocks[0].Items[0] == nil || received.Blocks[0].Items[0].StatementId != ""
+func applyKnowledgeComposition(r *pb.HelpRequest, canonical, received *pb.HelpResponse, facts []*pb.Statement, text string) (*pb.HelpResponse, error) {
+	// Only the internal knowledge verifier can return this version. Bind it to
+	// the exact published article, never to an offer, action or case status.
+	if len(facts) != 1 || sourceNarration.MatchString(text) || !verifiedArticleRequest(r, canonical, facts[0]) || !slices.Equal(received.Blocks[0].Items[0].EvidenceIds, facts[0].EvidenceIds) || len(received.Blocks) != 1 {
+		return nil, errors.New("INVALID_KNOWLEDGE_COMPOSITION")
+	}
+	if articleCopy(text, facts[0].Variants[0].Text) || !preservesArticleMeaning(facts[0].Id, text) {
+		return nil, errors.New("VERBATIM_KNOWLEDGE_REPLY")
+	}
+	out := proto.Clone(canonical).(*pb.HelpResponse)
+	out.Blocks = []*pb.Block{{Kind: pb.BlockKind_BLOCK_KIND_SUMMARY, Items: []*pb.BlockItem{{Text: strings.TrimSpace(text), EvidenceIds: slices.Clone(facts[0].EvidenceIds)}}}}
+	out.PromptVersion = received.PromptVersion
+	return out, nil
 }
 
 func compositionOwners(facts []*pb.Statement) (map[string]string, map[string]bool, map[string]bool, map[string]bool) {
@@ -429,7 +424,7 @@ func compositionOwners(facts []*pb.Statement) (map[string]string, map[string]boo
 	return owners, ambiguous, requirements, subjects
 }
 
-func allowFactPhrases(facts []*pb.Statement, add func(string)) {
+func addBoundFactPhrases(facts []*pb.Statement, add func(string)) {
 	for _, s := range facts {
 		if s.Id == statementCurrentOffer || s.Required || topic(s) == topicOption || topic(s) == topicAffordability {
 			add("Условия приведены ниже.")
@@ -454,4 +449,13 @@ func allowFactPhrases(facts []*pb.Statement, add func(string)) {
 			}
 		}
 	}
+}
+
+func invalidCompositionEnvelope(r *pb.HelpRequest, canonical, received *pb.HelpResponse) bool {
+	return (r.Context.Audience != pb.Audience_AUDIENCE_CLIENT && r.Context.Audience != pb.Audience_AUDIENCE_ANALYST) || !compositionVersion(received.PromptVersion) ||
+		received.Source != pb.ResponseSource_RESPONSE_SOURCE_MODEL || received.FallbackReason != pb.FallbackReason_FALLBACK_REASON_NONE ||
+		canonical.Source != pb.ResponseSource_RESPONSE_SOURCE_MODEL ||
+		(canonical.Status != pb.AnswerStatus_ANSWER_STATUS_ANSWERED && canonical.Status != pb.AnswerStatus_ANSWER_STATUS_PARTIAL) ||
+		len(received.Blocks) == 0 || received.Blocks[0] == nil || received.Blocks[0].Kind != pb.BlockKind_BLOCK_KIND_SUMMARY ||
+		len(received.Blocks[0].Items) != 1 || received.Blocks[0].Items[0] == nil || received.Blocks[0].Items[0].StatementId != ""
 }

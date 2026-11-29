@@ -74,6 +74,13 @@ func (r *Repository) Get(ctx context.Context, orgID, applicationID uuid.UUID) (m
 		}
 	}
 
+	waiting, err := r.waitingReview(ctx, &application, hasSignature)
+	if err != nil {
+		return model.Application{}, err
+	}
+	if waiting {
+		return application, nil
+	}
 	application.Documents, err = loadDocuments(ctx, r.db, applicationID)
 	if err != nil {
 		return model.Application{}, err
@@ -199,14 +206,14 @@ func (r *Repository) offer(ctx context.Context, applicationID uuid.UUID, status 
 	var offer model.ApplicationOffer
 	err := r.db.QueryRow(ctx, `
 		SELECT id, kind, product_id, product_version, product_name,
-		       amount_kopecks, term_months, rate_bps, explanation, expires_at, credit_terms
+		       amount_kopecks, term_months, rate_bps, explanation, expires_at, credit_terms,source_counteroffer
 		FROM offers
 		WHERE application_id = $1 AND (is_active OR $2 IN ('FORMALIZING', 'DISBURSED'))
 		ORDER BY received_at DESC, id DESC
 		LIMIT 1`, applicationID, status).Scan(
 		&offer.ID, &offer.Kind, &offer.ProductID, &offer.ProductVersion,
 		&offer.ProductName, &offer.AmountKopecks, &offer.TermMonths,
-		&offer.RateBps, &offer.Explanation, &offer.ExpiresAt, &offer.CreditTerms,
+		&offer.RateBps, &offer.Explanation, &offer.ExpiresAt, &offer.CreditTerms, &offer.SourceCounteroffer,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -227,7 +234,7 @@ func allowedActions(status string, pendingAction *string, hasSignature bool) []s
 		actions = append(actions, "EDIT_DRAFT", "DELETE_DRAFT", "UPLOAD_DOCUMENT", "SUBMIT")
 	case statusNeedsInfo:
 		actions = append(actions, "PROVIDE_INFO", "UPLOAD_DOCUMENT")
-	case "OFFER_AVAILABLE":
+	case statusOfferAvailable:
 		actions = append(actions, "ACCEPT_OFFER", "DECLINE_OFFER")
 	case "FORMALIZING":
 		if !hasSignature {
@@ -238,4 +245,31 @@ func allowedActions(status string, pendingAction *string, hasSignature bool) []s
 		actions = append(actions, "CANCEL")
 	}
 	return actions
+}
+
+func (r *Repository) waitingReview(ctx context.Context, application *model.Application, hasSignature bool) (bool, error) {
+	// Cover delayed bank events: a live agency COUNTER is never a borrower offer.
+	if application.Status == statusOfferAvailable {
+		var intermediate bool
+		if err := r.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM partner_applications p JOIN offers o ON o.application_id=p.application_id WHERE p.application_id=$1 AND o.is_active AND o.kind='COUNTER_OFFER')`, application.ID).Scan(&intermediate); err != nil {
+			return false, err
+		}
+		if intermediate {
+			application.Status = statusTermsNegotiation
+		}
+	}
+	if application.Status == statusTermsNegotiation {
+		application.Form = nil
+		application.DraftFields = nil
+		application.PurposeDescription = ""
+		application.StageLabel = "Условия согласовываются"
+		application.NextAction = ""
+		application.PublicReason = nil
+		application.Securities = nil
+		application.Documents = []model.ApplicationDocument{}
+		application.AllowedActions = allowedActions(application.Status, application.PendingAction, hasSignature)
+		return true, nil
+	}
+
+	return false, nil
 }

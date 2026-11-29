@@ -272,7 +272,7 @@ func addDocumentRequirements(plan *commonpb.RequirementsPlan, c *commonpb.Compan
 	y := ref.Year() - 1
 	year := period(time.Date(y, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(y, 12, 31, 0, 0, 0, 0, time.UTC))
 	point := period(ref, ref)
-	plan.Items = append(plan.Items, doc("CASH_FLOW", commonpb.RequirementStage_REQUIREMENT_STAGE_ASSESSMENT, r, 0, commonpb.DocumentType_DOCUMENT_TYPE_BANK_STATEMENT))
+	plan.Items = append(plan.Items, doc(cashFlowCode, commonpb.RequirementStage_REQUIREMENT_STAGE_ASSESSMENT, r, 0, commonpb.DocumentType_DOCUMENT_TYPE_BANK_STATEMENT))
 	registered, ok := day(c.GetRegisteredAt())
 	annual := ok && !registered.After(time.Date(y, 12, 31, 0, 0, 0, 0, time.UTC)) && (ref.Month() > time.June || ref.Month() == time.June)
 	if c.GetLegalForm() == commonpb.LegalForm_LEGAL_FORM_LLC && annual {

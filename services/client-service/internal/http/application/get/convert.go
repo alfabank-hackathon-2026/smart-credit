@@ -106,16 +106,17 @@ func infoRequest(value *model.ApplicationInfoRequest) *common.InfoRequest {
 
 func offer(value *model.ApplicationOffer) *common.Offer {
 	return &common.Offer{
-		Id:             value.ID,
-		Kind:           common.OfferKind(value.Kind),
-		ProductId:      value.ProductID,
-		ProductVersion: value.ProductVersion,
-		ProductName:    value.ProductName,
-		Amount:         common.Money{AmountKopecks: value.AmountKopecks, Currency: common.MoneyCurrencyRUB},
-		TermMonths:     value.TermMonths,
-		RateBps:        value.RateBps,
-		Explanation:    value.Explanation,
-		ExpiresAt:      value.ExpiresAt,
-		CreditTerms:    value.CreditTerms,
+		Id:                 value.ID,
+		Kind:               common.OfferKind(value.Kind),
+		ProductId:          value.ProductID,
+		ProductVersion:     value.ProductVersion,
+		ProductName:        value.ProductName,
+		Amount:             common.Money{AmountKopecks: value.AmountKopecks, Currency: common.MoneyCurrencyRUB},
+		TermMonths:         value.TermMonths,
+		RateBps:            value.RateBps,
+		Explanation:        value.Explanation,
+		ExpiresAt:          value.ExpiresAt,
+		CreditTerms:        value.CreditTerms,
+		SourceCounteroffer: value.SourceCounteroffer,
 	}
 }

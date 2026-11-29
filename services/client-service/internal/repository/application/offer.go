@@ -104,7 +104,7 @@ func (r *Repository) offerAction(ctx context.Context, params offerActionParams) 
 	if err != nil {
 		return model.ActionAccepted{}, fmt.Errorf("load application for offer action: %w", err)
 	}
-	if status != "OFFER_AVAILABLE" || pendingAction != nil {
+	if status != statusOfferAvailable || pendingAction != nil {
 		return model.ActionAccepted{}, domain.ErrApplicationOfferConflict
 	}
 
@@ -127,6 +127,14 @@ func (r *Repository) offerAction(ctx context.Context, params offerActionParams) 
 		return model.ActionAccepted{}, domain.ErrApplicationOfferConflict
 	}
 
+	// Persisted attribution is authoritative even before negotiation events arrive.
+	var protected bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM partner_applications p JOIN offers o ON o.application_id=p.application_id WHERE p.application_id=$1 AND o.id=$2 AND o.kind='COUNTER_OFFER')`, params.ApplicationID, params.OfferID).Scan(&protected); err != nil {
+		return model.ActionAccepted{}, err
+	}
+	if protected {
+		return model.ActionAccepted{}, domain.ErrApplicationOfferConflict
+	}
 	eventID := uuid.New()
 	clientEventVersion++
 	event := &eventspb.Event{
