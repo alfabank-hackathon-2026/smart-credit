@@ -246,4 +246,4 @@ OpenTelemetry собирает метрики, трассы и структур�
 | `assistant` | Help, резюме, разбор реквизитов и чтение сканов. | [assistant](ml/assistant/README.md) |
 | OpenTelemetry / Grafana | Метрики, трассы, логи и алерты. | [observability](deploy/observability/README.md) |
 
-Дополнительные материалы: [оглавление документации](docs/README.md), [техническая архитектура и состояния дела](docs/ARCHITECTURE.md), [модель данных](docs/DATA_MODEL.md), [тестовые сценарии](docs/TEST_SCENARIOS.md).
+Дополнительные материалы: [работа по замечаниям эксперта](EXPERT_FEEDBACK.md), [оглавление документации](docs/README.md), [техническая архитектура и состояния дела](docs/ARCHITECTURE.md), [модель данных](docs/DATA_MODEL.md), [тестовые сценарии](docs/TEST_SCENARIOS.md).
