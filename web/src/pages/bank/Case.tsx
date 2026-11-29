@@ -20,7 +20,6 @@ import { BANK_DECISION_COMMENT_MAX, BANK_PUBLIC_REASON_MAX, INFO_REQUEST_MESSAGE
 import { date, dateTime, money, months, rate, rub } from "../../lib/format";
 import {
   actorLabel,
-  auditActionLabel,
   bankStatusLabel,
   bankStatusTone,
   checkCodeLabel,
@@ -38,7 +37,7 @@ import { etag, isUuid, uuid, useIntent, usePolling } from "../../lib/util";
 import { initialTerms, OfferCreditTerms, offerTermsProblem, toOfferTerms } from "./OfferCreditTerms";
 import { useSession } from "../../auth/session";
 import { ScorePanel } from "./Score";
-import { productName, systemMessage } from "../../lib/presentation";
+import { auditReason, auditTitle, productName } from "../../lib/presentation";
 import { BankCaseServicing } from "./LoanDecision";
 import { useBankPages } from "./useBankPages";
 import { BankCollection } from "../partner/BankCollection";
@@ -249,26 +248,25 @@ function Audit({ id, refreshKey }: { id: string; refreshKey: number }) {
       {items && items.length === 0 && <p className="muted">Записей пока нет.</p>}
       {items && (
         <ol className="audit">
-          {items.map((e) => (
-            <li key={e.id}>
-              <time dateTime={e.occurred_at}>{dateTime(e.occurred_at)}</time>
-              <div>
-                <strong>
-                  {e.from_status && e.to_status
-                    ? `${bankStatusLabel[e.from_status]} → ${bankStatusLabel[e.to_status]}`
-                    : ((e.action === "SCORING_COMPLETED" && e.reason.startsWith("SCORING_") ? "Скоринг завершён без балла" : auditActionLabel[e.action]) ?? (e.to_status ? bankStatusLabel[e.to_status] : e.action === "SECURITY_REVIEWED" ? "Проверено обеспечение" : "Событие по заявке"))}
-                </strong>
-                <p>{e.actor_type === "ANALYST" ? e.reason : systemMessage(e.reason)}</p>
-                {e.agent_participation === "CONFIRMED_PACKAGE" && (
-                  <p>{e.action === "INFO_PROVIDED" ? "Клиент подтвердил отправку пакета агента для этого ответа." : "Клиент подтвердил подачу заявки с пакетом агента."}</p>
-                )}
-                {e.agent_participation === "ACTIVE_GRANT" && <p>В момент {e.action === "INFO_PROVIDED" ? "ответа" : "подачи"} действовало сопровождение агента.</p>}
-                <small>
-                  {actorLabel[e.actor_type]}
-                </small>
-              </div>
-            </li>
-          ))}
+          {items.map((e) => {
+            const reason = auditReason(e);
+            return (
+              <li key={e.id}>
+                <time dateTime={e.occurred_at}>{dateTime(e.occurred_at)}</time>
+                <div>
+                  <strong>{auditTitle(e)}</strong>
+                  {reason && <p>{reason}</p>}
+                  {e.agent_participation === "CONFIRMED_PACKAGE" && (
+                    <p>{e.action === "INFO_PROVIDED" ? "Клиент подтвердил отправку пакета агента для этого ответа." : "Клиент подтвердил подачу заявки с пакетом агента."}</p>
+                  )}
+                  {e.agent_participation === "ACTIVE_GRANT" && <p>В момент {e.action === "INFO_PROVIDED" ? "ответа" : "подачи"} действовало сопровождение агента.</p>}
+                  <small>
+                    {actorLabel[e.actor_type]}
+                  </small>
+                </div>
+              </li>
+            );
+          })}
         </ol>
       )}
       <ErrorNote error={pager.error} onRetry={more} />

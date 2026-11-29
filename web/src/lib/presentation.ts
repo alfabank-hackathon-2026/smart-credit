@@ -1,3 +1,4 @@
+import type { AuditEntry } from "../api/types";
 import { auditActionLabel, bankStatusLabel, checkCodeLabel, companyStatusLabel, planReasonLabel, purposeLabel, reasonLabel, ruleLabel } from "./labels";
 
 const productNames: Record<string, string> = {
@@ -43,4 +44,33 @@ export function systemMessage(text: string): string {
     .replace(/\bScore (\d+), grade ([A-E])\b/g, "Оценка риска: $1, категория $2")
     .replace(/\b[Gg]rade ([A-E])\b/g, "Категория $1")
     .replace(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*\b/g, (code) => systemLabels[code] ?? code);
+}
+
+const decisionReasons: Record<string, string> = {
+  APPROVE: "Заявка одобрена",
+  COUNTER: "Предложены другие условия",
+  REQUEST_INFO: auditActionLabel.REQUEST_INFO,
+  REJECT: "По заявке отказано",
+};
+
+export function auditTitle(entry: AuditEntry): string {
+  if (entry.action === "SCORING_COMPLETED" && /^(?:BASELINE|SCORING)_/.test(entry.reason)) return "Скоринг завершён без балла";
+  const from = entry.from_status && bankStatusLabel[entry.from_status];
+  const to = entry.to_status && bankStatusLabel[entry.to_status];
+  if (from && to) return `${from} → ${to}`;
+  return auditActionLabel[entry.action] ?? to ?? (entry.action === "SECURITY_REVIEWED" ? "Проверено обеспечение" : "Событие по заявке");
+}
+
+export function auditReason(entry: AuditEntry): string {
+  const { action, actor_type, reason } = entry;
+  if (action === "DECISION" || action === "ANALYST_DECISION") {
+    // Older demo entries append the analyst's original comment to the outcome.
+    const decision = /^([A-Z][A-Z_]*)(:|$)/.exec(reason);
+    if (decision && decisionReasons[decision[1]]) return decisionReasons[decision[1]] + reason.slice(decision[1].length);
+    if (action === "DECISION" && /^[A-Z][A-Z0-9_]+$/.test(reason)) return "";
+  }
+  if (actor_type === "ANALYST") return reason;
+  const text = systemMessage(reason);
+  if (/^[A-Z][A-Z0-9_]+$/.test(text)) return "";
+  return text.replace(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g, "причина не уточнена");
 }

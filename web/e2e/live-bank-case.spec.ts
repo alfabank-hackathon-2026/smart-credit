@@ -353,6 +353,24 @@ test("risk score shows the bank's category and discloses the inclusive ranges on
   await expect(toggle).toHaveCount(0);
 });
 
+test("the case history explains scoring outcomes and decisions while preserving analyst notes", async ({ page }) => {
+  const event = { occurred_at: date, actor_type: "SYSTEM", action: "SCORING_COMPLETED" };
+  await dossier(page, { audit: [
+    { ...event, id: "missing", reason: "BASELINE_INSUFFICIENT_DATA" },
+    { ...event, id: "score", reason: "" },
+    { ...event, id: "future", reason: "BASELINE_NEW_DIAGNOSTIC" },
+    { ...event, id: "request", actor_type: "ANALYST", action: "DECISION", from_status: "MANUAL_REVIEW", to_status: "NEEDS_INFO", reason: "REQUEST_INFO" },
+    { ...event, id: "note", actor_type: "ANALYST", action: "ANALYST_DECISION", reason: "COUNTER: Уточнили график по договору ABC_12" },
+  ] });
+  const history = page.getByRole("region", { name: "История дела" });
+  const missing = history.getByRole("listitem").filter({ hasText: "Недостаточно данных для расчёта балла" });
+  await expect(missing).toContainText("Скоринг завершён без балла");
+  await expect(history.getByText("Скоринг выполнен", { exact: true })).toHaveCount(1);
+  await expect(history.getByText("Запрошены данные", { exact: true })).toBeVisible();
+  await expect(history.getByText("Предложены другие условия: Уточнили график по договору ABC_12")).toBeVisible();
+  await expect(history).not.toContainText(/BASELINE_|REQUEST_INFO|COUNTER/);
+});
+
 test("the original channel and the agent's participation in individual responses are shown independently", async ({ page }) => {
   const response = { action: "INFO_PROVIDED", actor_type: "CLIENT", reason: "", occurred_at: date };
   await dossier(page, { submissionChannel: "DIRECT", audit: [
