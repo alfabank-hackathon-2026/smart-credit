@@ -766,7 +766,7 @@ test("partner case keeps the collection and compares two saved statements before
     } });
   });
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Папка заёмщика · версия 3" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Папка заёмщика", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Проверка документов" })).toHaveCount(0);
   await page.getByRole("button", { name: "Помощник", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Помощник" });

@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { DownloadDocument } from "../../components/inputs";
 import { ErrorNote, Loading, useAction } from "../../components/ui";
+import { dateTime } from "../../lib/format";
+import { productName } from "../../lib/presentation";
 import type { components } from "../../api/generated/agent-origination";
 import { itemName, type Schema, usePartnerRead, usePartnerWrite } from "./api";
 
@@ -11,13 +13,30 @@ export function IntakeQueue() {
   const [cursor, setCursor] = useState("");
   const { search } = useLocation();
   const list = usePartnerRead<components["schemas"]["BankPartnerIntakePage"]>("/backoffice/partner-intakes?limit=30" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""), false, true);
-  return <><RepresentationRegistration /><section className="panel"><h2>Папки до подачи заявки</h2>
+  return <div className="bank-intakes"><RepresentationRegistration /><section className="panel intake-list" aria-labelledby="intakes-title">
+    <header><h2 id="intakes-title">Папки от агентов</h2>
+      <p>Материалы заёмщиков, переданные агентами до подачи кредитной заявки.</p>
+    </header>
     <ErrorNote error={list.error} onRetry={list.reload} />
-    {list.data && !list.data.items.length && <p>Новых папок нет.</p>}
-    {list.data?.items.map(v => <p key={v.application_id}><Link to={{ pathname: `/bank/intakes/${v.application_id}`, search }}>Папка {v.application_id}</Link> · Версия {v.dossier_version}</p>)}
-    {list.data?.next_cursor && <button className="btn" onClick={() => setCursor(list.data?.next_cursor ?? "")}>Следующая страница</button>}
-    {cursor && <button className="btn" onClick={() => setCursor("")}>В начало</button>}
-  </section></>;
+    {!list.data && !list.error && <Loading />}
+    {list.data && !list.data.items.length && <p className="muted">Новых папок нет.</p>}
+    {!!list.data?.items.length && <>
+      <div className="intake-columns" aria-hidden="true"><span>Заёмщик</span><span>Кредитный продукт</span><span>Получена</span></div>
+      <ul>{list.data.items.map(item => <li key={item.application_id}>
+        <Link className="intake-row" to={{ pathname: `/bank/intakes/${item.application_id}`, search }}>
+          <span className="intake-borrower"><strong>{item.company_name || (item.company_inn ? `ИНН ${item.company_inn}` : "Название не указано")}</strong>
+            {item.company_name && item.company_inn && <small>ИНН {item.company_inn}</small>}
+          </span>
+          <span>{item.product_name ? productName(item.product_name) : "Продукт не указан"}</span>
+          <time dateTime={item.received_at}>{dateTime(item.received_at)}</time>
+        </Link>
+      </li>)}</ul>
+    </>}
+    {(list.data?.next_cursor || cursor) && <div className="form-actions">
+      {list.data?.next_cursor && <button className="btn btn-secondary" onClick={() => setCursor(list.data?.next_cursor ?? "")}>Следующая страница</button>}
+      {cursor && <button className="btn btn-quiet" onClick={() => setCursor("")}>В начало</button>}
+    </div>}
+  </section></div>;
 }
 
 function ExtraRequest({ options, send, busy }: {
@@ -44,7 +63,8 @@ export function BankCollection({ id, early = false }: { id: string; early?: bool
   const data = view.data;
   if (!data) return view.error ? <ErrorNote error={view.error} onRetry={view.reload} /> : early ? <Loading /> : null;
   const request = (item: Schema["CollectionItemSpec"]) => void action.run(async () => { await write(base + "/requests", item); await view.reload(); });
-  return <section className="panel"><h2>Папка заёмщика · версия {data.dossier_version}</h2>
+  return <section className="panel"><h2>Папка заёмщика</h2>
+    {early && data.supplied_fields?.company && <p>{[data.supplied_fields.company.name, data.supplied_fields.company.inn && `ИНН ${data.supplied_fields.company.inn}`].filter(Boolean).join(" · ")}</p>}
     {data.supplied_documents.length ? <AttachmentRegister label="Файлы папки">{data.supplied_documents.map(d => <li key={d.id}><DownloadDocument audience="bank" applicationId={id} document={d} /></li>)}</AttachmentRegister> : <p>Агент передал папку без файлов.</p>}
     {data.request_from_client.map(v => <p key={v.requirement_id}>{itemName(v)} · Только директор
       {!data.tasks.some(t => t.item.requirement_id === v.requirement_id && t.status === "ANSWERED") && <button className="btn" disabled={action.busy} onClick={() => request(v)}>Запросить у директора</button>}</p>)}

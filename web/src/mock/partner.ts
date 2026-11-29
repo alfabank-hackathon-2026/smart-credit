@@ -201,7 +201,10 @@ async function bankRequest(ctx: Context, me: CurrentUser, req: Request, p: strin
   if (me.role !== "ANALYST" && me.role !== "ADMIN") return denied();
   if (p[1] === "partner-intakes" && get) {
     return { items: ctx.cases.flatMap(c => c.item.link && ctx.draft(c.item.link.application_id) ?
-      [{ application_id: c.item.link.application_id, dossier_version: c.dossier.version }] : []) };
+      [{ application_id: c.item.link.application_id, dossier_version: c.dossier.version,
+        company_name: c.item.company_name, company_inn: c.prospect.details.inn,
+        product_name: ctx.products.find(product => product.id === c.dossier.draft.product_id)?.name,
+        received_at: c.confirmedAt ?? c.item.updated_at }] : []) };
   }
   const c = ctx.cases.find(c => c.item.link?.application_id === p[2]);
   if (!c) return denied();

@@ -941,6 +941,11 @@ export interface components {
             application_id: components["schemas"]["Id"];
             /** Format: int64 */
             dossier_version: number;
+            company_name?: string;
+            company_inn?: string;
+            product_name?: string;
+            /** Format: date-time */
+            received_at: string;
         };
         BankPartnerIntakePage: {
             items: components["schemas"]["BankPartnerIntakeItem"][];

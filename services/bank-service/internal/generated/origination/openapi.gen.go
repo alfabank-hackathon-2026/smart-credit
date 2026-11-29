@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	externalRef0 "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	externalRef1 "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/partner"
@@ -20,7 +21,11 @@ import (
 // BankPartnerIntakeItem defines model for BankPartnerIntakeItem.
 type BankPartnerIntakeItem struct {
 	ApplicationId  externalRef0.Id `json:"application_id"`
+	CompanyInn     *string         `json:"company_inn,omitempty"`
+	CompanyName    *string         `json:"company_name,omitempty"`
 	DossierVersion int64           `json:"dossier_version"`
+	ProductName    *string         `json:"product_name,omitempty"`
+	ReceivedAt     time.Time       `json:"received_at"`
 }
 
 // BankPartnerIntakePage defines model for BankPartnerIntakePage.

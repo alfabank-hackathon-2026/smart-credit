@@ -22,7 +22,7 @@ async function serve(context: BrowserContext, status = 200, redirect = target) {
   let exchanges = 0;
   let applicationReads = 0;
   const writes: string[] = [];
-  await context.route(/\/api\//, async route => {
+  await context.route(url => url.pathname.startsWith("/api/"), async route => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
     if (path === "/api/auth/client-handoff") {
@@ -60,7 +60,7 @@ for (const newTab of [false, true]) {
     const director = newTab ? await context.newPage() : page;
     await director.goto("/client-access#" + secret);
     await expect(director).toHaveURL(new RegExp(target + "$"));
-    await expect(director.getByText("Директор клиента", { exact: true })).toBeVisible();
+    await expect(director.getByRole("banner")).toContainText(client.full_name);
     await expect(director.locator("#documents").getByRole("heading", { name: "Подписание договора" })).toBeVisible();
     await expect(director.getByRole("button", { name: "Подписать договор", exact: true })).toBeDisabled();
     expect(requests.exchanges()).toBe(1);
@@ -75,7 +75,7 @@ for (const newTab of [false, true]) {
     expect(requests.writes).toEqual([]);
     if (newTab) {
       await expect(page).toHaveURL(/\/cabinet$/);
-      await expect(page.getByText("Директор клиента", { exact: true })).toBeVisible();
+      await expect(page.getByRole("banner")).toContainText(client.full_name);
     }
   });
 }
