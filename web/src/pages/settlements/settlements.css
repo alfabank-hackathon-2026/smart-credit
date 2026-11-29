@@ -29,10 +29,73 @@
 .settlement-table small { display: block; margin-top: 8px; max-width: 32em; }
 .settlement-amount { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .settlement-id { overflow-wrap: anywhere; font-size: 12px; color: var(--muted); }
-.settlement-tariff { border-top: 1px solid var(--line, #e0e4e8); margin-top: 20px; }
 .settlement-page progress { width: min(100%, 440px); accent-color: var(--primary, #3153dc); }
 .settlement-page .panel > .btn { margin-top: 16px; }
 .settlement-page textarea { min-height: 100px; width: 100%; }
 .settlement-payout { border-left: 4px solid #5074bf; padding-left: 20px; margin-top: 24px; }
 .settlement-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
 @media (max-width: 600px) { .settlement-table th, .settlement-table td { padding: 12px 8px; } .wallet-balances { grid-template-columns: 1fr; } }
+
+.case-receipt { gap: 20px; }
+.receipt-back, .receipt-title, .receipt-case-number, .receipt-card-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.receipt-back { width: fit-content; font-weight: 500; }
+.receipt-back:hover { color: var(--red-strong); }
+.receipt-title { flex-wrap: wrap; gap: 10px 20px; }
+.receipt-title h1 { margin: 0; }
+.receipt-case-number {
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.receipt-case-number button { padding: 0 6px; color: inherit; }
+.receipt-case-number [role="status"] { font-size: .875rem; }
+.receipt-balances, .receipt-terms { display: grid; gap: 16px; }
+.receipt-balances { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.receipt-terms { grid-template-columns: 1.2fr 1fr; }
+.receipt-terms > :only-child { grid-column: 1 / -1; }
+.receipt-balance {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.receipt-balance h2 { margin: 0 0 6px; color: var(--muted); }
+.receipt-balance strong {
+  font-size: clamp(1.6rem, 3vw, 2.4rem);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.receipt-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 40px;
+  height: 40px;
+  background: var(--bg);
+  color: var(--ink-2);
+  border-radius: var(--r-md);
+}
+.receipt-icon-red { background: var(--red-tint); color: var(--red-strong); }
+.receipt-icon-blue { background: var(--info-tint); color: var(--info); }
+.receipt-card-heading h2 { margin: 0; }
+.receipt-card-heading small { font-size: .875rem; font-weight: 400; color: var(--muted); }
+.receipt-card-value { margin: 8px 0 0 52px; color: var(--ink-2); }
+.receipt-card-value strong { margin-right: 6px; color: var(--ink); font-size: 1.75rem; }
+.receipt-conditions { margin-top: 16px; border-top: 1px solid var(--line); }
+.receipt-conditions summary { padding-top: 8px; font-weight: 500; }
+.receipt-details > summary { gap: 12px; }
+.receipt-details summary strong { font-size: 1.125rem; }
+.receipt-details small { display: block; color: var(--muted); }
+.receipt-details .dl, .receipt-conditions .dl { margin-top: 16px; }
+
+@media (max-width: 720px) {
+  .receipt-balances, .receipt-terms { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .case-receipt .panel { padding: 16px; }
+  .receipt-card-value { margin-left: 0; }
+}
