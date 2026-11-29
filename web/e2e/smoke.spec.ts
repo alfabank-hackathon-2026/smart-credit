@@ -5,9 +5,7 @@ import { DEMO, loginAs, trackProblems } from "./support";
 test.describe("кабинеты: страницы и изоляция ролей", () => {
   for (const user of [DEMO.client, DEMO.analyst, DEMO.agent]) {
     test(`кнопка чата закреплена справа снизу в кабинете ${user}`, async ({ page }) => {
-      await page.goto("/login");
       const launcher = page.getByRole("button", { name: "Помощник", exact: true });
-      await expect(launcher).toHaveCount(0);
       await loginAs(page, user);
       for (const width of [1280, 375]) {
         await page.setViewportSize({ width, height: 800 });
@@ -20,14 +18,67 @@ test.describe("кабинеты: страницы и изоляция ролей
         await launcher.click();
         const dialog = page.getByRole("dialog", { name: "Помощник" });
         await expect(dialog).toBeInViewport({ ratio: 1 });
-        await expect(dialog.getByRole("button", { name: /Что делать дальше|Где проверить документы|Где мои назначения/ })).toHaveCount(0);
         await askAssistant(dialog, "Какая сегодня погода?");
         await expect(dialog.getByRole("log").getByText(/Я могу подсказать|Я помогаю/u).last()).toBeVisible();
-        await askAssistant(dialog, "Что делать дальше?");
+        const shortcut = dialog.getByRole("group", { name: "Быстрые вопросы" }).getByRole("button").first();
+        const prompt = await shortcut.innerText();
+        const input = dialog.getByRole("textbox", { name: "Свой вопрос" });
+        await input.fill("Мой черновик");
+        await shortcut.press("Enter");
+        await expect(dialog.locator(".helper-own").last()).toContainText(prompt);
+        await expect(input).toHaveValue("Мой черновик");
         await expect(dialog.getByRole("log").getByRole("link").last()).toBeVisible();
         await page.keyboard.press("Escape");
         await expect(dialog).toBeHidden();
         await expect(launcher).toBeFocused();
+      }
+    });
+  }
+
+  test("чат различает открытие мышью и с клавиатуры", async ({ page }) => {
+    await loginAs(page, DEMO.client);
+    const launcher = page.getByRole("button", { name: "Помощник", exact: true });
+    const close = page.getByRole("dialog", { name: "Помощник" }).getByRole("button", { name: "Закрыть", exact: true });
+    await launcher.click();
+    await expect(close).toBeFocused();
+    await expect(close).toHaveCSS("outline-style", "none");
+    await close.click();
+    await expect(launcher).toBeFocused();
+    await expect(launcher).toHaveCSS("outline-style", "none");
+
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(launcher).toBeFocused();
+    await expect(launcher).toHaveCSS("outline-style", "solid");
+    await launcher.press("Enter");
+    await expect(close).toBeFocused();
+    await expect(close).toHaveCSS("outline-style", "solid");
+    await page.keyboard.press("Escape");
+    await expect(launcher).toBeFocused();
+    await expect(launcher).toHaveCSS("outline-style", "solid");
+  });
+
+  for (const [user, sections] of [
+    [DEMO.client, [
+      ["/cabinet/company", "Где проверить реквизиты компании?", "Налоги"],
+      ["/cabinet/products", "Как сравнить условия кредитов?", "Подробнее"],
+      ["/cabinet/partner-invitation", "Как открыть приглашение?", "Проверить приглашение"],
+      ["/cabinet/loans", "Где посмотреть выданный кредит?", "карточка обслуживания"],
+    ]],
+    [DEMO.agent, [
+      ["/agent/wallet", "Как открыть квитанцию по сделке?", "идентификатор дела"],
+      ["/agent/coins", "Можно ли перевести монеты в рубли?", "условные начисления"],
+    ]],
+    [DEMO.analyst, [["/bank/loans", "Где посмотреть выданный кредит?", "карточка обслуживания"]]],
+  ] as const) {
+    test(`вопросы помощника соответствуют открытому разделу: ${user}`, async ({ page }) => {
+      await loginAs(page, user);
+      for (const [path, question, answer] of sections) {
+        await page.goto(path);
+        await page.getByRole("button", { name: "Помощник", exact: true }).click();
+        const dialog = page.getByRole("dialog", { name: "Помощник" });
+        await dialog.getByRole("button", { name: question, exact: true }).click();
+        await expect(dialog.getByRole("log")).toContainText(answer);
       }
     });
   }

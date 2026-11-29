@@ -10,7 +10,7 @@ async function uploadStatement(page: Page) {
   await page.locator('input[type="file"]').first().setInputFiles({
     name: file.suggestedFilename(), mimeType: "application/pdf", buffer: await readFile((await file.path())!),
   });
-  await expect(page.getByRole("button", { name: "demo-statement.pdf", exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Открыть demo-statement.pdf", exact: true }).first()).toBeVisible();
 }
 
 for (const id of ["info", "agent-info", "correct"]) {

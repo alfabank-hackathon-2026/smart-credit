@@ -1,3 +1,4 @@
+import { AttachmentRow } from "../../components/AttachmentRow";
 import { useState } from "react";
 import type { DocumentType, InfoField, PurposeTag } from "../../api/types";
 import type { AssistanceApplication, AssistanceCase, ChangeSet, PackagePatch } from "../../assistance/model";
@@ -36,8 +37,8 @@ function applicationValues(application: AssistanceApplication): PackagePatch {
 
 function PackageFiles({ files }: { files: ChangeSet["documents"] }) {
   return files.length > 0 && (
-    <ul className="agent-list">
-      {files.map((document) => <li key={document.id}>{documentLabel[document.document_type]} · {document.file_name}</li>)}
+    <ul className="attachment-list" role="list">
+      {files.map((document) => <li key={document.id}><AttachmentRow name={document.file_name} detail={documentLabel[document.document_type]} /></li>)}
     </ul>
   );
 }

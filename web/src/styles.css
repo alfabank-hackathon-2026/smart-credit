@@ -1393,6 +1393,20 @@ legend {
   gap: 16px;
 }
 
+.draft-documents {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  margin-block: 12px 24px;
+  padding: clamp(12px, 2vw, 24px);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+}
+
+.draft-documents > h2 {
+  font-size: 1.15rem;
+}
+
 .draft-step > legend {
   float: left;
   width: 100%;
@@ -1659,12 +1673,8 @@ legend {
 
 .doc-files {
   display: grid;
+  gap: 6px;
   font-size: 0.88rem;
-}
-
-.doc-slot-text .doc-file {
-  color: var(--ok);
-  overflow-wrap: anywhere;
 }
 
 .info-request {
@@ -1800,6 +1810,73 @@ legend {
   margin-top: 16px;
 }
 
+.summary-documents,
+.summary-documents-empty {
+  margin-top: 16px;
+}
+
+.summary-documents-empty {
+  color: var(--muted);
+}
+
+.summary-documents {
+  container-type: inline-size;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--paper);
+}
+
+.summary-documents > summary {
+  padding-inline: 12px;
+  border-radius: inherit;
+  background: var(--bg);
+}
+
+.summary-documents[open] > summary {
+  border-radius: var(--r-md) var(--r-md) 0 0;
+}
+
+.summary-document-count {
+  padding: 1px 7px;
+  border-radius: 1em;
+  background: var(--paper);
+  color: var(--ink-2);
+  font-size: .82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-documents .summary-documents-list {
+  display: block;
+  max-block-size: min(14rem, 45vh);
+  overflow-y: auto;
+  border-radius: 0 0 var(--r-md) var(--r-md);
+  outline-offset: -2px;
+}
+
+.summary-documents-list > li {
+  border-top: 1px solid var(--line);
+}
+
+.summary-documents-list .attachment-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 0;
+}
+
+.summary-documents-list .attachment-name {
+  font-weight: 500;
+}
+
+@container (max-width: 30rem) {
+  .summary-documents-list .attachment-row { padding-inline: 8px; }
+  .summary-documents-list .attachment-actions .btn { min-height: 40px; padding-inline: 8px; }
+  .summary-documents-list .attachment-download { min-width: 40px; }
+  .summary-documents-list .attachment-download span { display: none; }
+}
+
 .application-progress {
   margin-bottom: 20px;
 }
@@ -1825,7 +1902,8 @@ legend {
 }
 
 .summary .dl + .dl,
-.summary > .dl + .company-snapshot-cards {
+.summary > .dl + .company-snapshot-cards,
+.summary > :is(.summary-documents, .summary-documents-empty) + :is(.dl, .company-snapshot-cards) {
   border-top: 1px solid var(--line);
   padding-top: 16px;
 }
@@ -2985,6 +3063,36 @@ fieldset.group > legend {
   font-size: 1.6rem;
 }
 
+.login-password {
+  position: relative;
+}
+
+.login-password input {
+  padding-inline-end: 48px;
+}
+
+.login-password input::-ms-reveal {
+  display: none;
+}
+
+.login-password button {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.login-password button:hover {
+  color: var(--ink);
+}
+
 .login-form .muted {
   margin-top: -10px;
 }
@@ -3978,13 +4086,6 @@ fieldset.group > legend {
   align-items: center;
   justify-content: space-between;
   gap: 12px 20px;
-}
-
-.helper-detail {
-  display: grid;
-  gap: 4px;
-  color: var(--ink-2);
-  font-size: 0.85rem;
 }
 
 .helper-log {

@@ -755,8 +755,8 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
         </div>
       </details>
 
-      <fieldset className="draft-step">
-        <legend>Документы</legend>
+      <section className="draft-documents" aria-labelledby="draft-documents-title">
+        <h2 id="draft-documents-title">Документы</h2>
         {plan ? (
           <RequirementsSection
             applicationId={app.id}
@@ -783,7 +783,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
             ))}
           </>
         )}
-      </fieldset>
+      </section>
 
       <div className="draft-submit">
         {missingFields.length > 0 ? (
@@ -1409,6 +1409,22 @@ function CancelButton({ app, reload }: { app: ClientApplication; reload: () => P
   );
 }
 
+function SummaryDocuments({ applicationId, documents }: { applicationId: string; documents: ClientApplication["documents"] }) {
+  const [open, setOpen] = useState(documents.length <= 2);
+  return (
+    <details className="summary-documents" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
+      <summary>Документы <span className="summary-document-count">{documents.length}</span></summary>
+      <ul className="attachment-list summary-documents-list" role="list" aria-label="Файлы заявки" tabIndex={documents.length > 2 ? 0 : undefined}>
+        {documents.map(doc => (
+          <li key={doc.id} id={`help-target-document:${doc.id}`}>
+            <DownloadDocument applicationId={applicationId} document={doc} />
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 function Summary({ app }: { app: ClientApplication }) {
   return (
     <details className="panel summary">
@@ -1420,10 +1436,12 @@ function Summary({ app }: { app: ClientApplication }) {
           ["Цель", app.form?.purpose ? purposeLabel[app.form.purpose] : "—"],
           ["На что потратить", app.form?.purpose_description || app.purpose_description || "—"],
           ...(app.form?.credit_request ? [["Запрошенный режим финансирования", app.form.credit_request.financing_mode === "SINGLE" ? "Разовый кредит" : "Невозобновляемая кредитная линия"]] as [string, string][] : []),
-          ["Документы", app.documents.length ? <ul>{app.documents.map(d => <li key={d.id} id={`help-target-document:${d.id}`}><DownloadDocument applicationId={app.id} document={d} /></li>)}</ul> : "нет"],
           ["Создана", dateTime(app.created_at)],
         ]}
       />
+      {app.documents.length > 0
+        ? <SummaryDocuments applicationId={app.id} documents={app.documents} />
+        : <p className="summary-documents-empty">Документы не приложены</p>}
       <CompanySnapshot company={app.company} layout={app.status === "UNDER_REVIEW" ? "cards" : undefined} />
     </details>
   );

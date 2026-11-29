@@ -24,7 +24,9 @@ for (const newTab of [false, true]) {
     await expect(confirm).toBeVisible();
     await expect(director.getByRole("heading", { level: 1 })).toContainText(c.item.company_name);
     await expect(director.getByRole("button", { name: "Проверить приглашение" })).toHaveCount(0);
-    for (const doc of c.dossier.documents) await expect(director.getByRole("button", { name: doc.file_name, exact: true })).toBeVisible();
+    for (const doc of c.dossier.documents) {
+      await expect(director.getByRole("button", { name: `Скачать ${doc.file_name}`, exact: true })).toBeVisible();
+    }
     await director.reload();
     await expect(confirm).toBeVisible();
     await director.goto(link);

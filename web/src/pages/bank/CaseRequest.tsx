@@ -1,3 +1,4 @@
+import { AttachmentRow } from "../../components/AttachmentRow";
 import { DocumentAnalysisCard } from "../../assistant/DocumentAnalysisCard";
 import { useEffect, useState } from "react";
 import { isMock } from "../../api/http";
@@ -76,19 +77,19 @@ export function CaseRequest({ kase }: { kase: BankCase }) {
             {kase.documents.map(doc => {
               const requirements = kase.requirements_plan?.items.filter(item => item.id === doc.requirement_id || item.document_ids.includes(doc.id));
               const securities = (kase.securities ?? application.credit_request?.securities ?? []).filter(item => item.document_ids.includes(doc.id));
+              const detail = <>
+                <div className="case-file-meta">
+                  <span>{documentLabel[doc.document_type]}</span>
+                  <time dateTime={doc.uploaded_at}>{dateTime(doc.uploaded_at)}</time>
+                </div>
+                {doc.coverage_period && <div>Период {date(doc.coverage_period.from)} — {date(doc.coverage_period.to)}</div>}
+                {requirements?.map(r => <div key={r.id}>Требование банка · {r.label}</div>)}
+                {securities.map((item, i) => <div key={i}>{securityKindLabel[item.kind]} · {item.provider_name} · {item.description}</div>)}
+              </>;
               return (
-                <li key={doc.id} className="case-file" id={`help-target-document:${doc.id}`}>
-                  <span className="case-file-icon" aria-hidden="true" />
-                  <div className="case-file-content">
-                    {isMock ? <strong>{doc.file_name}</strong> : <DownloadDocument audience="bank" applicationId={kase.id} document={doc} />}
-                    <p className="case-file-meta">
-                      <span>{documentLabel[doc.document_type]}</span>
-                      <time dateTime={doc.uploaded_at}>{dateTime(doc.uploaded_at)}</time>
-                    </p>
-                    {doc.coverage_period && <p>Период {date(doc.coverage_period.from)} — {date(doc.coverage_period.to)}</p>}
-                    {requirements?.map(r => <p key={r.id}>Требование банка · {r.label}</p>)}
-                    {securities.map((item, i) => <p key={i}>{securityKindLabel[item.kind]} · {item.provider_name} · {item.description}</p>)}
-                  </div>
+                <li key={doc.id} id={`help-target-document:${doc.id}`}>
+                  {isMock ? <AttachmentRow name={doc.file_name} detail={detail} />
+                    : <DownloadDocument audience="bank" applicationId={kase.id} document={doc} detail={detail} />}
                 </li>
               );
             })}

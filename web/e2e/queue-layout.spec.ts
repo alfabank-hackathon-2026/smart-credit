@@ -43,6 +43,26 @@ test("queue metrics leave filters in place and each case fits the mobile viewpor
   }
 });
 
+test("queue filter chips remove individual constraints and reset to working cases", async ({ page }) => {
+  await loginAs(page, DEMO.analyst);
+  await page.goto("/bank?status=MANUAL_REVIEW&assignee=unassigned&waiting=day&source=demo");
+  const filters = page.getByRole("group", { name: "Выбранные фильтры" });
+  const status = page.getByRole("combobox", { name: "Статус" });
+  await filters.getByRole("button", { name: /Снять фильтр «Ожидание/ }).press("Enter");
+  await expect(status).toBeFocused();
+  await expect(status).toHaveValue("MANUAL_REVIEW");
+  await expect(page).not.toHaveURL(/waiting=/);
+  await page.getByRole("button", { name: /Снять фильтр «Исполнитель/ }).click();
+  await expect(page.getByRole("combobox", { name: "Исполнитель" })).toBeFocused();
+  await status.selectOption("all");
+  await expect(filters.getByRole("button", { name: "Снять фильтр «Статус — Все»" })).toBeVisible();
+  await filters.getByRole("button", { name: "Сбросить фильтры" }).click();
+  await expect(status).toBeFocused();
+  await expect(status).toHaveValue("");
+  await expect(page).toHaveURL(/\/bank\?source=demo$/);
+  await expect(filters).toHaveCount(0);
+});
+
 test("returning from a case restores queue filters after a reload", async ({ page }) => {
   await loginAs(page, DEMO.analyst);
   await page.goto("/bank?status=MANUAL_REVIEW&waiting=day");

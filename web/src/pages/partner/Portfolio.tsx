@@ -334,7 +334,7 @@ function DossierEditor({ item, after }: { item: Schema["PartnerCase"]; after: ()
       </div>
     </>}
     {!!documents.length && <ul className="agency-dossier-files">{documents.map(document => <li key={document.id}>
-      <DocumentViewer name={document.file_name} load={download => partnerFile(path + "/dossier/documents/" + document.id, download)} />
+      <DocumentViewer name={document.file_name} contentType={document.content_type} load={download => partnerFile(path + "/dossier/documents/" + document.id, download)} />
     </li>)}</ul>}
     {editable && <div className="agency-inline-actions agency-dossier-actions">
       <button className="btn btn-primary" disabled={!draft.product_id || action.busy} onClick={() => void action.run(async () => {

@@ -10,6 +10,7 @@ import { LoanOperations, repaymentKinds } from "./LoanOperations";
 import { usePolling } from "../../lib/util";
 import { useCursorPage } from "../../lib/useCursorPage";
 import { CreditTermsView, SecuritiesView } from "./CreditTerms";
+import { ActiveFilters } from "../../components/ActiveFilters";
 
 type Schemas = components["schemas"];
 type Loan = Schemas["Loan"];
@@ -78,6 +79,10 @@ function LoanList({ bank }: ViewProps) {
         </nav>
       )}
     </div>
+    <ActiveFilters
+      filters={[{ key: "status", label: "Статус", value: status && loanStatus[status], controlId: "loan-status", onRemove: () => setStatus("") }]}
+      onReset={() => setStatus("")} resetControlId="loan-status"
+    />
     <ErrorNote error={failure?.error} onRetry={() => void load(failure?.cursor)} />
     {busy && !items.length && <Loading />}
     {!busy && !failure && !items.length && !cursor && <p>{status ? "Кредитов с таким статусом нет." : "Кредитов пока нет."} <Link to={base}>{bank ? "К очереди дел" : "Перейти к заявкам"}</Link></p>}

@@ -1,3 +1,4 @@
+import { AttachmentRow } from "../components/AttachmentRow";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { ReviewSourceLinks } from "./ReviewSourceLinks";
 import { compactModelReport, reviewSources } from "./documentEvidence";
@@ -33,7 +34,7 @@ export function DocumentReviewAnswer(props: Props) {
   if (!isMock) return <LiveDocumentReview {...props} />;
   const documents = props.record.documents.filter(doc => props.selection.ids.includes(doc.id));
   if (!documents.length) return <p>В заявке пока нет прикреплённых файлов.</p>;
-  return <><ul>{documents.map(doc => <li key={doc.id}>{doc.file_name}</li>)}</ul>
+  return <><ul className="attachment-list" role="list">{documents.map(doc => <li key={doc.id}><AttachmentRow name={doc.file_name} /></li>)}</ul>
     <p>В демоверсии сохранены только сведения о файле. Содержимое проверить нельзя.</p></>;
 }
 
@@ -115,9 +116,9 @@ function LiveDocumentReview({ audience, record, version, selection, detailed, fo
   if (stale) return <p>Заявка изменилась. Укажите актуальный файл для проверки.</p>;
   if (error || analyses?.error) return <div role="status"><p>{error || analyses?.error}</p><button className="btn btn-secondary btn-sm" type="button" onClick={() => { setError(""); setReview(undefined); setAttempt(n => n + 1); }}>Повторить проверку</button></div>;
   if (pending && analyses) return <div role="status"><p>Проверка продолжается. Сравнение появится после обработки вложений.</p>
-    <ul>{source.documents.filter(doc => !analyses.unavailable.has(doc.id)).map(doc => {
+    <ul className="attachment-list" role="list">{source.documents.filter(doc => !analyses.unavailable.has(doc.id)).map(doc => {
       const report = analyses.reports.get(doc.id);
-      return <li key={doc.id}>{doc.file_name} · {completedReadLabel(report) ?? analysisLabels[report?.state ?? "not_analyzed"]}
+      return <li key={doc.id}><AttachmentRow name={doc.file_name} detail={completedReadLabel(report) ?? analysisLabels[report?.state ?? "not_analyzed"]} />
         {report?.checks.filter(c => c.status !== "passed").map(c => <p key={c.code}>{c.message} {c.source}</p>)}
       </li>;
     })}</ul></div>;

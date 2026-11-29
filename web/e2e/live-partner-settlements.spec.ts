@@ -56,6 +56,29 @@ async function settlements(page: Page, role: "ADMIN" | "AGENT" = "AGENT") {
   return state;
 }
 
+test("settlement filter chips reflect applied values and restore the initial period", async ({ page }) => {
+  await settlements(page, "ADMIN");
+  await page.goto("/bank/partner-settlements");
+  const period = page.getByLabel("Расчётный период");
+  const status = page.getByLabel("Состояние реестра");
+  const initialPeriod = await period.inputValue();
+  const filters = page.getByRole("group", { name: "Выбранные фильтры" });
+  await period.fill("2022-01");
+  await status.selectOption("REVIEW");
+  await expect(filters).toHaveCount(0);
+  await page.getByRole("button", { name: "Найти / обновить" }).click();
+  await expect(filters.getByRole("button", { name: /Период — 2022-01/ })).toBeVisible();
+  await period.fill("2022-03");
+  await filters.getByRole("button", { name: /Состояние реестра — На согласовании/ }).click();
+  await expect(status).toBeFocused();
+  await expect(period).toHaveValue("2022-03");
+  await expect(filters.getByRole("button", { name: /Период — 2022-01/ })).toBeVisible();
+  await filters.getByRole("button", { name: "Сбросить фильтры" }).click();
+  await expect(period).toHaveValue(initialPeriod);
+  await expect(period).toBeFocused();
+  await expect(filters).toHaveCount(0);
+});
+
 test("admin closes real component rows, manager approves exact version, payout waits for bank confirmation", async ({ page }) => {
   const state = await settlements(page, "ADMIN");
   state.closed = false;
@@ -130,4 +153,19 @@ for (const failure of ["change", "cursor"] as const) test(`incomplete or changed
   await expect(page.getByRole("alert")).toBeVisible();
   await expect(page.getByRole("button", { name: "Согласовать реестр" })).toHaveCount(0);
   expect(state.commands).toHaveLength(0);
+});
+
+
+test("admin chat follows the selected settlement page", async ({ page }) => {
+  await settlements(page, "ADMIN");
+  for (const [path, question, answer] of [
+    ["/bank/partner-settlements", "Где посмотреть реестры за период?", "Выберите расчётный период"],
+    ["/bank/partner-settlements/statements/" + statementId, "Где посмотреть состав реестра?", "Точный состав реестра"],
+  ]) {
+    await page.goto(path);
+    await page.getByRole("button", { name: "Помощник", exact: true }).click();
+    const chat = page.getByRole("dialog", { name: "Помощник" });
+    await chat.getByRole("button", { name: question }).click();
+    await expect(chat.getByRole("log")).toContainText(answer);
+  }
 });

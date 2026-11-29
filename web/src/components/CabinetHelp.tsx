@@ -3,31 +3,32 @@ import { Link, useLocation } from "react-router-dom";
 import { assessmentApi, isMock } from "../api/http";
 import { ApiError, call, errorMessage } from "../api/problem";
 import { cabinetAnswer, cabinetAnswers, type CabinetAnswer, type CabinetLink } from "../assistant/cabinetHelp";
+import { guideForPage, publicAnswer, publicQuestions, type PublicHelpPage } from "../assistant/pageHelp";
 import { cabinetCases } from "../assistant/cabinetCases";
 import { useCabinetQuestion, type CabinetQuestion } from "../assistant/cabinetQuestion";
 import { useSession } from "../auth/session";
-import { limitCodePoints } from "../lib/applicationValidation";
+import { AssistantComposer } from "./AssistantComposer";
 import { useAction } from "./ui";
 
 interface Props {
   open: boolean;
   onClose: () => void;
   navigation: readonly CabinetLink[];
+  publicPage?: PublicHelpPage;
 }
 
 type Choices = Awaited<ReturnType<typeof cabinetCases>>;
 type Turn = { prompt: string; answers: CabinetAnswer[]; working?: boolean; error?: string; caseQuestion?: string; choices?: Choices };
 
-export function CabinetHelp({ open, onClose, navigation }: Props) {
+export function CabinetHelp({ open, onClose, navigation, publicPage }: Props) {
   const { user } = useSession();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const handoff = useCabinetQuestion();
   const [question, setQuestion] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
   const requests = useRef<AbortController | null>(null);
   const log = useRef<HTMLDivElement>(null);
   const heading = useId();
-  const inputId = useId();
   const act = useAction();
   useEffect(() => () => requests.current?.abort(), []);
   useEffect(() => {
@@ -38,8 +39,13 @@ export function CabinetHelp({ open, onClose, navigation }: Props) {
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [turns]);
-  if (!user) return null;
-  const { role } = user;
+  if (!publicPage && !user) return null;
+  const role = publicPage ? undefined : user?.role;
+  const guide = role ? guideForPage(pathname, isMock, search) : undefined;
+  const homeQuestion = role === "CLIENT" ? "Где найти мои заявки?" :
+    role === "AGENT" ? "Где найти дела агентства?" : "Где найти очередь дел?";
+  const suggestions = publicPage ? publicQuestions(publicPage) : guide ? [guide.question, homeQuestion] :
+    [homeQuestion, role === "AGENT" ? "Где посмотреть начисления?" : "Где проверить документы?"];
   const home = navigation[0];
   const endpoint = role === "CLIENT" ? "/client/help" : role === "AGENT" ? "/agent/help" : "/backoffice/help";
 
@@ -62,6 +68,7 @@ export function CabinetHelp({ open, onClose, navigation }: Props) {
   }
 
   async function chooseCase(index: number, incoming: CabinetQuestion, signal: AbortSignal, previous?: Choices) {
+    if (!role) return;
     const page = await cabinetCases(role, signal, previous?.cursor ?? undefined);
     if (signal.aborted) return;
     if (!previous && !page.cursor && page.items.length === 1) {
@@ -80,13 +87,19 @@ export function CabinetHelp({ open, onClose, navigation }: Props) {
   function ask(prompt: string, retryIndex?: number) {
     const label = prompt.trim();
     if (!label) return;
+    const localText = publicPage ? publicAnswer(label, publicPage) : label === guide?.question ? guide.answer : undefined;
+    if (localText) {
+      const link = publicPage === "recovery" ? { to: "/login", label: "Перейти ко входу" } : undefined;
+      setTurns(previous => [...previous, { prompt: label, answers: [{ text: localText, link }] }]);
+      return;
+    }
+    if (!role) return;
     const index = retryIndex ?? turns.length;
     void act.run(async () => {
       const request = new AbortController();
       requests.current = request;
       if (retryIndex === undefined) {
         setTurns(previous => [...previous, { prompt: label, answers: [], working: true }]);
-        setQuestion("");
       } else {
         update(index, { working: true, error: undefined });
       }
@@ -146,7 +159,7 @@ export function CabinetHelp({ open, onClose, navigation }: Props) {
     </div>
     <div ref={log} className="helper-log" role="log" aria-label="Переписка с помощником" tabIndex={0}>
       {turns.length === 0 && <div className="helper-bubble"><span className="helper-sender">Помощник</span>
-        <p>Что вы хотите узнать?</p></div>}
+        <p>{publicPage ? "Чем помочь со входом?" : "Что вы хотите узнать?"}</p></div>}
       {turns.map((turn, index) => <Fragment key={index}>
         {turn.prompt && <div className="helper-bubble helper-own"><span className="helper-sender">Вы</span><p>{turn.prompt}</p></div>}
         <div className="helper-bubble"><span className="helper-sender">Помощник</span>
@@ -169,10 +182,7 @@ export function CabinetHelp({ open, onClose, navigation }: Props) {
         </div>
       </Fragment>)}
     </div>
-    <form className="helper-question" onSubmit={event => { event.preventDefault(); ask(question); }}>
-      <label className="visually-hidden" htmlFor={inputId}>Свой вопрос</label>
-      <input id={inputId} placeholder="Вопрос о кабинете" value={question} maxLength={2000} onChange={event => setQuestion(limitCodePoints(event.target.value, 1000))} />
-      <button type="submit" className="btn btn-primary" disabled={act.busy || !question.trim()}>Отправить</button>
-    </form>
+    <AssistantComposer draft={question} onDraftChange={setQuestion} onAsk={ask} busy={act.busy}
+      placeholder={publicPage ? "Вопрос о входе" : "Вопрос о кабинете"} suggestions={suggestions} />
   </section>;
 }

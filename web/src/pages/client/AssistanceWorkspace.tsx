@@ -1,4 +1,6 @@
+import { AttachmentRow } from "../../components/AttachmentRow";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ActiveFilters } from "../../components/ActiveFilters";
 import { Link, useParams } from "react-router-dom";
 import { workflowApi } from "../../api/http";
 import type { components } from "../../api/generated/assistance-workflow";
@@ -118,7 +120,9 @@ function WorkspaceContents({ id, agent }: { id: string; agent: boolean }) {
     {agent && editable && <PackageEditor key={app.id} workspace={workspace} busy={busy} mutate={mutate} />}
     {!!workspace.history?.length && <details className="panel"><summary>История сопровождения</summary>{workspace.history.map((entry)=><p key={entry.stage+":"+entry.resource_id}>{dateTime(entry.occurred_at)} · {assistanceHistoryLabel[entry.stage]}</p>)}</details>}
     {(app?.documents.length || workspace.prepared_documents.length || (agent && editable)) ? <section className="panel"><h2>Документы</h2>
-      {[...(workspace.application?.documents ?? []), ...workspace.prepared_documents].map((document) => <p key={document.id}><DocumentViewer name={document.file_name} disabled={busy} load={download => loadDocument(document, download)} /> · {documentLabel[document.document_type]}{workspace.prepared_documents.some((d) => d.id === document.id) && " · Ещё не применён к заявке"}</p>)}
+      {[...(workspace.application?.documents ?? []), ...workspace.prepared_documents].map((document) => <DocumentViewer key={document.id}
+        name={document.file_name} contentType={document.content_type} disabled={busy} load={download => loadDocument(document, download)}
+        detail={<>{documentLabel[document.document_type]}{workspace.prepared_documents.some((d) => d.id === document.id) && " · Ещё не применён к заявке"}</>} />)}
       {agent && editable && <AssistanceDocumentUpload key={`${app.id}:${app.info_request?.id ?? ""}`} disabled={busy} id={id} workspace={workspace} reload={load} />}
     </section> : null}
   </div>;
@@ -190,6 +194,10 @@ function RecommendationForm({ workspace: w, busy, mutate }: { workspace: Workspa
           <option value="all">Все продукты</option><option value="fit">Без выявленных ограничений</option><option value="limited">Есть ограничения</option>
         </Select>
       </Field>}
+      {kind === "PRODUCTS" && !!check && <ActiveFilters
+        filters={[{ key: "match", label: "Соответствие потребности", value: matchFilter !== "all" && (matchFilter === "fit" ? "Без выявленных ограничений" : "Есть ограничения"), controlId: "recommendation-filter", onRemove: () => setMatchFilter("all") }]}
+        onReset={() => setMatchFilter("all")} resetControlId="recommendation-filter"
+      />}
       {kind === "PRODUCTS" && <div className="comparison-products">{!filteredProducts.length && <p>Продуктов для выбранных условий нет.</p>}{filteredProducts.map((product) => {
         const included = selected.some((choice) => choice.product_id === product.id);
         const match = matches.get(product.id);
@@ -487,8 +495,8 @@ function PackageReview({ workspace: w, agent, busy, mutate }: { workspace: Works
     </table>}
     {patch.credit_request && <div className="form-grid"><section><h3>Обеспечение и условия до изменений</h3><PackageCredit value={before?.credit_request} documents={p.before.documents} /></section>
       <section><h3>Предлагаемые условия</h3><PackageCredit value={patch.credit_request} documents={[...p.before.documents, ...p.documents]} /></section></div>}
-    {p.documents.length > 0 && <section><h3>Приложенные документы</h3><ul className="assistance-files">
-      {p.documents.map(d => <li key={d.id}><strong>{d.file_name}</strong><span>{documentLabel[d.document_type]}</span></li>)}
+    {p.documents.length > 0 && <section><h3>Приложенные документы</h3><ul className="attachment-list" role="list">
+      {p.documents.map(d => <li key={d.id}><AttachmentRow name={d.file_name} detail={documentLabel[d.document_type]} /></li>)}
     </ul></section>}
     {!rows.length && !patch.credit_request && !p.documents.length && <p>Агент предлагает оставить текущие данные заявки.</p>}
     {actionable && <>
@@ -521,5 +529,7 @@ function companyFields(p: S["CompanyProfile"]): Record<string, string> {
 }
 
 function PackageCredit({ value, documents }: { value?: S["CreditRequest"]; documents: S["DocumentMetadata"][] }) {
-  return <><p>{value?.financing_mode === "NON_REVOLVING_LINE" ? "Невозобновляемая кредитная линия" : "Разовый кредит"}</p>{value?.securities.map((s, i) => <article key={i}><h4>{s.kind === "GUARANTEE" ? "Поручительство" : "Залог"}</h4><p>{s.provider_name}{s.provider_inn && ` · ИНН ${s.provider_inn}`}</p><p>{s.description}</p><p>Покрытие: {money(s.coverage_amount, true)}</p><p>Документы: {s.document_ids.map(id => documents.find(doc => doc.id === id)?.file_name ?? "Файл обеспечения").join(", ") || "Не приложены"}</p></article>)}</>;
+  return <><p>{value?.financing_mode === "NON_REVOLVING_LINE" ? "Невозобновляемая кредитная линия" : "Разовый кредит"}</p>{value?.securities.map((s, i) => <article key={i}><h4>{s.kind === "GUARANTEE" ? "Поручительство" : "Залог"}</h4><p>{s.provider_name}{s.provider_inn && ` · ИНН ${s.provider_inn}`}</p><p>{s.description}</p><p>Покрытие: {money(s.coverage_amount, true)}</p>{s.document_ids.length ? <ul className="attachment-list" role="list" aria-label="Документы обеспечения">
+    {s.document_ids.map(id => <li key={id}><AttachmentRow name={documents.find(doc => doc.id === id)?.file_name ?? "Файл обеспечения"} /></li>)}
+  </ul> : <p>Документы не приложены</p>}</article>)}</>;
 }

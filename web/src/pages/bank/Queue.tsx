@@ -6,6 +6,7 @@ import { assertPage, call } from "../../api/problem";
 import type { BankStatus, Product } from "../../api/types";
 import { useSession } from "../../auth/session";
 import { Select, Badge, ErrorNote, Loading, useTitle } from "../../components/ui";
+import { ActiveFilters } from "../../components/ActiveFilters";
 import { age, money, date } from "../../lib/format";
 import { bankStatusLabel, bankStatusTone } from "../../lib/labels";
 import { isUuid } from "../../lib/util";
@@ -50,6 +51,15 @@ export function QueuePage() {
     setParams(next);
   }
 
+  function resetFilters() {
+    const next = new URLSearchParams(params);
+    for (const key of ["status", "assignee", "product_id", "waiting"]) next.delete(key);
+    setParams(next);
+  }
+
+  const product = products?.find(item => item.id === productId);
+  const selectedProductName = product ? productName(product.name) : "Выбранный продукт";
+
   return (
     <>
       <div className="page-head">
@@ -59,7 +69,7 @@ export function QueuePage() {
       <div className="filters bank-queue-filters">
         <label>
           Статус
-          <Select value={workingOnly ? "" : status ?? "all"} onChange={(e) => filter("status", e.target.value)}>
+          <Select id="queue-status" value={workingOnly ? "" : status ?? "all"} onChange={(e) => filter("status", e.target.value)}>
             <option value="">В работе</option>
             <option value="all">Все</option>
             {statuses.map((s) => (
@@ -71,7 +81,7 @@ export function QueuePage() {
         </label>
         <label>
           Исполнитель
-          <Select value={assignee ?? ""} onChange={(e) => filter("assignee", e.target.value)}>
+          <Select id="queue-assignee" value={assignee ?? ""} onChange={(e) => filter("assignee", e.target.value)}>
             <option value="">Все</option>
             <option value="me">Мои</option>
             <option value="unassigned">Свободные</option>
@@ -79,13 +89,19 @@ export function QueuePage() {
         </label>
         <label>
           Продукт
-          <Select value={productId ?? ""} disabled={!products && !productId} onChange={(e) => filter("product_id", e.target.value)}>
+          <Select id="queue-product" value={productId ?? ""} disabled={!products && !productId} onChange={(e) => filter("product_id", e.target.value)}>
             <option value="">Все продукты</option>
             {products?.map((product) => <option key={product.id} value={product.id}>{productName(product.name)}</option>)}
-            {productId && !products?.some((product) => product.id === productId) && <option value={productId}>Выбранный продукт</option>}
+            {productId && !product && <option value={productId}>{selectedProductName}</option>}
           </Select>
         </label>
       </div>
+      <ActiveFilters resetControlId="queue-status" onReset={resetFilters} filters={[
+        { key: "status", label: "Статус", value: !workingOnly && (status ? bankStatusLabel[status] : "Все"), controlId: "queue-status", onRemove: () => filter("status", "") },
+        { key: "assignee", label: "Исполнитель", value: assignee && (assignee === "me" ? "Мои" : "Свободные"), controlId: "queue-assignee", onRemove: () => filter("assignee", "") },
+        { key: "product", label: "Продукт", value: productId && selectedProductName, controlId: "queue-product", onRemove: () => filter("product_id", "") },
+        { key: "waiting", label: "Ожидание", value: stale && "Больше суток", controlId: "queue-status", onRemove: () => filter("waiting", "") },
+      ]} />
       <ErrorNote error={productError} onRetry={loadProducts} />
       <details className="queue-overview" onToggle={(event) => setOverviewOpen(event.currentTarget.open)}>
         <summary>Сводка очереди</summary>

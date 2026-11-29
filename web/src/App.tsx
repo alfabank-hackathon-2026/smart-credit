@@ -1,10 +1,11 @@
 import { lazy, type ReactNode } from "react";
-import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation, useMatch } from "react-router-dom";
 import { getSessionEpoch } from "./api/http";
 import { CabinetQuestionProvider } from "./assistant/cabinetQuestion";
 import { ApiError } from "./api/problem";
 import type { CurrentUser } from "./api/types";
 import { homeFor, useSession } from "./auth/session";
+import { PublicAssistant } from "./components/AssistantDock";
 import { Layout } from "./components/Layout";
 import { ErrorBoundary, ErrorNote, Loading } from "./components/ui";
 import { AgentLayout } from "./pages/agent/AgentLayout";
@@ -47,12 +48,12 @@ function Home() {
 
 export function App() {
   const { user, restoreError, retryRestore } = useSession();
-  const { pathname } = useLocation();
-  if (restoreError && pathname !== "/login") return (
-    <main className="page">
+  const onLoginPage = useMatch("/login");
+  if (restoreError && !onLoginPage) return (
+    <PublicAssistant page="recovery"><main className="page">
       <h1>Вход в кабинет</h1>
       <ErrorNote error={new ApiError(503, restoreError)} onRetry={retryRestore} />
-    </main>
+    </main></PublicAssistant>
   );
   return (
     <CabinetQuestionProvider key={JSON.stringify([getSessionEpoch(), user?.id, user?.organization?.id, user?.role])}><Routes>

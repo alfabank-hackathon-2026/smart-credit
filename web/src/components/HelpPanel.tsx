@@ -13,11 +13,10 @@ import { ApiError, call, errorMessage } from "../api/problem";
 import { systemMessage } from "../lib/presentation";
 import type { BankCase, ClientApplication, HelpContext, HelpResponse, HelpSelectionRequest } from "../api/types";
 import { tidyBlocks } from "../lib/helpBlocks";
-import { isBoundedText, limitCodePoints } from "../lib/applicationValidation";
-import { ErrorNote, Select, useAction } from "./ui";
+import { AssistantComposer } from "./AssistantComposer";
+import { ErrorNote, useAction } from "./ui";
 
 type Mode = HelpSelectionRequest["mode"];
-const QUESTION_MAX_LENGTH = 1000;
 const serverOnlyQuestions = [...questionPolicy.deny, ...questionPolicy.clarify].map(pattern => new RegExp(pattern, "iu"));
 const advisorEnabled = import.meta.env.VITE_ASSISTANT_ADVISOR_ENABLED !== "false";
 
@@ -182,7 +181,7 @@ function ScopedHelpPanel({ applicationId, audience, onOpenProfile, record, onDoc
   const lastBinding = useRef("");
   const unavailableIds = useRef(new Set<string>());
   const [question, setQuestion] = useState("");
-  const [detail, setDetail] = useState<Prompt["detail"]>(audience === "client" ? "CONCISE" : "DETAILED");
+  const detail = audience === "client" ? "CONCISE" : "DETAILED";
   const [picker, setPicker] = useState<{ mode: Mode; label: string; context: HelpContext; ids: string[] } | null>(null);
   const log = useRef<HTMLDivElement>(null);
   const following = useRef(true);
@@ -396,6 +395,9 @@ function ScopedHelpPanel({ applicationId, audience, onOpenProfile, record, onDoc
     return () => { active = false; };
   }, [incoming, visible]);
 
+  const suggestions = ["На каком этапе заявка?", "Что делать дальше?"];
+  if (record?.documents?.length) suggestions.push("Проверить документы");
+  if (record && "offer" in record && record.offer) suggestions.push("Какие условия предложения?");
   const rule = picker ? modeTargets[picker.mode] : undefined;
   return (
     <section className="panel helper" aria-labelledby={`helper-${audience}`}>
@@ -405,11 +407,6 @@ function ScopedHelpPanel({ applicationId, audience, onOpenProfile, record, onDoc
           {!dialog && <p className="muted">Подсказывает следующий шаг и по вашему запросу проверяет документы заявки.</p>}
         </div>
         {dialog && <button type="button" className="btn btn-quiet case-help-close" aria-label="Закрыть" onClick={dialog.onClose}>×</button>}
-        <label className="helper-detail">Подробность ответа
-          <Select value={detail} disabled={act.busy} onChange={e => setDetail(e.target.value as Prompt["detail"])}>
-            <option value="DETAILED">Подробно</option><option value="CONCISE">Кратко</option>
-          </Select>
-        </label>
       </div>
       <div className="helper-log" role="log" aria-label="Переписка с помощником" aria-relevant="additions text" tabIndex={0} ref={log}
         onScroll={event => {
@@ -460,19 +457,13 @@ function ScopedHelpPanel({ applicationId, audience, onOpenProfile, record, onDoc
             ask({ mode: picker.mode, label: [picker.label, ...labels].join(" · "), detail, targets: picker.ids }, picker.context);
           }}>Получить объяснение</button>
       </fieldset>}
-      <form className="helper-question" onSubmit={event => {
-        event.preventDefault();
-        const text = question.trim();
-        if (act.busy || !text || !isBoundedText(question, QUESTION_MAX_LENGTH)) return;
-        const mode = isMock ? "QUESTION" : selectionMode(text, audience);
-        ask({ mode, label: text, question: mode === "QUESTION" ? text : undefined, detail });
-        setQuestion("");
-      }}>
-        <label className="visually-hidden" htmlFor={`helper-q-${audience}`}>Свой вопрос</label>
-        <input id={`helper-q-${audience}`} placeholder={audience === "client" ? "Вопрос о вашей заявке" : "Вопрос по делу"}
-          maxLength={2 * QUESTION_MAX_LENGTH} value={question} onChange={e => setQuestion(limitCodePoints(e.target.value, QUESTION_MAX_LENGTH))} />
-        <button className="btn btn-primary" disabled={act.busy || !question.trim()}>Отправить</button>
-      </form>
+      <AssistantComposer draft={question} onDraftChange={setQuestion} busy={act.busy}
+        placeholder={audience === "client" ? "Вопрос о вашей заявке" : "Вопрос по делу"}
+        suggestions={picker || accessNotice ? [] : suggestions}
+        onAsk={text => {
+          const mode = isMock ? "QUESTION" : selectionMode(text, audience);
+          ask({ mode, label: text, question: mode === "QUESTION" ? text : undefined, detail });
+        }} />
     </section>
   );
 }
