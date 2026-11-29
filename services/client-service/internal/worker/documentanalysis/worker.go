@@ -49,12 +49,13 @@ func (w *Worker) Run(ctx context.Context, logger *slog.Logger) {
 		}
 		if err == nil && scanHistory {
 			next, err := w.queueHistoricalOriginal(ctx, cursor)
-			if err != nil {
+			switch {
+			case err != nil:
 				logger.ErrorContext(ctx, "recover historical document analysis", "error", err)
-			} else if next != uuid.Nil {
+			case next != uuid.Nil:
 				cursor = next
 				continue
-			} else {
+			default:
 				scanHistory = false
 			}
 		}

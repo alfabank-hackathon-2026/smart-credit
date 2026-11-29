@@ -53,8 +53,7 @@ func ServeHTTP(w http.ResponseWriter, r *http.Request, target string, audience p
 		scope = financialSourceScope(input)
 		topics = nil
 	}
-	searchOnMiss := AdvisorEnabled() && target != "" && input.Mode == modeQuestion && !isLocalHelpDecision(decision) &&
-		len(topics) == 0 && len(input.TargetIDs) == 0 && bankQuestion(questionKey(input.Question))
+	searchOnMiss := shouldSearchHelpKnowledge(input, target, topics, decision)
 	if scope.needsClarification(input, topics, projection, decision) {
 		decision = decisionClarify
 	}
@@ -68,20 +67,7 @@ func ServeHTTP(w http.ResponseWriter, r *http.Request, target string, audience p
 	fingerprint := viewFingerprint(v, audience)
 	c := selectedAdviceContext(v, audience, time.Now().UTC(), topics, input.TargetIDs)
 	if r.Method == http.MethodGet {
-		// A context read supplies version binding and a permitted target picker.
-		// Statements, documents, screen values and evidence belong to the selected POST.
-		c = pickerContext(c, scope, v)
-		data, e := (protojson.MarshalOptions{UseProtoNames: true, EmitUnpopulated: true}).Marshal(c)
-		if e != nil {
-			httpjson.Problem(w, 500, "INTERNAL_ERROR")
-			return
-		}
-		if !authorizeSource(w, r, check) {
-			return
-		}
-		m.headers(w)
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write(data)
+		writeHelpPicker(w, r, c, scope, v, check, &m)
 		return
 	}
 	workflow := isWorkflowSelection(input.Mode, input.Question, input.TargetIDs)
@@ -114,23 +100,7 @@ func ServeHTTP(w http.ResponseWriter, r *http.Request, target string, audience p
 		m.record("model_roundtrip", started)
 	}
 	if err != nil {
-		if errors.Is(err, ErrModelBusy) {
-			w.Header().Set("Retry-After", "2")
-			httpjson.Problem(w, 503, "HELP_QUEUE_FULL")
-			return
-		}
-		if errors.Is(err, ErrModelRejected) {
-			httpjson.Problem(w, 502, "HELP_INVALID_MODEL_OUTPUT")
-			return
-		}
-		code := "HELP_INCOMPATIBLE"
-		if errors.Is(err, ErrExpired) {
-			code = "CONTEXT_STALE"
-		}
-		if errors.Is(err, ErrIncompatible) {
-			code = "UNSUPPORTED_CATALOG_VERSION"
-		}
-		httpjson.Problem(w, 409, code)
+		writeHelpAnswerError(w, err)
 		return
 	}
 	if searchOnMiss && answer.Status == pb.AnswerStatus_ANSWER_STATUS_INSUFFICIENT_DATA {
@@ -222,12 +192,12 @@ func (input SelectionRequest) prepareRequest(w http.ResponseWriter, c *pb.HelpCo
 
 func readHelpSelection(w http.ResponseWriter, r *http.Request, m *httpMeasurements) (SelectionRequest, []adviceTopic, string, bool) {
 	var input SelectionRequest
-	query, err := url.ParseQuery(r.URL.RawQuery)
-	projection := query.Get("projection")
-	if err != nil || len(query) > 1 || len(query) == 1 && len(query["projection"]) != 1 || !slices.Contains([]string{"", string(statusAdvice), "metadata", targetRequirements, "options", "changes", targetAssessment}, projection) || r.Method == http.MethodPost && projection != "" && projection != string(statusAdvice) {
+	projection, valid := readHelpProjection(r)
+	if !valid {
 		httpjson.Problem(w, 400, "INVALID_HELP_PROJECTION")
 		return input, nil, decisionInvalid, false
 	}
+
 	var topics []adviceTopic
 	decision := decisionAccept
 	switch r.Method {
@@ -359,4 +329,54 @@ func authorizeSource(w http.ResponseWriter, r *http.Request, check func(context.
 		return false
 	}
 	return true
+}
+
+func writeHelpPicker(w http.ResponseWriter, r *http.Request, c *pb.HelpContext, scope HelpScope, v View, check func(context.Context) error, m *httpMeasurements) {
+	// A context read supplies version binding and a permitted target picker.
+	// Statements, documents, screen values and evidence belong to the selected POST.
+	c = pickerContext(c, scope, v)
+	data, e := (protojson.MarshalOptions{UseProtoNames: true, EmitUnpopulated: true}).Marshal(c)
+	if e != nil {
+		httpjson.Problem(w, 500, "INTERNAL_ERROR")
+		return
+	}
+	if !authorizeSource(w, r, check) {
+		return
+	}
+	m.headers(w)
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(data)
+}
+
+func writeHelpAnswerError(w http.ResponseWriter, err error) {
+	if errors.Is(err, ErrModelBusy) {
+		w.Header().Set("Retry-After", "2")
+		httpjson.Problem(w, 503, "HELP_QUEUE_FULL")
+		return
+	}
+	if errors.Is(err, ErrModelRejected) {
+		httpjson.Problem(w, 502, "HELP_INVALID_MODEL_OUTPUT")
+		return
+	}
+	code := "HELP_INCOMPATIBLE"
+	if errors.Is(err, ErrExpired) {
+		code = "CONTEXT_STALE"
+	}
+	if errors.Is(err, ErrIncompatible) {
+		code = "UNSUPPORTED_CATALOG_VERSION"
+	}
+	httpjson.Problem(w, 409, code)
+}
+
+func readHelpProjection(r *http.Request) (string, bool) {
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	projection := query.Get("projection")
+	if err != nil || len(query) > 1 || len(query) == 1 && len(query["projection"]) != 1 || !slices.Contains([]string{"", string(statusAdvice), "metadata", targetRequirements, "options", "changes", targetAssessment}, projection) || r.Method == http.MethodPost && projection != "" && projection != string(statusAdvice) {
+		return projection, false
+	}
+	return projection, true
+}
+
+func shouldSearchHelpKnowledge(input SelectionRequest, target string, topics []adviceTopic, decision string) bool {
+	return AdvisorEnabled() && target != "" && input.Mode == modeQuestion && !isLocalHelpDecision(decision) && len(topics) == 0 && len(input.TargetIDs) == 0 && bankQuestion(questionKey(input.Question))
 }

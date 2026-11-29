@@ -97,6 +97,16 @@ func (r *Repository) SignContract(ctx context.Context, params model.SignContract
 		return model.ActionAccepted{}, domain.ErrApplicationSignConflict
 	}
 
+	// A legacy AVAILABLE agency COUNTER cannot be signed even if another
+	// projection is delayed. Bank-confirmed accepted legacy offers are inactive
+	// and retain their existing FORMALIZING signing path.
+	var protected bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM partner_applications p JOIN offers o ON o.application_id=p.application_id WHERE p.application_id=$1 AND o.id=$2 AND o.kind='COUNTER_OFFER' AND o.is_active)`, params.ApplicationID, params.OfferID).Scan(&protected); err != nil {
+		return model.ActionAccepted{}, err
+	}
+	if protected {
+		return model.ActionAccepted{}, domain.ErrApplicationSignConflict
+	}
 	now := time.Now().UTC()
 	if len(rawTerms) > 0 {
 		var terms struct {

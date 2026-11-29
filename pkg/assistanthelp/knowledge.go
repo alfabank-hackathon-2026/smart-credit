@@ -120,7 +120,7 @@ func generalKnowledgeQuestion(q string) bool {
 	}
 	// Asking why reports are compared is a policy question. A request to
 	// compare the actual reports still belongs to the analyst's case review.
-	comparisonPurpose := mentionsTerm(q, []string{"для чего", "зачем", "с какой целью"}) &&
+	comparisonPurpose := mentionsTerm(q, []string{questionPurposePhrase, questionWhyPhrase, questionPurposeDetailPhrase}) &&
 		mentionsTerm(q, []string{"сравнивают", "сопоставляют", "сверяют"})
 	if sourceReviewQuestion(q) && !comparisonPurpose {
 		return false
@@ -133,11 +133,11 @@ func generalKnowledgeQuestion(q string) bool {
 		(articleQuestionStart.MatchString(q) || mentionsTerm(q, []string{" ли ", "на какую дату", "можно", "имеет право"})) {
 		return true
 	}
-	return bankQuestion(q) && !strings.Contains(q, "статус") && mentionsTerm(q, []string{"для чего", "зачем", "что такое", "что означает", "что банк", "объясни термин", "с какой целью"})
+	return bankQuestion(q) && !strings.Contains(q, "статус") && mentionsTerm(q, []string{questionPurposePhrase, questionWhyPhrase, "что такое", "что означает", "что банк", "объясни термин", questionPurposeDetailPhrase})
 }
 
 func (k *knowledgeRelease) searchTopic(question string) adviceTopic {
-	if !mentionsTerm(question, []string{"зачем", "почему", "для чего", "с какой целью", "для какой цели", "что провер", "что банк провер", "что свер", "что банк свер", "что показывает", "для чего нужен", "что означает", "в чем смысл", "для чего банк", "чем помогает"}) {
+	if !mentionsTerm(question, []string{questionWhyPhrase, "почему", questionPurposePhrase, questionPurposeDetailPhrase, "для какой цели", "что провер", "что банк провер", "что свер", "что банк свер", "что показывает", "для чего нужен", "что означает", "в чем смысл", "для чего банк", "чем помогает"}) {
 		return ""
 	}
 	if mentionsTerm(question, []string{rateStem, "штраф", "срок выдачи", "отказ", "одобр", "стоимост", "просроч", "замен", "налоговая ставк", "не нужен", "не нужна", "не запрос", "не принят", "не принял"}) {
@@ -248,3 +248,10 @@ func (k *knowledgeRelease) published(topic adviceTopic, role pb.Audience, now ti
 	}
 	return result
 }
+
+const questionPurposePhrase = "для чего"
+
+const (
+	questionWhyPhrase           = "зачем"
+	questionPurposeDetailPhrase = "с какой целью"
+)

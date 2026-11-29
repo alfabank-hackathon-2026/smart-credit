@@ -13,7 +13,7 @@ func CanCancelApplication(status string, pendingAction *string, hasSignature boo
 		return false
 	}
 	switch status {
-	case "SUBMITTED", "UNDER_REVIEW", "NEEDS_INFO", "OFFER_AVAILABLE", "FORMALIZING":
+	case "SUBMITTED", "UNDER_REVIEW", "NEEDS_INFO", "OFFER_AVAILABLE", "FORMALIZING", "TERMS_NEGOTIATION":
 		return true
 	default:
 		return false

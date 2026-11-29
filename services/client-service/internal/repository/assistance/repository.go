@@ -14,6 +14,7 @@ import (
 	api "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/assistance"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/partnerstream"
 	partnerpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/partner"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/counterofferroute"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 )
@@ -256,6 +257,9 @@ func notFound(err error) error {
 // WithdrawPartnerDelegations updates both the live borrower/agent view and the
 // bank's routing projection on an assistance closure or reassignment.
 func WithdrawPartnerDelegations(ctx context.Context, tx transaction, app uuid.UUID) error {
+	if err := counterofferroute.Block(ctx, tx, app); err != nil {
+		return err
+	}
 	var items []struct {
 		ID       string `json:"requirement_id"`
 		Revision int64  `json:"revision"`

@@ -172,18 +172,7 @@ func applyComposition(r *pb.HelpRequest, canonical, received *pb.HelpResponse) (
 		return nil, err
 	}
 	if received.PromptVersion == compositionPolicy.KnowledgeVersion {
-		// Only the internal knowledge verifier can return this version. Bind it to
-		// the exact published article, never to an offer, action or case status.
-		if len(facts) != 1 || sourceNarration.MatchString(text) || !verifiedArticleRequest(r, canonical, facts[0]) || !slices.Equal(received.Blocks[0].Items[0].EvidenceIds, facts[0].EvidenceIds) || len(received.Blocks) != 1 {
-			return nil, errors.New("INVALID_KNOWLEDGE_COMPOSITION")
-		}
-		if articleCopy(text, facts[0].Variants[0].Text) || !preservesArticleMeaning(facts[0].Id, text) {
-			return nil, errors.New("VERBATIM_KNOWLEDGE_REPLY")
-		}
-		out := proto.Clone(canonical).(*pb.HelpResponse)
-		out.Blocks = []*pb.Block{{Kind: pb.BlockKind_BLOCK_KIND_SUMMARY, Items: []*pb.BlockItem{{Text: strings.TrimSpace(text), EvidenceIds: slices.Clone(facts[0].EvidenceIds)}}}}
-		out.PromptVersion = received.PromptVersion
-		return out, nil
+		return applyKnowledgeComposition(r, canonical, received, facts, text)
 	}
 	if !sourceBound(text, facts, canonical.Actions, r.Context.GetInterfaceContext().GetCommands()) {
 		return nil, errors.New("UNSUPPORTED_CASE_CLAIM")
@@ -222,29 +211,7 @@ func composedBlocks(text string, canonical []*pb.Block, facts []*pb.Statement, p
 	for _, sentence := range boundSentences(text) {
 		keys[boundKey(sentence)] = true
 	}
-	owners := map[string]string{}
-	ambiguous := map[string]bool{}
-	requirements := map[string]bool{}
-	subjects := map[string]bool{}
-	for _, fact := range facts {
-		target := fact.TargetId
-		if target == "" {
-			target = fact.Id
-		}
-		subjects[target] = true
-		for _, variant := range fact.Variants {
-			for _, unit := range compositionUnits(variant.Text) {
-				key := boundKey(unit)
-				if owner, ok := owners[key]; ok && owner != target {
-					ambiguous[key] = true
-				}
-				owners[key] = target
-				if topic(fact) == modeRequirement {
-					requirements[key] = true
-				}
-			}
-		}
-	}
+	owners, ambiguous, requirements, subjects := compositionOwners(facts)
 	for _, sentence := range boundSentences(text) {
 		if len(subjects) == 1 {
 			lower := strings.ToLower(sentence)
@@ -317,8 +284,12 @@ var (
 )
 
 func claimPairs(sentence string) [][2]string {
-	var pairs [][2]string
-	for _, boundary := range compositionCoordination.FindAllStringIndex(sentence, -1) {
+	boundaries := compositionCoordination.FindAllStringIndex(sentence, -1)
+	if len(boundaries) == 0 {
+		return nil
+	}
+	pairs := make([][2]string, 0, len(boundaries))
+	for _, boundary := range boundaries {
 		pairs = append(pairs, [2]string{sentence[:boundary[0]] + ".", sentence[boundary[1]:]})
 	}
 	return pairs
@@ -384,30 +355,7 @@ func sourceBound(text string, facts []*pb.Statement, actions []*pb.Action, comma
 	for _, s := range compositionPolicy.NeutralSentences {
 		add(s)
 	}
-	for _, s := range facts {
-		if s.Id == statementCurrentOffer || s.Required || topic(s) == topicOption || topic(s) == topicAffordability {
-			add("Условия приведены ниже.")
-		}
-		for _, v := range s.Variants {
-			pieces := []string{v.Text}
-			for _, sentence := range boundSentences(v.Text) {
-				if !compositionContainsNumber.MatchString(sentence) {
-					pieces = append(pieces, sentence)
-				}
-			}
-			for _, piece := range pieces {
-				add(piece)
-				for _, prefix := range compositionPolicy.SentencePrefixes {
-					add(prefix + piece)
-				}
-				if topic(s) == modeRequirement {
-					for _, prefix := range compositionPolicy.RequirementPrefixes {
-						add(prefix + piece)
-					}
-				}
-			}
-		}
-	}
+	addBoundFactPhrases(facts, add)
 	for _, action := range actions {
 		phrases := []string{}
 		for _, template := range []string{"Нажмите кнопку «%s».", "Нажмите на кнопку «%s».", "Нажмите «%s».", "Нажмите кнопку %s."} {
@@ -437,4 +385,73 @@ func sourceBound(text string, facts []*pb.Statement, actions []*pb.Action, comma
 			return allowed[boundKey(parts[0])] && allowed[boundKey(parts[1])]
 		})
 	})
+}
+
+func applyKnowledgeComposition(r *pb.HelpRequest, canonical, received *pb.HelpResponse, facts []*pb.Statement, text string) (*pb.HelpResponse, error) {
+	// Only the internal knowledge verifier can return this version. Bind it to
+	// the exact published article, never to an offer, action or case status.
+	if len(facts) != 1 || sourceNarration.MatchString(text) || !verifiedArticleRequest(r, canonical, facts[0]) || !slices.Equal(received.Blocks[0].Items[0].EvidenceIds, facts[0].EvidenceIds) || len(received.Blocks) != 1 {
+		return nil, errors.New("INVALID_KNOWLEDGE_COMPOSITION")
+	}
+	if articleCopy(text, facts[0].Variants[0].Text) || !preservesArticleMeaning(facts[0].Id, text) {
+		return nil, errors.New("VERBATIM_KNOWLEDGE_REPLY")
+	}
+	out := proto.Clone(canonical).(*pb.HelpResponse)
+	out.Blocks = []*pb.Block{{Kind: pb.BlockKind_BLOCK_KIND_SUMMARY, Items: []*pb.BlockItem{{Text: strings.TrimSpace(text), EvidenceIds: slices.Clone(facts[0].EvidenceIds)}}}}
+	out.PromptVersion = received.PromptVersion
+	return out, nil
+}
+
+func compositionOwners(facts []*pb.Statement) (map[string]string, map[string]bool, map[string]bool, map[string]bool) {
+	owners := map[string]string{}
+	ambiguous := map[string]bool{}
+	requirements := map[string]bool{}
+	subjects := map[string]bool{}
+	for _, fact := range facts {
+		target := fact.TargetId
+		if target == "" {
+			target = fact.Id
+		}
+		subjects[target] = true
+		for _, variant := range fact.Variants {
+			for _, unit := range compositionUnits(variant.Text) {
+				key := boundKey(unit)
+				if owner, ok := owners[key]; ok && owner != target {
+					ambiguous[key] = true
+				}
+				owners[key] = target
+				if topic(fact) == modeRequirement {
+					requirements[key] = true
+				}
+			}
+		}
+	}
+	return owners, ambiguous, requirements, subjects
+}
+
+func addBoundFactPhrases(facts []*pb.Statement, add func(string)) {
+	for _, s := range facts {
+		if s.Id == statementCurrentOffer || s.Required || topic(s) == topicOption || topic(s) == topicAffordability {
+			add("Условия приведены ниже.")
+		}
+		for _, v := range s.Variants {
+			pieces := []string{v.Text}
+			for _, sentence := range boundSentences(v.Text) {
+				if !compositionContainsNumber.MatchString(sentence) {
+					pieces = append(pieces, sentence)
+				}
+			}
+			for _, piece := range pieces {
+				add(piece)
+				for _, prefix := range compositionPolicy.SentencePrefixes {
+					add(prefix + piece)
+				}
+				if topic(s) == modeRequirement {
+					for _, prefix := range compositionPolicy.RequirementPrefixes {
+						add(prefix + piece)
+					}
+				}
+			}
+		}
+	}
 }

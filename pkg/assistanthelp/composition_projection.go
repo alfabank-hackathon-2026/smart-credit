@@ -34,13 +34,7 @@ func projectHelpRequest(original *pb.HelpRequest) *pb.HelpRequest {
 	eligible := factorStatementEligibility(r)
 	for _, s := range c.Statements {
 		statements[s.Id] = s
-		if blocked || !eligible(s) || !relevant(s, r) || !advisor && len(r.TargetIds) > 0 && s.TargetId != "" && !targets[s.TargetId] {
-			continue
-		}
-		if question && !advisor && len(topics) == 0 && len(r.TargetIds) == 0 {
-			continue
-		}
-		if question && !advisor && len(topics) > 0 && !slices.Contains(topics, topic(s)) && (!s.Required || topic(s) != topicDataQuality) {
+		if !keepProjectedStatement(s, r, blocked, advisor, question, topics, targets, eligible) {
 			continue
 		}
 		keep[s.Id] = true
@@ -406,4 +400,17 @@ func attachStructuredActions(r *pb.HelpRequest, plan *pb.AnswerPlan, statements 
 	if r.Mode == pb.HelpMode_HELP_MODE_CASE_SUMMARY && len(selected) == len(statements) {
 		plan.Status = pb.AnswerStatus_ANSWER_STATUS_ANSWERED
 	}
+}
+
+func keepProjectedStatement(s *pb.Statement, r *pb.HelpRequest, blocked, advisor, question bool, topics []string, targets map[string]bool, eligible func(*pb.Statement) bool) bool {
+	if blocked || !eligible(s) || !relevant(s, r) || !advisor && len(r.TargetIds) > 0 && s.TargetId != "" && !targets[s.TargetId] {
+		return false
+	}
+	if question && !advisor && len(topics) == 0 && len(r.TargetIds) == 0 {
+		return false
+	}
+	if question && !advisor && len(topics) > 0 && !slices.Contains(topics, topic(s)) && (!s.Required || topic(s) != topicDataQuality) {
+		return false
+	}
+	return true
 }

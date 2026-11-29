@@ -21,6 +21,7 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	pb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistant"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/counterofferroute"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/middleware"
 )
 
@@ -78,7 +79,7 @@ func (h *Handler) Wrap(next http.Handler) http.Handler {
 				err := h.db.QueryRow(ctx, `
 					SELECT o.id::text, a.version, o.amount_kopecks, o.expires_at
 					FROM applications a JOIN offers o ON o.application_id = a.id AND o.is_active
-					WHERE a.id = $1 AND a.org_id = $2 AND a.status = 'OFFER_AVAILABLE' AND a.pending_action IS NULL
+					WHERE a.id = $1 AND a.org_id = $2 AND a.status = 'OFFER_AVAILABLE' AND a.pending_action IS NULL AND NOT `+counterofferroute.WaitingSQL+`
 					  AND (o.credit_terms IS NULL OR o.credit_terms->>'financing_mode' IN ('SINGLE', 'FINANCING_MODE_SINGLE'))`,
 					id, principal.OrgID).Scan(&offer.ID, &offer.Version, &offer.Amount, &offer.ExpiresAt)
 				return offer, err
@@ -128,12 +129,15 @@ func (h *Handler) helpView(ctx context.Context, id, org uuid.UUID, scope assista
 	var bankVersion int64
 	var err error
 	if scope.Events {
-		err = h.db.QueryRow(ctx, `SELECT a.version,a.bank_event_version,a.status,a.pending_action IS NOT NULL,latest.occurred_at,COALESCE(latest.status,'') FROM applications a`+latestHelpEvent+`WHERE a.id=$1 AND a.org_id=$2`, id, org).Scan(&v.Version, &bankVersion, &v.Status, &v.Pending, &v.LastEventAt, &v.LastEventCode)
+		err = h.db.QueryRow(ctx, `SELECT a.version,a.bank_event_version,`+counterofferroute.StatusSQL+`,a.pending_action IS NOT NULL,latest.occurred_at,COALESCE(latest.status,'') FROM applications a`+latestHelpEvent+`WHERE a.id=$1 AND a.org_id=$2`, id, org).Scan(&v.Version, &bankVersion, &v.Status, &v.Pending, &v.LastEventAt, &v.LastEventCode)
 	} else {
-		err = h.db.QueryRow(ctx, `SELECT a.version,a.bank_event_version,a.status,a.pending_action IS NOT NULL FROM applications a WHERE a.id=$1 AND a.org_id=$2`, id, org).Scan(&v.Version, &bankVersion, &v.Status, &v.Pending)
+		err = h.db.QueryRow(ctx, `SELECT a.version,a.bank_event_version,`+counterofferroute.StatusSQL+`,a.pending_action IS NOT NULL FROM applications a WHERE a.id=$1 AND a.org_id=$2`, id, org).Scan(&v.Version, &bankVersion, &v.Status, &v.Pending)
 	}
 	if err != nil {
 		return v, err
+	}
+	if v.Status == "TERMS_NEGOTIATION" {
+		return v, nil
 	}
 	v.Revision = fmt.Sprintf("client:%d:%d", v.Version, bankVersion)
 	err = h.scopedFacts(ctx, id, org, scope, &v)
@@ -146,11 +150,14 @@ func (h *Handler) load(ctx context.Context, id, org uuid.UUID) (Snapshot, assist
 	var lastEventAt *time.Time
 	var lastEventCode string
 	var next, reason string
-	err := h.db.QueryRow(ctx, `SELECT a.version,a.bank_event_version,a.status,a.pending_action,a.next_action,COALESCE(a.public_reason,''),a.public_assessment,a.assessment_input,latest.occurred_at,COALESCE(latest.status,'') FROM applications a`+latestHelpEvent+`WHERE a.id=$1 AND a.org_id=$2`, id, org).Scan(&s.Version, &s.BankVersion, &s.Status, &s.Pending, &next, &reason, &raw, &submission, &lastEventAt, &lastEventCode)
+	err := h.db.QueryRow(ctx, `SELECT a.version,a.bank_event_version,`+counterofferroute.StatusSQL+`,a.pending_action,a.next_action,COALESCE(a.public_reason,''),a.public_assessment,a.assessment_input,latest.occurred_at,COALESCE(latest.status,'') FROM applications a`+latestHelpEvent+`WHERE a.id=$1 AND a.org_id=$2`, id, org).Scan(&s.Version, &s.BankVersion, &s.Status, &s.Pending, &next, &reason, &raw, &submission, &lastEventAt, &lastEventCode)
 	if err != nil {
 		return s, assistanthelp.View{}, err
 	}
 	s.Freshness = "PENDING"
+	if s.Status == "TERMS_NEGOTIATION" {
+		return s, assistanthelp.View{ApplicationID: id.String(), Status: s.Status, Version: s.Version, NextStep: "Условия согласовываются"}, nil
+	}
 	if len(raw) > 0 {
 		if err = json.Unmarshal(raw, &s.Assessment); err != nil {
 			return s, assistanthelp.View{}, err

@@ -79,17 +79,18 @@ type ApplicationInfoRequest struct {
 }
 
 type ApplicationOffer struct {
-	ID             uuid.UUID           `json:"id"`
-	Kind           string              `json:"kind"`
-	ProductID      uuid.UUID           `json:"product_id"`
-	ProductVersion int64               `json:"product_version"`
-	ProductName    string              `json:"product_name"`
-	AmountKopecks  int64               `json:"amount_kopecks"`
-	TermMonths     int                 `json:"term_months"`
-	RateBps        int                 `json:"rate_bps"`
-	Explanation    string              `json:"explanation"`
-	ExpiresAt      time.Time           `json:"expires_at"`
-	CreditTerms    *common.CreditTerms `json:"credit_terms,omitempty"`
+	SourceCounteroffer *common.CounterofferSource `json:"source_counteroffer,omitempty"`
+	ID                 uuid.UUID                  `json:"id"`
+	Kind               string                     `json:"kind"`
+	ProductID          uuid.UUID                  `json:"product_id"`
+	ProductVersion     int64                      `json:"product_version"`
+	ProductName        string                     `json:"product_name"`
+	AmountKopecks      int64                      `json:"amount_kopecks"`
+	TermMonths         int                        `json:"term_months"`
+	RateBps            int                        `json:"rate_bps"`
+	Explanation        string                     `json:"explanation"`
+	ExpiresAt          time.Time                  `json:"expires_at"`
+	CreditTerms        *common.CreditTerms        `json:"credit_terms,omitempty"`
 }
 
 type CreateApplicationParams struct {
