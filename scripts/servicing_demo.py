@@ -222,6 +222,14 @@ class Journey:
                         days = {"line-expired": -1, "final-scheduled": -2}.get(self.name, 1 if self.name in HISTORY else 30)
                         terms["drawdown_deadline"] = (today() + timedelta(days=days)).isoformat()
                     assessment = request("GET", case + "/assessment", self.analyst)
+                    if assessment["freshness"] == "PENDING":
+                        time.sleep(.65)
+                        continue
+                    if assessment["freshness"] != "CURRENT" or not assessment["assessment"]:
+                        reasons = (bank.get("requirements_plan") or {}).get("reason_codes") or bank.get("triggered_rules") or []
+                        reason = ", ".join(reasons) or assessment["freshness"]
+                        raise RuntimeError(f"Заявка {app_id}: нет актуальной оценки ({reason}). "
+                                           "Откройте дело аналитика и уточните данные перед подготовкой оферты.")
                     schedule = next((c["schedule"] for c in assessment["assessment"]["candidates"]
                                      if c["product_id"] == PRODUCT_ID and c["schedule"]["amount_kopecks"] == LIMIT
                                      and c["schedule"]["term_months"] == 12), None)

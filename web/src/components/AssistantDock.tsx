@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState,
   type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useLocation } from "react-router-dom";
+import { matchPath, useLocation } from "react-router-dom";
 import { ErrorNote } from "./ui";
 import type { PublicHelpPage } from "../assistant/pageHelp";
 import { CabinetHelp } from "./CabinetHelp";
@@ -106,18 +106,25 @@ export function AssistantDock({ children, navigation, expectsPageHelp, publicPag
     event.preventDefault();
   }
 
+  const loanDetails = !!matchPath("/cabinet/loans/:id", pathname);
+  const trigger = (
+    <button type="button" className="btn btn-secondary case-help-trigger" data-loan-details={loanDetails || undefined}
+      disabled={loading} aria-busy={loading || undefined} aria-haspopup="dialog" aria-expanded={open}
+      aria-controls="workspace-assistant" data-pointer-focus={pointerFocus || undefined}
+      onClick={event => {
+        setPointerFocus(event.detail > 0);
+        event.currentTarget.focus({ preventScroll: true });
+        dialog.current?.showModal();
+        setOpen(true);
+      }}>
+      Помощник
+    </button>
+  );
   return (
     <Host.Provider value={host}>
+      {loanDetails && trigger}
       {children}
-      <button type="button" className="btn btn-secondary case-help-trigger" disabled={loading} aria-busy={loading || undefined} aria-haspopup="dialog" aria-expanded={open} aria-controls="workspace-assistant" data-pointer-focus={pointerFocus || undefined}
-        onClick={event => {
-          setPointerFocus(event.detail > 0);
-          event.currentTarget.focus({ preventScroll: true });
-          dialog.current?.showModal();
-          setOpen(true);
-        }}>
-        Помощник
-      </button>
+      {!loanDetails && trigger}
       <dialog ref={dialog} id="workspace-assistant" className="case-help-dialog" aria-label="Помощник" data-resized={size ? "" : undefined}
         style={size ? { "--case-help-width": `${size.width}px`, "--case-help-height": `${size.height}px` } as CSSProperties : undefined}
         data-pointer-focus={pointerFocus || undefined}

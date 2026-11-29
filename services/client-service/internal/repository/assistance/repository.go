@@ -263,8 +263,8 @@ func WithdrawPartnerDelegations(ctx context.Context, tx transaction, app uuid.UU
 	}
 	err := tx.QueryRow(ctx, `WITH removed AS (
 	    UPDATE partner_collection_tasks SET delegated_agent=NULL,version=version+1
-	    WHERE application_id=$1 AND delegated_agent IS NOT NULL RETURNING requirement_id,revision,version
-	) SELECT COALESCE(jsonb_agg(to_jsonb(removed)),'[]'::jsonb) FROM removed`, app).Scan(&items)
+	    WHERE application_id=$1 AND delegated_agent IS NOT NULL RETURNING requirement_id,revision,version,bank_request_id
+	) SELECT COALESCE(jsonb_agg(to_jsonb(removed)),'[]'::jsonb) FROM removed WHERE bank_request_id IS NULL`, app).Scan(&items)
 	if err != nil {
 		return err
 	}

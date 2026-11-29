@@ -1,3 +1,4 @@
+import { CompanySnapshot } from "../../components/CompanySnapshot";
 import { analysisAccessLost, type DocumentAccessNotice } from "../../assistant/documentAnalysis";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
@@ -22,13 +23,16 @@ import {
   auditActionLabel,
   bankStatusLabel,
   bankStatusTone,
+  checkCodeLabel,
+  assessmentStatusLabel,
   clientStatusLabel,
   clientStatusTone,
   companyStatusLabel,
   documentLabel,
   infoFieldLabel,
   recommendationLabel,
-  ruleLabel, financialBasisLabel, legalFormLabel, taxRegimeLabel, vatStatusLabel,
+  planReasonLabel,
+  ruleLabel,
 } from "../../lib/labels";
 import { etag, isUuid, uuid, useIntent, usePolling } from "../../lib/util";
 import { initialTerms, OfferCreditTerms, offerTermsProblem, toOfferTerms } from "./OfferCreditTerms";
@@ -38,6 +42,7 @@ import { productName, systemMessage } from "../../lib/presentation";
 import { BankCaseServicing } from "./LoanDecision";
 import { useBankPages } from "./useBankPages";
 import { BankCollection } from "../partner/BankCollection";
+import { profileClarification } from "./profileClarification";
 import { CaseRequest } from "./CaseRequest";
 import { BankCounteroffer } from "./CounterofferReview";
 import { clientCommunication } from "../../lib/clientCommunication";
@@ -111,6 +116,9 @@ function CaseWorkspace({ id }: { id: string }) {
   const showCounteroffer = user?.role === "ANALYST" && (kase.submission_channel === "AGENT" || kase.status === "AGENT_NEGOTIATION" || !!kase.counteroffer_review);
   const negotiating = showCounteroffer && kase.status === "AGENT_NEGOTIATION";
 
+  const bureauUnavailable = !!kase.checks?.bureau_error;
+  const riskReasons = [...new Set((kase.triggered_rules ?? []).filter(code => code !== kase.recommendation).map(code =>
+    ruleLabel[code] ?? planReasonLabel[code] ?? checkCodeLabel[code] ?? assessmentStatusLabel[code] ?? "Требуется дополнительная проверка"))];
   const lineOpened = !!kase.loan_id && kase.offer?.credit_terms?.financing_mode === "NON_REVOLVING_LINE";
   return (
     <div className="case-workspace">
@@ -130,7 +138,7 @@ function CaseWorkspace({ id }: { id: string }) {
       <ErrorNote error={error} />
 
       <div className="case-grid">
-        <CaseRequest key={kase.id} kase={kase} />
+        <CaseRequest key={kase.id} kase={kase} onRequestInfo={user && kase.assignee_id === user.id && kase.allowed_actions.includes("DECIDE") ? setDocumentDraft : undefined} />
 
         <aside className="case-side">
           <section className="panel side-panel" aria-labelledby="case-client-status">
@@ -146,10 +154,10 @@ function CaseWorkspace({ id }: { id: string }) {
         </aside>
 
         <div className="case-main">
-          {!isMock && <BankCollection id={kase.id} />}
+          {(kase.submission_channel === "AGENT" || (!isMock && !kase.submission_channel)) && <BankCollection id={kase.id} />}
           {showCounteroffer &&
             <BankCounteroffer kase={kase} basis={basis} assigned={!!user && kase.assignee_id === user.id} reloadCase={load} />}
-          <BankAssessmentPanel kase={kase} onUse={(c) => setPrefill({ candidate: c, nonce: Date.now() })} onChanged={() => void load()} onBasis={setBasis} />
+          <BankAssessmentPanel onRequestInfo={setDocumentDraft} kase={kase} onUse={(c) => setPrefill({ candidate: c, nonce: Date.now() })} onChanged={() => void load()} onBasis={setBasis} />
 
           <BankCaseServicing kase={kase} reload={load} />
           {!isMock && ((user && kase.assignee_id === user.id) || kase.status === "NEEDS_INFO") && (
@@ -162,70 +170,44 @@ function CaseWorkspace({ id }: { id: string }) {
           )}
           <section className="panel" id="bank-risk">
             <h2>Оценка риска</h2>
-            <ScorePanel score={kase.score} />
-            {(kase.recommendation || (kase.triggered_rules && kase.triggered_rules.length > 0)) && (
+            <ScorePanel score={kase.score} bureauUnavailable={bureauUnavailable} />
+            {(kase.recommendation || riskReasons.length > 0) && (
               <div className="rules">
                 {kase.recommendation && (
                   <p>
                     Результат проверки: <strong>{recommendationLabel[kase.recommendation]}</strong>
                   </p>
                 )}
-                {kase.triggered_rules && kase.triggered_rules.length > 0 && (
-                  <p>
-                    Что повлияло:{" "}
-                    {kase.triggered_rules.map((r) => (
-                      <span key={r} className="rule">
-                        {ruleLabel[r] ?? "Требуется дополнительная проверка"}
-                      </span>
-                    ))}
-                  </p>
+                {riskReasons.length > 0 && (
+                  <p>Что повлияло: {riskReasons.join(". ")}.</p>
                 )}
               </div>
             )}
           </section>
 
-          <section className="panel two-col">
-            <div>
-              <h2>Проверки</h2>
-              {kase.checks ? (
-                <>
-                  {kase.checks.bureau_error && <p className="note note-danger">Не удалось получить данные БКИ.</p>}
-                  <Dl
-                    items={[
-                      ["Статус компании (ЕГРЮЛ)", <StatusValue key="s" value={kase.checks.company_status} />],
-                      ["Дата регистрации", date(kase.checks.registered_at)],
-                      ["ОКВЭД", kase.checks.okved ?? "—"],
-                      ["Долг по БКИ", money(kase.checks.total_debt)],
-                      ["Просрочек за 12 мес.", String(kase.checks.overdue_count_12m)],
-                      ["Макс. просрочка", `${kase.checks.max_overdue_days} дн.`],
-                    ]}
-                  />
-                </>
-              ) : (
-                <p className="muted">Внешние проверки ещё не выполнены.</p>
-              )}
-            </div>
-            <div id="case-company" tabIndex={-1}>
-              <h2>Анкета клиента</h2>
-              <Dl
-                items={[
-                  ["ОКВЭД", kase.company.okved],
-                  ["Зарегистрирована", date(kase.company.registered_at)],
-                  ["Выручка 12 мес.", money(kase.company.revenue_12m)],
-                  ["Прибыль 12 мес.", money(kase.company.profit_12m)],
-                  ["Заявленные обязательства", money(kase.company.obligations)],
-                  ...(kase.company.legal_form ? [["Форма бизнеса", legalFormLabel[kase.company.legal_form]] as [string, string]] : []),
-                  ...(kase.company.financial_period ? [["Отчётный период", `${date(kase.company.financial_period.from)} — ${date(kase.company.financial_period.to)}` ] as [string, string]] : []),
-                  ...(kase.company.financial_basis ? [["Основание финансовых данных", financialBasisLabel[kase.company.financial_basis]] as [string, string]] : []),
-                  ...(kase.company.obligations_as_of ? [["Обязательства на дату", date(kase.company.obligations_as_of)] as [string, string]] : []),
-                ]}
-              />
-              {!!kase.company.tax_periods?.length && <details><summary>История налоговых режимов</summary>
-                <ul>{kase.company.tax_periods.map((period, i) => <li key={i}>
-                  {date(period.from)} — {period.to ? date(period.to) : "по настоящее время"} · {period.regimes.map(r => taxRegimeLabel[r]).join(", ")} · {vatStatusLabel[period.vat_status]}
-                </li>)}</ul>
-              </details>}
-            </div>
+          <section className="panel">
+            <h2>Проверки</h2>
+            {kase.checks ? (
+              <>
+                {bureauUnavailable && <p className="note note-attention">БКИ не ответило. Сведения о долге и просрочках недоступны.</p>}
+                <Dl
+                  items={[
+                    ["Статус компании (ЕГРЮЛ)", <StatusValue key="s" value={kase.checks.company_status} />],
+                    ["Дата регистрации", date(kase.checks.registered_at)],
+                    ["ОКВЭД", kase.checks.okved ?? "—"],
+                    ["Долг по БКИ", bureauUnavailable ? "Нет данных" : money(kase.checks.total_debt)],
+                    ["Просрочек за 12 мес.", bureauUnavailable ? "Нет данных" : String(kase.checks.overdue_count_12m)],
+                    ["Макс. просрочка", bureauUnavailable ? "Нет данных" : `${kase.checks.max_overdue_days} дн.`],
+                  ]}
+                />
+              </>
+            ) : (
+              <p className="muted">Внешние проверки ещё не выполнены.</p>
+            )}
+          </section>
+          <section className="panel" id="case-company" tabIndex={-1}>
+            <h2>Анкета клиента</h2>
+            <CompanySnapshot company={kase.company} />
           </section>
 
           <ClientCommunication kase={kase} content={communication} />
@@ -274,7 +256,7 @@ function Audit({ id, refreshKey }: { id: string; refreshKey: number }) {
                 <strong>
                   {e.from_status && e.to_status
                     ? `${bankStatusLabel[e.from_status]} → ${bankStatusLabel[e.to_status]}`
-                    : (auditActionLabel[e.action] ?? (e.to_status ? bankStatusLabel[e.to_status] : e.action === "SECURITY_REVIEWED" ? "Проверено обеспечение" : "Событие по заявке"))}
+                    : ((e.action === "SCORING_COMPLETED" && e.reason.startsWith("SCORING_") ? "Скоринг завершён без балла" : auditActionLabel[e.action]) ?? (e.to_status ? bankStatusLabel[e.to_status] : e.action === "SECURITY_REVIEWED" ? "Проверено обеспечение" : "Событие по заявке"))}
                 </strong>
                 <p>{e.actor_type === "ANALYST" ? e.reason : systemMessage(e.reason)}</p>
                 {e.agent_participation === "CONFIRMED_PACKAGE" && (
@@ -330,7 +312,7 @@ function Actions({ documentDraft, kase, onUpdated, reload, prefill, basis }: For
       {canTake ? (
         <>
           {take.busy && <FormGuidance steps={[{ text: "Дождитесь подтверждения назначения дела." }]} />}
-          <p>Дело ждёт ручного решения. Возьмите его, чтобы другой аналитик не начал работу параллельно.</p>
+          <p>{kase.checks?.bureau_error ? "БКИ не ответило. Возьмите дело в работу, чтобы проверить сведения и повторить оценку." : "Возьмите дело в работу, чтобы проверить сведения и зафиксировать решение."}</p>
           <ErrorNote error={take.error} />
           <button type="button" id="help-target-take" className="btn btn-primary btn-block" disabled={take.busy} onClick={() => void takeCase()}>
             {take.busy ? "Назначаем…" : "Взять в работу"}
@@ -372,7 +354,7 @@ function parsePercent(text: string): number | null {
 }
 
 function DecisionForm({ documentDraft, kase, onUpdated, reload, prefill, basis }: FormProps) {
-  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [selectedOutcome, setOutcome] = useState<Outcome | null>(null);
   const [appliedDocumentDraft, setAppliedDocumentDraft] = useState<DocumentRequestDraft | null>(null);
   const [products, setProducts] = useState<Product[] | null>(null);
   const [requirementIds, setRequirementIds] = useState<string[]>([]);
@@ -427,13 +409,15 @@ function DecisionForm({ documentDraft, kase, onUpdated, reload, prefill, basis }
     }
   }, [prefill?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    if (!documentDraft || documentDraft.applicationId !== kase.id || documentDraft.version !== kase.version) return;
+  function applyClarification(documentDraft: DocumentRequestDraft) {
     setOutcome("REQUEST_INFO");
     setMessage(previous => previous.includes(documentDraft.message) ? previous : [previous, documentDraft.message].filter(Boolean).join("\n"));
     setRequirementIds(previous => [...new Set([...previous, ...documentDraft.requirementIds])]);
     setDocs(previous => [...new Set([...previous, ...documentTypes.filter(type => documentDraft.documentTypes.includes(type))])]);
     setAppliedDocumentDraft(documentDraft);
+  }
+  useEffect(() => {
+    if (documentDraft?.applicationId === kase.id && documentDraft.version === kase.version) applyClarification(documentDraft);
   }, [documentDraft, kase.id, kase.version]);
   useEffect(() => {
     if (appliedDocumentDraft) openFormStep("d-msg");
@@ -443,7 +427,15 @@ function DecisionForm({ documentDraft, kase, onUpdated, reload, prefill, basis }
   const candidates = basis?.candidates ?? [];
   const picked = candidates.find((c) => c.candidate_id === candidateId) ?? null;
   const missingTaxHistory = kase.triggered_rules?.includes("TAX_HISTORY_INCOMPLETE");
-  const noCandidateMessage = !basis || basis.freshness === "PENDING"
+  const correction = kase.status === "MANUAL_REVIEW" ? profileClarification(kase) : null;
+  const awaitingProfileCorrection = !!correction?.paths.size && (!basis || basis.freshness === "NOT_RUN");
+  const availableOutcomes = awaitingProfileCorrection
+    ? outcomes.filter(option => option.value === "REQUEST_INFO" || option.value === "REJECT")
+    : outcomes;
+  const outcome = availableOutcomes.some(option => option.value === selectedOutcome) ? selectedOutcome : null;
+  const noCandidateMessage = correction?.draft && (!basis || basis.freshness === "NOT_RUN")
+    ? "Выберите «Запросить данные». В форму будут подставлены поля для уточнения и сообщение клиенту."
+    : !basis || basis.freshness === "PENDING"
     ? "Дождитесь завершения расчёта."
     : basis?.freshness === "STALE"
       ? "Оценка устарела. Пересчитайте её, чтобы получить актуальные варианты."
@@ -566,14 +558,17 @@ function DecisionForm({ documentDraft, kase, onUpdated, reload, prefill, basis }
         <legend>
           <h2>Решение</h2>
         </legend>
+        {awaitingProfileCorrection && <p className="field-hint">Запросите уточнение у клиента. Предложить условия можно после расчёта денежного потока, если банк подберёт подходящий вариант.</p>}
         <Choices
           name="outcome"
           className="outcomes"
-          options={outcomes}
+          options={availableOutcomes}
           value={outcome}
           optionClassName={(value, on) => `outcome-opt outcome-${value}${on ? " on" : ""}`}
           onChange={value => {
-            setOutcome(value);
+            const draft = value === "REQUEST_INFO" && !appliedDocumentDraft ? correction?.draft : null;
+            if (draft) applyClarification(draft);
+            else setOutcome(value);
             if (value !== outcome) setCandidateId(null);
           }}
         />
@@ -688,7 +683,8 @@ function DecisionForm({ documentDraft, kase, onUpdated, reload, prefill, basis }
                   <span>
                     {r.label}
                     {r.period ? ` (${r.period.from} — ${r.period.to})` : ""}
-                    {r.status === "PROVIDED" && <em className="tag tag-ok">{r.kind === "DOCUMENT" && r.document_ids.length ? "есть · запросить замену" : "есть"}</em>}
+                    {correction?.paths.has(r.field_path ?? "") ? <em className="tag">уточнить</em>
+                      : r.status === "PROVIDED" && <em className="tag tag-ok">{r.kind === "DOCUMENT" && r.document_ids.length ? "есть · запросить замену" : "есть"}</em>}
                   </span>
                 </label>
               ))

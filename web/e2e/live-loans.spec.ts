@@ -6,7 +6,7 @@ const rub = (amount_kopecks: number) => ({ currency: "RUB", amount_kopecks });
 async function servicing(page: Page, role: "CLIENT" | "ANALYST" = "CLIENT", line = false) {
   if (line) await page.clock.setFixedTime(new Date("2026-11-01T12:00:00Z"));
   const state = { gets: 0, histories: 0, forbidden: false, loseReply: false, pending: role === "ANALYST", paginated: false, cursorReads: [] as (string | null)[], version: 1,
-    status: "ACTIVE", drawdown: "2027-11-01", available: 500000, lineDebt: 0, requiresSecurity: false,
+    signedSchedule: false, partialPayment: false, scheduleReads: 0, status: "ACTIVE", drawdown: "2027-11-01", available: 500000, lineDebt: 0, requiresSecurity: false,
     portfolioSize: 0, listReads: [] as { cursor: string | null; limit: number; status: string | null }[],
     trancheStatus: "" as "" | "PENDING" | "DISBURSED" | "REJECTED", reason: "",
     commands: [] as { path: string; key: string; etag: string; body: string }[] };
@@ -22,8 +22,16 @@ async function servicing(page: Page, role: "CLIENT" | "ANALYST" = "CLIENT", line
     const loan = {
       id: loanId, application_id: loanId, org_id: "loan-org", borrower_name: "Тестовая компания", version: state.version, status: state.status,
       terms: { financing_mode: line ? "NON_REVOLVING_LINE" : "SINGLE", drawdown_deadline: line ? state.drawdown : undefined,
+        ...(state.signedSchedule && { schedule_date: "2026-11-01", payment_schedule: [{
+          number: 1, due_date: "2026-12-01", payment_kopecks: 401000, principal_kopecks: 400000,
+          interest_kopecks: 1000, balance_kopecks: 0,
+        }] }),
         security_requirements: state.requiresSecurity ? [{ kind: "COLLATERAL", description: "Оборудование" }] : [] }, securities: [], as_of_date: "2026-11-01", rate_bps: 1000,
       limit_amount: rub(500000), total_disbursed: rub(line ? state.lineDebt : 500000), principal_outstanding: rub(line ? state.lineDebt : 400000), accrued_interest: rub(line ? 0 : 200),
+      ...(state.partialPayment && { next_payment: {
+        id: requestId, due_date: "2026-12-01", status: "PARTIALLY_PAID",
+        principal_due: rub(400000), interest_due: rub(1000), principal_paid: rub(200000), interest_paid: rub(750),
+      } }),
       available_limit: rub(line ? state.available : 0), overdue_interest: rub(0), overdue_principal: rub(0), maturity_date: "2027-11-01",
     };
     if (req.method() === "POST") {
@@ -59,6 +67,7 @@ async function servicing(page: Page, role: "CLIENT" | "ANALYST" = "CLIENT", line
       return route.fulfill({ headers, json: loan });
     }
     state.histories++;
+    if (path.endsWith("/schedule")) state.scheduleReads++;
     if (state.paginated && path.endsWith("/transactions")) {
       state.cursorReads.push(new URL(req.url()).searchParams.get("cursor"));
       return route.fulfill({ headers, json: { items: [], next_cursor: "repeat" } });
@@ -94,6 +103,40 @@ test("reload after lost payment reply reuses the original amount, version and ke
   expect(state.commands[1]).toEqual(state.commands[0]);
   expect(state.commands[0].key).toBeTruthy();
   await expect(page.getByText(/Запрос принят/)).toBeVisible();
+});
+
+test("a signed client loan shows only its agreed schedule and skips the duplicate history request", async ({ page }) => {
+  const state = await servicing(page);
+  state.signedSchedule = true;
+  await page.goto("/cabinet/loans/" + loanId);
+  await page.getByText("Условия и обеспечение", { exact: true }).click();
+  const schedule = page.getByRole("region", { name: "Таблица графика платежей" });
+  await expect(schedule.getByRole("columnheader", { name: "Остаток" })).toBeVisible();
+  await expect(schedule.locator("tbody tr")).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: "График платежей", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Проводки" })).toBeVisible();
+  expect(state.scheduleReads).toBe(0);
+});
+
+test("a partially paid instalment shows the remaining amount above the repayment form on mobile", async ({ page }) => {
+  const state = await servicing(page);
+  state.partialPayment = true;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/cabinet/loans/" + loanId);
+  const next = page.getByRole("region", { name: "Ближайший платёж по графику" });
+  await expect(next.getByText(/2\s?002,5 ₽/)).toBeVisible();
+  await expect(next.getByText(/1 декабря 2026/)).toBeVisible();
+  const form = page.getByRole("region", { name: "Погашение кредита" });
+  expect((await next.boundingBox())!.y).toBeLessThan((await form.boundingBox())!.y);
+  await form.getByLabel("Сумма", { exact: true }).fill("2002,50");
+  const submit = form.getByRole("button", { name: "Отправить запрос в банк" });
+  await expect(submit).toBeEnabled();
+  await submit.evaluate(button => button.scrollIntoView({ block: "end" }));
+  await expect.poll(() => submit.evaluate(button => {
+    const rect = button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(rect.right - 12, rect.bottom - 8));
+  })).toBe(true);
+  expect(state.commands).toHaveLength(0);
 });
 
 test("unchanged loan version reuses history and loss of access removes financial details", async ({ page }) => {

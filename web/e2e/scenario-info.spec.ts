@@ -47,7 +47,7 @@ test.describe("сценарий банк ↔ клиент: запрос данн
     // конвейер и сама открывает форму решения, брать дело заново не нужно.
     await expect(page.getByRole("heading", { name: "Решение" })).toBeVisible({ timeout: 40_000 });
     await expect(page.getByRole("button", { name: "Взять в работу" })).toHaveCount(0);
-    await expect(page.getByText("9.0%")).toBeVisible();
+    await expect(page.getByText("Сумма к выручке", { exact: true }).locator("..").getByText("9,0%", { exact: true })).toBeVisible();
 
     expect(problems, problems.join("\n")).toEqual([]);
   });

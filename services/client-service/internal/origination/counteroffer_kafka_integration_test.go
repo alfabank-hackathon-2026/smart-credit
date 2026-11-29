@@ -50,14 +50,18 @@ func TestCounterofferKafkaInboxAndTransactionalOutbox(t *testing.T) {
 	e.EventId = uuid.NewString()
 	e.AggregateVersion = 2
 	e.GetCounterofferStatePublished().Review.Version = 2
-	raw, err := proto.Marshal(e)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for range 2 {
-		if err = peer.ProduceSync(ctx, &kgo.Record{Topic: ReviewBank, Key: []byte(f.app.String()), Value: raw}).FirstErr(); err != nil {
+	publish := func(topic string, event *pb.PartnerEvent) {
+		t.Helper()
+		raw, err := proto.Marshal(event)
+		if err != nil {
 			t.Fatal(err)
 		}
+		if err := peer.ProduceSync(ctx, &kgo.Record{Topic: topic, Key: []byte(event.AggregateId), Value: raw}).FirstErr(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 2 {
+		publish(ReviewBank, e)
 	}
 	availability := &pb.PartnerEvent{EventId: uuid.NewString(), AggregateId: f.app.String(), AggregateVersion: 1, OccurredAt: timestamppb.Now(), CorrelationId: uuid.NewString(), Payload: &pb.PartnerEvent_CounterofferAvailabilityChanged{CounterofferAvailabilityChanged: &pb.CounterofferAvailabilityChanged{ApplicationId: f.app.String(), CaseId: f.caseID.String(), PartnerId: f.in.Identity.PartnerId.String(), Version: 1, Available: false, BlockReason: pb.CounterofferBlockReason_COUNTEROFFER_BLOCK_REASON_MEMBERSHIP_INACTIVE, CheckedAt: timestamppb.Now()}}}
 	// The next linked case must progress past an obsolete availability on the same partition.
@@ -66,20 +70,8 @@ func TestCounterofferKafkaInboxAndTransactionalOutbox(t *testing.T) {
 	expired.GetCounterofferAvailabilityChanged().ApplicationId = unlinkedApp
 	expired.GetCounterofferAvailabilityChanged().CaseId = uuid.NewString()
 	expired.GetCounterofferAvailabilityChanged().CheckedAt = timestamppb.New(time.Now().Add(-2 * time.Minute))
-	raw, err = proto.Marshal(expired)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = peer.ProduceSync(ctx, &kgo.Record{Topic: ReviewAgent, Key: []byte(unlinkedApp), Value: raw}).FirstErr(); err != nil {
-		t.Fatal(err)
-	}
-	raw, err = proto.Marshal(availability)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = peer.ProduceSync(ctx, &kgo.Record{Topic: ReviewAgent, Key: []byte(f.app.String()), Value: raw}).FirstErr(); err != nil {
-		t.Fatal(err)
-	}
+	publish(ReviewAgent, expired)
+	publish(ReviewAgent, availability)
 	for f.count(t, `SELECT count(*) FROM client_counteroffer_inbox WHERE topic='partner.counteroffer.bank'`) != 2 || f.count(t, `SELECT count(*) FROM client_counteroffer_inbox WHERE topic='partner.counteroffer.agent'`) != 1 {
 		select {
 		case <-ctx.Done():

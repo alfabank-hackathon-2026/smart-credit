@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
-import { start, sign, submit, sendDossier, participant } from "./demo-journey";
+import { start, sign, submit, sendDossier, acceptForClient, signDocuments, participant } from "./demo-journey";
 
 async function uploadStatement(page: Page) {
   const download = page.waitForEvent("download");
@@ -20,12 +20,16 @@ for (const id of ["info", "agent-info", "correct"]) {
       await uploadStatement(page);
       await submit(page);
     } else {
-      if (id === "agent-info") await sendDossier(page);
+      if (id === "agent-info") {
+        await sendDossier(page);
+        await participant(page, "Клиент");
+      }
       else await submit(page);
       await page.locator("#info-COMPANY_OBLIGATIONS").fill("900000");
       await expect(page.getByRole("button", { name: "Отправить ответ банку" })).toBeDisabled();
       await uploadStatement(page);
       await page.getByRole("button", { name: "Отправить ответ банку" }).click();
+      if (id === "agent-info") await participant(page, "Агент");
     }
     await expect(page.getByRole("button", { name: "Принять предложение" })).toBeVisible({ timeout: 30000 });
   });
@@ -35,7 +39,10 @@ for (const id of ["rejected", "agent-rejected"]) {
   test(id + " — отказ после проверки реестра", async ({ page }) => {
     await start(page, id);
     if (id === "rejected") await submit(page);
-    else await sendDossier(page);
+    else {
+      await sendDossier(page);
+      await participant(page, "Клиент");
+    }
     await expect(page.getByText(/компания находится в процессе ликвидации/i).first()).toBeVisible({ timeout: 30000 });
     await expect(page.getByRole("button", { name: "Принять предложение" })).toHaveCount(0);
   });
@@ -111,6 +118,9 @@ for (const id of ["apply", "dossier", "line"]) {
       await page.getByLabel("Подтверждаю выбранные условия кредита").check();
       await page.getByRole("button", { name: "Подписать договор" }).click();
       await page.getByRole("link", { name: "Перейти к траншам", exact: true }).click();
+    } else if (id === "dossier") {
+      await acceptForClient(page);
+      await signDocuments(page);
     } else await sign(page);
     const servicing = page.getByRole("link", { name: id === "line" ? "Перейти к траншам" : "Перейти к обслуживанию кредита", exact: true });
     if (id === "line") {
@@ -140,7 +150,11 @@ for (const id of ["apply", "dossier", "line"]) {
     }
     await page.reload();
     await expect(page.getByRole("cell", { name: "Погашение", exact: true })).toHaveCount(id === "line" ? 1 : 2);
-    await expect(page.locator("p").filter({ has: page.getByRole("link", { name: "Открыть заявку" }) })).toContainText(id === "line" ? "Задолженность погашена" : "Закрыт");
+    await expect(page.locator(".loan-heading").getByText(id === "line" ? "Задолженность погашена" : "Закрыт", { exact: true })).toBeVisible();
+    if (id !== "line") {
+      await expect(page.getByRole("heading", { name: "Кредит закрыт" })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Погашение кредита" })).toHaveCount(0);
+    }
   });
 }
 
@@ -149,7 +163,8 @@ for (const id of ["commission", "commission-retry"]) {
     test.setTimeout(105000);
     await start(page, id);
     await sendDossier(page);
-    await sign(page);
+    await acceptForClient(page);
+    await signDocuments(page);
     await participant(page, "Администратор банка");
     await page.getByRole("button", { name: /^Закрыть 20/ }).click();
     await expect(page.getByText(/Ожидается согласование менеджером/)).toBeVisible();

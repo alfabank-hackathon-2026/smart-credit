@@ -77,13 +77,18 @@ export function useDocumentAnalyses(record: Scope, audience: "client" | "analyst
 export function DocumentAnalysisCard({ record, audience }: { record: Scope; audience: "client" | "analyst" }) {
   const [attempt, setAttempt] = useState(0);
   const result = useDocumentAnalyses(record, audience, attempt);
+  const onRefresh = () => setAttempt(a => a + 1);
   if (!result) return null;
   const items = record.documents.filter(doc => result.reports.get(doc.id));
-  if (result.error) return <div role="status"><p>{result.error}</p><button type="button" className="btn btn-quiet btn-sm" onClick={() => setAttempt(a => a + 1)}>Обновить результаты проверки</button></div>;
+  if (result.error) return <div role="status"><p>{result.error}</p><button type="button" className="btn btn-quiet btn-sm" onClick={onRefresh}>Обновить результаты проверки</button></div>;
   if (!items.length && !result.unavailable.size) return null;
+  const unavailable = record.documents.filter(doc => result.unavailable.has(doc.id));
+  const onlyDemoFiles = unavailable.length > 0 && unavailable.every(doc => doc.is_mock && !doc.content_type && !doc.size_bytes);
   return <section className="panel document-register" aria-label="Проверка документов">
     <header><h2>Проверка документов</h2>{!!items.length && <span>Файлов: {items.length}</span>}</header>
-    {!!result.unavailable.size && <p role="status">Недоступно вложений: {result.unavailable.size}. <button type="button" className="btn btn-quiet btn-sm" onClick={() => setAttempt(a => a + 1)}>Обновить результаты проверки</button></p>}
+    {!!result.unavailable.size && <p role="status">{onlyDemoFiles
+      ? "В деле указаны демонстрационные вложения. Их содержимое недоступно для проверки."
+      : `Не удалось открыть вложения для проверки (${result.unavailable.size}).`} <button type="button" className="btn btn-quiet btn-sm" onClick={onRefresh}>Обновить результаты проверки</button></p>}
     {!!items.length && <div className="document-register-scroll" role="region" aria-label="Результаты по файлам" tabIndex={0}>
       <table aria-label="Реестр проверки документов">
         <thead><tr><th scope="col">Документ</th><th scope="col">Чтение</th><th scope="col">Что проверить</th></tr></thead>

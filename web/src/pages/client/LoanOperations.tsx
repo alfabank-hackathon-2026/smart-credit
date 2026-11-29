@@ -17,7 +17,7 @@ type RepaymentKind = components["schemas"]["Repayment"]["kind"];
 export const repaymentKinds: Record<RepaymentKind, string> = { SCHEDULED: "По графику", EARLY_PARTIAL: "Частичное досрочное", EARLY_FULL: "Полное досрочное" };
 const trancheStatuses = { PENDING: "Ожидает решения банка", DISBURSED: "Выдан", REJECTED: "Отклонён" };
 
-type Props = { loan: Loan; etag: string; tranches: Tranche[]; bank: boolean; reload: () => Promise<void>; more: ReactNode };
+type Props = { loan: Loan; etag: string; tranches: Tranche[]; bank: boolean; renderOverview?: (repaymentForm: ReactNode) => ReactNode; reload: () => Promise<void>; more: ReactNode };
 
 function drawdownIssue(loan: Loan, today: string) {
   if (loan.status === "CLOSED") return "Кредит закрыт.";
@@ -38,7 +38,7 @@ function approvalIssue(loan: Loan, issue?: string) {
   if (!secured) return "Для выдачи банк должен подтвердить обязательное обеспечение в заявке.";
 }
 
-export function LoanOperations({ loan, etag, tranches, bank, reload, more }: Props) {
+export function LoanOperations({ loan, etag, tranches, bank, reload, more, renderOverview }: Props) {
   const line = loan.terms.financing_mode === "NON_REVOLVING_LINE";
   const storageKey = `${demoCachePrefix}loan-command:${loan.org_id}:${loan.id}`;
   const [pending, setPending] = useState(() => bank ? null : readLoanAttempt(storageKey));
@@ -54,8 +54,13 @@ export function LoanOperations({ loan, etag, tranches, bank, reload, more }: Pro
     }
   }, [hash]);
   const bankIssue = bank && tranches.some(row => row.status === "PENDING") ? approvalIssue(loan, drawdown) : undefined;
+  const closed = loan.status === "CLOSED";
+  const repaymentForm = closed && (!pending || pending.kind === "TRANCHE") ? null : <section className="panel loan-payment-form" aria-labelledby="loan-repayment"><h2 id="loan-repayment" tabIndex={-1}>Погашение кредита</h2>
+      <LoanCommandForm {...shared} tranche={false} />
+    </section>;
   return <>
-    {(line || tranches.length > 0 || more) && <section className="panel loan-tranches" aria-labelledby="tranches">
+    {!bank && (renderOverview ? renderOverview(repaymentForm) : repaymentForm)}
+    {(line || (bank && (tranches.length > 0 || more))) && <section className="panel loan-tranches" aria-labelledby="tranches">
       <h2 ref={title} id="tranches" tabIndex={-1}>{line ? "Транши" : "Выдача кредита"}</h2>
       {line && <>
         <Dl items={[
@@ -64,7 +69,7 @@ export function LoanOperations({ loan, etag, tranches, bank, reload, more }: Pro
           ["Последний день выборки", date(loan.terms.drawdown_deadline)],
         ]} />
         <p className="field-hint">Банк резервирует сумму при обработке запроса. Погашение долга не восстанавливает лимит.</p>
-        {!bank && <LoanCommandForm {...shared} tranche drawdown={drawdown} />}
+        {!bank && (!closed || pending?.kind === "TRANCHE") && <LoanCommandForm {...shared} tranche drawdown={drawdown} />}
       </>}
       <h3>{line ? "История траншей" : "История выдачи"}</h3>
       {!tranches.length && <p>Запросов траншей пока нет.</p>}
@@ -78,9 +83,7 @@ export function LoanOperations({ loan, etag, tranches, bank, reload, more }: Pro
       </article>)}
       {more}
     </section>}
-    {!bank && <section className="panel" aria-labelledby="loan-repayment"><h2 id="loan-repayment">Погашение кредита</h2>
-      <LoanCommandForm {...shared} tranche={false} />
-    </section>}
+
   </>;
 }
 

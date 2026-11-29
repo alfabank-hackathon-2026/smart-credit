@@ -131,7 +131,7 @@ func TestAgentCannotPatchPrivateFormFieldsIntegration(t *testing.T) {
 	}
 }
 
-func TestPartnerAuthorityAlsoFiltersLegacyWorkspaceIntegration(t *testing.T) {
+func TestLinkedAgentUsesPartnerDossierInsteadOfLegacyWorkspaceIntegration(t *testing.T) {
 	f := newFixture(t)
 	app := f.confirm(t, f.recommend(t).Recommendation)
 	bindPrivacyAuthority(t, &f)
@@ -149,15 +149,16 @@ func TestPartnerAuthorityAlsoFiltersLegacyWorkspaceIntegration(t *testing.T) {
 	}
 	command := f.agent
 	command.Action = "read"
+	if _, err := f.repo.Execute(t.Context(), command); !errors.Is(err, domain.ErrAssistanceNotFound) {
+		t.Fatalf("linked agent should use the partner dossier: %v", err)
+	}
+	command = f.client
+	command.Action = "read"
 	result, err := f.repo.Execute(t.Context(), command)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Profile.Revenue12m != nil || result.Application.Company.Revenue12m != nil {
-		t.Fatal("legacy route bypassed partner privacy")
-	}
-	var bound bool
-	if err = f.db.QueryRow(t.Context(), `SELECT representation_id IS NOT NULL FROM client_assistances WHERE id=$1`, f.agent.AssistanceID).Scan(&bound); err != nil || !bound {
-		t.Fatalf("authority not bound: %v", err)
+	if result.Application == nil || result.Application.Id != app.Application.Id || result.Profile.Revenue12m == nil {
+		t.Fatal("client lost access to their application or financial profile")
 	}
 }

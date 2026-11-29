@@ -240,14 +240,13 @@ func determineFinancialPeriod(plan *commonpb.RequirementsPlan, c *commonpb.Compa
 		to, b = day(finance.GetTo())
 		validFinance = a && b && !to.Before(from)
 	}
+	monthStart := time.Date(ref.Year(), ref.Month(), 1, 0, 0, 0, 0, time.UTC)
+	standardFrom, standardTo := monthStart.AddDate(-1, 0, 0), monthStart.AddDate(0, 0, -1)
 	if sourceFirst {
-		from = time.Date(ref.Year(), ref.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, -12, 0)
-		to = from.AddDate(1, 0, -1)
+		from, to = standardFrom, standardTo
 		validFinance = true
 	}
 	if validFinance {
-		standardTo := time.Date(ref.Year(), ref.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, 0, -1)
-		standardFrom := standardTo.AddDate(0, -12, 1)
 		if !from.Equal(standardFrom) || !to.Equal(standardTo) {
 			manual("FINANCIAL_PERIOD_UNSUPPORTED")
 		}

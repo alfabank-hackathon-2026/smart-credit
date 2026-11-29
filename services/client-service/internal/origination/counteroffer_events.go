@@ -20,8 +20,10 @@ import (
 	pb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/partner"
 )
 
-const reviewCurrency = "RUB"
-const availabilityMaxAge = time.Minute
+const (
+	reviewCurrency     = "RUB"
+	availabilityMaxAge = time.Minute
+)
 
 func validReviewID(s string) bool { id, e := uuid.Parse(s); return e == nil && id != uuid.Nil }
 func noUnknown(m protoreflect.Message) bool {
@@ -267,23 +269,29 @@ func (s *Service) HandleCounteroffer(ctx context.Context, e *pb.PartnerEvent) er
 	})
 }
 
+// Ignore an expired availability only if neither the linked case nor its inbox entry exists.
+func handleUnlinkedAvailability(ctx context.Context, tx pgx.Tx, caseID uuid.UUID, e *pb.PartnerEvent) error {
+	var obsolete bool
+	expiresAt := e.GetCounterofferAvailabilityChanged().CheckedAt.AsTime().Add(availabilityMaxAge)
+	err := tx.QueryRow(ctx, `SELECT clock_timestamp() > $3::timestamptz
+		AND NOT EXISTS (SELECT 1 FROM partner_applications WHERE case_id=$1 OR application_id=$2)
+		AND NOT EXISTS (SELECT 1 FROM client_counteroffer_inbox WHERE event_id=$4)`,
+		caseID, e.AggregateId, expiresAt, e.EventId).Scan(&obsolete)
+	if err != nil {
+		return err
+	}
+	if !obsolete {
+		return pgx.ErrNoRows
+	}
+	return nil
+}
+
 func applyCounterofferTx(ctx context.Context, tx pgx.Tx, e *pb.PartnerEvent, caseID uuid.UUID, partner, topic string, hash []byte) error {
 	a, err := reviewAccess(ctx, tx, caseID)
-	if av := e.GetCounterofferAvailabilityChanged(); av != nil && errors.Is(err, pgx.ErrNoRows) {
-		// An expired snapshot cannot authorize a route. Once a linked review
-		// exists, reconciliation fetches the agent's current availability.
-		var obsolete bool
-		if lookupErr := tx.QueryRow(ctx, `SELECT clock_timestamp() > $3::timestamptz
-			AND NOT EXISTS (SELECT 1 FROM partner_applications WHERE case_id=$1 OR application_id=$2)
-			AND NOT EXISTS (SELECT 1 FROM client_counteroffer_inbox WHERE event_id=$4)`,
-			caseID, e.AggregateId, av.CheckedAt.AsTime().Add(availabilityMaxAge), e.EventId).Scan(&obsolete); lookupErr != nil {
-			return lookupErr
-		}
-		if obsolete {
-			return nil
-		}
-	}
 	if err != nil {
+		if e.GetCounterofferAvailabilityChanged() != nil && errors.Is(err, pgx.ErrNoRows) {
+			return handleUnlinkedAvailability(ctx, tx, caseID, e)
+		}
 		return err
 	}
 	if a.ApplicationId.String() != e.AggregateId || a.PartnerId.String() != partner {

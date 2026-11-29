@@ -84,7 +84,7 @@ test("a client with no requests can start a new assistance from their list", asy
   await expect(page.getByRole("button", { name: "Запросить помощь" })).toBeDisabled();
 });
 
-test.skip("a draft resolves its saved assistance from the server on a fresh device", async ({ page }) => {
+test("a draft resolves its saved assistance from the server on a fresh device", async ({ page }) => {
   await session(page, "CLIENT");
   await page.route("**/api/client/assistances?*", (route) => {
     const query = new URL(route.request().url()).searchParams;
@@ -148,8 +148,8 @@ test("the ledger distinguishes a temporary error from an empty balance", async (
   await expect(coins).toHaveText("0");
 });
 
-test.skip("a client sees only changed draft fields and can save without sending or return them to the agent", async ({ page }, testInfo) => {
-  await session(page, "CLIENT");
+test("an assigned agent can save changed draft fields without submitting and return a package for revision", async ({ page }, testInfo) => {
+  await session(page, "AGENT");
   const item = { ...completed, lifecycle: "OPEN", assignment: { status: "ACTIVE" } };
   const application = { id: applicationId, version: 3, stage_label: "Черновик", status: "DRAFT", product_id: product.id, company: profile, draft_fields: form, documents: [] };
   const patch = { ...form, amount: { ...form.amount, amount_kopecks: form.amount.amount_kopecks + 12500000 }, company: profile };
@@ -157,8 +157,11 @@ test.skip("a client sees only changed draft fields and can save without sending 
     id: "package", version: 1, status: "AWAITING_CLIENT", created_at: item.created_at, input: { context: "SUBMISSION", patch },
     before: application, documents: [],
   };
-  const url = `**/api/client/assistances/${assistanceId}`;
-  await page.route(url, route => route.fulfill({ json: item }));
+  const url = `**/api/agent/assignments/${assistanceId}`;
+  await page.route(url + "/workspace/application", route => route.fulfill({ json: {
+    application_id: applicationId, version: 3, status: "DRAFT", documents_url: `/cabinet/applications/${applicationId}#documents`,
+  } }));
+  await page.route(url + "/workspace/collection", route => route.fulfill({ json: { bank_status: "COMPLETE", tasks: [] } }));
   await page.route(url + "/workspace", route => route.fulfill({ json: {
     assistance: item, application, change_set: change, profile, need: { need_version: 1 },
     products: [product], prepared_documents: [],
@@ -169,7 +172,7 @@ test.skip("a client sees only changed draft fields and can save without sending 
     return route.fulfill({ json: {} });
   });
 
-  await page.goto(`/cabinet/assistance?id=${assistanceId}`);
+  await page.goto(`/agent/assignments/${assistanceId}/workspace`);
   const review = page.getByRole("heading", { name: "Что предложил агент" }).locator("../..");
   const table = review.getByRole("table", { name: "Изменения в заявке" });
   await expect(table.getByRole("row")).toHaveCount(2);
@@ -184,27 +187,30 @@ test.skip("a client sees only changed draft fields and can save without sending 
   await review.getByRole("button", { name: "Сохранить без отправки" }).click();
   await expect.poll(() => actions).toEqual(["APPLY"]);
   await expect(review.getByRole("textbox")).toHaveCount(0);
-  await review.getByRole("button", { name: "Вернуть агенту" }).click();
+  await review.getByRole("button", { name: "Вернуть на доработку" }).click();
   await expect(review.getByRole("textbox")).toBeFocused();
   await review.getByRole("textbox").fill("Проверьте сумму");
   await review.getByRole("button", { name: "Отправить на доработку" }).click();
   await expect.poll(() => actions).toEqual(["APPLY", "REJECT"]);
 });
 
-test.skip("confirming the same product with a newer version requires explicit draft transfer", async ({ page }) => {
-  await session(page, "CLIENT");
+test("an assigned agent explicitly transfers the draft when confirming a newer product version", async ({ page }) => {
+  await session(page, "AGENT");
   const item = { ...completed, lifecycle: "OPEN", assignment: { status: "ACTIVE" } };
-  const url = `**/api/client/assistances/${assistanceId}`;
-  await page.route(url, route => route.fulfill({ json: item }));
+  const url = `**/api/agent/assignments/${assistanceId}`;
+  await page.route(url + "/workspace/application", route => route.fulfill({ json: {
+    application_id: applicationId, version: 3, status: "DRAFT", documents_url: `/cabinet/applications/${applicationId}#documents`,
+  } }));
+  await page.route(url + "/workspace/collection", route => route.fulfill({ json: { bank_status: "COMPLETE", tasks: [] } }));
   await page.route(url + "/workspace", route => route.fulfill({ json: {
     assistance: item, profile, need: { need_version: 2 }, prepared_documents: [], products: [product],
-    application: { id: applicationId, product_id: product.id, product_version: product.version - 1, status: "DRAFT", documents: [] },
+    application: { id: applicationId, version: 3, product_id: product.id, product_version: product.version - 1, status: "DRAFT", documents: [], company: profile, draft_fields: form },
     recommendation: { id: "recommendation", version: 1, status: "AWAITING_CLIENT", created_at: completed.created_at, input: {
       kind: "PRODUCTS", reason: "Подходит для закупки", selected_product_id: product.id, options: [{ product_id: product.id, product_version: product.version }],
     } },
   } }));
   await page.route(url + "/workspace/recommendation-review", route => route.fulfill({ json: {} }));
-  await page.goto(`/cabinet/assistance?id=${assistanceId}`);
+  await page.goto(`/agent/assignments/${assistanceId}/workspace`);
   const confirm = page.getByRole("button", { name: "Подтвердить выбор продукта" });
   await expect(confirm).toBeDisabled();
   await page.getByLabel(/Создать новый черновик и перенести сопровождение/).check();
@@ -213,7 +219,7 @@ test.skip("confirming the same product with a newer version requires explicit dr
   expect((await request).postDataJSON()).toMatchObject({ product_id: product.id, recommendation_version: 1, need_version: 2, move_assistance: true });
 });
 
-test.skip("client sees no-match reasons, then can read closed history without opening documents or mutating the workspace", async ({ page }) => {
+test("client sees no-match reasons, then can read closed history without opening documents or mutating the workspace", async ({ page }) => {
   await session(page, "CLIENT");
   const item = { ...completed, lifecycle: "OPEN", scope: {}, assignment: { status: "ACTIVE" } };
   const url = `**/api/client/assistances/${assistanceId}`;

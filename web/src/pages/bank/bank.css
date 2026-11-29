@@ -104,44 +104,19 @@
   overflow-wrap: anywhere;
 }
 
-.case-files {
-  margin-block: 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-}
-
-.case-files > summary {
-  padding: 8px 14px;
-  border-radius: calc(var(--r-md) - 1px);
-  background: var(--bg);
-  font-weight: 600;
-}
-
-.case-files > summary:hover {
-  background: var(--line);
-}
-
-.case-files[open] > summary {
-  border-radius: calc(var(--r-md) - 1px) calc(var(--r-md) - 1px) 0 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.case-files-count {
-  color: var(--muted);
-  font-size: 0.85rem;
-  font-weight: 500;
-}
-
-.case-files-list {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-  padding: 8px;
-  list-style: none;
-}
-
 .case-file-meta {
   display: flex;
   flex-wrap: wrap;
   gap: 2px 12px;
+}
+
+.case-requirement-list {
+  list-style: none;
+  padding: 0;
+  margin: .5rem 0 1rem;
+}
+.case-requirement-list > li {
+  padding: .5rem 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
 }

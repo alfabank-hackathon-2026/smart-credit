@@ -72,7 +72,7 @@ test("agent submits without a client session, then the director supplies a priva
     const statement = { name: "private-statement.pdf", mimeType: "application/pdf", buffer: pdf("Synthetic private statement for the bank") };
     await agent.getByLabel("Файл PDF").setInputFiles(plan);
     await agent.getByRole("button", { name: "Приложить документ" }).click();
-    await expect(agent.getByRole("button", { name: plan.name, exact: true })).toBeVisible();
+    await expect(agent.getByRole("button", { name: "Открыть " + plan.name, exact: true })).toBeVisible();
     // The ordinary WORKING product requires a statement at submission. The
     // initial shared copy satisfies that rule; the bank later requests a new,
     // private copy, which the client sends directly without agent approval.
@@ -80,7 +80,7 @@ test("agent submits without a client session, then the director supplies a priva
     await agent.getByLabel("Тип документа", { exact: true }).selectOption("BANK_STATEMENT");
     await agent.getByLabel("Файл PDF", { exact: true }).setInputFiles(sharedStatement);
     await agent.getByRole("button", { name: "Приложить документ", exact: true }).click();
-    await expect(agent.getByRole("button", { name: sharedStatement.name, exact: true })).toBeVisible();
+    await expect(agent.getByRole("button", { name: "Открыть " + sharedStatement.name, exact: true })).toBeVisible();
     const requestStatement = agent.getByRole("checkbox", { name: "Банковская выписка" });
     await requestStatement.click();
     await expect(requestStatement).toBeChecked();
@@ -102,17 +102,18 @@ test("agent submits without a client session, then the director supplies a priva
     await expect(director).toHaveURL("about:blank");
     await expect(agent.getByRole("heading", { name: "Заявка в банке", exact: true })).toBeVisible();
     await expect(agent.getByRole("button", { name: "Отправить заявку в банк", exact: true })).toHaveCount(0);
-    await expect.poll(async () => {
+    const bankFolder = analyst.locator("section").filter({ has: analyst.getByRole("heading", { name: /Папка заёмщика/ }) });
+    await expect(async () => {
       await analyst.goto("/bank/cases/" + applicationId);
-      return analyst.getByRole("heading", { name: /Папка заёмщика/ }).isVisible();
-    }, { timeout: 45_000 }).toBe(true);
-    await analyst.getByRole("button", { name: plan.name, exact: true }).click();
+      await expect(bankFolder).toBeVisible({ timeout: 5_000 });
+    }).toPass({ timeout: 45_000 });
+    await bankFolder.getByRole("button", { name: "Открыть " + plan.name, exact: true }).click();
     const preview = analyst.getByRole("dialog", { name: "Просмотр " + plan.name });
     await expect(preview).toBeVisible();
     await preview.getByRole("button", { name: "Закрыть просмотр" }).click();
     const [requested] = await Promise.all([
       analyst.waitForResponse(r => new URL(r.url()).pathname.endsWith("/partner-collection/requests") && r.request().method() === "POST"),
-      analyst.getByRole("button", { name: "Запросить у директора" }).click(),
+      bankFolder.getByRole("button", { name: "Запросить у директора" }).click(),
     ]);
     expect(requested.ok()).toBe(true);
 
@@ -123,7 +124,7 @@ test("agent submits without a client session, then the director supplies a priva
     await task.getByLabel("Файл PDF").setInputFiles(statement, { timeout: 45_000 });
     await task.getByRole("button", { name: "Отправить банку" }).click();
     await expect(task).toContainText("Ответ получен");
-    const downloadButton = analyst.getByRole("button", { name: "Скачать " + statement.name });
+    const downloadButton = bankFolder.getByRole("button", { name: "Скачать " + statement.name, exact: true });
     await expect(downloadButton).toBeVisible({ timeout: 45_000 });
     const [download, fileResponse] = await Promise.all([
       analyst.waitForEvent("download"),
@@ -138,8 +139,35 @@ test("agent submits without a client session, then the director supplies a priva
     const privateId = new URL(fileResponse.url()).pathname.split("/").at(-2)!;
 
     const collection = agent.locator("section").filter({ has: agent.getByRole("heading", { name: "Ответы банку" }) });
+    const openAnswers = collection.getByRole("article").filter({ hasText: "Требуется ответ" });
+    // A newly registered borrower has no financials yet. The assigned agent can
+    // supply these separate bank requests without seeing the private statement.
+    await expect(collection.getByText("Сбор завершён").or(openAnswers.first())).toBeVisible({ timeout: 45_000 });
+    const expectedBankMoney: Record<string, { currency: string; amount_kopecks: number }> = {};
+    for (const [key, label, rubles, kopecks] of [
+      ["obligations", "Текущие кредиты и займы", "1 000 000", 100_000_000],
+      ["profit_12m", "Прибыль за 12 месяцев", "2 400 000,50", 240_000_050],
+      ["revenue_12m", "Выручка за 12 месяцев", "24 000 000", 2_400_000_000],
+    ] as const) {
+      const field = openAnswers.filter({ has: agent.getByRole("heading", { name: label, exact: true }) });
+      if (!(await field.count())) continue;
+      await field.getByLabel(label + ", ₽", { exact: true }).fill(rubles);
+      const [answer] = await Promise.all([
+        agent.waitForResponse(r => r.request().method() === "POST" && new URL(r.url()).pathname.endsWith("/answer")),
+        field.getByRole("button", { name: "Отправить банку" }).click(),
+      ]);
+      expect(answer.ok()).toBe(true);
+      expectedBankMoney[key] = { amount_kopecks: kopecks, currency: "RUB" };
+    }
     await expect(collection).toContainText("Сбор завершён", { timeout: 45_000 });
-    await expect(collection.locator("article")).toHaveCount(0);
+    await expect(collection.getByRole("heading", { name: /выписка/i })).toHaveCount(0);
+    if (Object.keys(expectedBankMoney).length) {
+      await expect.poll(async () => {
+        const next = analyst.waitForResponse(r => new URL(r.url()).pathname === "/api/backoffice/applications/" + applicationId && r.ok());
+        await analyst.reload();
+        return (await (await next).json()).company;
+      }, { timeout: 45_000 }).toMatchObject(expectedBankMoney);
+    }
     await expect(agent.getByText(statement.name, { exact: true })).toHaveCount(0);
 
     // Use the same agent identity as a normal authenticated read of this case.
@@ -187,11 +215,12 @@ test("director sees the signed loan, its schedule and a posted payment in their 
     await next;
   }
   await entry.click();
-  const schedule = page.locator("section").filter({ has: page.getByRole("heading", { name: "График платежей" }) });
+  await page.getByText("Условия и обеспечение", { exact: true }).click();
+  const schedule = page.getByRole("region", { name: "Таблица графика платежей" });
   await expect(schedule.locator("tbody tr")).toHaveCount(12);
-  const repayments = page.locator("section").filter({ has: page.getByRole("heading", { name: "Погашения", exact: true }) });
-  await expect(repayments.getByRole("heading", { name: /100\s?000.*Проведён/ })).toBeVisible();
-  const principal = page.locator("dt").filter({ hasText: "Основной долг, включая просроченную часть" });
+  const repayments = page.getByRole("region", { name: "События по кредиту" });
+  await expect(repayments.locator("summary").filter({ hasText: /100\s?000.*Проведён/ })).toBeVisible();
+  const principal = page.locator("dt").filter({ hasText: "Остаток основного долга" });
   await expect(principal.locator("+ dd")).toContainText(/900\s?000/);
   const form = page.getByRole("region", { name: "Погашение кредита" });
   await form.getByLabel("Сумма", { exact: true }).fill("1000");
@@ -273,7 +302,8 @@ test("agent accepts the prepared offer, then the director follows the document l
   await expect(servicing).toBeVisible({ timeout: 45_000 });
   await servicing.click();
   await expect(page.getByRole("link", { name: "Открыть заявку" })).toHaveAttribute("href", path);
-  const schedule = page.locator("section").filter({ has: page.getByRole("heading", { name: "График платежей" }) });
+  await page.getByText("Условия и обеспечение", { exact: true }).click();
+  const schedule = page.getByRole("region", { name: "Таблица графика платежей" });
   await expect(schedule.locator("tbody tr")).toHaveCount(12);
   const payment = page.getByRole("region", { name: "Погашение кредита" });
   await payment.getByLabel("Сумма", { exact: true }).fill("1000");

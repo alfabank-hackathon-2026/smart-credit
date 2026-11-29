@@ -1,3 +1,4 @@
+import { AttachmentRegister } from "../../components/AttachmentRegister";
 import { AttachmentRow } from "../../components/AttachmentRow";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -327,10 +328,9 @@ function PackageConfirmation({ item, change, canSubmit, refresh }: { item: Assis
           ))}</tbody>
         </table>
       )}
-      <h3>Файлы</h3>
-      {change.documents.length ? <ul className="attachment-list" role="list">{change.documents.map((doc) => (
+      {change.documents.length ? <AttachmentRegister label="Файлы пакета">{change.documents.map((doc) => (
         <li key={doc.id}><AttachmentRow name={doc.file_name} detail={documentLabel[doc.document_type]} /></li>
-      ))}</ul> : <p className="muted">Новых файлов нет.</p>}
+      ))}</AttachmentRegister> : <p className="muted">Новых файлов нет.</p>}
       {canReview && (
         <>
           <p className="field-hint">{response ? "Ответ поступит в банк после отправки." : "Можно сохранить изменения в черновике или сразу отправить заявку в банк."}</p>

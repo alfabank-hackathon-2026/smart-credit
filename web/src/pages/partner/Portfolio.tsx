@@ -1,3 +1,4 @@
+import { AttachmentRegister } from "../../components/AttachmentRegister";
 import { useState } from "react";
 import { activeScenario, agentCounterofferDemoPath, localDemoAccounts } from "../../demo/scenarios";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -155,7 +156,7 @@ export function PartnerCasePage() {
     {item.status === "AVAILABLE" && <div><button className="btn btn-primary" disabled={action.busy} onClick={() => void action.run(async () => { await write(path + "/claim", undefined, item.version); await record.reload(); })}>Взять в работу</button></div>}
     {["IN_PROGRESS", "AWAITING_CLIENT"].includes(item.status) &&
       <DossierEditor key={item.id} item={item} after={record.reload} />}
-    {item.link && item.status === "LINKED" && assignedToMe && <AgentCollection id={item.id} />}
+    {item.link && item.status === "LINKED" && assignedToMe && <AgentCollection id={item.id} prospectId={item.prospect_id} />}
     {(assignedToMe || isManager) && item.status !== "LINKING" && item.status !== "CLOSED" && <details className="panel agency-manage">
       <summary className="agency-panel-heading">
         <span className="agency-panel-icon agency-panel-icon-info"><CaseIcon name="people" /></span>
@@ -333,9 +334,9 @@ function DossierEditor({ item, after }: { item: Schema["PartnerCase"]; after: ()
         </div>
       </div>
     </>}
-    {!!documents.length && <ul className="agency-dossier-files">{documents.map(document => <li key={document.id}>
+    {!!documents.length && <AttachmentRegister label="Файлы папки">{documents.map(document => <li key={document.id}>
       <DocumentViewer name={document.file_name} contentType={document.content_type} load={download => partnerFile(path + "/dossier/documents/" + document.id, download)} />
-    </li>)}</ul>}
+    </li>)}</AttachmentRegister>}
     {editable && <div className="agency-inline-actions agency-dossier-actions">
       <button className="btn btn-primary" disabled={!draft.product_id || action.busy} onClick={() => void action.run(async () => {
         await write(path + "/submit", undefined, version);
