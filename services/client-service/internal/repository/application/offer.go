@@ -25,7 +25,7 @@ func (r *Repository) AcceptOffer(ctx context.Context, params model.AcceptOfferPa
 	return r.offerAction(ctx, offerActionParams{
 		OrgID: params.OrgID, UserID: params.UserID, ApplicationID: params.ApplicationID,
 		OfferID: params.OfferID, IdempotencyID: params.IdempotencyID, RequestHash: params.RequestHash,
-		Path: "accept", EventType: "OfferAccepted", PendingAction: "ACCEPT_PENDING",
+		ActorType: params.ActorType, Path: "accept", EventType: "OfferAccepted", PendingAction: "ACCEPT_PENDING",
 		TimelineAction: "ACCEPT_OFFER", TimelineMessage: "Принятие оферты отправлено в банк",
 	})
 }
@@ -34,12 +34,13 @@ func (r *Repository) DeclineOffer(ctx context.Context, params model.DeclineOffer
 	return r.offerAction(ctx, offerActionParams{
 		OrgID: params.OrgID, UserID: params.UserID, ApplicationID: params.ApplicationID,
 		OfferID: params.OfferID, IdempotencyID: params.IdempotencyID, RequestHash: params.RequestHash,
-		Path: "decline", EventType: "OfferDeclined", PendingAction: "DECLINE_PENDING",
+		ActorType: params.ActorType, Path: "decline", EventType: "OfferDeclined", PendingAction: "DECLINE_PENDING",
 		TimelineAction: "DECLINE_OFFER", TimelineMessage: "Отказ от оферты отправлен в банк",
 	})
 }
 
 type offerActionParams struct {
+	ActorType                                            string
 	OrgID, UserID, ApplicationID, OfferID, IdempotencyID uuid.UUID
 	RequestHash                                          []byte
 	Path, EventType, PendingAction                       string
@@ -145,11 +146,15 @@ func (r *Repository) offerAction(ctx context.Context, params offerActionParams) 
 		OccurredAt:       timestamppb.New(now),
 		CorrelationId:    eventID.String(),
 	}
+	actor, _, err := commandIdentity(ctx, tx, params.ApplicationID, params.UserID, params.ActorType)
+	if err != nil {
+		return model.ActionAccepted{}, err
+	}
 	switch params.EventType {
 	case "OfferAccepted":
-		event.Payload = &eventspb.Event_OfferAccepted{OfferAccepted: &eventspb.OfferAccepted{OfferId: params.OfferID.String()}}
+		event.Payload = &eventspb.Event_OfferAccepted{OfferAccepted: &eventspb.OfferAccepted{OfferId: params.OfferID.String(), Actor: actor}}
 	case "OfferDeclined":
-		event.Payload = &eventspb.Event_OfferDeclined{OfferDeclined: &eventspb.OfferDeclined{OfferId: params.OfferID.String()}}
+		event.Payload = &eventspb.Event_OfferDeclined{OfferDeclined: &eventspb.OfferDeclined{OfferId: params.OfferID.String(), Actor: actor}}
 	default:
 		return model.ActionAccepted{}, fmt.Errorf("unsupported offer action %q", params.EventType)
 	}
@@ -174,8 +179,8 @@ func (r *Repository) offerAction(ctx context.Context, params offerActionParams) 
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO timeline_entries (
 			id, application_id, status, action, actor_type, actor_id, message, event_id, occurred_at
-		) VALUES ($1, $2, 'OFFER_AVAILABLE', $3, 'CLIENT', $4, $5, $6, $7)`,
-		uuid.New(), params.ApplicationID, params.TimelineAction, params.UserID, params.TimelineMessage, eventID, now); err != nil {
+		) VALUES ($1, $2, 'OFFER_AVAILABLE', $3, $8, $4, $5, $6, $7)`,
+		uuid.New(), params.ApplicationID, params.TimelineAction, params.UserID, params.TimelineMessage, eventID, now, commandActorType(params.ActorType)); err != nil {
 		return model.ActionAccepted{}, fmt.Errorf("create offer action timeline: %w", err)
 	}
 	traceparent, tracestate := telemetry.TraceHeaders(ctx)
@@ -202,4 +207,11 @@ func (r *Repository) offerAction(ctx context.Context, params offerActionParams) 
 		return model.ActionAccepted{}, fmt.Errorf("commit offer action: %w", err)
 	}
 	return accepted, nil
+}
+
+func commandActorType(role string) string {
+	if role == "AGENT" {
+		return "AGENT"
+	}
+	return "CLIENT"
 }

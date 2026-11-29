@@ -1,3 +1,5 @@
+import { AgentApplication } from "../partner/AgentApplication";
+import { AgentCollection } from "../partner/Collection";
 import { AttachmentRow } from "../../components/AttachmentRow";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActiveFilters } from "../../components/ActiveFilters";
@@ -27,7 +29,7 @@ import { AssistanceNeedForm, NeedSummary } from "./AssistanceNeedForm";
 type S = components["schemas"];
 type Workspace = S["Workspace"];
 type Mutation = (operation: "need" | "recommendations" | "recommendation-review" | "packages" | "package-review" | "complete" | "document-requests" | "document-review", version: number, body?: S["CreateNeed"] | S["RecommendationInput"] | S["RecommendationReview"] | S["PackageInput"] | S["PackageReview"] | S["DocumentRequestInput"] | S["DocumentReview"]) => Promise<void>;
-const status = { AWAITING_CLIENT: "Ожидает подтверждения", ACCEPTED: "Выбор подтверждён", REJECTED: "Возвращено агенту", STALE: "Устарело — нужна новая версия", CANCELLED: "Отменено", APPLIED: "Изменения подтверждены" };
+const status = { AWAITING_CLIENT: "Подготовлено к решению агента", ACCEPTED: "Выбор подтверждён", REJECTED: "Возвращено агенту", STALE: "Устарело — нужна новая версия", CANCELLED: "Отменено", APPLIED: "Изменения применены" };
 const publicBase = "/client/assistances/{assistance_id}/workspace";
 const agentBase = "/agent/assignments/{assignment_id}/workspace";
 
@@ -73,9 +75,9 @@ function WorkspaceContents({ id, agent }: { id: string; agent: boolean }) {
             case "document-review": return call(workflowApi.POST("/agent/assignments/{assignment_id}/workspace/document-review", { params, body: body as S["DocumentReview"] }));
             case "need": return call(workflowApi.PUT("/client/assistances/{assistance_id}/workspace/need", { params, body: body as S["CreateNeed"] }));
             case "recommendations": return call(workflowApi.POST("/agent/assignments/{assignment_id}/workspace/recommendations", { params, body: body as S["RecommendationInput"] }));
-            case "recommendation-review": return call(workflowApi.POST("/client/assistances/{assistance_id}/workspace/recommendation-review", { params, body: body as S["RecommendationReview"] }));
+            case "recommendation-review": return call(workflowApi.POST(agent ? "/agent/assignments/{assignment_id}/workspace/recommendation-review" : "/client/assistances/{assistance_id}/workspace/recommendation-review", { params, body: body as S["RecommendationReview"] }));
             case "packages": return call(workflowApi.POST("/agent/assignments/{assignment_id}/workspace/packages", { params, body: body as S["PackageInput"] }));
-            case "package-review": return call(workflowApi.POST("/client/assistances/{assistance_id}/workspace/package-review", { params, body: body as S["PackageReview"] }));
+            case "package-review": return call(workflowApi.POST(agent ? "/agent/assignments/{assignment_id}/workspace/package-review" : "/client/assistances/{assistance_id}/workspace/package-review", { params, body: body as S["PackageReview"] }));
             case "complete": return call(workflowApi.POST("/client/assistances/{assistance_id}/workspace/complete", { params }));
           }
         });
@@ -106,6 +108,7 @@ function WorkspaceContents({ id, agent }: { id: string; agent: boolean }) {
   const recommendation = workspace.recommendation && <RecommendationReview key={workspace.recommendation.id} workspace={workspace} agent={agent} busy={busy} mutate={mutate} />;
   return <div className="assistance-workspace">
     <ErrorNote error={error} onRetry={load} /><ErrorNote error={action.error} />{profileLink}
+    {agent && workspace.application && <><AgentApplication caseId={id} base={`/agent/assignments/${id}/workspace/application`} /><AgentCollection id={workspace.assistance.assistance_id} path={`/agent/assignments/${id}/workspace/collection`} /></>}
     {workspace.recommendation?.status === "AWAITING_CLIENT" && recommendation}
     {workspace.change_set && <PackageReview key={workspace.change_set.id} workspace={workspace} agent={agent} busy={busy} mutate={mutate} />}
     {workspace.recommendation?.status !== "AWAITING_CLIENT" && recommendation}
@@ -240,7 +243,7 @@ function RecommendationReview({ workspace: w, agent, busy, mutate }: { workspace
   const body = { recommendation_id: rec.id, recommendation_version: rec.version, need_version: w.need.need_version };
   const chosenProduct = w.products.find(product => product.id === chosen);
   const different = !!w.application && (chosen !== w.application.product_id || chosenProduct?.version !== w.application.product_version);
-  const canChoose = !agent && rec.status === "AWAITING_CLIENT";
+  const canChoose = agent && rec.status === "AWAITING_CLIENT";
   const canConfirm = canChoose && (!w.application || w.application.status === "DRAFT" && !w.application.pending_action);
   const confirmedProductId = rec.status === "ACCEPTED" && rec.application_id === w.application?.id
     ? w.application?.product_id
@@ -477,7 +480,7 @@ function PackageReview({ workspace: w, agent, busy, mutate }: { workspace: Works
   const saved = p.status === "APPLIED" && p.applied_action === "APPLY";
   const applicable = !a?.pending_action && (p.input.context === "INFO_RESPONSE"
     ? a?.status === "NEEDS_INFO" && a.info_request?.id === p.input.request_id : a?.status === "DRAFT");
-  const actionable = !agent && a && applicable && (waiting || saved && p.applied_application_version === a.version);
+  const actionable = agent && a && applicable && (waiting || saved && p.applied_application_version === a.version);
   const response = p.input.context === "INFO_RESPONSE";
   const stateLabel = p.applied_action === "SUBMIT" ? "Заявка отправлена в банк" : p.applied_action === "ANSWER" ? "Ответ отправлен в банк" : status[p.status];
   function review(action: S["PackageReview"]["action"], comment?: string) {
@@ -501,10 +504,10 @@ function PackageReview({ workspace: w, agent, busy, mutate }: { workspace: Works
     {!rows.length && !patch.credit_request && !p.documents.length && <p>Агент предлагает оставить текущие данные заявки.</p>}
     {actionable && <>
       <p className="field-hint">{saved ? (response ? "Пакет ответа подтверждён. Можно отправить его в банк." : "Изменения сохранены в заявке.") : "Можно сохранить изменения для проверки или сразу отправить их в банк."}
-        {!response && user?.can_submit !== true && " Отправка доступна уполномоченному сотруднику компании."}</p>
+        {!response && !agent && user?.can_submit !== true && " Отправка доступна уполномоченному сотруднику компании."}</p>
       <div className="form-actions">
         {waiting && <button className="btn btn-primary" disabled={busy} onClick={() => review("APPLY")}>Сохранить без отправки</button>}
-        <button className={saved ? "btn btn-primary" : "btn btn-secondary"} disabled={busy || !response && user?.can_submit !== true}
+        <button className={saved ? "btn btn-primary" : "btn btn-secondary"} disabled={busy || !response && !agent && user?.can_submit !== true}
           onClick={() => review(response ? "ANSWER" : "SUBMIT")}>{response ? "Отправить ответ в банк" : "Отправить заявку в банк"}</button>
         {waiting && !returning && <button className="btn btn-quiet" disabled={busy} onClick={() => setReturning(true)}>Вернуть агенту</button>}
       </div>

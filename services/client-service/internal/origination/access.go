@@ -80,12 +80,50 @@ func (s *Service) SetLinkedCaseAccess(w http.ResponseWriter, r *http.Request, id
 				return err
 			}
 		}
-		_, err = tx.Exec(ctx, `UPDATE partner_applications SET allowed_items='{}',access_revision=$2 WHERE case_id=$1`, id, in.AccessRevision)
-		if err != nil {
+		var representation *uuid.UUID
+		if err = tx.QueryRow(ctx, `SELECT representation_id FROM partner_applications WHERE application_id=$1`, l.app).Scan(&representation); err != nil {
 			return err
 		}
-		if err = assistance.WithdrawPartnerDelegations(ctx, tx, l.app); err != nil {
-			return err
+		documented := false
+		if in.Action == api.REASSIGN && representation != nil {
+			if err = lockRepresentation(ctx, tx, *representation, l.org, l.partner, l.caseID); err == nil {
+				documented = true
+			} else {
+				var p problem
+				if !errors.As(err, &p) {
+					return err
+				}
+			}
+		}
+		if documented {
+			if _, err = tx.Exec(ctx, `UPDATE partner_applications SET access_revision=$2 WHERE case_id=$1`, id, in.AccessRevision); err != nil {
+				return err
+			}
+			rows, err := tx.Query(ctx, `UPDATE partner_collection_tasks SET delegated_agent=$2,version=version+1
+             WHERE application_id=$1 AND delegated_agent IS NOT NULL AND NOT answered RETURNING requirement_id`, l.app, *in.AssignedAgentId)
+			if err != nil {
+				return err
+			}
+			keys, err := pgx.CollectRows(rows, pgx.RowTo[string])
+			if err != nil {
+				return err
+			}
+			for _, key := range keys {
+				t, err := readTask(ctx, tx, l.app, key)
+				if err != nil {
+					return err
+				}
+				if err = route(ctx, tx, l.app, t); err != nil {
+					return err
+				}
+			}
+		} else {
+			if _, err = tx.Exec(ctx, `UPDATE partner_applications SET allowed_items='{}',access_revision=$2 WHERE case_id=$1`, id, in.AccessRevision); err != nil {
+				return err
+			}
+			if err = assistance.WithdrawPartnerDelegations(ctx, tx, l.app); err != nil {
+				return err
+			}
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO idempotency_keys(actor_id,route,idempotency_key,request_hash,response_status,response_body,expires_at) VALUES($1,$2,$3,$4,200,$5,now()+interval '24 hours')`, l.partner, r.URL.Path, p.IdempotencyKey, digest[:], out)
 		return err

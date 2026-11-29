@@ -41,6 +41,17 @@ func New(db transaction.Queryer) *Repository {
 }
 
 func (r *Repository) Apply(ctx context.Context, input receive.Input) (bool, error) {
+	applied, err := r.apply(ctx, input)
+	if err != nil || !applied || input.Actor == nil {
+		return applied, err
+	}
+	q := transaction.QueryerFromContext(ctx, r.db)
+	_, err = q.Exec(ctx, `UPDATE audit_log SET actor_type='AGENT',actor_id=$3,details=details||jsonb_build_object('representation_id',$4::text,'assignment_id',$5::text,'grant_id',$6::text,'partner_id',$7::text)
+      WHERE case_id=$1 AND details->>'event_id'=$2 AND actor_type='CLIENT'`, input.ApplicationID, input.EventID.String(), input.Actor.UserId, input.Actor.RepresentationId, input.Actor.AssignmentId, input.Actor.GrantId, input.Actor.PartnerId)
+	return applied, err
+}
+
+func (r *Repository) apply(ctx context.Context, input receive.Input) (bool, error) {
 	if len(input.AssessmentInputJSON) == 0 {
 		input.AssessmentInputJSON = []byte(`{"schema_version":1,"preferences":{}}`)
 	}

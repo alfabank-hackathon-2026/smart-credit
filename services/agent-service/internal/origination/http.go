@@ -74,15 +74,16 @@ var (
 
 type call struct {
 	*http.Request
-	ctx      context.Context
-	tx       pgx.Tx
-	actor    uuid.UUID
-	account  partner.PartnerAccount
-	kase     partner.PartnerCase
-	expected int64
-	raw      []byte
-	upload   *fileResult
-	borrower partner.VerifiedBorrower
+	ctx            context.Context
+	tx             pgx.Tx
+	actor          uuid.UUID
+	account        partner.PartnerAccount
+	kase           partner.PartnerCase
+	expected       int64
+	raw            []byte
+	upload         *fileResult
+	representation *partner.AgentRepresentation
+	borrower       partner.VerifiedBorrower
 }
 type action func(*call) (result, error)
 
@@ -131,6 +132,11 @@ func (h *Handler) Wrap(next http.Handler, verifier authmiddleware.Verifier) http
 	register(public, http.MethodGet, one+"/dossier/documents/{document_id}", h.download)
 	register(public, http.MethodDelete, one+"/dossier/documents/{document_id}", h.removeDocument)
 	register(public, http.MethodPost, one+"/invitations", h.issue)
+	register(public, http.MethodPost, one+"/submit", h.documentedSubmission)
+	public.HandleFunc("GET "+one+"/collection", h.proxyCollection)
+	public.HandleFunc("POST "+one+"/collection/{requirement_id}/answer", h.proxyCollection)
+	register(public, http.MethodGet, one+"/application", h.application)
+	register(public, http.MethodPost, one+"/application", h.application)
 	register(public, http.MethodGet, one+"/invitations/{invitation_id}", h.invitation)
 	register(public, http.MethodPost, one+"/invitations/{invitation_id}/revoke", h.revoke)
 	const invitations = "/internal/agent/partner-invitations"
@@ -278,6 +284,14 @@ func (c *call) authorizeCase() error {
 		return err
 	}
 	c.kase = kase
+	var active bool
+	if err := c.tx.QueryRow(c.ctx, `SELECT NOT EXISTS(SELECT 1 FROM agents WHERE id=$1 AND NOT is_active)`, c.actor).Scan(&active); err != nil {
+		return err
+	}
+	if !active {
+		return missing
+	}
+
 	member := c.account.Membership.Role == partner.MANAGER || c.kase.AssignedAgentId != nil && *c.kase.AssignedAgentId == c.actor
 	caseSummary := c.Method == http.MethodGet && c.URL.Path == "/agent/partner-cases/"+id
 	// Closing removes the assignee. A retry can still recover the original

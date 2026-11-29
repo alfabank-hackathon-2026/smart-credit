@@ -133,6 +133,11 @@ func (r *Repository) ProvideInfo(ctx context.Context, params model.ProvideInfoPa
 			Company:                companyProto(companySnapshot(company)),
 		}},
 	}
+	actor, _, err := commandIdentity(ctx, tx, params.ApplicationID, params.UserID, params.ActorType)
+	if err != nil {
+		return model.ActionAccepted{}, err
+	}
+	event.GetInfoProvided().Actor = actor
 	var assessmentInput []byte
 	if err := tx.QueryRow(ctx, `SELECT assessment_input FROM applications WHERE id=$1`, params.ApplicationID).Scan(&assessmentInput); err != nil {
 		return model.ActionAccepted{}, err
@@ -172,9 +177,9 @@ func (r *Repository) ProvideInfo(ctx context.Context, params model.ProvideInfoPa
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO timeline_entries (
 			id, application_id, status, action, actor_type, actor_id, message, event_id, occurred_at
-		) VALUES ($1, $2, 'NEEDS_INFO', 'INFO_SENT', 'CLIENT', $3,
+		) VALUES ($1, $2, 'NEEDS_INFO', 'INFO_SENT', $6, $3,
 		          'Дополнения отправлены в банк', $4, $5)`,
-		uuid.New(), params.ApplicationID, params.UserID, eventID, now); err != nil {
+		uuid.New(), params.ApplicationID, params.UserID, eventID, now, commandActorType(params.ActorType)); err != nil {
 		return model.ActionAccepted{}, fmt.Errorf("create info response timeline: %w", err)
 	}
 	traceparent, tracestate := telemetry.TraceHeaders(ctx)

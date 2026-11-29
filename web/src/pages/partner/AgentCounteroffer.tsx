@@ -90,6 +90,7 @@ export function AgentCounteroffer({ caseId, agentId }: { caseId: string; agentId
       </div>
     </form> : <div className="form-actions">
       <button type="button" className="btn btn-primary" onClick={() => decide("APPROVE")}>Согласовать условия</button>
+      <button type="button" className="btn btn-quiet" onClick={() => decide("DECLINE")}>Отклонить контрпредложение</button>
       <button type="button" className="btn btn-secondary" onClick={() => { setComment(""); setCommentForVersion(version); }}>Вернуть на доработку</button>
     </div>)}
     <CounterofferHistory review={review} />

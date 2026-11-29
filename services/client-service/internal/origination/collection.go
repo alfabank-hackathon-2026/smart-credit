@@ -25,6 +25,8 @@ import (
 )
 
 type linked struct {
+	generic                         bool
+	inactive                        bool
 	app, org, caseID, help, partner uuid.UUID
 	direct, allowed                 []string
 	revision                        int64
@@ -41,6 +43,9 @@ func lockLink(ctx context.Context, tx pgx.Tx, id uuid.UUID, byCase bool) (linked
 	// same order for incoming bank requests and scoped collection mutations.
 	var locked uuid.UUID
 	if err := tx.QueryRow(ctx, `SELECT a.id FROM applications a JOIN partner_applications p ON p.application_id=a.id WHERE p.`+col+`=$1 FOR UPDATE OF a`, id).Scan(&locked); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return lockAssistanceLink(ctx, tx, id, byCase)
+		}
 		return l, err
 	}
 	err := tx.QueryRow(ctx, `SELECT application_id,org_id,case_id,assistance_id,partner_id,direct_items,allowed_items,access_revision FROM partner_applications WHERE `+col+`=$1 FOR UPDATE`, id).Scan(&l.app, &l.org, &l.caseID, &l.help, &l.partner, &l.direct, &l.allowed, &l.revision)
@@ -55,7 +60,7 @@ func lockLink(ctx context.Context, tx pgx.Tx, id uuid.UUID, byCase bool) (linked
 }
 
 func (l linked) authorize(p model.Principal, agency uuid.UUID) error {
-	if p.Role == "AGENT" && agency == l.partner && l.agent != nil && *l.agent == p.UserID {
+	if p.Role == "AGENT" && !l.inactive && agency == l.partner && l.agent != nil && *l.agent == p.UserID {
 		return nil
 	}
 	if p.Role == "CLIENT" && l.org == p.OrgID {
@@ -65,6 +70,7 @@ func (l linked) authorize(p model.Principal, agency uuid.UUID) error {
 }
 
 type task struct {
+	bankRequest  *uuid.UUID
 	item         api.CollectionItemSpec
 	rev, version int64
 	delegated    *uuid.UUID
@@ -73,7 +79,7 @@ type task struct {
 
 func readTask(ctx context.Context, tx pgx.Tx, app uuid.UUID, key string) (task, error) {
 	var t task
-	err := tx.QueryRow(ctx, `SELECT selector,revision,version,delegated_agent,answered FROM partner_collection_tasks WHERE application_id=$1 AND requirement_id=$2 FOR UPDATE`, app, key).Scan(&t.item, &t.rev, &t.version, &t.delegated, &t.answered)
+	err := tx.QueryRow(ctx, `SELECT selector,revision,version,delegated_agent,answered,bank_request_id FROM partner_collection_tasks WHERE application_id=$1 AND requirement_id=$2 FOR UPDATE`, app, key).Scan(&t.item, &t.rev, &t.version, &t.delegated, &t.answered, &t.bankRequest)
 	return t, err
 }
 
@@ -94,6 +100,9 @@ func agentTask(t api.CollectionTask) api.AgentCollectionTask {
 }
 
 func route(ctx context.Context, tx pgx.Tx, app uuid.UUID, t task) error {
+	if t.bankRequest != nil {
+		return nil
+	}
 	to := pb.CollectionRouted_BORROWER_DIRECT
 	if t.delegated != nil {
 		to = pb.CollectionRouted_ASSIGNED_AGENT
@@ -162,7 +171,10 @@ func (s *Service) list(w http.ResponseWriter, r *http.Request, id uuid.UUID, age
 		if err = l.authorize(p, member); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, `SELECT selector,revision,version,delegated_agent,answered FROM partner_collection_tasks WHERE application_id=$1 ORDER BY requirement_id`, l.app)
+		if err = s.syncStandardTasks(ctx, tx, l); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, `SELECT selector,revision,version,delegated_agent,answered,bank_request_id FROM partner_collection_tasks WHERE application_id=$1 ORDER BY requirement_id`, l.app)
 		if err != nil {
 			return err
 		}
@@ -170,7 +182,7 @@ func (s *Service) list(w http.ResponseWriter, r *http.Request, id uuid.UUID, age
 		seen := map[string]bool{}
 		for rows.Next() {
 			var t task
-			if err := rows.Scan(&t.item, &t.rev, &t.version, &t.delegated, &t.answered); err != nil {
+			if err := rows.Scan(&t.item, &t.rev, &t.version, &t.delegated, &t.answered, &t.bankRequest); err != nil {
 				return err
 			}
 			seen[t.item.RequirementId] = true
@@ -249,12 +261,15 @@ func (s *Service) AnswerAgentCollectionItem(w http.ResponseWriter, r *http.Reque
 	s.mutate(w, r, mutation{id: id, key: p.IdempotencyKey, match: p.IfMatch, requirement: key, agency: true, upload: u})
 }
 
-func (m mutation) authorize(ctx context.Context, tx pgx.Tx, p model.Principal, member uuid.UUID) (linked, task, error) {
+func (m mutation) authorize(ctx context.Context, tx pgx.Tx, p model.Principal, member uuid.UUID, s *Service) (linked, task, error) {
 	l, err := lockLink(ctx, tx, m.id, m.agency)
 	if err != nil {
 		return l, task{}, err
 	}
 	if err = l.authorize(p, member); err != nil {
+		return l, task{}, err
+	}
+	if err = s.syncStandardTasks(ctx, tx, l); err != nil {
 		return l, task{}, err
 	}
 	t, err := readTask(ctx, tx, l.app, m.requirement)
@@ -289,7 +304,7 @@ func (s *Service) mutate(w http.ResponseWriter, r *http.Request, m mutation) {
 	}
 	var v api.CollectionTask
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		l, t, err := m.authorize(ctx, tx, p, member)
+		l, t, err := m.authorize(ctx, tx, p, member, s)
 		if err != nil {
 			return err
 		}
@@ -335,14 +350,24 @@ func (s *Service) mutate(w http.ResponseWriter, r *http.Request, m mutation) {
 			}
 			t.answered = true
 		}
+		if t.delegated == nil && (m.access != nil || m.upload.data != nil || m.upload.text != nil) {
+			if _, err = tx.Exec(ctx, `UPDATE partner_collection_tasks SET privacy_revoked=true WHERE application_id=$1 AND requirement_id=$2`, l.app, m.requirement); err != nil {
+				return err
+			}
+		}
 		t.version++
 		_, err = tx.Exec(ctx, `UPDATE partner_collection_tasks SET version=$3,delegated_agent=$4,answered=$5 WHERE application_id=$1 AND requirement_id=$2`, l.app, m.requirement, t.version, t.delegated, t.answered)
 		if err != nil {
 			return err
 		}
-		if t.delegated == nil {
-			_, err = tx.Exec(ctx, `UPDATE partner_applications SET allowed_items=array_remove(allowed_items,$2) WHERE application_id=$1`, l.app, m.requirement)
-		} else if !slices.Contains(l.allowed, m.requirement) {
+		if t.bankRequest != nil && m.access == nil {
+			if err = s.completeStandardRequest(ctx, tx, l, *t.bankRequest, p); err != nil {
+				return err
+			}
+		}
+		if !l.generic && t.delegated == nil {
+			_, err = tx.Exec(ctx, `UPDATE partner_applications SET allowed_items=array_remove(allowed_items,$2),direct_items=CASE WHEN $2=ANY(direct_items) THEN direct_items ELSE array_append(direct_items,$2) END WHERE application_id=$1`, l.app, m.requirement)
+		} else if !l.generic && !slices.Contains(l.allowed, m.requirement) {
 			_, err = tx.Exec(ctx, `UPDATE partner_applications SET allowed_items=array_append(allowed_items,$2) WHERE application_id=$1`, l.app, m.requirement)
 		}
 		if err != nil {
@@ -367,6 +392,9 @@ func (s *Service) mutate(w http.ResponseWriter, r *http.Request, m mutation) {
 }
 
 func (s *Service) answer(ctx context.Context, tx pgx.Tx, l linked, t task, p model.Principal, u upload) error {
+	if t.bankRequest != nil && t.item.Kind == api.FIELD {
+		return s.answerStandardField(ctx, tx, l, t, u)
+	}
 	msg := &pb.CollectionAnswered{ApplicationId: l.app.String(), RequirementId: t.item.RequirementId, RequestRevision: t.rev}
 	if t.item.Kind == "FIELD" {
 		if u.text == nil || t.item.FieldPath == nil || *t.item.FieldPath != "form.purpose_description" {
@@ -398,6 +426,9 @@ func (s *Service) answer(ctx context.Context, tx pgx.Tx, l linked, t task, p mod
 		}
 		msg.Answer = &pb.CollectionAnswered_Document{Document: documentProto(d)}
 	}
+	if t.bankRequest != nil {
+		return nil
+	}
 	return partnerstream.Enqueue(ctx, tx, intakeClient, &pb.PartnerEvent{AggregateId: l.app.String(), Payload: &pb.PartnerEvent_CollectionAnswered{CollectionAnswered: msg}})
 }
 
@@ -409,7 +440,7 @@ func (s *Service) stageCollectionAnswer(ctx context.Context, m *mutation, p mode
 	}
 	var owner uuid.UUID
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		l, t, err := m.authorize(ctx, tx, p, member)
+		l, t, err := m.authorize(ctx, tx, p, member, s)
 		if err != nil {
 			return err
 		}

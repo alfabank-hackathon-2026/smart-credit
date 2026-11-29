@@ -92,7 +92,7 @@ func (r *Repository) Submit(ctx context.Context, params model.SubmitApplicationP
 	}
 	if _, pending, err := collectionReadiness(ctx, tx, params.ApplicationID); err != nil {
 		return model.Application{}, err
-	} else if pending {
+	} else if pending && params.ActorType != "AGENT" {
 		return model.Application{}, domain.InvalidFields(domain.ErrInvalidApplication, "Сначала ответьте на запросы банка по переданной папке.")
 	}
 	if err := validateSubmitSnapshot(snapshot); err != nil {
@@ -149,6 +149,12 @@ func (r *Repository) Submit(ctx context.Context, params model.SubmitApplicationP
 			Documents:                 documentMetadataProto(snapshot.documents),
 		}},
 	}
+	actor, borrower, err := commandIdentity(ctx, tx, params.ApplicationID, params.UserID, params.ActorType)
+	if err != nil {
+		return model.Application{}, err
+	}
+	event.GetApplicationSubmitted().Actor = actor
+	event.GetApplicationSubmitted().ClientUserId = borrower.String()
 	var attribution partnerpb.Attribution
 	var fixed time.Time
 	err = tx.QueryRow(ctx, `SELECT case_id::text,application_id::text,partner_id::text,originator_id::text,fixed_at FROM partner_applications WHERE application_id=$1`, params.ApplicationID).Scan(&attribution.CaseId, &attribution.ApplicationId, &attribution.PartnerId, &attribution.OriginatingAgentId, &fixed)
@@ -178,9 +184,9 @@ func (r *Repository) Submit(ctx context.Context, params model.SubmitApplicationP
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO timeline_entries (
 			id, application_id, status, action, actor_type, actor_id, message, event_id, occurred_at
-		) VALUES ($1, $2, 'SUBMITTED', 'SUBMITTED', 'CLIENT', $3,
+		) VALUES ($1, $2, 'SUBMITTED', 'SUBMITTED', $6, $3,
 		          'Заявка отправлена в банк', $4, $5)`,
-		uuid.New(), params.ApplicationID, params.UserID, eventID, application.UpdatedAt); err != nil {
+		uuid.New(), params.ApplicationID, params.UserID, eventID, application.UpdatedAt, commandActorType(params.ActorType)); err != nil {
 		return model.Application{}, fmt.Errorf("create submission timeline: %w", err)
 	}
 	traceparent, tracestate := telemetry.TraceHeaders(ctx)

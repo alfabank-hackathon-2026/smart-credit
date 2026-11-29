@@ -19,6 +19,7 @@ import (
 	assistancepb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistance"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/origination"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
 	apprepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/application"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/assistance"
@@ -77,8 +78,8 @@ func (r *Repository) executeOnce(ctx context.Context, c model.WorkflowCommand) (
 			return err
 		}
 		if c.Action == "read" {
-			result = s.workspace
-			return nil
+			result, err = privateWorkspace(ctx, tx, c, s.workspace)
+			return err
 		}
 		if s.workspace.Assistance.ClosedAt != nil {
 			return domain.ErrAssistanceClosed
@@ -87,8 +88,13 @@ func (r *Repository) executeOnce(ctx context.Context, c model.WorkflowCommand) (
 			return domain.WorkflowInvalid("INVALID_WORKFLOW_COMMAND", "Нужны ключ идемпотентности и версия объекта.")
 		}
 		// SUBMIT permission is checked before even reserving the action key.
-		if c.PackageReview != nil && c.PackageReview.Action == actionSubmit && !c.Actor.CanSubmit {
+		if c.PackageReview != nil && c.PackageReview.Action == actionSubmit && !c.Actor.CanSubmit && !c.Agent {
 			return &domain.WorkflowError{Code: "SUBMIT_NOT_ALLOWED", Kind: "forbidden", Detail: "Нет права отправить заявку в банк."}
+		}
+		if c.Agent && (c.Action == "package-review" || c.Action == "recommendation-review") {
+			if err := origination.LockAssistanceRepresentation(ctx, tx, s.workspace.Assistance.OrgId, c.AssistanceID, c.PartnerID); err != nil {
+				return &domain.WorkflowError{Code: "DOCUMENTED_AUTHORITY_REQUIRED", Kind: "forbidden", Detail: "Нужно действующее документальное основание представительства."}
+			}
 		}
 		input, err := json.Marshal(struct {
 			Action               string
@@ -155,7 +161,10 @@ func (r *Repository) executeOnce(ctx context.Context, c model.WorkflowCommand) (
 		if _, err := tx.Exec(ctx, `INSERT INTO assistance_workflow_audit(id,assistance_id,actor_id,action) VALUES($1,$2,$3,$4)`, uuid.New(), c.AssistanceID, c.Actor.UserID, c.Action); err != nil {
 			return err
 		}
-		result = s.workspace
+		result, err = privateWorkspace(ctx, tx, c, s.workspace)
+		if err != nil {
+			return err
+		}
 		_, err = tx.Exec(ctx, `UPDATE idempotency_keys SET response_body=$4 WHERE actor_id=$1 AND route=$2 AND idempotency_key=$3`, c.Actor.UserID, route, c.Key, result)
 		return err
 	})
@@ -219,6 +228,11 @@ func (r *Repository) lock(ctx context.Context, tx pgx.Tx, c model.WorkflowComman
 	}
 	if c.Agent && (s.grant == nil || g.AgentId != c.Actor.UserID || g.AssignmentId != c.AssignmentID || g.GrantId != c.GrantID || a.ClosedAt != nil) {
 		return s, domain.ErrAssistanceNotFound
+	}
+	if c.Agent && c.PartnerID != uuid.Nil {
+		if err := origination.LockAssistanceRepresentation(ctx, tx, org, c.AssistanceID, c.PartnerID); err != nil {
+			return s, &domain.WorkflowError{Kind: "forbidden", Code: "DOCUMENTED_AUTHORITY_REQUIRED", Detail: "Нужно действующее документальное основание представительства."}
+		}
 	}
 	if err := r.loadWorkspace(ctx, tx, c, &s); err != nil {
 		return s, err
@@ -447,7 +461,7 @@ func (r *Repository) recommend(ctx context.Context, tx pgx.Tx, c model.WorkflowC
 func (r *Repository) reviewRecommendation(ctx context.Context, tx pgx.Tx, c model.WorkflowCommand, s *state) error {
 	in := c.RecommendationReview
 	rec := s.workspace.Recommendation
-	if c.Agent || in == nil || rec == nil || in.RecommendationId != rec.Id || c.Version != rec.Version || in.RecommendationVersion != rec.Version || in.NeedVersion != s.workspace.Need.NeedVersion || rec.Status != statusAwaitingClient || s.grant == nil || s.grant.GrantId != rec.GrantId {
+	if in == nil || rec == nil || in.RecommendationId != rec.Id || c.Version != rec.Version || in.RecommendationVersion != rec.Version || in.NeedVersion != s.workspace.Need.NeedVersion || rec.Status != statusAwaitingClient || s.grant == nil || s.grant.GrantId != rec.GrantId {
 		return domain.WorkflowStale("STALE_RECOMMENDATION", "Рекомендация изменилась или доступ отозван.")
 	}
 	if in.Reject != nil && *in.Reject {
@@ -493,7 +507,7 @@ func (r *Repository) confirmProduct(ctx context.Context, tx pgx.Tx, c model.Work
 		if target != nil && (in.MoveAssistance == nil || !*in.MoveAssistance || s.application.Status != statusDraft) {
 			return nil, domain.WorkflowStale("MOVE_CONFIRMATION_REQUIRED", "Подтвердите создание нового черновика и перенос сопровождения. Исходный черновик сохранится.")
 		}
-		created, err := repo.Create(ctx, model.CreateApplicationParams{OrgID: org, UserID: c.Actor.UserID, ProductID: *in.ProductId, IdempotencyID: c.Key})
+		created, err := repo.Create(ctx, model.CreateApplicationParams{ActorType: workflowActorType(c), OrgID: org, UserID: c.Actor.UserID, ProductID: *in.ProductId, IdempotencyID: c.Key})
 		if err != nil {
 			return nil, err
 		}
@@ -603,6 +617,14 @@ func (r *Repository) preparePackage(ctx context.Context, tx pgx.Tx, c model.Work
 	if in.Patch != nil && in.Patch.Company != nil && !profile.ValidCurrencies(*in.Patch.Company) {
 		return domain.ErrInvalidCompanyProfile
 	}
+	if err := checkPackagePrivacy(ctx, tx, c); err != nil {
+		return err
+	}
+	for _, id := range in.DocumentIds {
+		if err := checkDocumentPrivacy(ctx, tx, c, id); err != nil {
+			return err
+		}
+	}
 	docs, err := r.packageDocuments(ctx, tx, s, in.DocumentIds)
 	if err != nil {
 		return err
@@ -699,6 +721,18 @@ func (r *Repository) reviewPackage(ctx context.Context, tx pgx.Tx, c model.Workf
 		p.Comment = in.Comment
 		return savePackage(ctx, tx, *p)
 	}
+	if c.Agent {
+		scopeCommand := c
+		scopeCommand.Package = &p.Input
+		if err := checkPackagePrivacy(ctx, tx, scopeCommand); err != nil {
+			return err
+		}
+		for _, d := range p.Documents {
+			if err := checkDocumentPrivacy(ctx, tx, c, d.Id); err != nil {
+				return err
+			}
+		}
+	}
 	if err := validateReviewAction(in, p, a); err != nil {
 		return err
 	}
@@ -727,7 +761,7 @@ func validateReview(c model.WorkflowCommand, s *state) (*flow.ChangeSet, error) 
 	in := c.PackageReview
 	p := s.workspace.ChangeSet
 	a := s.workspace.Application
-	if c.Agent || in == nil || p == nil || a == nil || s.grant == nil || s.grant.GrantId != p.GrantId || p.ApplicationId != a.Id || in.ChangeSetId != p.Id || in.ChangeSetVersion != p.Version || c.Version != p.Version || in.ApplicationVersion != a.Version {
+	if in == nil || p == nil || a == nil || s.grant == nil || s.grant.GrantId != p.GrantId || p.ApplicationId != a.Id || in.ChangeSetId != p.Id || in.ChangeSetVersion != p.Version || c.Version != p.Version || in.ApplicationVersion != a.Version {
 		return nil, domain.WorkflowStale("STALE_CHANGE_SET", "Пакет или заявка изменились. Просмотрите изменения заново.")
 	}
 	if p.Status != statusAwaitingClient && p.Status != statusApplied {
@@ -799,7 +833,7 @@ func (r *Repository) performPackage(ctx context.Context, tx pgx.Tx, c model.Work
 		return err
 	}
 	if action == actionSubmit {
-		submitted, err := repo.Submit(ctx, model.SubmitApplicationParams{ConfirmedChangeSetID: &p.Id, OrgID: org, UserID: c.Actor.UserID, ApplicationID: a.Id, IdempotencyID: c.Key})
+		submitted, err := repo.Submit(ctx, model.SubmitApplicationParams{ActorType: workflowActorType(c), ConfirmedChangeSetID: &p.Id, OrgID: org, UserID: c.Actor.UserID, ApplicationID: a.Id, IdempotencyID: c.Key})
 		if err != nil {
 			return err
 		}
@@ -816,7 +850,7 @@ func (r *Repository) performPackage(ctx context.Context, tx pgx.Tx, c model.Work
 		for _, d := range p.Documents {
 			ids = append(ids, d.Id)
 		}
-		_, err := repo.ProvideInfo(ctx, model.ProvideInfoParams{ConfirmedChangeSetID: &p.Id, OrgID: org, UserID: c.Actor.UserID, ApplicationID: a.Id, RequestID: *p.Input.RequestId, IdempotencyID: c.Key, Company: patch.Company, Fields: optionalPatch(patch), DocumentIDs: ids, DocumentsSpecified: true, RequestHash: hash[:]})
+		_, err := repo.ProvideInfo(ctx, model.ProvideInfoParams{ActorType: workflowActorType(c), ConfirmedChangeSetID: &p.Id, OrgID: org, UserID: c.Actor.UserID, ApplicationID: a.Id, RequestID: *p.Input.RequestId, IdempotencyID: c.Key, Company: patch.Company, Fields: optionalPatch(patch), DocumentIDs: ids, DocumentsSpecified: true, RequestHash: hash[:]})
 		if err != nil {
 			return err
 		}
@@ -865,4 +899,11 @@ func validatePackageDocuments(ctx context.Context, tx pgx.Tx, c model.WorkflowCo
 		}
 	}
 	return nil
+}
+
+func workflowActorType(c model.WorkflowCommand) string {
+	if c.Agent {
+		return "AGENT"
+	}
+	return "CLIENT"
 }

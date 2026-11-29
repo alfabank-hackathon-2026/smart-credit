@@ -31,7 +31,17 @@ message Event {
   }
 }
 
+// Authorised command identity; borrower identity remains a separate subject.
+message CommandActor {
+ string user_id = 1;
+ string role = 2;
+ string representation_id = 3;
+ string assignment_id = 4;
+ string grant_id = 5;
+ string partner_id = 6;
+}
 message ApplicationSubmitted {
+ CommandActor actor = 20;
   string org_id = 1;
   string client_user_id = 2;
   string product_id = 3;
@@ -50,6 +60,7 @@ message ApplicationSubmitted {
 }
 
 message InfoProvided {
+ CommandActor actor = 20;
   string request_id = 1;
   smartcredit.common.ApplicationForm form = 2;
   repeated smartcredit.common.DocumentMetadata documents = 3;
@@ -59,8 +70,8 @@ message InfoProvided {
   smartcredit.common.AssistanceContext assistance_context = 7;
 }
 
-message OfferAccepted { string offer_id = 1; }
-message OfferDeclined { string offer_id = 1; }
+message OfferAccepted { string offer_id = 1; CommandActor actor = 2; }
+message OfferDeclined { string offer_id = 1; CommandActor actor = 2; }
 message ContractSigned {
   string offer_id = 1;
   google.protobuf.Timestamp signed_at = 2;

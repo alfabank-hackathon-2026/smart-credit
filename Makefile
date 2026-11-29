@@ -438,6 +438,7 @@ demo-up demo-partner-up: require-env demo-agent-identity
 	@$(MAKE) bank-up
 	@$(MAKE) bank-demo-seed
 	@$(MAKE) gateway-up
+	@python3 -m scripts.seed_agent_representations
 	@$(MAKE) web-up
 	$(if $(filter demo-up,$@),@$(MAKE) demo-servicing)
 	@echo 'Swagger: http://localhost:$(SWAGGER_PORT)'

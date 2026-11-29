@@ -156,6 +156,9 @@ func (r *Repository) ReadDocument(ctx context.Context, c model.WorkflowCommand, 
 		if s.workspace.Assistance.ClosedAt != nil {
 			return domain.ErrDocumentNotFound
 		}
+		if err := checkDocumentPrivacy(ctx, tx, c, id); err != nil {
+			return err
+		}
 		var bucket, key, hash string
 		var size int64
 		err = tx.QueryRow(ctx, `SELECT file_name,storage_bucket,storage_key,sha256,size_bytes FROM application_documents WHERE id=$1 AND application_id=$2`, id, s.workspace.Assistance.Scope.ApplicationId).Scan(&result.FileName, &bucket, &key, &hash, &size)

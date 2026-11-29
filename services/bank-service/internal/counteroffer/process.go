@@ -190,6 +190,23 @@ func resolveAuthorized(ctx context.Context, q transaction.Queryer, app uuid.UUID
 		d.Result = pb.CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_TERMS_STALE
 	case body.ExpectedReviewVersion != v.Version:
 		d.Result = pb.CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_STALE_VERSION
+	case d.Action == pb.CounterofferAction_COUNTEROFFER_ACTION_DECLINE:
+		if _, err = q.Exec(ctx, `UPDATE offers SET status='DECLINED' WHERE case_id=$1 AND status='NEGOTIATION'`, app); err != nil {
+			return now, err
+		}
+		if _, err = q.Exec(ctx, `UPDATE cases SET status='CANCELLED',version=version+1,audit_version=audit_version+1,updated_at=$2 WHERE id=$1`, app, now); err != nil {
+			return now, err
+		}
+		eventID := uuid.New()
+		payload, encodeErr := publicstate.OfferResponse(eventID, app, caseVersion+1, now, "OfferDeclined")
+		if encodeErr != nil {
+			return now, encodeErr
+		}
+		if _, err = publicstate.Publish(ctx, q, eventID, app.String(), caseVersion+1, payload); err != nil {
+			return now, err
+		}
+		d.Result = pb.CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_APPLIED
+		setStatus(v, pb.CounterofferStatus_COUNTEROFFER_STATUS_DECLINED)
 	case d.Action == pb.CounterofferAction_COUNTEROFFER_ACTION_REQUEST_CHANGES:
 		d.Result = pb.CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_APPLIED
 		setStatus(v, pb.CounterofferStatus_COUNTEROFFER_STATUS_CHANGES_REQUESTED)
@@ -260,7 +277,7 @@ func validCommand(v *pb.CounterofferReview, b *pb.CounterofferDecisionAuthorized
 	if strings.ContainsRune(d.GetComment(), '\x00') || utf8.RuneCountInString(d.GetComment()) > 1000 || d.Comment != nil && utf8.RuneCountInString(d.GetComment()) < 1 {
 		return false
 	}
-	return d.Action == pb.CounterofferAction_COUNTEROFFER_ACTION_APPROVE || (d.Action == pb.CounterofferAction_COUNTEROFFER_ACTION_REQUEST_CHANGES && strings.TrimSpace(d.GetComment()) != "")
+	return d.Action == pb.CounterofferAction_COUNTEROFFER_ACTION_APPROVE || d.Action == pb.CounterofferAction_COUNTEROFFER_ACTION_DECLINE || (d.Action == pb.CounterofferAction_COUNTEROFFER_ACTION_REQUEST_CHANGES && strings.TrimSpace(d.GetComment()) != "")
 }
 
 func proposalStale(v *pb.CounterofferReview) bool {

@@ -42,8 +42,8 @@ function portfolioSummary(workspace: Workspace) {
   const app = workspace.application;
   const summary = { company: workspace.profile.name, stage: app ? systemMessage(app.stage_label) : "Подбор кредита" };
   if (app?.pending_action) return { ...summary, next: "Дождитесь обработки действия клиента." };
-  if (workspace.change_set?.status === "AWAITING_CLIENT") return { ...summary, next: "Клиент проверяет подготовленный пакет." };
-  if (workspace.recommendation?.status === "AWAITING_CLIENT") return { ...summary, next: "Клиент рассматривает рекомендацию." };
+  if (workspace.change_set?.status === "AWAITING_CLIENT") return { ...summary, next: "Проверьте пакет и отправьте его в банк." };
+  if (workspace.recommendation?.status === "AWAITING_CLIENT") return { ...summary, next: "Выберите продукт и продолжите подготовку заявки." };
   if (!app) return { ...summary, next: "Подберите продукт и подготовьте рекомендацию." };
   if (app.status === "NEEDS_INFO") return { ...summary, next: "Подготовьте ответ на запрос банка для подтверждения клиентом." };
   if (app.status === "DRAFT") return { ...summary, next: "Подготовьте пакет заявки для подтверждения клиентом." };

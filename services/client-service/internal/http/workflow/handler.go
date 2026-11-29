@@ -75,7 +75,7 @@ func (h *Handler) RegisterInternal(router chi.Router) {
 	router.Get(base, h.handle(true, "read"))
 	router.Get(base+"/documents/{document_id}", h.download(true))
 	router.Post(base+"/documents", h.upload)
-	for _, action := range []string{operationRecommendations, operationPackages, operationDocumentRequests, operationDocumentReview} {
+	for _, action := range []string{operationRecommendations, operationPackages, operationDocumentRequests, operationDocumentReview, "recommendation-review", "package-review"} {
 		router.Post(base+"/"+action, h.handle(true, action))
 	}
 }
@@ -110,6 +110,7 @@ func (h *Handler) command(w http.ResponseWriter, r *http.Request, agent bool) (m
 			writeError(w, r, domain.ErrAssistanceNotFound)
 			return c, false
 		}
+		c.PartnerID, _ = uuid.Parse(r.Header.Get("X-Partner-ID"))
 		c.AssignmentID, _ = uuid.Parse(r.Header.Get("X-Assignment-ID"))
 		c.GrantID, _ = uuid.Parse(r.Header.Get("X-Grant-ID"))
 	}

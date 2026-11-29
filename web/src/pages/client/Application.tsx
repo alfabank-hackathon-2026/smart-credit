@@ -156,11 +156,11 @@ function ApplicationDetails({ id }: { id: string }) {
       {!isDraft && <ClientPipeline status={app.status} waiting={waiting} creditLine={hasCreditLine} lineOpened={lineOpened} />}
       <ErrorNote error={error} onRetry={load} />
       {app.status === "DISBURSED" && !app.loan_id && <p role="status">Ожидаем синхронизацию данных обслуживания кредита.</p>}
+      <BorrowerCollection id={app.id} onAnswered={load} />
       {!!app.securities?.length && <section className="panel"><h2>Проверка обеспечения</h2><SecuritiesView securities={app.securities} /></section>}
       {isDraft ? (
         <>
           <ErrorNote error={!snapshot && productError} onRetry={() => loadProduct(true)} />
-          <BorrowerCollection id={app.id} onAnswered={load} />
           <DraftEditor key={app.id} app={app} product={product} onChange={apply} fetchApp={fetchApp} />
         </>
       ) : (

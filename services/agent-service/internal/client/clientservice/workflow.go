@@ -26,7 +26,7 @@ func (c *AccessClient) ForwardWorkspace(ctx context.Context, a domain.Assignment
 	request.Header.Set("X-Agent-Authorization", "Bearer "+token)
 	request.Header.Set("X-Assignment-ID", a.ID.String())
 	request.Header.Set("X-Grant-ID", a.GrantID.String())
-	for _, name := range []string{"Content-Type", "Idempotency-Key", "If-Match", "traceparent", "tracestate"} {
+	for _, name := range []string{"X-Partner-ID", "Content-Type", "Idempotency-Key", "If-Match", "traceparent", "tracestate"} {
 		if value := headers.Get(name); value != "" {
 			request.Header.Set(name, value)
 		}

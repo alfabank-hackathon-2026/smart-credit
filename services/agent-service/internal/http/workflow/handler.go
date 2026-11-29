@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/httpjson"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/domain"
@@ -19,6 +20,7 @@ type Client interface {
 	ForwardWorkspace(context.Context, domain.Assignment, string, string, http.Header, io.Reader) (*http.Response, error)
 }
 type Handler struct {
+	db     *pgxpool.Pool
 	reader assignment.Reader
 	client Client
 }
@@ -26,6 +28,8 @@ type Handler struct {
 func New(reader assignment.Reader, client Client) *Handler {
 	return &Handler{reader: reader, client: client}
 }
+
+func (h *Handler) WithDB(db *pgxpool.Pool) *Handler { h.db = db; return h }
 
 func (h *Handler) Wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -47,6 +51,24 @@ func (h *Handler) Wrap(next http.Handler) http.Handler {
 		if err != nil || id == uuid.Nil || !ok {
 			httpjson.Problem(w, 400, "INVALID_ASSIGNMENT_ID")
 			return
+		}
+		// Fence the actual assignment and agency membership across the remote
+		// transaction. The service writes the agency header from its own DB.
+		if h.db != nil {
+			tx, err := h.db.Begin(r.Context())
+			if err != nil {
+				httpjson.Problem(w, 503, "SERVICE_UNAVAILABLE")
+				return
+			}
+			defer tx.Rollback(r.Context())
+			var partner uuid.UUID
+			err = tx.QueryRow(r.Context(), `SELECT m.partner_id FROM agents a JOIN active_partner_members m ON m.agent_id=a.id
+              JOIN assignments x ON x.agent_id=a.id WHERE a.id=$1 AND a.is_active AND x.id=$2 AND x.status='ACTIVE' FOR SHARE OF a,m,x`, agent, id).Scan(&partner)
+			if err != nil {
+				httpjson.Problem(w, 404, "ASSIGNMENT_NOT_FOUND")
+				return
+			}
+			r.Header.Set("X-Partner-ID", partner.String())
 		}
 		current, err := h.reader.Get(r.Context(), agent, id)
 		if err != nil && !errors.Is(err, domain.ErrAssignmentNotFound) {
@@ -90,10 +112,13 @@ func (h *Handler) Wrap(next http.Handler) http.Handler {
 func allowedWorkspaceRoute(method, suffix string, parts []string) bool {
 	switch method {
 	case http.MethodGet:
-		return suffix == "" || len(parts) == 6 && parts[4] == "documents"
+		return suffix == "" || suffix == "/collection" || suffix == "/application" || len(parts) == 6 && parts[4] == "documents"
 	case http.MethodPost:
+		if len(parts) == 7 && parts[4] == "collection" && parts[6] == "answer" {
+			return true
+		}
 		switch suffix {
-		case "/recommendations", "/packages", "/documents", "/document-requests", "/document-review":
+		case "/application", "/recommendations", "/packages", "/documents", "/document-requests", "/document-review", "/recommendation-review", "/package-review":
 			return true
 		}
 	}

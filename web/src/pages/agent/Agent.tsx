@@ -21,7 +21,7 @@ const statuses: Record<AgentStatus, { label: string; tone: Tone }> = {
   OFFERED: { label: "Ждёт ответа", tone: "attention" },
   PENDING_ACTIVATION: { label: "Ждёт доступа", tone: "progress" },
   ACTIVE: { label: "В работе", tone: "attention" },
-  WAITING_CLIENT: { label: "Ждёт клиента", tone: "progress" },
+  WAITING_CLIENT: { label: "Подготовлено", tone: "progress" },
   WAITING_BANK: { label: "В банке", tone: "neutral" },
   DECLINED: { label: "Отклонено", tone: "muted" },
   EXPIRED: { label: "Срок истёк", tone: "muted" },

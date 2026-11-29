@@ -164,8 +164,9 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 	var partnerRoutes httpapi.PartnerRoutes
 	var partnerWorker *partnerstream.Worker
 	var reviewService *origination.Service
+	partnerService := origination.New(db, documentStorage, userIdentity, signer, agency, cfg.PartnerAgentURL).WithWorkflowVerifier(serviceIdentity).WithDocumentAnalysis(cfg.DocumentAnalysisMode).WithCounteroffer(reviewVerifier, reviewSigner)
+	partnerRoutes = partnerService
 	if signer != nil {
-		partnerService := origination.New(db, documentStorage, userIdentity, signer, agency, cfg.PartnerAgentURL).WithDocumentAnalysis(cfg.DocumentAnalysisMode).WithCounteroffer(reviewVerifier, reviewSigner)
 		reviewService = partnerService
 		partnerRoutes = partnerService
 		assistanceRepository.RequirePartnerOrigin()

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { activeScenario, agentCounterofferDemoPath, demoBase, localDemoAccounts } from "../../demo/scenarios";
+import { activeScenario, agentCounterofferDemoPath, localDemoAccounts } from "../../demo/scenarios";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { isMock } from "../../api/http";
 import { ApiError } from "../../api/problem";
@@ -10,12 +10,13 @@ import { calendarDateError, COMPANY_DATE_MIN } from "../../lib/companyDates";
 import { dateTime } from "../../lib/format";
 import { documentLabel, purposeLabel, type Tone } from "../../lib/labels";
 import { AgentCollection } from "./Collection";
+import { AgentApplication } from "./AgentApplication";
 import { AgentCounteroffer } from "./AgentCounteroffer";
 import { type Schema, usePartnerRead, usePartnerWrite, partnerFile } from "./api";
 import "./portfolio.css";
 
 const caseStatus: Record<Schema["CaseStatus"], string> = {
-  AVAILABLE: "Свободно", IN_PROGRESS: "В работе", AWAITING_CLIENT: "У директора",
+  AVAILABLE: "Свободно", IN_PROGRESS: "В работе", AWAITING_CLIENT: "Подготовлено к подаче",
   LINKING: "Передаётся", LINKED: "Передано в банк", CLOSED: "Закрыто"
 };
 
@@ -145,6 +146,7 @@ export function PartnerCasePage() {
   const isManager = membership?.role === "MANAGER";
   return <div className="agency-case-view"><Link className="agency-case-back" to="/agent/portfolio">К портфелю</Link>
     <header className="agency-portfolio-head agency-case-head"><h1>{item.company_name}</h1><Badge tone={caseTone[item.status]}>{caseStatus[item.status]}</Badge></header>
+    {item.link && item.status === "LINKED" && assignedToMe && <AgentApplication caseId={item.id} />}
     {item.link && item.status === "LINKED" && assignedToMe && membership?.active &&
       <AgentCounteroffer key={`${item.id}:${membership.agent_id}:${item.link.assignment_id}`} caseId={item.id} agentId={membership.agent_id} />}
     {item.link && (isManager || membership?.agent_id === item.originating_agent_id) &&
@@ -188,7 +190,6 @@ function DossierEditor({ item, after }: { item: Schema["PartnerCase"]; after: ()
   const [fileType, setFileType] = useState<Schema["DocumentType"]>("BUSINESS_PLAN");
   const [fileError, setFileError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
-  const [link, setLink] = useState("");
   const [start, setStart] = useState({ value: "", incomplete: false });
   const [end, setEnd] = useState({ value: "", incomplete: false });
   const write = usePartnerWrite();
@@ -216,7 +217,6 @@ function DossierEditor({ item, after }: { item: Schema["PartnerCase"]; after: ()
 
   async function save(next: Schema["DossierDraft"]) {
     await write(path + "/dossier", next, version, "PUT");
-    setLink("");
     await dossier.reload();
     await after();
   }
@@ -244,7 +244,6 @@ function DossierEditor({ item, after }: { item: Schema["PartnerCase"]; after: ()
       body.set("coverage_to", to);
     }
     await write(path + "/dossier/documents", body, version);
-    setLink("");
     setFile(undefined);
     await dossier.reload();
     await after();
@@ -338,14 +337,10 @@ function DossierEditor({ item, after }: { item: Schema["PartnerCase"]; after: ()
     </li>)}</ul>}
     {editable && <div className="agency-inline-actions agency-dossier-actions">
       <button className="btn btn-primary" disabled={!draft.product_id || action.busy} onClick={() => void action.run(async () => {
-        const invitation = await write<Schema["IssuedInvitation"]>(path + "/invitations", undefined, version);
-        setLink(window.location.origin + demoBase + "/cabinet/partner-invitation#" + encodeURIComponent(invitation.invitation_token));
+        await write(path + "/submit", undefined, version);
         await after();
-      })}>Создать приглашение директору</button>
+      })}>Отправить заявку в банк</button>
     </div>}
-    {link && editable && <Field label="Ссылка для директора" htmlFor="agency-invitation-url">
-      <input id="agency-invitation-url" readOnly value={link} onFocus={event => event.target.select()} />
-    </Field>}
     {!!issues.length && <ul className="agency-dossier-issues">{issues.map((issue, index) => <li key={issue.code + ":" + index}>{issue.message}</li>)}</ul>}
     <ErrorNote error={action.error} />
   </section>;

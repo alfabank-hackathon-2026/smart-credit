@@ -113,7 +113,7 @@ func validReviewInput(in api.InternalCounterofferDecision) bool {
 	if d.Comment != nil && (!utf8.ValidString(*d.Comment) || utf8.RuneCountInString(*d.Comment) < 1 || utf8.RuneCountInString(*d.Comment) > 1000 || strings.ContainsRune(*d.Comment, 0)) {
 		return false
 	}
-	return d.Action == "APPROVE" || d.Action == "REQUEST_CHANGES" && d.Comment != nil && strings.TrimSpace(*d.Comment) != ""
+	return d.Action == "APPROVE" || d.Action == "DECLINE" || d.Action == "REQUEST_CHANGES" && d.Comment != nil && strings.TrimSpace(*d.Comment) != ""
 }
 
 func matchesReviewIdentity(a api.CounterofferAccess, i api.CounterofferAgentIdentity) error {
@@ -207,6 +207,9 @@ func authorizeReview(ctx context.Context, tx pgx.Tx, id, key uuid.UUID, match st
 		return nil, reviewState
 	}
 	action := pb.CounterofferAction_COUNTEROFFER_ACTION_APPROVE
+	if d.Action == "DECLINE" {
+		action = pb.CounterofferAction_COUNTEROFFER_ACTION_DECLINE
+	}
 	if d.Action == "REQUEST_CHANGES" {
 		action = pb.CounterofferAction_COUNTEROFFER_ACTION_REQUEST_CHANGES
 	}

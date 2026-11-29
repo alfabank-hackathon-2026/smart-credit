@@ -31,6 +31,7 @@ var ErrEventSkipped = errors.New("client event skipped")
 var innPattern = regexp.MustCompile(`^[0-9]{10}([0-9]{2})?$`)
 
 type Input struct {
+	Actor                     *eventspb.CommandActor
 	PartnerAttribution        *partnerpb.Attribution
 	SubmissionChannel         string
 	AgentParticipation        string
@@ -113,6 +114,28 @@ func parse(event *eventspb.Event) (Input, error) {
 	input, err := parseEventHeader(event)
 	if err != nil {
 		return Input{}, err
+	}
+	var actor *eventspb.CommandActor
+	switch {
+	case event.GetApplicationSubmitted() != nil:
+		actor = event.GetApplicationSubmitted().Actor
+	case event.GetInfoProvided() != nil:
+		actor = event.GetInfoProvided().Actor
+	case event.GetOfferAccepted() != nil:
+		actor = event.GetOfferAccepted().Actor
+	case event.GetOfferDeclined() != nil:
+		actor = event.GetOfferDeclined().Actor
+	}
+	if actor != nil {
+		if actor.Role != "AGENT" {
+			return Input{}, fmt.Errorf("%w: command actor role", ErrInvalidEvent)
+		}
+		for _, id := range []string{actor.UserId, actor.RepresentationId, actor.AssignmentId, actor.GrantId, actor.PartnerId} {
+			if _, err := nonzeroUUID(id); err != nil {
+				return Input{}, fmt.Errorf("%w: command actor identity", ErrInvalidEvent)
+			}
+		}
+		input.Actor = actor
 	}
 	switch payload := event.GetPayload().(type) {
 	case *eventspb.Event_ApplicationCancelled:

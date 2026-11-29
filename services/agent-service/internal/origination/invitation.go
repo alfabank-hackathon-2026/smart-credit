@@ -144,7 +144,7 @@ func (h *Handler) bound(c *call) (sealed, error) {
 	if err != nil {
 		return s, err
 	}
-	if s.review.Inn != c.borrower.VerifiedInn || s.user == nil || s.org == nil || *s.user != c.actor || *s.org != c.borrower.OrgId {
+	if s.review.Inn != c.borrower.VerifiedInn || s.user == nil || s.org == nil || *s.user != c.borrower.UserId || *s.org != c.borrower.OrgId {
 		return s, missing
 	}
 	switch s.review.Invitation.Status {
@@ -170,7 +170,7 @@ func (h *Handler) resolve(c *call) (result, error) {
 	if err != nil {
 		return result{}, err
 	}
-	if s.review.Inn != c.borrower.VerifiedInn || s.user != nil && (*s.user != c.actor || s.org == nil || *s.org != c.borrower.OrgId) {
+	if s.review.Inn != c.borrower.VerifiedInn || s.user != nil && (*s.user != c.borrower.UserId || s.org == nil || *s.org != c.borrower.OrgId) {
 		return result{}, missing
 	}
 	if s.review.Invitation.Status == partner.InvitationStatusEXPIRED {
@@ -287,6 +287,12 @@ func (h *Handler) decision(c *call) (result, error) {
 		}
 		tariff = &snapshot
 		event := &partnerpb.InvitationConfirmed{InvitationId: inv.Id.String(), CaseId: inv.CaseId.String(), PartnerId: agency.String(), OriginatingAgentId: origin.String(), AssignedAgentId: assignee.String(), OrgId: c.borrower.OrgId.String(), ConfirmedByUserId: c.actor.String(), DossierVersion: inv.DossierVersion, ConsentVersion: s.review.ConsentVersion, ConfirmedAt: timestamppb.New(now), AssignmentId: id.String(), AgentAllowedRequirementIds: ids}
+		if c.representation != nil {
+			event.ConfirmedByUserId = ""
+			event.ActingAgentId = c.actor.String()
+			event.RepresentationId = c.representation.Id.String()
+			event.RepresentedUserId = c.borrower.UserId.String()
+		}
 		if err = partnerstream.Enqueue(c.ctx, c.tx, "partner.origination.agent", &partnerpb.PartnerEvent{AggregateId: inv.Id.String(), Payload: &partnerpb.PartnerEvent_InvitationConfirmed{InvitationConfirmed: event}}); err != nil {
 			return result{}, err
 		}
