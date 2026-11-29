@@ -5,6 +5,8 @@ package smartcredit.assistant;
 option go_package = "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistant;assistantpb";
 
 service AssistantService {
+  rpc ReadDocumentPage(DocumentPageRequest) returns (DocumentPageResponse);
+  rpc ParseDocument(ParseDocumentRequest) returns (ParseDocumentResponse);
   rpc SummarizeCase(SummarizeCaseRequest) returns (TextResponse);
   rpc ExplainDecision(ExplainDecisionRequest) returns (TextResponse);
 }
@@ -58,4 +60,29 @@ enum DecisionStyle {
   DECISION_STYLE_UNSPECIFIED = 0;
   DECISION_STYLE_NEUTRAL = 1;
   DECISION_STYLE_EMPATHETIC = 2;
+}
+
+message ParseDocumentRequest {
+  repeated string lines = 1; // Lines of one document chunk in source order.
+}
+
+message DocumentField {
+  string key = 1;
+  uint32 line = 2; // One-based index into the original lines.
+  string value = 3; // Verbatim span in the referenced line.
+}
+
+message ParseDocumentResponse {
+  repeated DocumentField fields = 1;
+  string model_version = 2;
+  repeated string ambiguous_keys = 3;
+}
+
+message DocumentPageRequest {
+  bytes image = 1; // One bounded raster page.
+}
+
+message DocumentPageResponse {
+  string text = 1;
+  string model_version = 2;
 }

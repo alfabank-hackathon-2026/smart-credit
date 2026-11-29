@@ -183,6 +183,7 @@ services:
     build:
       context: ..
       dockerfile: deploy/docker/go-service.Dockerfile
+      target: client
       args:
         SERVICE_PATH: services/client-service
     environment:
@@ -192,6 +193,7 @@ services:
       CLIENT_DOCUMENT_STORAGE_PATH: /var/lib/smart-credit/documents
       CLIENT_DOCUMENT_EXTRACTOR_URL: http://document-extractor:9998
       CLIENT_DOCUMENT_ANALYSIS_MODE: ${CLIENT_DOCUMENT_ANALYSIS_MODE:-on}
+      DOCUMENT_PARSE_CONCURRENCY: ${DOCUMENT_PARSE_CONCURRENCY:-1}
       CLIENT_S3_ENDPOINT: ${CLIENT_S3_ENDPOINT:-http://minio:9000}
       CLIENT_S3_BUCKET: ${CLIENT_S3_BUCKET:-client-documents}
       CLIENT_S3_REGION: ${CLIENT_S3_REGION:-us-east-1}
@@ -422,7 +424,8 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       ASSISTANT_INFERENCE_ORIGIN: ${ASSISTANT_INFERENCE_ORIGIN:-http://host.docker.internal:11434}
       ASSISTANT_GENERATION: ${ASSISTANT_GENERATION:-true}
-      ASSISTANT_GENERATION_ROUTES: ${ASSISTANT_GENERATION_ROUTES-compose,selector,finance-compose,finance-selector,guide,summary,style}
+      DOCUMENT_PARSE_CONCURRENCY: ${DOCUMENT_PARSE_CONCURRENCY:-1}
+      ASSISTANT_GENERATION_ROUTES: ${ASSISTANT_GENERATION_ROUTES-compose,selector,finance-compose,finance-selector,guide,summary,style,document}
       OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:7b}
       LLM_PROVIDER: ${LLM_PROVIDER:-ollama}

@@ -648,7 +648,7 @@ func TestCounterofferReconcileHTTPOutsideLocksAndFailureCannotRestoreFromCache(t
 func TestCounterofferMigrationUpgradeRollbackAndAuditProtection(t *testing.T) {
 	db := testutil.Postgres(t)
 	ctx := t.Context()
-	raw, err := os.ReadFile("../../migrations/00027_counteroffer_review.sql")
+	raw, err := os.ReadFile("../../migrations/00031_counteroffer_review.sql")
 	if err != nil {
 		t.Fatal(err)
 	}

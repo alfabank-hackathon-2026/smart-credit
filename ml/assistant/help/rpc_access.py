@@ -27,6 +27,9 @@ class CallerAccess(grpc.ServerInterceptor):
         def authorized(request, context):
             if details.method == "/smartcredit.assistant.Readiness/Check":
                 allowed = True
+            elif details.method in ("/smartcredit.assistant.AssistantService/ParseDocument",
+                                      "/smartcredit.assistant.AssistantService/ReadDocumentPage"):
+                allowed = self.role == "client"
             elif isinstance(request, help_pb2.HelpRequest):
                 expected = help_pb2.AUDIENCE_CLIENT if self.role == "client" else help_pb2.AUDIENCE_ANALYST
                 allowed = request.context.audience == expected

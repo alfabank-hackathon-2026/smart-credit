@@ -290,9 +290,25 @@ func TestWorkerRecoversHistoricalStatementIntegration(t *testing.T) {
 }
 
 func TestDocumentAnalysisProfileUpgradeIntegration(t *testing.T) {
+	for _, tc := range []struct {
+		name, migration, previous, current string
+		pdf                                bool
+	}{
+		{"statement", "00025_payment_evidence.sql", "statement-checks-v1", "statement-checks-v2", false},
+		{"document fields", "00028_document_fields.sql", "business-plan-ocr-v1", "document-fields-qwen-v1", true},
+		{"full document", "00029_full_document_fields.sql", "document-fields-qwen-v1", "document-fields-qwen-v2", true},
+		{"streamed document", "00030_stream_document_fields.sql", "document-fields-qwen-v2", documentanalysis.ProfileVersion, true},
+		{"business plan scan", "00027_scan_codes.sql", "statement-checks-v2", "business-plan-ocr-v1", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) { testAnalysisProfileUpgrade(t, tc.migration, tc.previous, tc.current, tc.pdf) })
+	}
+}
+
+func testAnalysisProfileUpgrade(t *testing.T, filename, previous, current string, pdf bool) {
+	t.Helper()
 	f := newApplicationFixture(t)
 	ctx := t.Context()
-	migration, err := os.ReadFile("../../../migrations/00025_payment_evidence.sql")
+	migration, err := os.ReadFile("../../../migrations/" + filename)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -312,7 +328,11 @@ func TestDocumentAnalysisProfileUpgradeIntegration(t *testing.T) {
 		FROM document_analysis_sources WHERE document_id=$1`
 	upload := func() uuid.UUID {
 		t.Helper()
-		doc, err := f.repo.AddDocument(ctx, f.analysisUpload())
+		params := f.analysisUpload()
+		if pdf {
+			params.DocumentType, params.FileName, params.Content = "BUSINESS_PLAN", "plan.pdf", []byte("%PDF-1.7 synthetic scan")
+		}
+		doc, err := f.repo.AddDocument(ctx, params)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -326,14 +346,12 @@ func TestDocumentAnalysisProfileUpgradeIntegration(t *testing.T) {
 			t.Fatalf("profile %s expected %s got %s: %v", profile, want, state, err)
 		}
 	}
-	const previous = "statement-checks-v1"
-	const current = documentanalysis.ProfileVersion
 	exec(down)
 	existing := upload()
 	exec(register, existing, previous)
-	exec(`UPDATE document_analysis_jobs SET state='partial',report='{"state":"partial"}' WHERE document_id=$1`, existing)
+	exec(`UPDATE document_analysis_jobs SET state='needs_review',report='{"state":"needs_review","checks":[{"code":"limit","status":"unknown"}]}' WHERE document_id=$1`, existing)
 	exec(up)
-	assertState(existing, previous, "partial")
+	assertState(existing, previous, "needs_review")
 	assertState(existing, current, "queued")
 
 	rolling := upload()
@@ -343,5 +361,38 @@ func TestDocumentAnalysisProfileUpgradeIntegration(t *testing.T) {
 	exec(register, currentOnly, current)
 	exec(down)
 	assertState(currentOnly, previous, "queued")
-	assertState(existing, previous, "partial")
+	assertState(existing, previous, "needs_review")
+}
+
+func TestUnavailableDocumentModelRetainsOriginalTextIntegration(t *testing.T) {
+	f := newApplicationFixture(t)
+	ctx := t.Context()
+	f.repo.WithDocumentAnalysis("on")
+	upload := f.analysisUpload()
+	upload.DocumentType = "BUSINESS_PLAN"
+	upload.Content = []byte("Просим предоставить 810000 RUB.")
+	doc, err := f.repo.AddDocument(ctx, upload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := worker.New(f.db, f.repo.storage).WithAssistant("unix:/tmp/" + uuid.NewString() + ".sock")
+	for range 3 {
+		requireAnalysisWork(t, w)
+		if _, err := f.db.Exec(ctx, "UPDATE document_analysis_jobs SET available_at=now() WHERE document_id=$1 AND state='queued'", doc.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	saved, err := f.repo.GetDocumentAnalysis(ctx, model.GetDocumentContentParams{OrgID: f.params.OrgID, ApplicationID: f.draft.ID, DocumentID: doc.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var report documentanalysis.Report
+	if err := json.Unmarshal(saved.Report, &report); err != nil {
+		t.Fatal(err)
+	}
+	if report.ExtractedText != string(upload.Content) || len(report.Fields) != 0 || !slices.ContainsFunc(report.Checks, func(c documentanalysis.Check) bool {
+		return c.Code == "document_model_unavailable" && c.Status == "unknown"
+	}) {
+		t.Fatalf("unexpected fallback report: %+v", report)
+	}
 }

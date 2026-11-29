@@ -109,6 +109,12 @@ var casePossessive = regexp.MustCompile(`(?:^| )(?:мо(?:й|я|е|ю|и|ей|е
 
 var articleQuestionStart = regexp.MustCompile(`^(?:как|что|чем|кто|кем|зачем|почему|куда|где|когда|для чего|из чего|в чем|в каких|объясни(?:те)?|расскажи(?:те)?|поясни(?:те)?)(?: |$)`)
 
+const (
+	questionPurpose = "для чего"
+	questionWhy     = "зачем"
+	questionGoal    = "с какой целью"
+)
+
 // General explanations can be quoted outside a particular requirements plan.
 // Eligibility of an actual file or an individual application still uses applicable.
 func generalKnowledgeQuestion(q string) bool {
@@ -120,7 +126,7 @@ func generalKnowledgeQuestion(q string) bool {
 	}
 	// Asking why reports are compared is a policy question. A request to
 	// compare the actual reports still belongs to the analyst's case review.
-	comparisonPurpose := mentionsTerm(q, []string{questionPurposePhrase, questionWhyPhrase, questionPurposeDetailPhrase}) &&
+	comparisonPurpose := mentionsTerm(q, []string{questionPurpose, questionWhy, questionGoal}) &&
 		mentionsTerm(q, []string{"сравнивают", "сопоставляют", "сверяют"})
 	if sourceReviewQuestion(q) && !comparisonPurpose {
 		return false
@@ -133,11 +139,11 @@ func generalKnowledgeQuestion(q string) bool {
 		(articleQuestionStart.MatchString(q) || mentionsTerm(q, []string{" ли ", "на какую дату", "можно", "имеет право"})) {
 		return true
 	}
-	return bankQuestion(q) && !strings.Contains(q, "статус") && mentionsTerm(q, []string{questionPurposePhrase, questionWhyPhrase, "что такое", "что означает", "что банк", "объясни термин", questionPurposeDetailPhrase})
+	return bankQuestion(q) && !strings.Contains(q, "статус") && mentionsTerm(q, []string{questionPurpose, questionWhy, "что такое", "что означает", "что банк", "объясни термин", questionGoal})
 }
 
 func (k *knowledgeRelease) searchTopic(question string) adviceTopic {
-	if !mentionsTerm(question, []string{questionWhyPhrase, "почему", questionPurposePhrase, questionPurposeDetailPhrase, "для какой цели", "что провер", "что банк провер", "что свер", "что банк свер", "что показывает", "для чего нужен", "что означает", "в чем смысл", "для чего банк", "чем помогает"}) {
+	if !mentionsTerm(question, []string{questionWhy, "почему", questionPurpose, questionGoal, "для какой цели", "что провер", "что банк провер", "что свер", "что банк свер", "что показывает", "для чего нужен", "что означает", "в чем смысл", "для чего банк", "чем помогает"}) {
 		return ""
 	}
 	if mentionsTerm(question, []string{rateStem, "штраф", "срок выдачи", "отказ", "одобр", "стоимост", "просроч", "замен", "налоговая ставк", "не нужен", "не нужна", "не запрос", "не принят", "не принял"}) {
@@ -248,10 +254,3 @@ func (k *knowledgeRelease) published(topic adviceTopic, role pb.Audience, now ti
 	}
 	return result
 }
-
-const questionPurposePhrase = "для чего"
-
-const (
-	questionWhyPhrase           = "зачем"
-	questionPurposeDetailPhrase = "с какой целью"
-)

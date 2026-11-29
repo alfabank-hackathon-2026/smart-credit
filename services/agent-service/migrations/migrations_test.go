@@ -153,7 +153,7 @@ func TestMigrationRoundTrip(t *testing.T) {
 
 	var views int
 	if err := db.QueryRow(t.Context(), `SELECT count(*) FILTER (WHERE table_type='BASE TABLE'), count(*) FILTER (WHERE table_type='VIEW')
-        FROM information_schema.tables WHERE table_schema = current_schema()`).Scan(&count, &views); err != nil || count != 30 || views != 2 {
+        FROM information_schema.tables WHERE table_schema = current_schema()`).Scan(&count, &views); err != nil || count != 34 || views != 2 {
 		t.Fatalf("reapply created %d tables and %d views: %v", count, views, err)
 	}
 }
@@ -174,6 +174,8 @@ func TestUpgradeKeepsWalletIdentityAndLegacyTariff(t *testing.T) {
 	}
 	originUp, originDown := migrationParts("00008_partner_origination.sql")
 	transportUp, transportDown := migrationParts("00009_partner_transport.sql")
+	reviewUp, reviewDown := migrationParts("00010_counteroffer_review.sql")
+	exec(t, db, reviewDown)
 	exec(t, db, transportDown)
 	exec(t, db, originDown)
 	agency, member, app, subject := uuid.New(), uuid.New(), uuid.New(), uuid.New()
@@ -183,10 +185,12 @@ func TestUpgradeKeepsWalletIdentityAndLegacyTariff(t *testing.T) {
 		VALUES ($1,$2,$3,$4,now(),'{"rule_version":1,"rate_bps":100,"currency":"RUB","basis":"POSTED_DISBURSEMENT"}')`, app, subject, agency, member)
 	exec(t, db, originUp)
 	exec(t, db, transportUp)
+	exec(t, db, reviewUp)
 	var displayName, role string
 	if err := db.QueryRow(t.Context(), "SELECT display_name,role FROM active_partner_members WHERE partner_id=$1 AND agent_id=$2", agency, member).Scan(&displayName, &role); err != nil || displayName != member.String() || role != "MEMBER" {
 		t.Fatal("preexisting wallet membership lost on upgrade", err)
 	}
+	exec(t, db, reviewDown)
 	exec(t, db, transportDown)
 	exec(t, db, originDown)
 	var version int
