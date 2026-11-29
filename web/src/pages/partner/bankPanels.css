@@ -35,3 +35,54 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.agency-assessment {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  scroll-margin-top: 80px;
+}
+
+.agency-assessment .assess-head {
+  align-items: center;
+}
+
+.agency-assessment h2 + .muted {
+  margin-top: 4px;
+  font-size: .9rem;
+}
+
+.agency-assessment .options {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+}
+
+.agency-assessment .option {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.agency-assessment .option .muted {
+  font-size: .85rem;
+}
+
+.agency-assessment .option-amount {
+  margin: 4px 0;
+  font-size: 1.8rem;
+  font-weight: 600;
+  letter-spacing: -.035em;
+}
+
+.agency-assessment .option-terms {
+  grid-template-columns: 1fr;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+
+.agency-answer-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}

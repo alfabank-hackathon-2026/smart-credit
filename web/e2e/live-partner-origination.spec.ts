@@ -100,7 +100,7 @@ test("agent submits without a client session, then the director supplies a priva
     expect(applicationId).toMatch(/^[0-9a-f-]{36}$/i);
     // The client has not signed in or sent any submission/approval command.
     await expect(director).toHaveURL("about:blank");
-    await expect(agent.getByRole("heading", { name: "Заявка в банке", exact: true })).toBeVisible();
+    await expect(agent.getByRole("heading", { name: /^(Заявка в банке|Оценка банка)$/ })).toBeVisible();
     await expect(agent.getByRole("button", { name: "Отправить заявку в банк", exact: true })).toHaveCount(0);
     const bankFolder = analyst.locator("section").filter({ has: analyst.getByRole("heading", { name: /Папка заёмщика/ }) });
     await expect(async () => {

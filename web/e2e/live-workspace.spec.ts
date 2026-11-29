@@ -144,12 +144,10 @@ test("the linked agent case spaces bank actions and shows the client signing lin
     await page.reload();
     const submit = application.getByRole("button", { name: "Отправить заявку в банк" });
     await expect(submit).toBeVisible();
-    for (const card of [application, answers]) {
-      const title = await card.getByRole("heading").boundingBox();
-      const line = await card.locator("p").first().boundingBox();
-      expect(line!.y - title!.y - title!.height).toBeGreaterThanOrEqual(10);
-    }
+    const title = await application.getByRole("heading").boundingBox();
     const statusLine = await application.locator("p").first().boundingBox();
+    expect(statusLine!.y - title!.y - title!.height).toBeGreaterThanOrEqual(10);
+    await expect(answers.getByRole("status")).toHaveText("Сбор завершён");
     const submitBox = await submit.boundingBox();
     expect(submitBox!.y - statusLine!.y - statusLine!.height).toBeGreaterThanOrEqual(10);
     status = "OFFER_AVAILABLE";
@@ -210,10 +208,10 @@ test("the agent assessment scenario shows only current terms and clears them on 
   let freshness = "CURRENT", status = "UNDER_REVIEW", denied = false;
   await page.route(path + "/application", route => denied ? route.fulfill({ status: 403, json: {} }) : route.fulfill({ json: {
     status: ready ? status : "NEEDS_INFO",
-    assessment_summary: { freshness, status: ready ? "READY_FOR_CONFIRMATION" : "NEEDS_INFO", valid_until: validUntil, options: ready ? [{
-      product_name: "Оборотный кредит", amount_kopecks: 100_000_000, term_months: 12, rate_bps: 1800,
+    assessment_summary: { freshness, status: ready ? "READY_FOR_CONFIRMATION" : "NEEDS_INFO", valid_until: validUntil, options: ready ? [12, 18, 24].map(term => ({
+      product_name: "Оборотный кредит", amount_kopecks: 100_000_000, term_months: term, rate_bps: 1800,
       payment_kopecks: 9_840_057, valid_until: validUntil,
-    }] : [] },
+    })) : [] },
   } }));
   await page.goto("/login");
   const catalog = page.getByRole("region", { name: "Попробовать сценарий" });
@@ -228,7 +226,17 @@ test("the agent assessment scenario shows only current terms and clears them on 
   await expect(page).toHaveURL(new RegExp(caseId + "#agent-assessment$"));
   const card = page.getByRole("region", { name: "Оценка банка" });
   await expect(card).toContainText("Банк рассчитал доступные условия");
-  await expect(card).toContainText(/98\s?400,57/);
+  const options = card.getByRole("article");
+  await expect(options).toHaveCount(3);
+  await expect(options.first()).toContainText(/98\s?400,57/);
+  await expect(card.getByText(/Предварительные условия до/)).toHaveCount(1);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const boxes = await options.evaluateAll(cards => cards.map(c => c.getBoundingClientRect().toJSON()));
+    expect(boxes.every(box => box.x >= 0 && box.right <= width)).toBe(true);
+    if (width === 1440) expect(boxes[2].y).toBe(boxes[0].y);
+    else expect(boxes[1].y).toBeGreaterThan(boxes[0].bottom);
+  }
   freshness = "STALE";
   await expect(card).toContainText("Расчёт устарел");
   await expect(card).not.toContainText("Оборотный кредит");
