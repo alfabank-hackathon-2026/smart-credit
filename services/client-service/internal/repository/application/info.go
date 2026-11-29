@@ -90,11 +90,8 @@ func (r *Repository) ProvideInfo(ctx context.Context, params model.ProvideInfoPa
 	if err != nil {
 		return model.ActionAccepted{}, err
 	}
-	if snapshot.status != statusNeedsInfo || snapshot.pendingAction != nil || snapshot.requestID != params.RequestID {
-		if snapshot.product.RequirementsPolicyVersion != nil {
-			return model.ActionAccepted{}, domain.ErrStaleInfoRequest
-		}
-		return model.ActionAccepted{}, domain.ErrApplicationInfoConflict
+	if err := validateActiveInfoRequest(snapshot, params); err != nil {
+		return model.ActionAccepted{}, err
 	}
 
 	company, form, answered, err := prepareInfoResponse(ctx, tx, snapshot, params)
@@ -210,6 +207,23 @@ func (r *Repository) ProvideInfo(ctx context.Context, params model.ProvideInfoPa
 		return model.ActionAccepted{}, fmt.Errorf("commit info response: %w", err)
 	}
 	return accepted, nil
+}
+
+func validateActiveInfoRequest(snapshot infoSnapshot, params model.ProvideInfoParams) error {
+	if snapshot.status != statusNeedsInfo || snapshot.pendingAction != nil || snapshot.requestID != params.RequestID {
+		if snapshot.product.RequirementsPolicyVersion != nil {
+			return domain.ErrStaleInfoRequest
+		}
+		return domain.ErrApplicationInfoConflict
+	}
+
+	// Legacy clients upload the requested files before confirming with only the request ID.
+	legacyDocumentsOnly := snapshot.product.RequirementsPolicyVersion == nil && len(snapshot.requirements) == 0 &&
+		len(snapshot.requiredFields) == 0 && len(snapshot.requiredDocuments) > 0
+	if params.Company == nil && params.Fields == nil && !params.DocumentsSpecified && !legacyDocumentsOnly {
+		return domain.ErrInvalidInfoResponse
+	}
+	return nil
 }
 
 func prepareInfoResponse(ctx context.Context, tx Tx, snapshot infoSnapshot, params model.ProvideInfoParams) (model.Company, model.ApplicationForm, []string, error) {
