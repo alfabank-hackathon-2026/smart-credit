@@ -25,7 +25,7 @@ test("client and agent share the scenario catalog and selection opens the assign
   const roles = catalog.getByRole("group", { name: "Роль в сценарии" });
   for (const role of ["Клиент", "Агент"]) {
     await roles.getByRole("button", { name: role, exact: true }).click();
-    await expect(catalog.locator("li strong")).toHaveText(companies.map(company => company.title));
+    await expect(catalog.locator("li strong")).toHaveText([...companies.map(company => company.title), ...(role === "Агент" ? ["Результат оценки банка"] : [])]);
     for (const company of companies) {
       await catalog.getByRole("button", { name: company.title, exact: false }).click();
       await expect(page.getByLabel("Электронная почта")).toHaveValue(role === "Клиент" ? company.email : "agent@smart-credit.test");
@@ -165,6 +165,72 @@ test("the linked agent case spaces bank actions and shows the client signing lin
   await page.reload();
   await expect(page.getByLabel("Ссылка клиенту на документы")).toHaveValue(new URL(documents, baseURL).href);
   await expect(page.getByRole("link", { name: /сопровожден/i })).toHaveCount(0);
+});
+
+test("agent draft updates borrower hints before saving without sending preview financials", async ({ page }) => {
+  await session(page, "AGENT");
+  const path = "**/api/agent/partner-cases/draft";
+  const product = { id: "product", version: 1, name: "Кредит", min_amount: { amount_kopecks: 10000 } };
+  const draft = { product_id: product.id, product_version: 1, fields: {term_months: 12} };
+  await page.route("**/api/agent/partner", route => route.fulfill({ json: { membership: { agent_id: "test" } } }));
+  await page.route(path, route => route.fulfill({ json: { id: "draft", status: "IN_PROGRESS", assigned_agent_id: "test" } }));
+  await page.route("**/api/agent/partner-products", route => route.fulfill({ json: { items: [product] } }));
+  await page.route(path + "/dossier", route => route.fulfill({ json: { draft, version: 1, documents: [] } }));
+  await page.goto("/agent/portfolio/draft");
+  await page.getByText("Заполнить известные условия заявки", { exact: true }).click();
+  await page.getByLabel("Сумма, ₽", { exact: true }).fill("1000000");
+  await page.getByText("Указать известные показатели для подсказок", { exact: true }).click();
+  await page.getByLabel("Выручка за отчётный период, ₽").fill("1500000");
+  await page.getByText("Подсказки по заявке", { exact: true }).click();
+  const warning = page.getByText("Сумма — больше половины годовой выручки", { exact: true });
+  await expect(warning).toBeVisible();
+  await page.getByLabel("Сумма, ₽", { exact: true }).fill("600000");
+  await expect(warning).toHaveCount(0);
+  const request = page.waitForRequest(r => r.method() === "PUT" && r.url().endsWith("/dossier"));
+  await page.getByRole("button", { name: "Сохранить условия заявки" }).click();
+  expect((await request).postDataJSON().fields).toEqual({ amount: { currency: "RUB", amount_kopecks: 60000000 }, term_months: 12 });
+});
+
+test("the agent assessment scenario shows only current terms and clears them on access loss", async ({ page }) => {
+  const caseId = "00000000-0000-4000-8000-000000000001";
+  const path = "**/api/agent/partner-cases/" + caseId;
+  await page.route("**/api/auth/refresh", route => route.fulfill({ status: 401, json: {} }));
+  await page.route("**/api/auth/login", route => route.fulfill({ json: { access_token: "test" } }));
+  await page.route("**/api/auth/me", route => route.fulfill({ json: {
+    id: "agent", email: "agent@smart-credit.test", full_name: "Агент", role: "AGENT", can_submit: false,
+  } }));
+  await page.route("**/api/agent/partner", route => route.fulfill({ json: { membership: { agent_id: "agent", active: true } } }));
+  await page.route(path, route => route.fulfill({ json: { id: caseId, status: "LINKED", company_name: "Пекарня",
+    assigned_agent_id: "agent", link: { application_id: applicationId, assignment_id: assistanceId } } }));
+  await page.route(path + "/collection", route => route.fulfill({ json: { bank_status: "COMPLETE", tasks: [] } }));
+  await page.route(path + "/counteroffer-review", route => route.fulfill({ status: 404, json: {} }));
+  const validUntil = new Date(Date.now() + 60_000).toISOString();
+  let freshness = "CURRENT", status = "UNDER_REVIEW", denied = false;
+  await page.route(path + "/application", route => denied ? route.fulfill({ status: 403, json: {} }) : route.fulfill({ json: {
+    status, assessment_summary: { freshness, status: "READY_FOR_CONFIRMATION", valid_until: validUntil, options: [{
+      product_name: "Оборотный кредит", amount_kopecks: 100_000_000, term_months: 12, rate_bps: 1800,
+      payment_kopecks: 9_840_057, valid_until: validUntil,
+    }] },
+  } }));
+  await page.goto("/login");
+  const catalog = page.getByRole("region", { name: "Попробовать сценарий" });
+  await catalog.getByRole("button", { name: "Агент", exact: true }).click();
+  await catalog.getByRole("button", { name: /Результат оценки банка/ }).click();
+  await page.locator("#password").fill("test");
+  await page.getByRole("button", { name: "Войти", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(caseId + "#agent-assessment$"));
+  const card = page.getByRole("region", { name: "Оценка банка" });
+  await expect(card).toContainText("Банк рассчитал доступные условия");
+  await expect(card).toContainText(/98\s?400,57/);
+  freshness = "STALE";
+  await expect(card).toContainText("Расчёт устарел");
+  await expect(card).not.toContainText("Оборотный кредит");
+  status = "TERMS_NEGOTIATION";
+  await expect(card).toHaveCount(0);
+  status = "UNDER_REVIEW"; freshness = "CURRENT";
+  await expect(card).toContainText("Оборотный кредит");
+  denied = true;
+  await expect(card).toHaveCount(0);
 });
 
 test("the agent case progress follows the dossier and bank statuses", async ({ page }) => {

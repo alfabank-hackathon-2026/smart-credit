@@ -662,6 +662,29 @@ export interface components {
             status: string;
             documents_url: string;
             offer?: components["schemas"]["Offer"];
+            assessment_summary?: components["schemas"]["AgentAssessmentSummary"];
+        };
+        AgentAssessmentSummary: {
+            /** @enum {string} */
+            freshness: "PENDING" | "STALE" | "CURRENT";
+            /** @enum {string} */
+            status?: "READY_FOR_CONFIRMATION" | "NO_AFFORDABLE_OPTION" | "NEEDS_INFO" | "MANUAL_REVIEW" | "REJECT";
+            /** Format: date-time */
+            as_of?: string;
+            /** Format: date-time */
+            valid_until?: string;
+            options?: components["schemas"]["AgentAssessmentOption"][];
+        };
+        AgentAssessmentOption: {
+            product_name: string;
+            /** Format: int64 */
+            amount_kopecks: number;
+            term_months: number;
+            rate_bps: number;
+            /** Format: int64 */
+            payment_kopecks: number;
+            /** Format: date-time */
+            valid_until: string;
         };
         /** Format: uuid */
         Id: string;

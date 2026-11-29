@@ -1289,3 +1289,25 @@ components:
         status: {type: string}
         documents_url: {type: string}
         offer: {$ref: ./common.yaml#/components/schemas/Offer}
+        assessment_summary: {$ref: '#/components/schemas/AgentAssessmentSummary'}
+    AgentAssessmentSummary:
+      type: object
+      additionalProperties: false
+      required: [freshness]
+      properties:
+        freshness: {type: string, enum: [PENDING, STALE, CURRENT]}
+        status: {type: string, enum: [READY_FOR_CONFIRMATION, NO_AFFORDABLE_OPTION, NEEDS_INFO, MANUAL_REVIEW, REJECT]}
+        as_of: {type: string, format: date-time}
+        valid_until: {type: string, format: date-time}
+        options: {type: array, items: {$ref: '#/components/schemas/AgentAssessmentOption'}}
+    AgentAssessmentOption:
+      type: object
+      additionalProperties: false
+      required: [product_name, amount_kopecks, term_months, rate_bps, payment_kopecks, valid_until]
+      properties:
+        product_name: {type: string}
+        amount_kopecks: {type: integer, format: int64}
+        term_months: {type: integer}
+        rate_bps: {type: integer}
+        payment_kopecks: {type: integer, format: int64}
+        valid_until: {type: string, format: date-time}

@@ -1,3 +1,4 @@
+import type { CompanyProfile, Product } from "../api/types";
 
 export type Level = "good" | "warn" | "bad" | "info";
 
@@ -100,4 +101,20 @@ export function loanHints(i: HintInput): Hint[] {
 
   const order: Record<Level, number> = { bad: 0, warn: 1, info: 2, good: 3 };
   return hints.sort((a, b) => order[a.level] - order[b.level]);
+}
+
+export function applicationHints(company: Partial<CompanyProfile> | undefined, product: Product | undefined,
+  amountKopecks?: number, termMonths?: number, maxPaymentKopecks?: number | null): Hint[] {
+  const period = company?.financial_period;
+  return loanHints({
+    amountKopecks, termMonths, maxPaymentKopecks,
+    rateBps: product?.indicative_rate_bps,
+    profitKopecks: company?.profit_12m?.amount_kopecks,
+    revenueKopecks: company?.revenue_12m?.amount_kopecks,
+    obligationsKopecks: company?.obligations?.amount_kopecks,
+    periodMonths: period ? Math.max(1, monthsBetween(period.from, new Date(period.to)) + 1) : 12,
+    registeredAt: company?.registered_at,
+    maxTerm: product?.max_term_months,
+    minAmountKopecks: product?.min_amount.amount_kopecks,
+  });
 }

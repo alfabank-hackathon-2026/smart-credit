@@ -6,6 +6,7 @@ import type { CurrentUser } from "../api/types";
 import { homeFor, useSession } from "../auth/session";
 import { Field, ErrorNote, Loading, useTitle } from "../components/ui";
 
+import { partnerRead, type Schema } from "./partner/api";
 import { isUuid } from "../lib/util";
 import { localDemoAccounts } from "../lib/runtime";
 import type { DemoCompany } from "../demo/applicationData";
@@ -23,7 +24,29 @@ for (const entry of (import.meta.env.VITE_AGENT_SCENARIO_CASES ?? "").split(",")
   const [inn, caseId] = entry.split("=");
   if (caseId && isUuid(caseId)) agentCases.set(inn, caseId);
 }
+const assessmentScenario = {
+  inn: "assessment", email: agentEmail, title: "Результат оценки банка",
+  name: "Готовая заявка", description: "Откройте опубликованную оценку в деле назначенного агента.",
+} as const;
+type LoginScenario = DemoCompany | typeof assessmentScenario;
 const hasAgentScenarios = demoCompanies.every(company => agentCases.has(company.inn));
+
+// Existing stands can use a published assessment from the configured demo cases.
+async function assessmentCase() {
+  let assessed: string | undefined;
+  for (const id of new Set(agentCases.values())) {
+    try {
+      const { assessment_summary: summary } = await partnerRead<Schema["AgentApplicationState"]>(`/agent/partner-cases/${id}/application`);
+      if (summary?.freshness !== "CURRENT" || !summary.valid_until || Date.parse(summary.valid_until) <= Date.now()) continue;
+      if (summary.options?.some(option => Date.parse(option.valid_until) > Date.now())) return id;
+      assessed ??= id;
+    } catch (error) {
+      if (!(error instanceof ApiError) || ![403, 404].includes(error.status)) throw error;
+    }
+  }
+  if (!assessed) throw new ApiError(404, "В учебных делах пока нет актуальной оценки. Отправьте подготовленную заявку и дождитесь расчёта банка.");
+  return assessed;
+}
 
 const heroStations = ["Заявка", "Проверка", "Решение", "Деньги"];
 
@@ -71,7 +94,7 @@ export function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [demoError, setDemoError] = useState<string | null>(null);
   const [asAgent, setAsAgent] = useState(false);
-  const [selected, setSelected] = useState<DemoCompany | null>(null);
+  const [selected, setSelected] = useState<LoginScenario | null>(null);
   const attempt = useRef<ReturnType<typeof applicationAttempt> | null>(null);
   const [target, setTarget] = useState<string | null>(null);
 
@@ -94,13 +117,15 @@ export function LoginPage() {
   async function finishLogin(me: CurrentUser, company = selected) {
     if (!company) return;
     if (asAgent) {
-      const caseId = agentCases.get(company.inn);
-      if (!caseId || me.role !== "AGENT" || me.email !== agentEmail) {
+      if (me.role !== "AGENT" || me.email !== agentEmail) {
         throw new ApiError(403, "Войдите в учётную запись демоагента.");
       }
-      setTarget("/agent/portfolio/" + caseId);
+      const caseId = company.inn === assessmentScenario.inn ? await assessmentCase() : agentCases.get(company.inn);
+      if (!caseId) throw new ApiError(404, "Учебное дело недоступно.");
+      setTarget("/agent/portfolio/" + caseId + (company.inn === assessmentScenario.inn ? "#agent-assessment" : ""));
       return;
     }
+    if (!("number" in company)) throw new ApiError(403, "Этот сценарий доступен агенту.");
     attempt.current ??= applicationAttempt(company);
     setTarget(await prepareApplication(me, attempt.current));
   }
@@ -114,7 +139,7 @@ export function LoginPage() {
     finally { setBusy(false); }
   }
 
-  function selectScenario(company: DemoCompany) {
+  function selectScenario(company: LoginScenario) {
     setSelected(company);
     const address = asAgent ? agentEmail : company.email;
     attempt.current = null;
@@ -154,7 +179,7 @@ export function LoginPage() {
     }
   }
 
-  async function enterDemo(address: string, company?: DemoCompany) {
+  async function enterDemo(address: string, company?: LoginScenario) {
     if (busy) return;
     if (!company) { setSelected(null); attempt.current = null; }
     setBusy(true);
@@ -304,7 +329,7 @@ export function LoginPage() {
             })}
           </div>}
           {asAgent ? <p>Выберите компанию и войдите как агент. Откроется её учебное дело с подготовленной заявкой.</p> : <p>Выберите условия заявки. После входа в учётную запись учебной компании откроется заполненный черновик с документами. Отправьте его в банк, чтобы пройти сценарий.</p>}
-          <div className="demo-group"><ul>{demoCompanies.map(company => <li key={company.inn}>
+          <div className="demo-group"><ul>{(asAgent ? [...demoCompanies, assessmentScenario] : demoCompanies).map(company => <li key={company.inn}>
             <button type="button" disabled={busy} aria-pressed={selected?.inn === company.inn} onClick={() => selectScenario(company)}>
               <span><strong>{company.title}</strong><span>{company.name}. {company.description}</span></span>
             </button>

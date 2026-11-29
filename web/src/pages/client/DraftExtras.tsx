@@ -8,7 +8,7 @@ import type { Hint } from "../../lib/hints";
 import { planReasonLabel, priorityLabel, requiredAtLabel } from "../../lib/labels";
 import { MAX_PREFERENCE_TERM, maximumTerm, preferenceAmountError } from "./clientPreferences";
 
-export function HintsPanel({ hints, onFix }: { hints: Hint[]; onFix: (fix: NonNullable<Hint["fix"]>) => void }) {
+export function HintsPanel({ hints, onFix }: { hints: Hint[]; onFix?: (fix: NonNullable<Hint["fix"]>) => void }) {
   if (!hints.length) return null;
   const worst = hints[0].level;
   return (
@@ -22,7 +22,7 @@ export function HintsPanel({ hints, onFix }: { hints: Hint[]; onFix: (fix: NonNu
               <strong>{h.title}</strong>
               <p>{h.text}</p>
             </div>
-            {h.fix && (
+            {h.fix && onFix && (
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => onFix(h.fix!)}>
                 {h.fix.label}
               </button>
