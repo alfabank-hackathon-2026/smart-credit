@@ -56,7 +56,7 @@ test("old agent bookmarks open the agency portfolio", async ({ page }) => {
   page.on("request", request => {
     if (new URL(request.url()).pathname.startsWith("/api/agent/assignments")) assignmentRequests.push(request.url());
   });
-  for (const path of ["/", "/agent", "/agent/assignments?status=ACTIVE", `/agent/assignments/${assistanceId}/workspace`]) {
+  for (const path of ["/", "/agent", "/agent/coins", "/agent/assignments?status=ACTIVE", `/agent/assignments/${assistanceId}/workspace`]) {
     await page.goto(path);
     await expect(page).toHaveURL(/\/agent\/portfolio$/);
     await expect(page.getByRole("heading", { name: "Дела агентства" })).toBeVisible();
@@ -210,58 +210,6 @@ test("the agent case progress follows the dossier and bank statuses", async ({ p
   await page.clock.fastForward(5000);
   await expect(current).toHaveText("Банк отказал");
   await expect(progress.locator(".station-skipped")).toHaveCount(2);
-});
-
-test("an agent sees the server balance, award reasons and older entries even with no current assignments", async ({ page }) => {
-  await session(page, "AGENT");
-  await page.route("**/api/agent/coins?*", (route) => {
-    const older = new URL(route.request().url()).searchParams.has("cursor");
-    const common = { assistance_id: assistanceId, application_id: applicationId, rule_version: 1, occurred_at: "2026-01-10T12:00:00Z" };
-    return route.fulfill({ json: {
-      balance: 100,
-      items: [older
-        ? { ...common, id: "a", stage: "SUBMISSION", reason: "PREPARED_APPLICATION_SUBMITTED", amount: 60 }
-        : { ...common, id: "b", stage: "TERMINAL", reason: "APPLICATION_REJECTED", amount: 40 }],
-      next_cursor: older ? undefined : "older",
-    } });
-  });
-  await page.goto("/agent/coins");
-  await expect(page.getByRole("banner").getByRole("link", { name: "Кошелёк · ₽" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Монеты прежней программы", exact: true })).toBeVisible();
-  await expect(page.getByText(/Они не переводятся в рубли/)).toBeVisible();
-  const coins = page.getByRole("button", { name: /^Исторические монеты/ });
-  const history = page.getByRole("dialog", { name: "Исторические начисления монет" });
-  await expect(coins).toHaveText("100");
-  await expect(history).toBeHidden();
-  await coins.press("Enter");
-  await expect(history.getByText("Банк отказал по заявке")).toBeVisible();
-  await expect(history.getByText("+40", { exact: true })).toBeVisible();
-  await history.getByRole("button", { name: "Ещё начисления" }).click();
-  await expect(history.getByText("Подготовленная заявка отправлена в банк")).toBeVisible();
-  await expect(history.getByText("+60", { exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(history).toBeHidden();
-  await expect(coins).toBeFocused();
-  await expect(coins).toHaveText("100");
-});
-
-test("the ledger distinguishes a temporary error from an empty balance", async ({ page }) => {
-  await session(page, "AGENT");
-  let recovered = false;
-  await page.route("**/api/agent/coins?*", (route) => recovered
-    ? route.fulfill({ json: { items: [], balance: 0 } })
-    : route.fulfill({ status: 503, json: {} }));
-  await page.goto("/agent/coins");
-  const coins = page.getByRole("button", { name: /^Исторические монеты/ });
-  const history = page.getByRole("dialog", { name: "Исторические начисления монет" });
-  await coins.click();
-  await expect(history.getByRole("alert")).toBeVisible();
-  await expect(history.getByText("Начислений пока нет.")).toHaveCount(0);
-  recovered = true;
-  await history.getByRole("button", { name: "Повторить" }).click();
-  await expect(history.getByText("Начислений пока нет.")).toBeVisible();
-  await history.getByRole("button", { name: "Закрыть" }).click();
-  await expect(coins).toHaveText("0");
 });
 
 test("a client can still open a dossier using the invitation sent by an agent", async ({ page }) => {
