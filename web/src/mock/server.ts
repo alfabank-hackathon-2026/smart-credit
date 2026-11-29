@@ -40,7 +40,9 @@ import { addDemoRevision, advanceDemoReview, bankReview, demoCounterofferAssessm
 
 const STEP_MS = 1500;
 const KEY = activeScenario ? "scenario-state:" + activeScenario.id : "smart-credit-mock-v1";
-const storage = () => activeScenario ? sessionStorage : localStorage;
+// Scenario data is shared between tabs; the selected actor belongs to each tab.
+const sessionKey = KEY + ":session";
+const storage = () => localStorage;
 
 
 
@@ -231,9 +233,19 @@ type State = {
 
 function load(): State {
   try {
-    const raw = storage().getItem(KEY);
+    // Preserve scenarios opened before shared storage was introduced.
+    const legacy = activeScenario ? sessionStorage.getItem(KEY) : null;
+    const raw = storage().getItem(KEY) ?? legacy;
     if (raw) {
       const stored = JSON.parse(raw) as State;
+      if (activeScenario) {
+        if (legacy && !localStorage.getItem(KEY)) {
+          localStorage.setItem(KEY, JSON.stringify({ ...stored, session: null }));
+          sessionStorage.setItem(sessionKey, stored.session ?? "");
+        }
+        sessionStorage.removeItem(KEY);
+        stored.session = sessionStorage.getItem(sessionKey) || null;
+      }
       for (const m of stored.apps) {
         if (m.bank?.status === "DISBURSED" && !m.app.loan_id) m.app.loan_id = m.app.id;
       }
@@ -246,7 +258,8 @@ function load(): State {
 
 function save() {
   try {
-    storage().setItem(KEY, JSON.stringify(state));
+    storage().setItem(KEY, JSON.stringify(activeScenario ? { ...state, session: null } : state));
+    if (activeScenario) sessionStorage.setItem(sessionKey, state.session ?? "");
   } catch {
     if (activeScenario) {
       state = load();
@@ -1497,7 +1510,24 @@ async function prepareScenario(scenario: Scenario) {
 }
 
 // Entry links are full navigations so no reads or auth state survive a role switch.
-export async function enterScenario(scenario: Scenario, path: string) {
+export async function enterScenario(scenario: Scenario, path: string, hash = "") {
+  if (activeScenario?.id !== scenario.id) return;
+  const invitationPath = /^\/cabinet\/partner-invitation(?:\/([^/]+))?\/?$/.exec(path);
+  if (invitationPath && (hash || !invitationPath[1])) {
+    let token = "";
+    try { token = decodeURIComponent(hash.slice(1)); } catch { /* Invalid link. */ }
+    const c = state.partnerCases.find(c => c.invitation?.invitation_token === token);
+    const inv = c?.invitation?.invitation;
+    const borrower = users.find(u => u.role === "CLIENT" && u.can_submit && u.organization?.inn === c?.prospect.details.inn);
+    if (!c || !inv || !borrower || (invitationPath[1] && invitationPath[1] !== inv.id) ||
+        !["PENDING", "LINKING", "LINKED"].includes(inv.status) ||
+        !(Date.parse(inv.expires_at) > Date.now()) || inv.dossier_version !== c.dossier.version) {
+      throw new ApiError(404, "Приглашение недействительно, отозвано или устарело. Попросите агента создать новую ссылку.");
+    }
+    state.session = borrower.id;
+    save();
+    return "/cabinet/partner-invitation/" + inv.id + hash;
+  }
   const start = path === "/start" || path === "/start/agent";
   const expire = scenario.id === "expired" && path === "/end-of-term";
   const role = expire ? "client" : start ? scenario.start : path.match(/^\/as\/(\w+)$/)?.[1] as Participant | undefined;
@@ -1558,9 +1588,23 @@ export const assistanceCommands = createAssistanceCommands({
   save,
 });
 
-export async function mockFetch(request: Request): Promise<Response> {
+let pendingDemoRequest: Promise<unknown> = Promise.resolve();
+export function mockFetch(request: Request): Promise<Response> {
+  if (!activeScenario) return handleMockFetch(request);
+  // Keep snapshot reads and asynchronous writes together, including across tabs.
+  const response = pendingDemoRequest.then(async () =>
+    typeof navigator !== "undefined" && navigator.locks
+      ? navigator.locks.request(KEY, () => handleMockFetch(request))
+      : handleMockFetch(request));
+  pendingDemoRequest = response.catch(() => undefined);
+  return response;
+}
+
+async function handleMockFetch(request: Request): Promise<Response> {
   const path = new URL(request.url).pathname;
   await new Promise((r) => setTimeout(r, 120));
+  // Another tab may have changed a dossier or revoked an invitation.
+  if (activeScenario) state = load();
   tick();
   if (/^\/api\/(agent\/(partner(?:-products|-cases)?|prospects|wallet)|client\/partner-invitations|backoffice\/partner-(?:intakes|settlements))(?:\/|$)/.test(path) ||
       /^\/api\/(?:client|backoffice)\/applications\/[^/]+\/(?:partner-collection(?:\/|$)|documents\/[^/]+\/content$)/.test(path)) {
