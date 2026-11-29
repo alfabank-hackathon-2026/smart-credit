@@ -1,3 +1,4 @@
+import { PayoutDocuments } from "../settlements/PayoutDocuments";
 import { useCallback, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import type { components } from "../../api/generated/partner-common";
@@ -86,6 +87,7 @@ function ManagerWallet() {
       {statements.page && <StatementList items={statements.page.items} />}
       {statements.page?.next_cursor && <button className="btn btn-secondary" disabled={statements.loading} onClick={() => void statements.load(statements.page?.next_cursor)}>Ещё реестры</button>}
     </section>
+    <PayoutDocuments bank={false} />
     <section className="panel"><h2>Журнал рублёвых начислений</h2>
       <p>Процент начисляется по проведённым выдачам. Бонус нового клиента отражается отдельной строкой.</p>
       <ErrorNote error={entries.failure?.error} onRetry={() => void entries.load(entries.failure?.cursor)} />

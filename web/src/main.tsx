@@ -13,9 +13,15 @@ import { SessionProvider } from "./auth/session";
 import { activeScenario, demoBase } from "./demo/scenarios";
 
 async function mount() {
+  const [, root, id] = window.location.pathname.split("/");
+  const previous: Record<string, string> = { offer: "apply", sign: "apply", funded: "apply" };
+  if (root === "demo" && Object.hasOwn(previous, id)) {
+    window.location.replace("/demo/" + previous[id] + "/start");
+    return;
+  }
   if (activeScenario) {
     const { enterScenario } = await import("./mock/server");
-    const target = enterScenario(activeScenario, window.location.pathname.slice(demoBase.length));
+    const target = await enterScenario(activeScenario, window.location.pathname.slice(demoBase.length));
     if (target) window.history.replaceState(null, "", demoBase + target);
   }
   createRoot(document.getElementById("root")!).render(

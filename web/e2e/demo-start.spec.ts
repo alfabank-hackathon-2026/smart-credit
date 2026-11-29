@@ -1,46 +1,31 @@
 import { fileURLToPath } from "node:url";
-import { expect, test, type Page } from "@playwright/test";
-import { scenarios, isPartnerScenario } from "../src/demo/scenarios";
+import { expect, test } from "@playwright/test";
+import { scenarios } from "../src/demo/scenarios";
 import { DEMO, loginAs } from "./support";
 
-async function start(page: Page, id: string) {
-  const scenario = scenarios.find(s => s.id === id)!;
-  await page.goto("/login");
-  await page.getByText(isPartnerScenario(scenario) ? "Кредит через агентство" : "Клиент и банк", { exact: true }).click();
-  await page.getByRole("link", { name: new RegExp("^" + scenario.title) }).click();
-  await expect(page.getByRole("complementary", { name: "Учебный сценарий" })).toBeVisible();
-}
-const participant = (page: Page, name: string) =>
-  page.getByRole("navigation", { name: "Участники сценария" }).getByRole("link", { name, exact: true }).click();
+import { start, sign, participant, submit, sendDossier } from "./demo-journey";
 
-async function sign(page: Page) {
-  await page.getByRole("button", { name: "Принять предложение" }).click({ timeout: 30000 });
-  await page.getByLabel("Подтверждаю выбранные условия кредита").check();
-  await page.getByRole("button", { name: "Подписать договор" }).click();
-  await page.getByRole("link", { name: "Перейти к обслуживанию кредита" }).click({ timeout: 20000 });
-  await expect(page.getByRole("heading", { name: "Проводки" })).toBeVisible();
-  await expect(page.getByRole("cell", { name: "Выдача", exact: true })).toBeVisible();
-}
-
-test("контрпредложение можно подписать и запустить заново", async ({ page }) => {
+test("отказ от контрпредложения и воспроизводимый сброс", async ({ page }) => {
   await start(page, "counter");
-  await expect(page.getByText("Банк предлагает другие условия.")).toBeVisible();
-  await sign(page);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(/4\s000\s000/);
-  await start(page, "counter");
-  await expect(page.getByRole("button", { name: "Принять предложение" })).toBeVisible();
+  for (let run = 0; run < 2; run++) {
+    await submit(page);
+    await page.getByRole("button", { name: "Отказаться", exact: true }).click();
+    await page.getByRole("button", { name: "Да, отказаться" }).click();
+    await expect(page.getByText(/Вы отказались от предложения банка/).first()).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Принять предложение" })).toHaveCount(0);
+    await page.getByRole("link", { name: "Начать заново" }).click();
+  }
 });
 
-test("из портфеля можно открыть готовое встречное предложение", async ({ page }) => {
+test("из портфеля можно начать согласование с папки мастерской", async ({ page }) => {
   await loginAs(page, DEMO.agent);
   await expect(page.getByLabel("ИНН компании")).toHaveCount(0);
   await page.getByRole("button", { name: "Новое дело" }).click();
   await expect(page.getByLabel("ИНН компании")).toBeFocused();
   await page.getByRole("button", { name: "Новое дело" }).click();
   await page.getByRole("link", { name: "Открыть пример" }).click();
-  const review = page.getByRole("region", { name: "Встречное предложение банка" });
-  await expect(review.getByRole("row", { name: /Сумма/ })).toContainText(/800\s000/);
-  await expect(review.getByRole("button", { name: "Согласовать условия" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Создать приглашение директору" })).toBeEnabled();
 });
 
 test("поля папки выровнены, а неверный период блокирует загрузку PDF", async ({ page }) => {
@@ -77,7 +62,11 @@ test("поля папки выровнены, а неверный период �
 });
 
 test("агент возвращает условия, банк меняет версию, клиент подписывает итоговую оферту", async ({ page }) => {
+  test.setTimeout(100000);
   await start(page, "agent-counteroffer");
+  await sendDossier(page);
+  await participant(page, "Аналитик");
+  await page.getByRole("button", { name: "Взять в работу" }).click();
   await page.getByRole("radio", { name: /Другие условия/ }).check();
   await page.getByRole("radio", { name: /800\s000/ }).check();
   await page.getByLabel("Пояснение к встречному предложению").fill("Первая версия на девять месяцев.");
@@ -179,14 +168,12 @@ for (const id of ["private", "delegated"]) {
   });
 }
 
-test("клиент заполняет и отправляет черновик вплоть до выдачи", async ({ page }) => {
+test("клиент отправляет подготовленный черновик и получает кредит", async ({ page }) => {
   await start(page, "apply");
-  await page.locator("#amount").fill("800000");
-  await page.locator("#term").fill("12");
-  await page.locator("#draft-purpose").selectOption("WORKING_CAPITAL");
+
   await page.getByRole("button", { name: "Отправить заявку" }).click();
   await sign(page);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(/800\s000/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(/1\s000\s000/);
 });
 
 test("после подачи крупной заявки банк присылает контрпредложение", async ({ page }) => {

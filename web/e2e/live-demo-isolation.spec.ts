@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { sendDossier, sign, participant } from "./demo-journey";
 
 test("с обычного входа демо работает автономно и сохраняет кэш рабочей сессии", async ({ page }) => {
   const calls: string[] = [];
@@ -10,12 +11,12 @@ test("с обычного входа демо работает автономн�
   await page.getByText("Кредит через агентство", { exact: true }).click();
   await page.evaluate(() => sessionStorage.setItem("smart-credit:draft-v2:live", "keep"));
   calls.length = 0;
-  await page.getByRole("link", { name: /^Выдача и комиссия агентства/ }).click();
+  await page.getByRole("link", { name: /^Агентство · Вознаграждение и документ/ }).click();
+  await sendDossier(page);
+  await sign(page);
+  await participant(page, "Агент");
   await page.getByRole("link", { name: "Вознаграждение по делу" }).click();
   await expect(page.getByText(/10\s000/).first()).toBeVisible();
-  await page.getByRole("navigation", { name: "Участники сценария" }).getByRole("link", { name: "Клиент" }).click();
-  await page.getByRole("link", { name: "Перейти к обслуживанию кредита" }).click();
-  await expect(page.getByRole("cell", { name: "Выдача", exact: true })).toBeVisible();
   expect(calls).toEqual([]);
   expect(await page.evaluate(() => sessionStorage.getItem("smart-credit:draft-v2:live"))).toBe("keep");
 });

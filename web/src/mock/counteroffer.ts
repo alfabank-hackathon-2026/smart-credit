@@ -121,8 +121,7 @@ export function advanceDemoReview(state: DemoCounteroffer, now: number, status: 
   return { changed: true, final };
 }
 
-export function demoCreditTerms(amount: number, months: number, rate: number): S["CreditTerms"] {
-  const anchor = new Date();
+export function demoCreditTerms(amount: number, months: number, rate: number, anchor = new Date()): S["CreditTerms"] {
   const schedule_date = anchor.toISOString().slice(0, 10);
   let balance = amount;
   let previous = Date.parse(schedule_date);
@@ -134,7 +133,7 @@ export function demoCreditTerms(amount: number, months: number, rate: number): S
     const days = (last.getTime() - previous) / 86400000;
     previous = last.getTime();
     const interest_kopecks = Math.round(balance * rate / 3650000) * days;
-    const principal_kopecks = Math.floor(amount / months) + (index < amount % months ? 1 : 0);
+    const principal_kopecks = Math.floor(amount / months) + (number === months ? amount % months : 0);
     balance -= principal_kopecks;
     return { number, period: due_date.slice(0, 7), due_date, interest_kopecks, principal_kopecks,
       payment_kopecks: interest_kopecks + principal_kopecks, balance_kopecks: balance };

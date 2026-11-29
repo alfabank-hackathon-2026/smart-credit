@@ -62,7 +62,7 @@ export function Portfolio() {
     </section>}
     {(localDemoAccounts || isMock) && !activeScenario && <aside className="agency-demo">
       <div><strong>Встречные условия через агента</strong>
-        <p>Откройте заявку с готовым предложением банка и попробуйте согласовать условия.</p></div>
+        <p>Начните с папки мастерской и пройдите согласование условий с банком и директором.</p></div>
       <a className="btn btn-secondary btn-sm" href={agentCounterofferDemoPath}>Открыть пример</a>
     </aside>}
     <section className="panel agency-register" aria-label="Портфель">
