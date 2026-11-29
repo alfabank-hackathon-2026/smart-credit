@@ -186,3 +186,60 @@
   border-bottom: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
+
+.representation.panel {
+  --representation-inset: clamp(16px, 2.5vw, 24px);
+  padding: 0;
+}
+
+.representation > summary {
+  padding: 16px var(--representation-inset);
+  font-size: 1.125rem;
+}
+
+.representation-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-md);
+  background: var(--info-tint);
+  color: var(--info);
+}
+
+.representation-form {
+  display: grid;
+  gap: 24px;
+  border-top: 1px solid var(--line);
+  padding: var(--representation-inset);
+}
+
+.representation-form > p { max-width: 82ch; }
+.representation-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.representation-form legend { margin: 0; padding: 0 0 14px; font-size: 1rem; font-weight: 700; }
+
+.representation-fields {
+  display: grid;
+  gap: 16px 24px;
+  align-items: start;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.representation-fields .field { font-size: var(--field-label-size); font-weight: 600; }
+.representation-fields :is(input, textarea, small, .file-picker-name) { font-weight: 400; }
+.representation-fields :is(input, textarea) { font-size: 1rem; min-width: 0; }
+.representation-actions {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.representation-actions .check { align-items: baseline; max-width: 80ch; }
+.representation-actions .check input { align-self: start; margin-top: 2px; }
+
+@media (max-width: 680px) {
+  .representation-fields { grid-template-columns: minmax(0, 1fr); }
+  .representation-actions .btn { width: 100%; }
+}

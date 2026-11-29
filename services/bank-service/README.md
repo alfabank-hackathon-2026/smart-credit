@@ -11,10 +11,10 @@
 | Неполная заявка | `NEEDS_INFO`; ответ клиента `InfoProvided` возвращает дело в `VALIDATION`. | Запрос данных; затем новое рассмотрение. |
 | Автоматическая оценка | Из `DECISION` возможны `NEEDS_INFO`, `MANUAL_REVIEW`, `REJECTED`. | Запрос данных, ручной разбор или отказ; автоматической оферты нет. |
 | Ручной разбор | Назначенный аналитик берёт `MANUAL_REVIEW` через `/take`, затем `/decision`: `APPROVE`/`COUNTER`, `REQUEST_INFO`, `REJECT`. После `REQUEST_INFO` назначение снимается. | `OFFER`/`COUNTER_OFFER`, `NEEDS_INFO` или `REJECTED`. |
-| Принятая оферта | `OFFER_ACCEPTED` → `SIGNING` после события подписи → `DISBURSED` worker. | Оформление и демо-выдача. |
+| Принятая оферта | `OFFER_ACCEPTED` → `SIGNING` после подписи и открытия Loan → `DISBURSED` после первой фактической демо-выдачи. | Разовая выдача после проверки обеспечения или открытая линия с отдельными траншами. |
 | Отказ/отзыв/истечение | `OfferDeclined` или `ApplicationCancelled` → `CANCELLED`; worker срока → `EXPIRED`. | Клиент получает `CLOSED`. |
 
-Версия дела (`ETag`/`If-Match`), `Idempotency-Key` и назначение аналитика обязательны для ручного решения; параметры описаны ниже. Оригинал уже отправленного документа банк получает защищённым HTTP GET от клиента; все изменения бизнес-состояния между контурами идут через Kafka.
+Версия дела (`ETag`/`If-Match`), `Idempotency-Key` и назначение аналитика обязательны для ручного решения; параметры описаны ниже. Оригинал уже отправленного документа банк получает защищённым HTTP GET от client-service, который читает приватный S3; все изменения бизнес-состояния между контурами идут через Kafka.
 
 Для продукта `SME_CASHFLOW_V2` действует дополнительный путь: экспертная оценка денежного потока формирует варианты со статусом `CALCULATED`, затем назначенный аналитик подтверждает актуальный вариант; только после этого возникает оферта. В рабочем месте банка доступны допуск и источники, факторы оценки, пересчёт и сравнение поколений. [Контракт Assessment API](../../api/assessment.yaml) · [подробные правила v2](../../docs/ASSESSMENT_V2.md) · [описание оценки](../../docs/ASSESSMENT_V2.md).
 
@@ -24,7 +24,7 @@
 
 [Исходник PlantUML](../../docs/diagrams/bank-db.puml) · [Миграции](migrations/README.md).
 
-`bank-service` владеет `bank_db`: `products`, `product_rules`, `catalog_publication` — каталог и правила; `cases`, `enrichment_results`, `scoring_attempts`, `score_results` — дела и проверки; `assessments`, `assessment_commands` — неизменяемые оценки v2 и команды; `decisions`, `info_requests`, `offers`, `audit_log` — решения и аудит; `outbox`, `processed_events`, `idempotency_keys` — доставка и дедупликация. Банк хранит снимки клиентских данных, но не читает `client_db` напрямую. Таблицы, версии и миграции — в [README схемы](migrations/README.md).
+`bank-service` владеет `bank_db`: `products`, `product_rules`, `catalog_publication` — каталог и правила; `cases`, `enrichment_results`, `scoring_attempts`, `score_results` — дела и проверки; `assessments`, `assessment_commands` — неизменяемые оценки v2 и команды; `decisions`, `info_requests`, `offers`, `audit_log` — решения и аудит; `application_securities`, `loans`, `loan_requests`, `loan_schedule`, `loan_transactions`, `loan_audit`, `loan_processed_events`, `loan_idempotency`, `loan_outbox` — обслуживание; `outbox`, `processed_events`, `idempotency_keys` — доставка и дедупликация. Банк хранит снимки клиентских данных, но не читает `client_db` напрямую. Таблицы, версии и миграции — в [README схемы](migrations/README.md).
 
 ## Доступ к Bank API
 
@@ -61,7 +61,7 @@ consumer переподключается.
 `request_id` и более новой `aggregate_version`. Банк сохраняет полные обновлённые
 снимки компании, формы и документов, закрывает запрос и снова ставит дело в
 `VALIDATION`. Одновременно сбрасывается актуальность прежнего scoring. Изменение
-дела, аудит и `processed_events` коммитятся вместе; повтор того же `event_id`
+дела, аудит и `processed_events` фиксируются одной транзакцией; повтор того же `event_id`
 не меняет дело второй раз. Ответ с неверным `request_id`, устаревшей версией или
 на дело в другом статусе пропускается: банк фиксирует его в `processed_events` и аудите как
 `CLIENT_EVENT_SKIPPED`, подтверждает offset и пишет предупреждение в лог.
@@ -230,8 +230,7 @@ Worker раз в секунду закрывает просроченные до
 `ContractSigned` принимается только из `OFFER_ACCEPTED` для принятой оферты и
 следующей версии события клиента. Банк проверяет время подписи относительно
 времени принятия и события, атомарно переводит оферту в `SIGNED`, дело в
-`SIGNING`, пишет аудит и публикует `FORMALIZING`. Через три секунды worker
-демо-выдачи переводит дело в `DISBURSED`, добавляет аудит и публичное событие.
+`SIGNING`, пишет аудит и публикует `FORMALIZING`. В той же транзакции создаётся связанный Loan. Для разовой выдачи создаётся внутренний запрос полной суммы; после задержки worker выдаёт её только при проверенном обязательном обеспечении и переводит дело в `DISBURSED`. Для линии открывается лимит, а фактические выдачи проводятся отдельными траншами. Аудит и публичные снимки сохраняются вместе с изменением.
 Сквозной путь доступен в Postman коллекции `Smart-Credit-Sign-Disburse`;
 ей нужна оферта, которую в v2 создаёт только подтверждение аналитика.
 Интеграционная проверка: `make bank-signing-test` при запущенном PostgreSQL.
@@ -244,34 +243,111 @@ Worker раз в секунду закрывает просроченные до
 которая уже не является текущей) не блокирует consumer: оно записывается в аудит как
 `CLIENT_EVENT_SKIPPED` без изменения дела, offset подтверждается.
 
+## Обслуживание кредита
 
-## Counteroffer review — stage 2
+Реализация [`bank-credit.yaml`](../../api/bank-credit.yaml) использует отдельный
+агрегат Loan и миграции `00011_product_credit_capabilities.sql`,
+`00012_loan_servicing.sql`, `00013_loan_table_comments.sql`.
+Уже подписанные дела старого runtime обрабатывает восстановительный worker:
+повторная подпись/открытие не создают второй кредит. Основные маршруты:
 
-`COUNTEROFFER_REVIEW_ENABLED=false` by default. With the flag enabled, an analyst's
-COUNTER for persisted AGENT attribution starts AGENT_NEGOTIATION and safe bank
-snapshots on `partner.counteroffer.bank`. The bank consumes route projections on
-`partner.counteroffer.client` and authorized commands on
-`partner.counteroffer.decisions`; client-service remains the access authority.
-The HTTP operations declared in the separate generated counteroffer package are
-registered. Replacement requires the bank assignee and review ETag; case version,
-proposal version and transport sequences are separate. An expired/stale version
-requires new bank-approved terms; an assigned analyst can run the existing recheck.
+| Метод/путь после `/backoffice` | Назначение |
+|---|---|
+| `GET /loans`, `/loans/{loan_id}` | Портфель и текущие остатки, версия Loan и ближайший платёж. |
+| `GET /loans/{loan_id}/schedule` | График с начисленным/погашенным основным долгом и процентами. |
+| `GET /loans/{loan_id}/tranche-requests`, `/repayments`, `/transactions` | Запросы, результаты обработки, проводки. |
+| `POST /loans/{loan_id}/tranche-requests/{request_id}/decision` | `APPROVE` или `REJECT` транша. |
+| `POST /loans/{loan_id}/repayments/{request_id}/decision` | `CONFIRM` или `REJECT` демо-поступления. |
+| `POST /applications/{application_id}/securities/{security_id}/review` | `VERIFIED` или `REJECTED` обеспечения. |
 
-Apply migrations 19 and 20 first. Keep the flag disabled until Agent-service,
-Client-service, colleague's screens, and controlled data migration are ready.
-The bank always rejects acceptance/decline of AVAILABLE AGENT COUNTER offers,
-including legacy ones. Existing accepted/signed legacy offers retain their old
-signing path. Consequently this deployment is **not behavior-neutral** for active
-legacy counters: coordinate client protection/draining before exposing that flow.
-A flag-off bank deployment does not establish readiness of the end-to-end feature.
+Банковские команды требуют роль `ANALYST`/`ADMIN`, `Idempotency-Key` и `If-Match`.
+Для транша/платежа это версия Loan, для проверки обеспечения — версия дела.
+Отказ требует непустую публичную причину до 500 символов. При верификации
+поручительства нужен связанный `GUARANTEE_AGREEMENT`, залога —
+`COLLATERAL_DOCUMENT`. Повтор с тем же ключом и содержимым возвращает сохранённый
+ответ даже со старым ETag; изменённое тело даёт конфликт.
 
-`counteroffer.BackfillOne` is a prepared, explicit single-application operation,
-not a startup task or migration hook. It requires a caller-owned SQL transaction,
-a locked case version, client-protection and command-drained readiness assertions.
-The operator must fence client writes until commit and resolve ACCEPT_PENDING /
-SIGN_PENDING first. No endpoint or background worker invokes it. Only unaccepted
-AGENT COUNTER sources are eligible; contracts and accepted/signed offers are
-rejected. Expired sources become EXPIRED review revisions without closing the
-application. Sources without a saved schedule/assessment need fresh bank review.
-Repeated transfer of an already reviewed application has no effect. No bulk
-transfer has been run in stage 2.
+Поддержаны `SINGLE` и `NON_REVOLVING_LINE`. Обязательное обеспечение проверяется
+до выдачи. Срок выборки линии входит в срок договора; ожидающие транши резервируют
+лимит. После выдачи доступный лимит уменьшается навсегда: погашение его не
+восстанавливает. Просрочка, истёкший срок выборки и нехватка проверенного
+обеспечения блокируют выдачу. Фактический график — дифференцированный
+(`DIFFERENTIATED`), начисление — `ACT_365_FIXED`: процент за день считается от
+остатка основного долга и округляется до копейки half-up. Worker догоняет
+пропущенные даты UTC после простоя; перед операцией сначала выполняется catch-up.
+
+Обычный платёж не превышает наступившие обязательства. `EARLY_PARTIAL` меньше
+полного долга; `EARLY_FULL` должен совпадать с долгом на дату подтверждения.
+Погашение распределяется на просроченные проценты/основной долг, текущие
+проценты/основной долг, а при досрочном — на ещё не выставленные проценты и
+остаток principal. После транша/досрочного погашения пересчитываются будущие
+строки без изменения уже наступивших обязательств. Результаты запроса:
+`DISBURSED`, `POSTED` или `REJECTED`. Проверка предметного ограничения может
+вернуть успешный HTTP-ответ с итогом `REJECTED`: смотрите статус запроса.
+
+Расчёт операции выполняется на отдельной копии состояния: ошибка переполнения
+или перестроения графика не оставляет частично изменённые остатки/проводки.
+Loan, график, запросы, аудит, идемпотентность и outbox сохраняются транзакционно.
+Снимок `LoanPublicStatePublished` отправляется в `bank.events` с ID и версией
+Loan; клиент восстанавливает проекцию последним снимком. Входящие команды
+`TrancheRequested`/`RepaymentRequested` читаются из `client.events` при
+`BANK_LOAN_EVENTS_ENABLED=true`. Флаг требуется согласовать с
+`CLIENT_LOAN_EVENTS_ENABLED=true`; `make demo-up` делает это автоматически.
+
+Модульные проверки арифметики и атомарности:
+`go test ./services/bank-service/internal/domain/loan/... ./services/bank-service/internal/usecase/loan/...`.
+SQL/HTTP/Kafka-тесты в `internal/repository/loan` требуют отдельную тестовую
+инфраструктуру и настроенные переменные; они не подтверждаются обычным прогоном
+без неё. Реальных платёжных поручений и интеграции с АБС нет.
+
+## Профиль v2 и уточнение данных
+
+Профиль с версией v2 принимается также для legacy-продукта: адаптер сохраняет
+финансовые периоды/основание, историю налоговых режимов и неизвестные финансовые
+суммы без подстановки нулей. При этом правила закреплённой версии продукта
+продолжают действовать: legacy обязательные поля и документы не исчезают из-за
+нового формата профиля. Политика `sme-profile-v2` сначала использует источники,
+потом формирует адресный запрос недостающих фактов/файлов. Помесячные вопросы
+содержат пути показателей и периоды; сравниваются известные значения, а не
+совпадение целиком сериализованных анкет. Противоречие уходит на ручную проверку.
+
+Канал подачи и подтверждённый вклад агента приходят со снимком заявки.
+Банк не назначает агента и не применяет неподтверждённые пакеты. Оригиналы
+документов читает по защищённому внутреннему HTTP с JWT сотрудника, Content-Type,
+размером и SHA-256; `storage_key` в бизнес-события не попадает.
+
+## Чат и выбор расчётного варианта
+
+GET/POST `/backoffice/applications/{application_id}/help` используют общий
+`HelpPanel`: контекст содержит проверенные факты, источники, текущий экран,
+документы и доступные действия. Устаревшая ревизия после RPC даёт 409.
+Собственный текст модели проверяется Python и Go; при неверном тексте/очереди
+возвращается ошибка, при недоступности/таймауте — обозначенный аварийный шаблон.
+История чата не расширяет права и не подменяет данные дела.
+
+`POST .../credit-guidance` рекомендует только актуальный расчётный вариант с
+учётом приоритета клиента, непокрытой части потребности и общей суммы возврата.
+Если уже запрошены данные, помощник ведёт к открытому запросу. Условия можно
+перенести в форму, но публикация оферты требует назначенного аналитика и обычной
+проверки `/decision`. Прежние `/summary` и `ExplainDecision` сохранены отдельно.
+Help ограничен 70 секундами по умолчанию; `BANK_ASSISTANT_TIMEOUT` для legacy RPC
+имеет кодовый default 5s, а поставляемый пример окружения задаёт 70s. Таймаут
+должен быть меньше `BANK_HTTP_WRITE_TIMEOUT` (в примере 90s); nginx ждёт 95s.
+
+## Согласование условий с агентом
+
+`COUNTEROFFER_REVIEW_ENABLED=true` по умолчанию. Решение `COUNTER` по заявке с сохранённой атрибуцией `AGENT` запускает `AGENT_NEGOTIATION`: банк сохраняет утверждённую редакцию и публикует безопасный снимок в `partner.counteroffer.bank`. Для прямой заявки сохраняется обычное `COUNTER_OFFER` с ответом клиента.
+
+`GET /backoffice/applications/{application_id}/counteroffer-review` показывает редакцию, историю и доступность маршрута. `POST .../revisions` требует назначенного аналитика, актуального ETag review и ключа идемпотентности. Версии дела, согласования, предложения и транспорта независимы. Неактуальная оценка или истёкшее предложение требуют новой проверки и утверждения условий.
+
+Банк потребляет маршрут из `partner.counteroffer.client`, авторизованное решение — только из `partner.counteroffer.decisions`. При одобрении агентом одной транзакцией создаётся единственная итоговая `OFFER` с `source_counteroffer`, исходным сроком и графиком; публикуются обе проекции. Клиент самостоятельно принимает её и подписывает договор. Комиссия агентства не прибавляется к сумме или ставке кредита.
+
+Миграции `00019–00020` хранят согласование и защищают финансовые условия от перезаписи, `00021` сохраняет автора агентской команды. Промежуточные `AVAILABLE AGENT COUNTER` нельзя принять, отклонить или подписать обходным клиентским событием, в том числе при отключённом флаге. Принятые/подписанные старые предложения сохраняют прежний путь.
+
+`BackfillOne` — явная операция для одной заявки в транзакции оператора; автоматически не запускается. Требует блокировки версии дела, запрета затронутых клиентских записей и завершения pending-команд. Массовый перенос не подтверждён. [Полный контракт и порядок обновления](../../docs/agent-origination/COUNTEROFFER_REVIEW.md).
+
+## Папка агентства, полномочия и источники документов
+
+Папки до подачи доступны через `/backoffice/partner-intakes`. В очереди показываются заёмщик и продукт, после подачи рассматривается то же дело. Аналитик запрашивает конкретные документы/поля и периоды, выбирая допустимого исполнителя по согласию. Документальное полномочие агентства регистрируется и отзывается банковской ролью через клиентский сервис; подтверждённый автор действия сохраняется в аудите.
+
+Банк читает оригинал и сохранённый анализ через защищённый internal HTTP client-service, проверяет связь файла с делом и контрольную сумму. Анализ показывает поля, цитаты, период и результаты контролей; он не заменяет решение аналитика или вход расчёта автоматически. [Четыре PDF для примера](../../demo/agent-test-data/README.md).

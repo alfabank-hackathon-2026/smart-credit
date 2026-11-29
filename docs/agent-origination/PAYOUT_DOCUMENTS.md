@@ -26,7 +26,7 @@
 - `GET /agent/wallet/documents/{document_id}/content` — PDF attachment с исходным именем, SHA-256 в ETag и `private, no-store`.
 - Backoffice `ADMIN` использует аналогичные `/backoffice/partner-settlements/documents` и `/backoffice/partner-settlements/documents/{document_id}/content`.
 
-Элемент истории: `id`, `payout_id`, `partner_id`, `number`, `created_at`, `status`, `snapshot`, `sha256?`. Snapshot — факты на момент заявки. Полная схема находится в `api/partner-settlements.yaml`. Контракты Go и TypeScript перегенерированы штатными oapi-codegen и openapi-typescript; ручные frontend-файлы, моки и web-тесты не менялись.
+Элемент истории: `id`, `payout_id`, `partner_id`, `number`, `created_at`, `status`, `snapshot`, `sha256?`. Snapshot — факты на момент заявки. Полная схема находится в `api/partner-settlements.yaml`. Экраны `PayoutDocuments` в кошельке менеджера и банковских расчётах администратора используют эти операции для истории, скачивания и повторного получения PDF. Статусы документа и выплаты независимы.
 
 Статусы **документа**, независимо от статуса выплаты:
 

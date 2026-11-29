@@ -1,0 +1,103 @@
+@startuml
+hide circle
+hide methods
+skinparam linetype ortho
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontName "Segoe UI"
+skinparam entity {
+ BackgroundColor #F4F8FD
+ BorderColor #55708D
+ FontColor #172234
+}
+title Smart Credit — сопровождения и документы в client_db
+entity credit_needs {
+ * id : UUID <<PK>>
+ --
+ * org_id : UUID
+ * version : BIGINT
+ source_application_id : UUID <<UNIQUE>>
+}
+entity client_assistances {
+ * id : UUID <<PK>>
+ --
+ * org_id : UUID <<FK part>>
+ * need_id : UUID <<FK part>>
+ application_id : UUID
+ * consent_version : BIGINT
+ * request_version : BIGINT
+ * event_version : BIGINT
+ closed_at : TIMESTAMPTZ
+}
+entity client_assistance_grants {
+ * id : UUID <<PK>>
+ --
+ * assistance_id : UUID <<FK>>
+ * assignment_id : UUID <<UNIQUE>>
+ * agent_id : UUID
+ * version : BIGINT
+ revoked_at : TIMESTAMPTZ
+}
+entity client_assignment_states {
+ * assignment_id : UUID <<PK>>
+ --
+ * assistance_id : UUID <<FK>>
+ * version : BIGINT
+ * snapshot : JSONB
+}
+entity assistance_recommendations {
+ * id : UUID <<PK>>
+ * assistance_id : UUID <<FK>>
+ * snapshot : JSONB
+}
+entity assistance_change_sets {
+ * id : UUID <<PK>>
+ * assistance_id : UUID <<FK>>
+ * application_id : UUID
+ * snapshot : JSONB
+}
+entity assistance_document_requests {
+ * id : UUID <<PK>>
+ * assistance_id : UUID <<FK>>
+ * snapshot : JSONB
+}
+entity assistance_prepared_documents {
+ * id : UUID <<PK>>
+ * assistance_id : UUID <<FK>>
+ application_id : UUID <<nullable>>
+ request_id : UUID <<FK, nullable>>
+ item_id : UUID
+ review_status : TEXT
+ * storage_bucket : TEXT
+ * storage_key : TEXT
+ applied_at : TIMESTAMPTZ
+ bank_transferred_at : TIMESTAMPTZ
+ * expires_at : TIMESTAMPTZ
+}
+entity document_objects {
+ * bucket : TEXT <<PK part>>
+ * object_key : TEXT <<PK part>>
+ --
+ application_id : UUID <<no FK, nullable>>
+ assistance_id : UUID <<FK, nullable>>
+ delete_requested_at : TIMESTAMPTZ
+ deleted_at : TIMESTAMPTZ
+}
+credit_needs ||--o{ client_assistances : org_id + need_id
+credit_needs ||--o{ client_assistance_grants : org_id + need_id
+client_assistances ||--o{ client_assistance_grants
+client_assistances ||--o{ client_assignment_states
+client_assistances ||--o{ assistance_recommendations
+client_assistances ||--o{ assistance_change_sets
+client_assistances ||--o{ assistance_document_requests
+client_assistances ||--o{ assistance_prepared_documents
+assistance_document_requests |o--o{ assistance_prepared_documents : request_id
+client_assistances |o--o{ document_objects
+legend bottom
+Grant — источник истины для доступа; один активный на сопровождение.
+Запрос агента отличается от банковского info_request.
+Документы до заявки допускают application_id NULL; оригинал в S3.
+Аудит / milestones / outbox / inbox опущены для читаемости.
+Все сплошные связи — реальные локальные FK.
+endlegend
+@enduml

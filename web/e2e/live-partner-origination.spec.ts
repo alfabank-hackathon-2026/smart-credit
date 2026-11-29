@@ -188,8 +188,9 @@ test("agent submits without a client session, then the director supplies a priva
     }
     await agent.getByRole("link", { name: "Вознаграждение по делу" }).click();
     await expect(agent).toHaveURL(url => url.pathname === "/agent/wallet/cases/" + caseId);
+    await expect(agent.getByRole("heading", { name: /^Тариф v/ })).toBeVisible();
+    await agent.getByText("Детали сделки", { exact: true }).click();
     await expect(agent.getByText(applicationId, { exact: true })).toBeVisible();
-    await expect(agent.getByText(/Зафиксированный тариф/)).toBeVisible();
   } finally {
     // Playwright can include the last accessibility tree in its failure report.
     await Promise.allSettled(contexts.flatMap(c => c.pages().map(page => page.goto("about:blank"))));
@@ -262,9 +263,10 @@ test("agent accepts the prepared offer, then the director follows the document l
       bankApplication.getByRole("button", { name: "Принять предложение", exact: true }).click(),
     ]);
     expect(accepted.ok()).toBe(true);
-    const documents = bankApplication.getByLabel("Ссылка клиенту на документы");
+    const documents = bankApplication.getByRole("link", { name: /#documents$/ });
     await expect(documents).toBeVisible({ timeout: 45_000 });
-    const documentsURL = new URL(await documents.inputValue());
+    const documentsURL = new URL(await documents.innerText());
+    await expect(documents).toHaveAttribute("href", documentsURL.href);
     expect(documentsURL.origin).toBe(new URL(agent.url()).origin);
     expect(documentsURL.pathname).toBe(path);
     expect(documentsURL.hash).toBe("#documents");

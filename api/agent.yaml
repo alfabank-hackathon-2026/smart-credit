@@ -1,9 +1,10 @@
 openapi: 3.1.0
 info:
-  title: Smart Credit Agent API — proposal
+  title: Smart Credit Agent API
   version: 0.1.0-draft
   description: Владелец A1 (Гриша). Только собственные назначения; не предоставляет
-    списка всех заявок компании. Проект C0 для согласования, реализации пока нет.
+    списка всех заявок компании. Реализован в agent-service; доступ к workspace
+    проверяется client-service по действующему grant.
 servers:
 - url: /api
 security:

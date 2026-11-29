@@ -1,0 +1,50 @@
+@startuml
+!theme plain
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam defaultFontColor #17233B
+skinparam sequenceArrowColor #416791
+skinparam sequenceLifeLineBorderColor #CAD7E8
+skinparam sequenceParticipantBorderColor #AFC5E2
+skinparam sequenceParticipantBackgroundColor #EAF2FF
+skinparam sequenceGroupBackgroundColor #F5F8FC
+hide footbox
+title Smart Credit — кредит, транши и погашения
+actor "Клиент" as C
+participant "client-service" as CS
+queue "Kafka" as K #FFF2D9
+participant "bank-service" as BS
+actor "Аналитик" as A
+== Открытие после принятой оферты ==
+C -> CS: Подписать выбранные условия
+CS -> K: ContractSigned (client.events)
+K -> BS: Проверить оферту / подпись
+BS -> BS: Одна транзакция: SIGNING + Loan\nSINGLE: запрос полной выдачи\nLINE: лимит для будущих траншей
+A -> BS: Проверить обязательное обеспечение
+BS -> BS: Демо-worker / допустимая выдача
+BS -> K: ApplicationPublicStatePublished\n+ LoanPublicStatePublished (bank.events)
+K -> CS: Статус заявки + отдельная проекция кредита
+== Транш невозобновляемой линии ==
+C -> CS: POST /client/loans/{id}/tranches\nIf-Match + Idempotency-Key
+CS -> CS: Команда и pending в одной транзакции
+CS -> K: TrancheRequested
+K -> BS: Проверить версию, лимит и обеспечение
+BS -> BS: Резерв → выдача или отказ;\nпроводка + график + аудит + loan_outbox
+BS -> K: Полный LoanPublicStatePublished
+K -> CS: Подтверждение / снятие pending
+== Проценты и погашение ==
+BS -> BS: Daily catch-up: ACT_365_FIXED, half-up
+C -> CS: POST /client/loans/{id}/repayments
+CS -> K: RepaymentRequested
+K -> BS: SCHEDULED / EARLY_PARTIAL / EARLY_FULL
+BS -> BS: Catch-up + проценты / основной долг\n+ неизменяемая проводка + новый график
+BS -> K: LoanPublicStatePublished
+K -> CS: Остатки, график, история, статус
+note over CS,BS
+График DIFFERENTIATED; проценты ACT/365 fixed.
+Погашение не восстанавливает лимит линии.
+Реальные деньги и юридическая подпись не используются.
+end note
+@enduml

@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import type { components } from "../../api/generated/partner-common";
 import { partnerOriginationApi, partnerSettlementApi } from "../../api/http";
 import { call } from "../../api/problem";
+import { CabinetIcon } from "../../components/CabinetIcon";
 import { Dl, ErrorNote, Field, Loading, useTitle } from "../../components/ui";
 import { dateTime, money, rate } from "../../lib/format";
 import { useCursorPage } from "../../lib/useCursorPage";
@@ -104,26 +105,74 @@ export function CaseCommissionPage() {
   return <CaseReceipt key={id} id={id} />;
 }
 
+function ReceiptCaseNumber({ id }: { id: string }) {
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "manual">("idle");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(id);
+      setCopyState("copied");
+    } catch {
+      setCopyState("manual");
+    }
+  }
+  return <div className="receipt-case-number">
+    <span title={id}>Дело {isUuid(id) && copyState !== "manual" ? `${id.slice(0, 8)}…${id.slice(-4)}` : id}</span>
+    <button className="btn btn-quiet btn-sm" onClick={copy} aria-label="Скопировать номер дела" title="Скопировать номер дела"><CabinetIcon icon="copy" /></button>
+    <span role="status">{copyState === "copied" && "Скопировано"}{copyState === "manual" && "Выделите и скопируйте номер вручную"}</span>
+  </div>;
+}
+
 function CaseReceipt({ id }: { id: string }) {
   const read = useCallback((signal: AbortSignal) => call(partnerSettlementApi.GET("/agent/wallet/cases/{case_id}", { params: { path: { case_id: id } }, signal })), [id]);
   const receipt = useSettlementRead(read);
   const item = receipt.data;
   const bonusLabels = { PENDING_BANK: "Ожидаем решение банка", INELIGIBLE: "Не предусмотрен", BELOW_THRESHOLD: "Порог выдачи ещё не достигнут", EARNED: "Начислен", REVERSED: "Сторнирован" };
-  return <div className="settlement-page">
-    <Link to="/agent/wallet">К кошельку</Link><h1>Квитанция по сделке</h1><p className="settlement-id">Дело {id}</p>
+  return <div className="settlement-page case-receipt">
+    <Link className="receipt-back" to="/agent/wallet"><CabinetIcon icon="arrowLeft" />К кошельку</Link>
+    <header>
+      <div className="receipt-title"><h1>Квитанция по сделке</h1>
+        {item && <button className="btn btn-secondary btn-sm" disabled={receipt.loading} onClick={receipt.refresh}><CabinetIcon icon="refresh" />Обновить</button>}
+      </div>
+      <ReceiptCaseNumber id={id} />
+    </header>
     <ErrorNote error={receipt.error} onRetry={receipt.refresh} />
     {receipt.loading && !item && <Loading />}
-    {item && <section className="panel">
-      <Dl items={[["Начислено", money(item.earned)], ["Выплачено", money(item.paid)], ["Оставшийся прогноз", money(item.forecast)], ["Бонус нового клиента", item.new_customer_bonus_status ? bonusLabels[item.new_customer_bonus_status] : "Не определён"]]} />
-      {item.tariff && <TariffDetails tariff={item.tariff} />}
-      {item.attribution && <Dl items={[["Атрибуция подтверждена", dateTime(item.attribution.fixed_at)], ["Заявка", item.attribution.application_id], ["Сотрудник привлечения", item.attribution.originating_agent_id]]} />}
-      <button className="btn btn-secondary" disabled={receipt.loading} onClick={receipt.refresh}>Обновить квитанцию</button>
-    </section>}
+    {item && <>
+      <div className="receipt-balances">
+        {([["earned", "Начислено"], ["paid", "Выплачено"], ["forecast", "Оставшийся прогноз"]] as const).map(([field, label]) =>
+          <section key={field} className="panel wallet-balance receipt-balance">
+            <div><h2>{label}</h2><strong>{money(item[field])}</strong></div>
+            {field === "forecast" && <span className="receipt-icon receipt-icon-red"><CabinetIcon icon="trend" /></span>}
+          </section>)}
+      </div>
+      <div className="receipt-terms">
+        {item.tariff && <ReceiptTariff tariff={item.tariff} />}
+        <section className="panel">
+          <div className="receipt-card-heading"><span className="receipt-icon"><CabinetIcon icon="gift" /></span><h2>Бонус нового клиента</h2></div>
+          <p className="receipt-card-value">{item.new_customer_bonus_status ? bonusLabels[item.new_customer_bonus_status] : "Не определён"}</p>
+        </section>
+      </div>
+      {item.attribution && <details className="panel receipt-details">
+        <summary><span className="receipt-icon receipt-icon-blue"><CabinetIcon icon="folder" /></span>
+          <span><strong>Детали сделки</strong><small>Заявка, сотрудник и дата подтверждения</small></span>
+        </summary>
+        <Dl items={[["Заявка", item.attribution.application_id], ["Сотрудник привлечения", item.attribution.originating_agent_id], ["Атрибуция подтверждена", dateTime(item.attribution.fixed_at)]]} />
+      </details>}
+    </>}
   </div>;
 }
 
-export function TariffDetails({ tariff }: { tariff: Schemas["Tariff"] }) {
-  return <div className="settlement-tariff"><p>Зафиксированный тариф v{tariff.rule_version}: <strong>{rate(tariff.rate_bps)}</strong> от фактически проведённой выдачи.</p>
-    {tariff.incentive && <p>Расчётный месяц {tariff.incentive.qualifying_period}: {tariff.incentive.financed_companies} компаний, порог {tariff.incentive.tier_threshold}. Бонус {money(tariff.incentive.bonus)} при выдаче от {money(tariff.incentive.minimum_funded)}.</p>}
-  </div>;
+function ReceiptTariff({ tariff }: { tariff: Schemas["Tariff"] }) {
+  const incentive = tariff.incentive;
+  return <section className="panel">
+    <div className="receipt-card-heading"><span className="receipt-icon receipt-icon-red"><CabinetIcon icon="percent" /></span>
+      <h2>Тариф <small>v{tariff.rule_version}</small></h2>
+    </div>
+    <p className="receipt-card-value"><strong>{rate(tariff.rate_bps)}</strong> от проведённой выдачи</p>
+    {incentive && <details className="receipt-conditions">
+      <summary>Условия тарифа</summary>
+      <Dl items={[["Расчётный месяц", incentive.qualifying_period], ["Компаний за месяц", `${incentive.financed_companies} из ${incentive.tier_threshold}`],
+        ["Бонус нового клиента", money(incentive.bonus)], ["Минимальная сумма выдачи для бонуса", money(incentive.minimum_funded)]]} />
+    </details>}
+  </section>;
 }

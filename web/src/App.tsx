@@ -4,10 +4,11 @@ import { getSessionEpoch } from "./api/http";
 import { CabinetQuestionProvider } from "./assistant/cabinetQuestion";
 import { ApiError } from "./api/problem";
 import type { CurrentUser } from "./api/types";
+import { clientHandoffTarget } from "./auth/clientHandoff";
 import { homeFor, useSession } from "./auth/session";
 import { PublicAssistant } from "./components/AssistantDock";
 import { Layout } from "./components/Layout";
-import { ErrorBoundary, ErrorNote, Loading } from "./components/ui";
+import { ErrorBoundary, ErrorNote, Loading, useAction } from "./components/ui";
 import { AgentLayout } from "./pages/agent/AgentLayout";
 import { LoginPage } from "./pages/Login";
 import { ClientAccessPage } from "./pages/ClientAccess";
@@ -29,11 +30,25 @@ const CaseCommission = lazy(() => import("./pages/agent/PartnerWallet").then((m)
 const PartnerStatement = lazy(() => import("./pages/settlements/StatementPage").then((m) => ({ default: m.PartnerStatementPage })));
 const BankPartnerSettlements = lazy(() => import("./pages/bank/PartnerSettlements").then((m) => ({ default: m.BankPartnerSettlementsPage })));
 
+function ClientSigningLogin() {
+  const { logout } = useSession();
+  const action = useAction();
+  return <main className="page"><section className="panel">
+    <h1>Документы на подписание</h1>
+    <p>Для просмотра договора войдите в кабинет заёмщика.</p>
+    <button className="btn btn-primary" disabled={action.busy} onClick={() => void action.run(async () => {
+      if (!await logout()) throw new Error("Не удалось выйти из кабинета. Попробуйте ещё раз.");
+    })}>Войти как клиент</button>
+    <ErrorNote error={action.error} />
+  </section></main>;
+}
+
 function RequireRole({ roles, children }: { roles: CurrentUser["role"][]; children: ReactNode }) {
   const { user, loading } = useSession();
   const location = useLocation();
   if (loading) return <Loading label="Проверяем сессию…" />;
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname + location.search + location.hash }} />;
+  if (!roles.includes(user.role) && clientHandoffTarget(location.pathname + location.hash)) return <ClientSigningLogin />;
   if (!roles.includes(user.role)) return <Navigate to={homeFor(user)} replace />;
   return (
     <ErrorBoundary key={location.pathname}>{children}</ErrorBoundary>

@@ -1,0 +1,92 @@
+@startuml
+hide circle
+hide methods
+skinparam linetype ortho
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontName "Segoe UI"
+skinparam entity {
+ BackgroundColor #F4F8FD
+ BorderColor #55708D
+ FontColor #172234
+}
+title Smart Credit — кредиты и обеспечение в bank_db
+entity cases {
+ * id : UUID <<PK>>
+ loan_id : UUID <<FK part>>
+}
+entity application_securities {
+ * id : UUID <<PK>>
+ * application_id : UUID <<FK>>
+ * position : INTEGER
+ * kind : TEXT
+ * status : TEXT
+}
+entity loans {
+ * id : UUID <<PK>>
+ * application_id : UUID <<FK, UNIQUE>>
+ --
+ * org_id : UUID
+ * version : BIGINT
+ * state : JSONB
+ * limit_amount : BIGINT
+ * total_disbursed : BIGINT
+ * reserved_amount : BIGINT
+ * principal_outstanding : BIGINT
+ * accrued_interest : BIGINT
+ * as_of_date : DATE
+}
+entity loan_requests {
+ * id : UUID <<PK>>
+ * loan_id : UUID <<FK>>
+ * kind : TEXT
+ * amount : BIGINT
+ * status : TEXT
+}
+entity loan_schedule {
+ * id : UUID <<PK>>
+ * loan_id : UUID <<FK>>
+ * due_date : DATE
+ * principal_due : BIGINT
+ * interest_due : BIGINT
+ * principal_paid : BIGINT
+ * interest_paid : BIGINT
+}
+entity loan_transactions {
+ * id : UUID <<PK>>
+ * loan_id : UUID <<FK>>
+ request_id : UUID <<composite FK, UNIQUE>>
+ * kind : TEXT
+ * amount : BIGINT
+ * principal_component : BIGINT
+ * interest_component : BIGINT
+ * business_date : DATE
+}
+entity loan_audit {
+ * id : UUID <<PK>>
+ * loan_id : UUID <<FK>>
+ * version : BIGINT
+ * action : TEXT
+}
+entity loan_outbox {
+ * event_id : UUID <<PK>>
+ * aggregate_id : TEXT <<no FK>>
+ * aggregate_version : BIGINT
+ * payload : BYTEA
+}
+cases ||--o{ application_securities
+cases ||--o| loans : application_id
+cases |o--o| loans : id + loan_id, reverse FK
+loans ||--o{ loan_requests
+loans ||--o{ loan_schedule
+loans ||--o{ loan_transactions
+loan_requests |o--o| loan_transactions : loan_id + request_id
+loans ||--o{ loan_audit
+loans .. loan_outbox : aggregate_id, no FK
+legend bottom
+Проводки и аудит неизменяемые. Deferred constraints сверяют остатки и резервы.
+SINGLE — одна выдача; NON_REVOLVING_LINE — лимит не восстанавливается.
+loan_processed_events и loan_idempotency опущены.
+client_loans — отдельная проекция в client_db, межбазового FK нет.
+endlegend
+@enduml

@@ -1,0 +1,28 @@
+{
+  "company": "ООО «Северная пекарня»",
+  "inn": "7707083893",
+  "synthetic": true,
+  "reference_date": "2026-10-26",
+  "files": [
+    {
+      "file": "management_report.pdf",
+      "size_bytes": 76691,
+      "sha256": "63c437f47ebdb01b009a297f2697df0fa6c8c1cbdcb7b9bea6a52cc958131985"
+    },
+    {
+      "file": "accounting_report.pdf",
+      "size_bytes": 77290,
+      "sha256": "a19580b38dc4caa1d42b8a4877d193da57a5edf26d99d3d616f178fee85946cb"
+    },
+    {
+      "file": "bank_statement.pdf",
+      "size_bytes": 56839,
+      "sha256": "9f0d5cc06a4027f96fc6b5eb1f88ac9cf3bc5ca13f0a0597a9214baa16e9a8d2"
+    },
+    {
+      "file": "tax_declaration_usn_usn_income.pdf",
+      "size_bytes": 75916,
+      "sha256": "3a4316a5c11331ddcdb8487fd169b787e9fa5e8d1592b807aaf2dcb439f9ca5d"
+    }
+  ]
+}

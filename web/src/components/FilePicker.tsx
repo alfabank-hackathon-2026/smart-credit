@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 
-type Props = Pick<ComponentProps<"input">, "id" | "ref" | "accept" | "disabled" | "onChange" | "aria-label" | "aria-describedby" | "aria-invalid"> & {
+type Props = Pick<ComponentProps<"input">, "id" | "required" | "ref" | "accept" | "disabled" | "onChange" | "aria-label" | "aria-describedby" | "aria-invalid"> & {
   fileName?: string;
 };
 

@@ -1,0 +1,82 @@
+@startuml
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontName "SansSerif"
+skinparam activityBackgroundColor #EAF2FF
+skinparam activityBorderColor #55708D
+title Smart Credit — два входа агентского канала и расчёты
+start
+if (Кто инициировал?) then (Клиент)
+ partition "Клиентское сопровождение" {
+  :Потребность / черновик + согласие;
+  :client.assistance.events → inbox и очередь;
+  :Dispatch резервирует слот → OFFERED;
+  while (Предложение отклонено / истекло?) is (да)
+   :Освободить слот, cooldown и новая попытка;
+   :Новое OFFERED при свободной ёмкости;
+  endwhile (нет)
+  :Accept → PENDING_ACTIVATION + job;
+  :Идемпотентный activate-grant → ACTIVE;
+  note right
+   Неоднозначный HTTP-результат повторяется
+   с тем же ключом; доступ только после grant.
+  end note
+ }
+else (Агентство)
+ partition "Партнёрское привлечение" {
+  :AGENT + активное MEMBER / MANAGER;
+  :Компания портфеля → AVAILABLE → claim;
+  :IN_PROGRESS: досье, PDF, версия;
+  :Приглашение → AWAITING_CLIENT;
+  :CLIENT: проверка организации, ИНН и мандата;
+  if (CONFIRM?) then (нет)
+   :REQUEST_CHANGES / DECLINE;
+   stop
+  else (да)
+   :Зафиксировать атрибуцию и тариф;
+  endif
+  :LINKING → partner.origination.agent;
+  :Client-service создаёт заявку, assistance и grant;
+  :partner.origination.client → LINKED;
+  note right
+   Явный исполнитель: без legacy dispatch
+   и без резервирования его слота.
+  end note
+ }
+endif
+partition "Подготовка и банк" {
+ :Workspace: актуальный grant и scope;
+ :Рекомендация / пакет, документы, дозапрос;
+ :Клиент подтверждает и подаёт заявку;
+ :Банк: intake / проверка / дозапрос;
+ :Позиции сбора: агент только с разрешением;
+ note right
+  CLIENT_TO_BANK: приватный файл клиент → банк.
+  Агент видит только допустимый общий статус.
+ end note
+ :Оферта / COUNTER_OFFER → клиент принимает offer_id;
+ :Клиент подписывает → фактическая выдача / транши;
+}
+partition "Завершение и RUB" {
+ :Отзыв / terminal закрывает доступ;
+ :Legacy assignment CLOSED → слот свободен;
+ if (Есть партнёрская атрибуция?) then (да)
+  :Банк: квалификация и проводки выдачи / отмены;
+  :RUB ledger: процент и условный бонус;
+  :ADMIN закрывает месяц → REVIEW;
+  :MANAGER согласует либо спорит → APPROVED;
+  :ADMIN запускает демо-выплату → PAYING;
+  :Результат → PAID / FAILED / UNKNOWN;
+  note right
+   UNKNOWN → reconcile; FAILED → retry.
+   Неположительный итог → CARRIED_FORWARD.
+   Реальных переводов нет.
+  end note
+ else (нет)
+  :Коммерческое начисление не возникает;
+ endif
+ :Исторические монеты доступны для чтения,
+новые начисления заморожены;
+}
+stop
+@enduml
