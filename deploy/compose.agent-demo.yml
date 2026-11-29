@@ -29,8 +29,8 @@ services:
       - ../.data/demo-agent-identity/client-service/public.pem:/run/client-partner-public.pem:ro
       - ../.data/demo-agent-identity/private.pem:/run/agent-private.pem:ro
     depends_on:
-      kafka:
-        condition: service_healthy
+      kafka-topics:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       client-service:

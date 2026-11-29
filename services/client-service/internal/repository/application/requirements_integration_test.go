@@ -258,6 +258,11 @@ func TestV2InfoAccumulationExplicitFieldsAndProjectionOrder(t *testing.T) {
 		f.uploadV2(t, r)
 	}
 	params := f.infoParams(request)
+	params.DocumentsSpecified = false
+	if _, err := f.repo.ProvideInfo(t.Context(), params); !errors.Is(err, domain.ErrInvalidInfoResponse) {
+		t.Fatalf("v2 response with only a request ID: %v", err)
+	}
+	params.DocumentsSpecified = true
 	if _, err := f.repo.ProvideInfo(t.Context(), params); err != nil {
 		t.Fatal(err)
 	}

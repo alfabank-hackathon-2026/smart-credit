@@ -6,10 +6,17 @@ export async function start(page: Page, id: string) {
   await page.goto("/login");
   await page.getByText(isPartnerScenario(scenario) ? "Кредит через агентство" : "Клиент и банк", { exact: true }).click();
   await page.getByRole("link", { name: new RegExp("^" + scenario.title) }).click();
-  await expect(page.getByRole("complementary", { name: "Учебный сценарий" })).toBeVisible();
+  await expect(page.getByRole("contentinfo").getByRole("navigation", { name: "Участники сценария" })).toBeVisible();
 }
-export const participant = (page: Page, name: string) =>
-  page.getByRole("navigation", { name: "Участники сценария" }).getByRole("link", { name, exact: true }).click();
+export async function participant(page: Page, name: string) {
+  const roles = page.getByRole("navigation", { name: "Участники сценария" });
+  // A pending mock write can defer the role change until after the click returns.
+  await Promise.all([
+    page.waitForEvent("domcontentloaded"),
+    roles.getByRole("link", { name, exact: true }).click(),
+  ]);
+  await expect(roles).toBeVisible();
+}
 
 export async function sign(page: Page) {
   await page.getByRole("button", { name: "Принять предложение" }).click({ timeout: 30000 });
