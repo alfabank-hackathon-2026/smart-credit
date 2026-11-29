@@ -57,7 +57,7 @@ func (r *Repository) Handle(ctx context.Context, e *partnerpb.PartnerEvent) erro
 			if body.CollectionRouted.GetApplicationId() != app.String() {
 				return ErrInvalid
 			}
-			return updateTask(ctx, tx, app, body.CollectionRouted.RequirementId, body.CollectionRouted.RequestRevision, func(task *partner.BankCollectionTask) error { return routed(task, body.CollectionRouted) })
+			return applyRouting(ctx, tx, app, body.CollectionRouted)
 		case *partnerpb.PartnerEvent_CollectionAnswered:
 			if body.CollectionAnswered.GetApplicationId() != app.String() {
 				return ErrInvalid
@@ -220,6 +220,36 @@ func updateTask(ctx context.Context, tx pgx.Tx, app uuid.UUID, key string, rev i
 
 func save(ctx context.Context, tx pgx.Tx, view partner.BankCollection) error {
 	_, err := tx.Exec(ctx, "UPDATE partner_intakes SET collection=$2 WHERE application_id=$1", view.ApplicationId, view)
+	return err
+}
+
+func applyRouting(ctx context.Context, tx pgx.Tx, app uuid.UUID, routing *partnerpb.CollectionRouted) error {
+	err := updateTask(ctx, tx, app, routing.RequirementId, routing.RequestRevision, func(task *partner.BankCollectionTask) error {
+		return routed(task, routing)
+	})
+	if !errors.Is(err, ErrNotFound) && !errors.Is(err, ErrInvalid) {
+		return err
+	}
+	if routing.Recipient != partnerpb.CollectionRouted_BORROWER_DIRECT || routing.TaskVersion < 2 || routing.RequestRevision < 1 || routing.RequirementId == "" {
+		return err
+	}
+	// Older clients also emitted delegation withdrawals for ordinary bank info
+	// requests. Those items have no routing projection in the partner dossier.
+	var standard bool
+	queryErr := tx.QueryRow(ctx, `SELECT EXISTS (
+	    SELECT 1 FROM info_requests r JOIN partner_intakes i ON i.application_id=r.case_id
+	    WHERE r.case_id=$1 AND (
+	        r.requirements @> jsonb_build_array(jsonb_build_object('id', $2::text))
+	        OR $2 IN (SELECT 'field:' || unnest(r.required_fields))
+	        OR $2 IN (SELECT 'document:' || unnest(r.required_document_types))
+	    )
+	)`, app, routing.RequirementId).Scan(&standard)
+	if queryErr != nil {
+		return queryErr
+	}
+	if standard {
+		return nil
+	}
 	return err
 }
 

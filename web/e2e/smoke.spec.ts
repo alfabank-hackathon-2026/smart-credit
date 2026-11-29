@@ -135,13 +135,17 @@ test.describe("кабинеты: страницы и изоляция ролей
     expect(problems, problems.join("\n")).toEqual([]);
   });
 
-  test("в клиентском кабинете нет входов в сопровождение", async ({ page }) => {
+  test("помощь агента доступна отдельно от самостоятельной заявки", async ({ page }) => {
     await loginAs(page, DEMO.clientWarehouse);
     const nav = page.getByRole("navigation", { name: "Разделы" });
-    await expect(nav.getByRole("link")).toHaveText(["Мои заявки", "Мои кредиты", "Подобрать кредит", "Компания"]);
-    await page.goto("/cabinet/assistance?new=1");
-    await expect(page).toHaveURL(/\/cabinet$/);
+    await expect(nav.getByRole("link")).toHaveText(["Мои заявки", "Мои кредиты", "Подобрать кредит", "Помощь агента", "Компания"]);
     const main = page.getByRole("main");
+    await nav.getByRole("link", { name: "Помощь агента", exact: true }).click();
+    await expect(page).toHaveURL(/\/cabinet\/assistance$/);
+    await expect(main.getByRole("heading", { level: 1, name: "Помогите подобрать кредит" })).toBeVisible();
+    await expect(main.getByLabel("Разрешаю агенту работать с этим запросом")).not.toBeChecked();
+    await expect(main.getByRole("button", { name: "Запросить помощь" })).toBeDisabled();
+    await nav.getByRole("link", { name: "Мои заявки" }).click();
     await main.getByRole("link", { name: /На рассмотрении/ }).first().click();
     await expect(main.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(main.getByText(/сопровождени/iu)).toHaveCount(0);

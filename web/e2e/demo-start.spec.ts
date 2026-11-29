@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { scenarios } from "../src/demo/scenarios";
 import { DEMO, loginAs } from "./support";
 
-import { start, sign, participant, submit, sendDossier } from "./demo-journey";
+import { start, sign, participant, submit, sendDossier, acceptForClient, signDocuments } from "./demo-journey";
 
 test("отказ от контрпредложения и воспроизводимый сброс", async ({ page }) => {
   await start(page, "counter");
@@ -25,7 +25,7 @@ test("из портфеля можно начать согласование с 
   await expect(page.getByLabel("ИНН компании")).toBeFocused();
   await page.getByRole("button", { name: "Новое дело" }).click();
   await page.getByRole("link", { name: "Открыть пример" }).click();
-  await expect(page.getByRole("button", { name: "Создать приглашение директору" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Отправить заявку в банк" })).toBeEnabled();
 });
 
 test("поля папки выровнены, а неверный период блокирует загрузку PDF", async ({ page }) => {
@@ -111,7 +111,7 @@ test("агент возвращает условия, банк меняет ве
   await participant(page, "Агент");
   await expect(agent.getByRole("row", { name: /Сумма/ })).toContainText(/900\s000/);
   await agent.getByRole("button", { name: "Согласовать условия" }).click();
-  await expect(agent.getByText("Банк направил итоговую оферту клиенту.")).toBeVisible();
+  await expect(agent.getByText("Банк подготовил итоговое предложение. Примите или отклоните его в заявке.")).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await participant(page, "Клиент");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/900\s000\s₽/);
@@ -120,12 +120,13 @@ test("агент возвращает условия, банк меняет ве
   await expect(schedule).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   expect(await schedule.evaluate(element => element.scrollWidth)).toBeGreaterThan(await schedule.evaluate(element => element.clientWidth));
-  await expect(page.getByRole("button", { name: "Принять предложение" })).toBeVisible();
-  await sign(page);
+  await participant(page, "Агент");
+  await acceptForClient(page);
+  await signDocuments(page);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(/900\s000/);
 });
 
-test("передача папки, подтверждение директора, выдача и комиссия агентства", async ({ page }) => {
+test("передача папки, подача коллегой, выдача и комиссия агентства", async ({ page }) => {
   test.setTimeout(90000);
   await start(page, "handoff");
   await page.getByText("Назначить сотрудника", { exact: true }).click();
@@ -133,13 +134,9 @@ test("передача папки, подтверждение директора
   await page.getByRole("button", { name: "Передать дело" }).click();
   await expect(page.getByLabel("Ответственный сотрудник").getByRole("option", { name: "Елена Агент" })).toBeAttached();
   await participant(page, "Коллега агента");
-  await page.getByRole("button", { name: "Создать приглашение директору" }).click();
-  await expect(page.getByLabel("Ссылка для директора")).toBeVisible();
-  await participant(page, "Клиент");
-  await page.getByRole("button", { name: "Подтвердить и передать папку банку" }).click();
-  await page.getByRole("link", { name: "Открыть заявку и запросы банка" }).click();
-  await page.getByRole("button", { name: "Отправить заявку" }).click();
-  await sign(page);
+  await sendDossier(page);
+  await acceptForClient(page);
+  await signDocuments(page);
   await participant(page, "Агент");
   await page.getByRole("link", { name: "Вознаграждение по делу" }).click();
   await expect(page.getByText(/10\s000/).first()).toBeVisible();
@@ -162,9 +159,8 @@ for (const id of ["private", "delegated"]) {
       await expect(page.getByText("Сбор завершён")).toBeVisible();
       await expect(page.getByText("demo-statement.pdf")).toHaveCount(0);
     }
-    await participant(page, "Клиент");
-    await page.getByRole("button", { name: "Отправить заявку" }).click();
-    await sign(page);
+    await acceptForClient(page);
+    await signDocuments(page);
   });
 }
 

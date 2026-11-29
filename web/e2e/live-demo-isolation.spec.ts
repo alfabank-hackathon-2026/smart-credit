@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { sendDossier, sign, participant } from "./demo-journey";
+import { sendDossier, acceptForClient, signDocuments, participant } from "./demo-journey";
 
 test("с обычного входа демо работает автономно и сохраняет кэш рабочей сессии", async ({ page }) => {
   const calls: string[] = [];
@@ -13,7 +13,8 @@ test("с обычного входа демо работает автономн�
   calls.length = 0;
   await page.getByRole("link", { name: /^Агентство · Вознаграждение и документ/ }).click();
   await sendDossier(page);
-  await sign(page);
+  await acceptForClient(page);
+  await signDocuments(page);
   await participant(page, "Агент");
   await page.getByRole("link", { name: "Вознаграждение по делу" }).click();
   await expect(page.getByText(/10\s000/).first()).toBeVisible();

@@ -3,17 +3,30 @@ import { expect, test, type Page } from "@playwright/test";
 const key = "scenario-state:dossier";
 async function issue(page: Page) {
   await page.goto("/demo/dossier/start");
-  await page.getByRole("button", { name: "Создать приглашение директору" }).click();
-  const field = page.getByLabel("Ссылка для директора");
-  await expect(field).toBeVisible();
-  return field.inputValue();
+  await expect(page.getByRole("button", { name: "Отправить заявку в банк" })).toBeVisible();
+  // Restore a pending invitation issued by an earlier version of the demo.
+  const token = await page.evaluate(key => {
+    const state = JSON.parse(localStorage.getItem(key)!);
+    const c = state.partnerCases[0];
+    const id = crypto.randomUUID();
+    const token = crypto.randomUUID();
+    c.invitation = { invitation_token: token, invitation: {
+      id, case_id: c.item.id, version: 1, dossier_version: c.dossier.version, status: "PENDING",
+      expires_at: new Date(Date.now() + 86400000).toISOString(),
+    } };
+    c.item.invitation_id = id;
+    c.item.status = "AWAITING_CLIENT";
+    localStorage.setItem(key, JSON.stringify(state));
+    return token;
+  }, key);
+  return new URL("/demo/dossier/cabinet/partner-invitation#" + token, page.url()).href;
 }
 async function snapshot(page: Page) {
   return page.evaluate(key => JSON.parse(localStorage.getItem(key)!), key);
 }
 
 for (const newTab of [false, true]) {
-  test(`скопированная ссылка: ${newTab ? "новая" : "текущая"} вкладка, обновление и явное согласие`, async ({ page, context }) => {
+  test(`скопированная ссылка: ${newTab ? "новая" : "текущая"} вкладка, просмотр старой папки после обновления`, async ({ page, context }) => {
     const link = await issue(page);
     const before = await snapshot(page);
     const c = before.partnerCases.find((c: any) => c.invitation);
@@ -21,16 +34,16 @@ for (const newTab of [false, true]) {
     await director.goto(link);
     await expect(director).toHaveURL(new RegExp(c.invitation.invitation.id));
     const confirm = director.getByRole("button", { name: "Подтвердить и передать папку банку" });
-    await expect(confirm).toBeVisible();
+    await expect(confirm).toHaveCount(0);
     await expect(director.getByRole("heading", { level: 1 })).toContainText(c.item.company_name);
     await expect(director.getByRole("button", { name: "Проверить приглашение" })).toHaveCount(0);
     for (const doc of c.dossier.documents) {
       await expect(director.getByRole("button", { name: `Скачать ${doc.file_name}`, exact: true })).toBeVisible();
     }
     await director.reload();
-    await expect(confirm).toBeVisible();
+    await expect(confirm).toHaveCount(0);
     await director.goto(link);
-    await expect(confirm).toBeVisible();
+    await expect(confirm).toHaveCount(0);
     expect(await snapshot(director)).toEqual(before);
     if (newTab) {
       // The agent keeps its own session and cannot overwrite the client's changes.
@@ -38,14 +51,14 @@ for (const newTab of [false, true]) {
       await expect(page.getByRole("heading", { level: 1 })).toContainText(c.item.company_name);
       await expect(page).toHaveURL(/\/agent\/portfolio\//);
     }
-    await confirm.click();
-    await expect(director.getByRole("link", { name: "Открыть заявку и запросы банка" })).toBeVisible();
-    await director.goto(link);
-    await expect(director.getByRole("link", { name: "Открыть заявку и запросы банка" })).toBeVisible();
-    expect((await snapshot(director)).apps).toHaveLength(1);
+    await expect(director.getByText(/Подтверждать передачу папки не требуется/)).toBeVisible();
+    expect((await snapshot(director)).apps).toHaveLength(0);
     if (newTab) {
-      await page.reload();
-      expect((await snapshot(page)).apps).toHaveLength(1);
+      await page.getByRole("button", { name: "Отправить заявку в банк" }).click();
+      await expect(page.getByRole("heading", { name: "Заявка в банке" })).toBeVisible();
+      await director.goto(link);
+      await expect(director.getByRole("link", { name: "Открыть заявку и запросы банка" })).toBeVisible();
+      expect((await snapshot(director)).apps).toHaveLength(1);
     }
   });
 }
@@ -58,7 +71,7 @@ for (const invalid of ["unknown", "malformed", "missing", "REVOKED", "EXPIRED", 
     else if (invalid === "missing") link = link.split("#")[0];
     else if (invalid === "reset") {
       await page.goto("/demo/dossier/start");
-      await expect(page.getByRole("button", { name: "Создать приглашение директору" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Отправить заявку в банк" })).toBeVisible();
     } else await page.evaluate(({ key, invalid }) => {
       const state = JSON.parse(localStorage.getItem(key)!);
       const c = state.partnerCases.find((c: any) => c.invitation);

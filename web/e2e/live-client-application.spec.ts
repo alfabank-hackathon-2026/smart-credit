@@ -900,3 +900,23 @@ test("the client document link opens signing without another submission or offer
   await expect(page.locator("#documents").getByRole("button", { name: "Подписать договор", exact: true })).toBeDisabled();
 });
 
+
+test("a direct application stops polling for an absent partner folder", async ({ page }) => {
+  const app = fixture("application-needs-info") as ClientApplication;
+  await serveApplication(page, app, { schema_version: 1, preferences: {} });
+  await page.goto("about:blank");
+  let reads = 0;
+  await page.clock.install();
+  await page.route(url => url.pathname.endsWith("/partner-collection"), route => {
+    reads++;
+    return route.fulfill({ status: 404, json: { code: "NOT_FOUND" } });
+  });
+  await page.goto("/cabinet/applications/" + app.id);
+  await expect.poll(() => reads).toBeGreaterThan(0);
+  // StrictMode can cancel and restart the initial read on mount.
+  await page.clock.runFor(500);
+  const initialReads = reads;
+  await page.clock.runFor(11_000);
+  expect(reads).toBe(initialReads);
+  await expect(page.getByRole("heading", { name: "Запросы по папке" })).toHaveCount(0);
+});
