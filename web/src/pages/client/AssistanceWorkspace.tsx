@@ -110,7 +110,7 @@ function WorkspaceContents({ id, agent }: { id: string; agent: boolean }) {
   const recommendation = workspace.recommendation && <RecommendationReview key={workspace.recommendation.id} workspace={workspace} agent={agent} busy={busy} mutate={mutate} />;
   return <div className="assistance-workspace">
     <ErrorNote error={error} onRetry={load} /><ErrorNote error={action.error} />{profileLink}
-    {agent && workspace.application && <><AgentApplication caseId={id} base={`/agent/assignments/${id}/workspace/application`} /><AgentCollection id={workspace.assistance.assistance_id} path={`/agent/assignments/${id}/workspace/collection`} /></>}
+    {agent && workspace.application && <><AgentApplication caseId={id} base={`/agent/assignments/${id}/workspace/application`} /><AgentCollection id={workspace.assistance.assistance_id} company={workspace.application.company} path={`/agent/assignments/${id}/workspace/collection`} /></>}
     {workspace.recommendation?.status === "AWAITING_CLIENT" && recommendation}
     {workspace.change_set && <PackageReview key={workspace.change_set.id} workspace={workspace} agent={agent} busy={busy} mutate={mutate} />}
     {workspace.recommendation?.status !== "AWAITING_CLIENT" && recommendation}

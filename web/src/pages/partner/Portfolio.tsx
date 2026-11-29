@@ -149,7 +149,7 @@ export function PartnerCasePage() {
     {item.status === "AVAILABLE" && <div><button className="btn btn-primary" disabled={action.busy} onClick={() => void action.run(async () => { await write(path + "/claim", undefined, item.version); await record.reload(); })}>Взять в работу</button></div>}
     {["IN_PROGRESS", "AWAITING_CLIENT"].includes(item.status) &&
       <DossierEditor key={item.id} item={item} after={record.reload} />}
-    {item.link && item.status === "LINKED" && assignedToMe && <AgentCollection id={item.id} />}
+    {item.link && item.status === "LINKED" && assignedToMe && <AgentCollection id={item.id} prospectId={item.prospect_id} />}
     {(assignedToMe || isManager) && item.status !== "LINKING" && item.status !== "CLOSED" && <details className="panel agency-manage">
       <summary className="agency-panel-heading">
         <span className="agency-panel-icon agency-panel-icon-info"><CaseIcon name="people" /></span>

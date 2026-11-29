@@ -2,6 +2,7 @@ package partnerintake_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/google/uuid"
@@ -96,4 +97,39 @@ func TestQualificationAcrossIntakeAndFormalSubmission(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+}
+
+func TestLegacyWithdrawalForOrdinaryRequestDoesNotBlockIntake(t *testing.T) {
+	ctx := t.Context()
+	db := setupDatabase(t)
+	repo := partnerintake.New(db)
+	input, intake := partnerSubmission()
+	if err := repo.Handle(ctx, intake); err != nil {
+		t.Fatal(err)
+	}
+	if err := applySubmission(ctx, db, input); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO info_requests(id,case_id,message,requirements,required_fields,required_document_types,status)
+	 VALUES ($1,$2,'Example','[{"id":"annual-report"}]',ARRAY['APPLICATION_AMOUNT'],ARRAY['BANK_STATEMENT'],'FULFILLED')`, uuid.New(), input.ApplicationID); err != nil {
+		t.Fatal(err)
+	}
+	routing := &partnerpb.CollectionRouted{ApplicationId: input.ApplicationID.String(), RequestRevision: 1, TaskVersion: 3, Recipient: partnerpb.CollectionRouted_BORROWER_DIRECT}
+	event := &partnerpb.PartnerEvent{AggregateId: routing.ApplicationId, Payload: &partnerpb.PartnerEvent_CollectionRouted{CollectionRouted: routing}}
+	for _, key := range []string{"annual-report", "field:APPLICATION_AMOUNT", "document:BANK_STATEMENT"} {
+		routing.RequirementId = key
+		for range 2 {
+			if err := repo.Handle(ctx, event); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	routing.RequirementId = "unknown"
+	if err := repo.Handle(ctx, event); !errors.Is(err, partnerintake.ErrNotFound) {
+		t.Fatalf("unknown intake task: %v", err)
+	}
+	routing.RequirementId, routing.Recipient = "annual-report", partnerpb.CollectionRouted_ASSIGNED_AGENT
+	if err := repo.Handle(ctx, event); !errors.Is(err, partnerintake.ErrNotFound) {
+		t.Fatalf("unexpected agent route: %v", err)
+	}
 }

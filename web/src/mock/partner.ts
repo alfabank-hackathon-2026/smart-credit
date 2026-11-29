@@ -16,7 +16,8 @@ export type PartnerDemoCase = {
   dossier: S["Dossier"];
   invitation?: S["IssuedInvitation"];
   confirmedAt?: string;
-  invitations?: CommandHistory;
+  authorizedOrganization?: string;
+  applicationCommands?: CommandHistory;
   tasks: Task[];
   files: Record<string, string>;
 };
@@ -44,7 +45,7 @@ export function openCase(p: S["Prospect"], agent: string): PartnerDemoCase {
 }
 
 export function setOptions(dossier: S["Dossier"], product: Product) {
-  dossier.collection_options = product.required_document_types.filter(t => !dossier.documents.some(d => d.document_type === t))
+  dossier.collection_options = product.required_document_types
     .map(type => ({ item: { kind: "DOCUMENT", document_type: type, requirement_id: type }, label: documentLabel[type] }));
 }
 
@@ -56,31 +57,31 @@ function invalidate(c: PartnerDemoCase) {
   c.dossier.version++;
   touch(c);
 }
-export function invite(c: PartnerDemoCase) {
-  if (!c.dossier.draft.product_id) conflict("Выберите кредитный продукт.");
-  c.invitation = { invitation_token: uuid(), invitation: {
-    id: uuid(), version: 1, dossier_version: c.dossier.version, status: "PENDING", case_id: c.item.id,
-    expires_at: new Date(Date.now() + 7 * 86400000).toISOString(),
-  } };
-  c.item.invitation_id = c.invitation.invitation.id;
-  c.item.status = "AWAITING_CLIENT";
-  touch(c);
-  return c.invitation;
-}
-
-export function linkCase(c: PartnerDemoCase, orgId: string, applicationId: string, allowed: string[]) {
+export function linkCase(c: PartnerDemoCase, orgId: string, applicationId: string) {
   const link = { application_id: applicationId, org_id: orgId, assistance_id: uuid(), assignment_id: uuid() };
   c.confirmedAt = now();
   c.item.link = link;
   c.item.status = "LINKED";
-  const invitation = c.invitation!.invitation;
-  Object.assign(invitation, { status: "LINKED", link, version: invitation.version + 1 });
-  c.tasks = c.dossier.collection_options.map(({ item }) => {
-    const direct = c.dossier.draft.request_from_client.some(r => r.requirement_id === item.requirement_id);
-    return { item, version: 1, status: "OPEN", can_delegate: !direct,
-      recipient: !direct && allowed.includes(item.requirement_id) ? "ASSIGNED_AGENT" : "BORROWER_DIRECT" };
-  });
+  const invitation = c.invitation?.invitation;
+  if (invitation?.status === "PENDING") Object.assign(invitation, { status: "LINKED", link, version: invitation.version + 1 });
   touch(c);
+}
+
+export function requestItem(c: PartnerDemoCase, item: S["CollectionItemSpec"], delegated = false) {
+  const task = c.tasks.find(t => t.item.requirement_id === item.requirement_id);
+  if (task) {
+    if (task.status === "ANSWERED") {
+      task.status = "OPEN";
+      task.version++;
+      delete task.document;
+    }
+    return task;
+  }
+  const direct = c.dossier.draft.request_from_client.some(r => r.requirement_id === item.requirement_id);
+  const created: Task = { item, status: "OPEN", version: 1, can_delegate: !direct,
+    recipient: delegated && !direct ? "ASSIGNED_AGENT" : "BORROWER_DIRECT" };
+  c.tasks.push(created);
+  return created;
 }
 
 type Context = {
@@ -90,7 +91,8 @@ type Context = {
   prospects: S["Prospect"][];
   members: S["PartnerMember"][];
   products: Product[];
-  createApplication: (c: PartnerDemoCase, user: CurrentUser) => string;
+  submitDossier: (c: PartnerDemoCase, agent: CurrentUser) => void;
+  application: (c: PartnerDemoCase, agent: CurrentUser, req: Request) => Promise<unknown>;
   attach: (id: string, doc: Doc) => void;
   draft: (id: string) => boolean;
   counteroffer: (c: PartnerDemoCase, me: CurrentUser, req: Request, decision: boolean) => Promise<Response>;
@@ -210,15 +212,11 @@ async function bankRequest(ctx: Context, me: CurrentUser, req: Request, p: strin
     supplied_fields: c.dossier.draft.fields, collection_options: c.dossier.collection_options.map(o => o.item),
     request_from_client: c.dossier.draft.request_from_client,
     tasks: c.tasks.map(t => ({ ...t, request_revision: t.version, routing_version: t.version })) };
-  if (req.method !== "POST" || p[4] !== "requests" || !ctx.draft(p[2])) return denied();
-  const item = await req.json() as S["CollectionItemSpec"];
-  const task = c.tasks.find(t => t.item.requirement_id === item.requirement_id);
-  if (!task) return denied();
-  if (task.status === "ANSWERED") {
-    task.version++;
-    task.status = "OPEN";
-    delete task.document;
-  }
+  if (req.method !== "POST" || p[4] !== "requests") return denied();
+  const requested = await req.json() as S["CollectionItemSpec"];
+  const item = c.dossier.collection_options.find(option => option.item.requirement_id === requested.requirement_id)?.item;
+  if (!item) return denied();
+  const task = requestItem(c, item);
   return { ...task, request_revision: task.version };
 }
 
@@ -243,21 +241,7 @@ async function borrowerRequest(ctx: Context, me: CurrentUser, req: Request, p: s
   if (!c || c.invitation?.invitation.status === "REVOKED") return denied();
   if (get && p[3] === "documents") return documentResponse(c, p[4]);
   if (get) return review(c, ctx);
-  const inv = c.invitation!.invitation;
-  version(req, inv.version);
-  const decision = await req.json() as S["ReviewDecision"];
-  if (!me.can_submit || p[3] !== "decision" || inv.status !== "PENDING" || decision.dossier_version !== inv.dossier_version) return denied();
-  if (decision.action === "CONFIRM" && decision.consent_version === 1) {
-    const id = ctx.createApplication(c, me);
-    linkCase(c, me.organization!.id, id, decision.agent_allowed_items ?? []);
-  } else if (decision.action === "REQUEST_CHANGES" || decision.action === "DECLINE") {
-    inv.status = decision.action === "DECLINE" ? "DECLINED" : "CHANGES_REQUESTED";
-    inv.comment = decision.comment;
-    inv.version++;
-    c.item.status = decision.action === "DECLINE" ? "CLOSED" : "IN_PROGRESS";
-    touch(c);
-  } else return denied();
-  return review(c, ctx);
+  return denied();
 }
 
 export async function partnerRequest(ctx: Context, me: CurrentUser, req: Request) {
@@ -294,6 +278,17 @@ export async function partnerRequest(ctx: Context, me: CurrentUser, req: Request
   if (!p[3] && get) return c.item;
   if (c.item.status === "CLOSED") return denied();
   const assigned = me.id === c.item.assigned_agent_id;
+  if (p[3] === "submit" && !p[4] && req.method === "POST" && member.active && assigned && c.authorizedOrganization) {
+    return command(c.applicationCommands ??= {}, req, me.id, {}, () => {
+      version(req, c.dossier.version);
+      if (c.item.link || !["IN_PROGRESS", "AWAITING_CLIENT"].includes(c.item.status)) conflict("Папка уже отправлена.");
+      ctx.submitDossier(c, me);
+      return { result: c.item, version: c.item.version };
+    }).result;
+  }
+  if (p[3] === "application" && !p[4] && (get || req.method === "POST") && member.active && assigned && c.item.status === "LINKED" && c.authorizedOrganization) {
+    return ctx.application(c, me, req);
+  }
   if (p[3] === "counteroffer-review" && member.active && assigned && c.item.status === "LINKED" && c.item.link &&
     ((get && !p[4]) || (req.method === "POST" && p[4] === "decisions"))) return ctx.counteroffer(c, me, req, !get);
   if (p[3] === "collection" && assigned && c.item.status === "LINKED") return collect(ctx, req, c, p.slice(4), true);
@@ -326,12 +321,6 @@ export async function partnerRequest(ctx: Context, me: CurrentUser, req: Request
     return c.item;
   }
   if ((!assigned && member.role !== "MANAGER") || !["IN_PROGRESS", "AWAITING_CLIENT"].includes(c.item.status)) return denied();
-  if (p[3] === "invitations" && req.method === "POST") {
-    return command(c.invitations ??= {}, req, me.id, {}, () => {
-      version(req, c.dossier.version);
-      return { result: invite(c), version: c.dossier.version };
-    }).result;
-  }
   version(req, c.dossier.version);
   if (p[3] !== "dossier") return denied();
   if (req.method === "PUT") {

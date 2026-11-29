@@ -149,6 +149,7 @@ func setValidEnvironment(t *testing.T) {
 		"BANK_HTTP_READ_HEADER_TIMEOUT": "5s",
 		"BANK_HTTP_READ_TIMEOUT":        "30s",
 		"BANK_HTTP_WRITE_TIMEOUT":       "30s",
+		"BANK_ASSISTANT_TIMEOUT":        "5s",
 		"BANK_HTTP_IDLE_TIMEOUT":        "60s",
 		"BANK_HTTP_MAX_HEADER_BYTES":    "1048576",
 		"BANK_DATABASE_URL":             "postgres://bank:bank@localhost/bank_db",

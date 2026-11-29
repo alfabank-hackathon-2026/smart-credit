@@ -8,6 +8,7 @@ import (
 
 	api "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/partner"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/assistance"
 )
 
 func TestDocumentedCollectionAndCounterofferRevocation(t *testing.T) {
@@ -108,5 +109,19 @@ func TestMixedStandardRequestAnswersSendOnceWithoutConfirmation(t *testing.T) {
 	answer(model.Principal{Role: "CLIENT", UserID: user, OrgID: f.org}, "field:APPLICATION_AMOUNT", `{"amount_kopecks":12000000,"currency":"RUB"}`, false)
 	if n := f.count(t, `SELECT count(*) FROM outbox WHERE event_type='InfoProvided'`); n != 1 {
 		t.Fatalf("expected one automatic bank response, got %d", n)
+	}
+	const intakeEvents = `SELECT count(*) FROM partner_stream_outbox WHERE topic='partner.intake.client'`
+	before := f.count(t, intakeEvents)
+	err := pgx.BeginFunc(t.Context(), f.s.db, func(tx pgx.Tx) error {
+		return assistance.WithdrawPartnerDelegations(t.Context(), tx, f.app)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after := f.count(t, intakeEvents); after != before {
+		t.Fatal("closing an ordinary request emitted a partner intake event")
+	}
+	if n := f.count(t, `SELECT count(*) FROM partner_collection_tasks WHERE delegated_agent IS NOT NULL`); n != 0 {
+		t.Fatal("ordinary request retained a delegation")
 	}
 }

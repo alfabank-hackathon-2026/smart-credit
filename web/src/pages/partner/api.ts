@@ -3,7 +3,8 @@ import { authFetch } from "../../api/http";
 import { ApiError, toApiError } from "../../api/problem";
 import type { components } from "../../api/generated/partner-common";
 import { etag, useIntents } from "../../lib/util";
-import { documentLabel } from "../../lib/labels";
+import { monthlyFields } from "../client/financialInput";
+import { documentLabel, infoFieldLabel } from "../../lib/labels";
 
 export type Schema = components["schemas"];
 type Body = object | FormData;
@@ -58,13 +59,41 @@ export function usePartnerRead<T>(path?: string, optional = false, poll = false)
   }, [path, optional]);
   useEffect(() => {
     void reload();
-    const timer = path && poll ? window.setInterval(() => void reload(), 5000) : undefined;
-    return () => { window.clearInterval(timer); pending.current?.abort(); };
-  }, [reload, path, poll]);
+    return () => pending.current?.abort();
+  }, [reload]);
+  const missing = state?.path === path && state?.missing;
+  useEffect(() => {
+    if (!path || !poll || missing) return;
+    const timer = window.setInterval(() => void reload(), 5000);
+    return () => window.clearInterval(timer);
+  }, [reload, path, poll, missing]);
   return { ...(state?.path === path ? state : undefined), reload };
 }
 
 export function itemName(item: Schema["CollectionItemSpec"]) {
-  const label = item.document_type ? documentLabel[item.document_type] : item.field_path === "form.purpose_description" ? "Цель кредита" : item.field_path;
+  const labels: Record<string, string> = {
+    "company.revenue_12m": infoFieldLabel.COMPANY_REVENUE_12M,
+    "company.profit_12m": infoFieldLabel.COMPANY_PROFIT_12M,
+    "company.obligations": infoFieldLabel.COMPANY_OBLIGATIONS,
+    "form.amount": infoFieldLabel.APPLICATION_AMOUNT,
+    "form.term_months": infoFieldLabel.APPLICATION_TERM_MONTHS,
+    "form.purpose": infoFieldLabel.APPLICATION_PURPOSE,
+    "form.purpose_description": "Назначение кредита",
+    "company.legal_form": "Организационная форма",
+    "company.tax_periods": "Налоговые периоды и режимы",
+    "company.financial_period": "Отчётный период",
+    "company.financial_basis": "Основа финансовых данных",
+    "company.obligations_as_of": "Дата остатка обязательств",
+    "financials.initial_cash_kopecks": "Денежный резерв",
+    "financials.largest_customer_share_bps": "Доля крупнейшего клиента",
+    "financials.debt_schedule_known": "Сведения о графике платежей по действующим долгам",
+  };
+  const path = item.field_path ?? "";
+  const [, section, month, component] = path.split(".");
+  let label = item.document_type ? documentLabel[item.document_type] : labels[path] ?? "Запрошенные сведения";
+  if (path.startsWith("financials.") && section === "months" && Object.hasOwn(monthlyFields, component)) {
+    label = monthlyFields[component as keyof typeof monthlyFields] + " за " + month;
+  }
+  if (path.startsWith("financials.debt_schedule.")) label = "График платежей по действующим долгам по " + month;
   return [label, item.period && [item.period.from, item.period.to].join(" — ")].filter(Boolean).join(" · ");
 }

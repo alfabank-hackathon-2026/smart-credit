@@ -32,8 +32,8 @@ import { submitProblems } from "../assistance/rules";
 import { documentFileName, documentUploadError } from "../assistance/documentUpload";
 import { createAssistanceCommands, type StoredAssistance } from "./assistance";
 
-import { activeScenario, demoCachePrefix, isPartnerScenario, scenarioAccount, type Scenario, type Participant } from "../demo/scenarios";
-import { openCase, prospect, invite, setOptions, linkCase, partnerRequest, type PartnerDemoCase } from "./partner";
+import { activeScenario, demoBase, demoCachePrefix, isPartnerScenario, scenarioAccount, type Scenario, type Participant } from "../demo/scenarios";
+import { openCase, prospect, setOptions, linkCase, requestItem, partnerRequest, type PartnerDemoCase } from "./partner";
 import type { components as PartnerComponents } from "../api/generated/partner-common";
 import { addDemoRevision, advanceDemoReview, bankReview, demoCounterofferAssessment, demoCreditTerms, demoReviewRequest, routeReview,
   submitDemoDecision, type DemoCounteroffer } from "./counteroffer";
@@ -202,7 +202,7 @@ type BankPart = {
   audit: AuditEntry[];
 };
 
-type ClientEvent = { type: "INFO" | "ACCEPT" | "DECLINE" | "SIGN" | "CANCEL"; at: number; reason?: string };
+type ClientEvent = { type: "INFO" | "ACCEPT" | "DECLINE" | "SIGN" | "CANCEL"; at: number; reason?: string; agentId?: string };
 
 type MockApp = {
   orgId: string;
@@ -355,7 +355,7 @@ function touch(m: MockApp) {
   m.app.updated_at = new Date().toISOString();
 }
 
-function step(m: MockApp, now: number) {
+function step(m: MockApp, now: number, cases: PartnerDemoCase[] = []) {
   const b = m.bank!;
   if (!autoStatuses.includes(b.status)) {
     b.nextAt = null;
@@ -375,6 +375,7 @@ function step(m: MockApp, now: number) {
       move(m, "VALIDATION", "Дело создано, запущена проверка полноты");
       break;
     case "VALIDATION": {
+      if (cases.some(c => c.item.link?.application_id === m.app.id && c.tasks.some(task => task.status === "OPEN"))) return false;
       const missing = product.required_document_types.filter((t) => !m.app.documents.some((d) => d.document_type === t));
       if (missing.length || (persona.askInfoFirst && b.infoRounds === 0)) {
         b.infoRounds++;
@@ -487,10 +488,10 @@ function deliver(m: MockApp, now: number) {
     b.infoAssignee = undefined;
     move(m, "VALIDATION", "InfoProvided: клиент ответил на запрос", "CLIENT");
   } else if (e.type === "ACCEPT" && (b.status === "OFFER" || b.status === "COUNTER_OFFER")) {
-    move(m, "OFFER_ACCEPTED", "OfferAccepted: клиент принял оферту", "CLIENT");
+    move(m, "OFFER_ACCEPTED", e.agentId ? "Агент принял предложение" : "OfferAccepted: клиент принял оферту", e.agentId ? "AGENT" : "CLIENT", e.agentId);
   } else if (e.type === "DECLINE") {
     b.public_reason = "Вы отказались от предложения банка. Заявка закрыта.";
-    move(m, "CANCELLED", "OfferDeclined", "CLIENT");
+    move(m, "CANCELLED", "OfferDeclined", e.agentId ? "AGENT" : "CLIENT", e.agentId);
   } else if (e.type === "SIGN" && b.status === "OFFER_ACCEPTED") {
     move(m, "SIGNING", "ContractSigned: демо-подпись", "CLIENT");
   } else if (e.type === "CANCEL") {
@@ -506,7 +507,7 @@ function tick(now = Date.now()) {
       deliver(m, now);
       changed = true;
     }
-    if (m.bank) while (step(m, now)) changed = true;
+    if (m.bank) while (step(m, now, state.partnerCases)) changed = true;
     if (m.bank && m.counteroffer) {
       const demo = m.counteroffer;
       const linked = state.partnerCases.find(c => c.item.id === demo.review.current.case_id)?.item;
@@ -733,7 +734,7 @@ const later = () => Date.now() + STEP_MS;
 function submitToBank(m: MockApp, user: CurrentUser) {
   m.draft = false;
   m.bank = { status: "SUBMITTED", nextAt: later(), version: 1, triggered_rules: [], infoRounds: 0, audit: [] };
-  audit(m, "CASE_RECEIVED", "CLIENT", undefined, "SUBMITTED", "ApplicationSubmitted получено из client.events", user.id);
+  audit(m, "CASE_RECEIVED", user.role === "AGENT" ? "AGENT" : "CLIENT", undefined, "SUBMITTED", "ApplicationSubmitted получено из client.events", user.id);
   touch(m);
   recordTimeline(m);
 }
@@ -1381,15 +1382,44 @@ async function sha256(file: File): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function partnerApplication(c: PartnerDemoCase, user: CurrentUser) {
-  const org = user.organization?.id;
-  const p = PRODUCTS.find(p => p.id === c.dossier.draft.product_id);
-  if (!org || !state.companies[org] || !p) throw new ApiError(422, "Заполните профиль компании и выберите продукт.");
-  const app = newApp(state, org, p);
-  app.app.form = structuredClone(c.dossier.draft.fields) as ClientApplication["form"];
-  app.app.documents = structuredClone(c.dossier.documents);
-  recordTimeline(app);
-  return app.app.id;
+function submitDossier(c: PartnerDemoCase, agent: CurrentUser) {
+  const org = c.authorizedOrganization;
+  const product = PRODUCTS.find(p => p.id === c.dossier.draft.product_id && p.version === c.dossier.draft.product_version);
+  if (!org || state.companies[org]?.profile.inn !== c.prospect.details.inn || !product) throw new ApiError(422, "Проверьте основание представительства и выбранный продукт.");
+  const fields = c.dossier.draft.fields;
+  const invalid = submitProblems(product, fields, c.dossier.documents);
+  if (invalid) throw new ApiError(422, invalid);
+  const m = newApp(state, org, product);
+  m.app.form = structuredClone(fields) as ClientApplication["form"];
+  m.app.documents = structuredClone(c.dossier.documents);
+  linkCase(c, org, m.app.id);
+  submitToBank(m, agent);
+}
+
+async function agentApplication(c: PartnerDemoCase, agent: CurrentUser, req: Request) {
+  const m = state.apps.find(item => item.app.id === c.item.link?.application_id && item.orgId === c.authorizedOrganization);
+  if (!m) throw new ApiError(404, "Заявка недоступна.");
+  const projection = () => {
+    const offer = view(m).offer;
+    return { application_id: m.app.id, version: m.app.version, status: clientStatus(m),
+      documents_url: demoBase + "/cabinet/applications/" + m.app.id + "#documents",
+      ...(offer ? { offer: { ...offer, explanation: "Условия банка" } } : {}) };
+  };
+  if (req.method === "GET") return projection();
+  const body = await req.json() as PartnerComponents["schemas"]["AgentApplicationCommand"];
+  return command(c.applicationCommands ??= {}, req, agent.id, body, () => {
+    checkVersion(req, m.app.version);
+    if (body.action === "SUBMIT" && m.draft) {
+      const invalid = submitProblems(productOf(m), m.app.form, m.app.documents);
+      if (invalid) throw new ApiError(422, invalid);
+      submitToBank(m, agent);
+    } else if ((body.action === "ACCEPT_OFFER" || body.action === "DECLINE_OFFER") && clientStatus(m) === "OFFER_AVAILABLE" &&
+        m.app.offer && m.app.offer.id === body.offer_id && !m.event) {
+      m.event = { type: body.action === "ACCEPT_OFFER" ? "ACCEPT" : "DECLINE", at: later(), agentId: agent.id };
+      touch(m);
+    } else throw new ApiError(409, "Действие по заявке недоступно.");
+    return { result: projection(), version: m.app.version };
+  }).result;
 }
 
 function partnerContext() {
@@ -1399,10 +1429,10 @@ function partnerContext() {
     members: users.filter(u => u.role === "AGENT").map((u, i) => ({
       agent_id: u.id, display_name: u.full_name, role: i === 0 ? "MANAGER" as const : "MEMBER" as const, active: true,
     })),
-    createApplication: partnerApplication,
+    submitDossier, application: agentApplication,
     attach: (id: string, doc: DocumentMetadata) => {
       const m = state.apps.find(v => v.app.id === id);
-      if (!m?.draft) throw new ApiError(409, "Заявка уже отправлена.");
+      if (!m) throw new ApiError(404, "Заявка недоступна.");
       m.app.documents = [...m.app.documents.filter(d => d.document_type !== doc.document_type), doc];
       touch(m);
     },
@@ -1482,15 +1512,14 @@ async function prepareScenario(scenario: Scenario) {
     c.item.assigned_agent_id = agent.id;
     c.item.status = "IN_PROGRESS";
     c.dossier.draft = { product_id: product.id, product_version: product.version, fields, request_from_client: [] };
-    if (!["private", "delegated"].includes(scenario.id)) {
-      c.dossier.documents = await scenarioDocuments(state.companies[org].profile, product, c.item.created_at, c.files);
-    }
+    c.authorizedOrganization = org;
+    c.dossier.documents = await scenarioDocuments(state.companies[org].profile, product, c.item.created_at, c.files);
     setOptions(c.dossier, product);
-    if (scenario.id === "private") c.dossier.draft.request_from_client = c.dossier.collection_options.map(o => o.item);
     if (["private", "delegated"].includes(scenario.id)) {
-      invite(c);
-      const id = partnerApplication(c, borrower);
-      linkCase(c, org, id, scenario.id === "delegated" ? ["BANK_STATEMENT"] : []);
+      const item = c.dossier.collection_options.find(option => option.item.document_type === "BANK_STATEMENT")!.item;
+      if (scenario.id === "private") c.dossier.draft.request_from_client = [item];
+      submitDossier(c, agent);
+      requestItem(c, item, scenario.id === "delegated");
     }
     state.focusId = c.item.id;
     return;
@@ -1512,6 +1541,14 @@ async function prepareScenario(scenario: Scenario) {
 // Entry links are full navigations so no reads or auth state survive a role switch.
 export async function enterScenario(scenario: Scenario, path: string, hash = "") {
   if (activeScenario?.id !== scenario.id) return;
+  if (hash === "#documents" && isPartnerScenario(scenario)) {
+    const borrower = users.find(user => user.email === scenarioAccount(scenario, "client"));
+    if (borrower?.orgId && state.partnerCases.some(c => c.item.link && c.item.link.org_id === borrower.orgId &&
+        path === "/cabinet/applications/" + c.item.link.application_id)) {
+      state.session = borrower.id;
+      save();
+    }
+  }
   const invitationPath = /^\/cabinet\/partner-invitation(?:\/([^/]+))?\/?$/.exec(path);
   if (invitationPath && (hash || !invitationPath[1])) {
     let token = "";
@@ -1522,7 +1559,7 @@ export async function enterScenario(scenario: Scenario, path: string, hash = "")
     if (!c || !inv || !borrower || (invitationPath[1] && invitationPath[1] !== inv.id) ||
         !["PENDING", "LINKING", "LINKED"].includes(inv.status) ||
         !(Date.parse(inv.expires_at) > Date.now()) || inv.dossier_version !== c.dossier.version) {
-      throw new ApiError(404, "Приглашение недействительно, отозвано или устарело. Попросите агента создать новую ссылку.");
+      throw new ApiError(404, "Приглашение недействительно, отозвано или устарело. Откройте заявку из кабинета клиента.");
     }
     state.session = borrower.id;
     save();
