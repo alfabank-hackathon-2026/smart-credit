@@ -9,7 +9,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"time"
 
 	externalRef0 "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	externalRef1 "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/partner"
@@ -17,8 +19,83 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for PayoutDocumentStatus.
+const (
+	FAILED  PayoutDocumentStatus = "FAILED"
+	PENDING PayoutDocumentStatus = "PENDING"
+	READY   PayoutDocumentStatus = "READY"
+)
+
+// Valid indicates whether the value is a known member of the PayoutDocumentStatus enum.
+func (e PayoutDocumentStatus) Valid() bool {
+	switch e {
+	case FAILED:
+		return true
+	case PENDING:
+		return true
+	case READY:
+		return true
+	default:
+		return false
+	}
+}
+
+// PayoutDocument defines model for PayoutDocument.
+type PayoutDocument struct {
+	CreatedAt time.Time              `json:"created_at"`
+	Id        externalRef0.Id        `json:"id"`
+	Number    string                 `json:"number"`
+	PartnerId externalRef0.Id        `json:"partner_id"`
+	PayoutId  externalRef0.Id        `json:"payout_id"`
+	Sha256    *string                `json:"sha256,omitempty"`
+	Snapshot  PayoutDocumentSnapshot `json:"snapshot"`
+	Status    PayoutDocumentStatus   `json:"status"`
+}
+
+// PayoutDocumentStatus defines model for PayoutDocument.Status.
+type PayoutDocumentStatus string
+
+// PayoutDocumentPage defines model for PayoutDocumentPage.
+type PayoutDocumentPage struct {
+	Items      []PayoutDocument `json:"items"`
+	NextCursor *string          `json:"next_cursor,omitempty"`
+}
+
+// PayoutDocumentSnapshot defines model for PayoutDocumentSnapshot.
+type PayoutDocumentSnapshot struct {
+	Amount             externalRef0.Money `json:"amount"`
+	BankName           string             `json:"bank_name"`
+	Basis              string             `json:"basis"`
+	RecipientLegalName string             `json:"recipient_legal_name"`
+	RecipientPartnerId externalRef0.Id    `json:"recipient_partner_id"`
+	RequestedAt        time.Time          `json:"requested_at"`
+
+	// RequisitesNote Only recipient identity available in agent-service is frozen; this document does not attest bank account requisites.
+	RequisitesNote string                    `json:"requisites_note"`
+	Statements     []PayoutDocumentStatement `json:"statements"`
+}
+
+// PayoutDocumentStatement defines model for PayoutDocumentStatement.
+type PayoutDocumentStatement struct {
+	EntryCount   int                      `json:"entry_count"`
+	EntryNet     externalRef0.SignedMoney `json:"entry_net"`
+	Id           externalRef0.Id          `json:"id"`
+	OpeningCarry externalRef0.SignedMoney `json:"opening_carry"`
+	Period       string                   `json:"period"`
+	Total        externalRef0.SignedMoney `json:"total"`
+}
+
 // Error defines model for Error.
 type Error = externalRef0.Problem
+
+// ListPartnerPayoutDocumentsParams defines parameters for ListPartnerPayoutDocuments.
+type ListPartnerPayoutDocumentsParams struct {
+	PayoutId *externalRef0.Id `form:"payout_id,omitempty" json:"payout_id,omitempty"`
+
+	// Cursor Непрозрачный курсор из предыдущего ответа.
+	Cursor *externalRef0.Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *externalRef0.Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
 
 // ListPartnerEntriesParams defines parameters for ListPartnerEntries.
 type ListPartnerEntriesParams struct {
@@ -52,6 +129,15 @@ type DisputePartnerStatementParams struct {
 
 	// IfMatch ETag из GET, равный версии ресурса в двойных кавычках.
 	IfMatch externalRef0.IfMatch `json:"If-Match"`
+}
+
+// ListSettlementPayoutDocumentsParams defines parameters for ListSettlementPayoutDocuments.
+type ListSettlementPayoutDocumentsParams struct {
+	PayoutId *externalRef0.Id `form:"payout_id,omitempty" json:"payout_id,omitempty"`
+
+	// Cursor Непрозрачный курсор из предыдущего ответа.
+	Cursor *externalRef0.Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *externalRef0.Limit  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // AdjustSettledEntryParams defines parameters for AdjustSettledEntry.
@@ -148,6 +234,12 @@ type ServerInterface interface {
 	// GetCaseCommission Read the remaining forecast and earned commission for one attributed case
 	// (GET /agent/wallet/cases/{case_id})
 	GetCaseCommission(w http.ResponseWriter, r *http.Request, caseId externalRef0.Id)
+	// ListPartnerPayoutDocuments List immutable demo payout request documents
+	// (GET /agent/wallet/documents)
+	ListPartnerPayoutDocuments(w http.ResponseWriter, r *http.Request, params ListPartnerPayoutDocumentsParams)
+	// DownloadPartnerPayoutDocument Download the stored payout request PDF
+	// (GET /agent/wallet/documents/{document_id}/content)
+	DownloadPartnerPayoutDocument(w http.ResponseWriter, r *http.Request, documentId externalRef0.Id)
 	// ListPartnerEntries List commission movements in stable order
 	// (GET /agent/wallet/entries)
 	ListPartnerEntries(w http.ResponseWriter, r *http.Request, params ListPartnerEntriesParams)
@@ -166,6 +258,12 @@ type ServerInterface interface {
 	// DisputePartnerStatement Dispute one included entry before approval
 	// (POST /agent/wallet/statements/{statement_id}/dispute)
 	DisputePartnerStatement(w http.ResponseWriter, r *http.Request, statementId externalRef0.Id, params DisputePartnerStatementParams)
+	// ListSettlementPayoutDocuments List immutable demo payout request documents
+	// (GET /backoffice/partner-settlements/documents)
+	ListSettlementPayoutDocuments(w http.ResponseWriter, r *http.Request, params ListSettlementPayoutDocumentsParams)
+	// DownloadSettlementPayoutDocument Download the stored payout request PDF
+	// (GET /backoffice/partner-settlements/documents/{document_id}/content)
+	DownloadSettlementPayoutDocument(w http.ResponseWriter, r *http.Request, documentId externalRef0.Id)
 	// AdjustSettledEntry Correct a settled entry
 	// (POST /backoffice/partner-settlements/entries/{entry_id}/adjustments)
 	AdjustSettledEntry(w http.ResponseWriter, r *http.Request, entryId externalRef0.Id, params AdjustSettledEntryParams)
@@ -217,6 +315,18 @@ func (_ Unimplemented) GetCaseCommission(w http.ResponseWriter, r *http.Request,
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListPartnerPayoutDocuments List immutable demo payout request documents
+// (GET /agent/wallet/documents)
+func (_ Unimplemented) ListPartnerPayoutDocuments(w http.ResponseWriter, r *http.Request, params ListPartnerPayoutDocumentsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DownloadPartnerPayoutDocument Download the stored payout request PDF
+// (GET /agent/wallet/documents/{document_id}/content)
+func (_ Unimplemented) DownloadPartnerPayoutDocument(w http.ResponseWriter, r *http.Request, documentId externalRef0.Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ListPartnerEntries List commission movements in stable order
 // (GET /agent/wallet/entries)
 func (_ Unimplemented) ListPartnerEntries(w http.ResponseWriter, r *http.Request, params ListPartnerEntriesParams) {
@@ -250,6 +360,18 @@ func (_ Unimplemented) ApprovePartnerStatement(w http.ResponseWriter, r *http.Re
 // DisputePartnerStatement Dispute one included entry before approval
 // (POST /agent/wallet/statements/{statement_id}/dispute)
 func (_ Unimplemented) DisputePartnerStatement(w http.ResponseWriter, r *http.Request, statementId externalRef0.Id, params DisputePartnerStatementParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListSettlementPayoutDocuments List immutable demo payout request documents
+// (GET /backoffice/partner-settlements/documents)
+func (_ Unimplemented) ListSettlementPayoutDocuments(w http.ResponseWriter, r *http.Request, params ListSettlementPayoutDocumentsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DownloadSettlementPayoutDocument Download the stored payout request PDF
+// (GET /backoffice/partner-settlements/documents/{document_id}/content)
+func (_ Unimplemented) DownloadSettlementPayoutDocument(w http.ResponseWriter, r *http.Request, documentId externalRef0.Id) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -359,6 +481,91 @@ func (siw *ServerInterfaceWrapper) GetCaseCommission(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetCaseCommission(w, r, caseId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListPartnerPayoutDocuments operation middleware
+func (siw *ServerInterfaceWrapper) ListPartnerPayoutDocuments(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListPartnerPayoutDocumentsParams
+
+	// ------------- Optional query parameter "payout_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "payout_id", r.URL.Query(), &params.PayoutId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "payout_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "payout_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPartnerPayoutDocuments(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DownloadPartnerPayoutDocument operation middleware
+func (siw *ServerInterfaceWrapper) DownloadPartnerPayoutDocument(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "document_id" -------------
+	var documentId externalRef0.Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "document_id", chi.URLParam(r, "document_id"), &documentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "document_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DownloadPartnerPayoutDocument(w, r, documentId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -683,6 +890,91 @@ func (siw *ServerInterfaceWrapper) DisputePartnerStatement(w http.ResponseWriter
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DisputePartnerStatement(w, r, statementId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListSettlementPayoutDocuments operation middleware
+func (siw *ServerInterfaceWrapper) ListSettlementPayoutDocuments(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListSettlementPayoutDocumentsParams
+
+	// ------------- Optional query parameter "payout_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "payout_id", r.URL.Query(), &params.PayoutId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "payout_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "payout_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSettlementPayoutDocuments(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DownloadSettlementPayoutDocument operation middleware
+func (siw *ServerInterfaceWrapper) DownloadSettlementPayoutDocument(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "document_id" -------------
+	var documentId externalRef0.Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "document_id", chi.URLParam(r, "document_id"), &documentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "document_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DownloadSettlementPayoutDocument(w, r, documentId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1520,6 +1812,18 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/backoffice/partner-settlements/entries/{entry_id}/adjustments", wrapper.AdjustSettledEntry)
 	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/agent/wallet/documents", wrapper.ListPartnerPayoutDocuments)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/agent/wallet/documents/{document_id}/content", wrapper.DownloadPartnerPayoutDocument)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/backoffice/partner-settlements/documents", wrapper.ListSettlementPayoutDocuments)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/backoffice/partner-settlements/documents/{document_id}/content", wrapper.DownloadSettlementPayoutDocument)
+	})
 
 	return r
 }
@@ -1592,6 +1896,90 @@ type GetCaseCommissiondefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetCaseCommissiondefaultApplicationProblemPlusJSONResponse) VisitGetCaseCommissionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPartnerPayoutDocumentsRequestObject struct {
+	Params ListPartnerPayoutDocumentsParams
+}
+
+type ListPartnerPayoutDocumentsResponseObject interface {
+	VisitListPartnerPayoutDocumentsResponse(w http.ResponseWriter) error
+}
+
+type ListPartnerPayoutDocuments200JSONResponse PayoutDocumentPage
+
+func (response ListPartnerPayoutDocuments200JSONResponse) VisitListPartnerPayoutDocumentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPartnerPayoutDocumentsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       externalRef0.Problem
+	StatusCode int
+}
+
+func (response ListPartnerPayoutDocumentsdefaultApplicationProblemPlusJSONResponse) VisitListPartnerPayoutDocumentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DownloadPartnerPayoutDocumentRequestObject struct {
+	DocumentId externalRef0.Id `json:"document_id"`
+}
+
+type DownloadPartnerPayoutDocumentResponseObject interface {
+	VisitDownloadPartnerPayoutDocumentResponse(w http.ResponseWriter) error
+}
+
+type DownloadPartnerPayoutDocument200ApplicationpdfResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response DownloadPartnerPayoutDocument200ApplicationpdfResponse) VisitDownloadPartnerPayoutDocumentResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/pdf")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type DownloadPartnerPayoutDocumentdefaultApplicationProblemPlusJSONResponse struct {
+	Body       externalRef0.Problem
+	StatusCode int
+}
+
+func (response DownloadPartnerPayoutDocumentdefaultApplicationProblemPlusJSONResponse) VisitDownloadPartnerPayoutDocumentResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -1861,6 +2249,90 @@ type DisputePartnerStatementdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response DisputePartnerStatementdefaultApplicationProblemPlusJSONResponse) VisitDisputePartnerStatementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSettlementPayoutDocumentsRequestObject struct {
+	Params ListSettlementPayoutDocumentsParams
+}
+
+type ListSettlementPayoutDocumentsResponseObject interface {
+	VisitListSettlementPayoutDocumentsResponse(w http.ResponseWriter) error
+}
+
+type ListSettlementPayoutDocuments200JSONResponse PayoutDocumentPage
+
+func (response ListSettlementPayoutDocuments200JSONResponse) VisitListSettlementPayoutDocumentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSettlementPayoutDocumentsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       externalRef0.Problem
+	StatusCode int
+}
+
+func (response ListSettlementPayoutDocumentsdefaultApplicationProblemPlusJSONResponse) VisitListSettlementPayoutDocumentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DownloadSettlementPayoutDocumentRequestObject struct {
+	DocumentId externalRef0.Id `json:"document_id"`
+}
+
+type DownloadSettlementPayoutDocumentResponseObject interface {
+	VisitDownloadSettlementPayoutDocumentResponse(w http.ResponseWriter) error
+}
+
+type DownloadSettlementPayoutDocument200ApplicationpdfResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response DownloadSettlementPayoutDocument200ApplicationpdfResponse) VisitDownloadSettlementPayoutDocumentResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/pdf")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type DownloadSettlementPayoutDocumentdefaultApplicationProblemPlusJSONResponse struct {
+	Body       externalRef0.Problem
+	StatusCode int
+}
+
+func (response DownloadSettlementPayoutDocumentdefaultApplicationProblemPlusJSONResponse) VisitDownloadSettlementPayoutDocumentResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -2374,6 +2846,12 @@ type StrictServerInterface interface {
 	// GetCaseCommission Read the remaining forecast and earned commission for one attributed case
 	// (GET /agent/wallet/cases/{case_id})
 	GetCaseCommission(ctx context.Context, request GetCaseCommissionRequestObject) (GetCaseCommissionResponseObject, error)
+	// ListPartnerPayoutDocuments List immutable demo payout request documents
+	// (GET /agent/wallet/documents)
+	ListPartnerPayoutDocuments(ctx context.Context, request ListPartnerPayoutDocumentsRequestObject) (ListPartnerPayoutDocumentsResponseObject, error)
+	// DownloadPartnerPayoutDocument Download the stored payout request PDF
+	// (GET /agent/wallet/documents/{document_id}/content)
+	DownloadPartnerPayoutDocument(ctx context.Context, request DownloadPartnerPayoutDocumentRequestObject) (DownloadPartnerPayoutDocumentResponseObject, error)
 	// ListPartnerEntries List commission movements in stable order
 	// (GET /agent/wallet/entries)
 	ListPartnerEntries(ctx context.Context, request ListPartnerEntriesRequestObject) (ListPartnerEntriesResponseObject, error)
@@ -2392,6 +2870,12 @@ type StrictServerInterface interface {
 	// DisputePartnerStatement Dispute one included entry before approval
 	// (POST /agent/wallet/statements/{statement_id}/dispute)
 	DisputePartnerStatement(ctx context.Context, request DisputePartnerStatementRequestObject) (DisputePartnerStatementResponseObject, error)
+	// ListSettlementPayoutDocuments List immutable demo payout request documents
+	// (GET /backoffice/partner-settlements/documents)
+	ListSettlementPayoutDocuments(ctx context.Context, request ListSettlementPayoutDocumentsRequestObject) (ListSettlementPayoutDocumentsResponseObject, error)
+	// DownloadSettlementPayoutDocument Download the stored payout request PDF
+	// (GET /backoffice/partner-settlements/documents/{document_id}/content)
+	DownloadSettlementPayoutDocument(ctx context.Context, request DownloadSettlementPayoutDocumentRequestObject) (DownloadSettlementPayoutDocumentResponseObject, error)
 	// AdjustSettledEntry Correct a settled entry
 	// (POST /backoffice/partner-settlements/entries/{entry_id}/adjustments)
 	AdjustSettledEntry(ctx context.Context, request AdjustSettledEntryRequestObject) (AdjustSettledEntryResponseObject, error)
@@ -2509,6 +2993,58 @@ func (sh *strictHandler) GetCaseCommission(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetCaseCommissionResponseObject); ok {
 		if err := validResponse.VisitGetCaseCommissionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListPartnerPayoutDocuments operation middleware
+func (sh *strictHandler) ListPartnerPayoutDocuments(w http.ResponseWriter, r *http.Request, params ListPartnerPayoutDocumentsParams) {
+	var request ListPartnerPayoutDocumentsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListPartnerPayoutDocuments(ctx, request.(ListPartnerPayoutDocumentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPartnerPayoutDocuments")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListPartnerPayoutDocumentsResponseObject); ok {
+		if err := validResponse.VisitListPartnerPayoutDocumentsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DownloadPartnerPayoutDocument operation middleware
+func (sh *strictHandler) DownloadPartnerPayoutDocument(w http.ResponseWriter, r *http.Request, documentId externalRef0.Id) {
+	var request DownloadPartnerPayoutDocumentRequestObject
+
+	request.DocumentId = documentId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DownloadPartnerPayoutDocument(ctx, request.(DownloadPartnerPayoutDocumentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DownloadPartnerPayoutDocument")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DownloadPartnerPayoutDocumentResponseObject); ok {
+		if err := validResponse.VisitDownloadPartnerPayoutDocumentResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -2674,6 +3210,58 @@ func (sh *strictHandler) DisputePartnerStatement(w http.ResponseWriter, r *http.
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DisputePartnerStatementResponseObject); ok {
 		if err := validResponse.VisitDisputePartnerStatementResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListSettlementPayoutDocuments operation middleware
+func (sh *strictHandler) ListSettlementPayoutDocuments(w http.ResponseWriter, r *http.Request, params ListSettlementPayoutDocumentsParams) {
+	var request ListSettlementPayoutDocumentsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListSettlementPayoutDocuments(ctx, request.(ListSettlementPayoutDocumentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSettlementPayoutDocuments")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSettlementPayoutDocumentsResponseObject); ok {
+		if err := validResponse.VisitListSettlementPayoutDocumentsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DownloadSettlementPayoutDocument operation middleware
+func (sh *strictHandler) DownloadSettlementPayoutDocument(w http.ResponseWriter, r *http.Request, documentId externalRef0.Id) {
+	var request DownloadSettlementPayoutDocumentRequestObject
+
+	request.DocumentId = documentId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DownloadSettlementPayoutDocument(ctx, request.(DownloadSettlementPayoutDocumentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DownloadSettlementPayoutDocument")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DownloadSettlementPayoutDocumentResponseObject); ok {
+		if err := validResponse.VisitDownloadSettlementPayoutDocumentResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
