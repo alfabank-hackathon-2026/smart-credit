@@ -135,6 +135,51 @@ test("the agent can open a linked case from the portfolio and copy the client si
   await expect(page.getByRole("link", { name: /сопровожден/i })).toHaveCount(0);
 });
 
+test("the agent case progress follows the dossier and bank statuses", async ({ page }) => {
+  await page.clock.install();
+  await session(page, "AGENT");
+  const path = "**/api/agent/partner-cases/case";
+  const item = { id: "case", company_name: profile.name, version: 1 };
+  let caseStatus = "AVAILABLE";
+  let bankStatus = "NEEDS_INFO";
+  const caseResponse = () => ({
+    ...item, status: caseStatus, assigned_agent_id: caseStatus === "AVAILABLE" ? undefined : "test",
+    link: caseStatus === "LINKED" ? { application_id: applicationId, assignment_id: assistanceId } : undefined,
+  });
+  await page.route("**/api/agent/partner", route => route.fulfill({ json: { membership: { agent_id: "test", active: true } } }));
+  await page.route("**/api/agent/partner-products", route => route.fulfill({ json: { items: [] } }));
+  await page.route(path, route => route.fulfill({ json: caseResponse() }));
+  await page.route(path + "/claim", route => {
+    caseStatus = "IN_PROGRESS";
+    return route.fulfill({ json: caseResponse() });
+  });
+  await page.route(path + "/dossier", route => route.fulfill({ json: { draft: {}, version: 1 } }));
+  await page.route(path + "/application", route => route.fulfill({ json: { status: bankStatus } }));
+  await page.route(path + "/collection", route => route.fulfill({ json: { bank_status: "COMPLETE", tasks: [] } }));
+  await page.route(path + "/counteroffer-review", route => route.fulfill({ status: 404, json: {} }));
+  await page.goto("/agent/portfolio/case");
+  const progress = page.getByRole("list", { name: "Этапы дела" });
+  const current = progress.locator('[aria-current="step"] .station-label');
+  await expect(progress.getByRole("listitem")).toHaveCount(7);
+  await expect(current).toHaveText("Новое дело");
+  await page.getByRole("button", { name: "Взять в работу" }).click();
+  await expect(current).toHaveText("Подготовка заявки");
+
+  caseStatus = "LINKED";
+  await page.clock.fastForward(5000);
+  await expect(current).toHaveText("Банк запросил данные");
+  await expect(progress.locator(".station-done")).toHaveCount(3);
+  await expect(progress).toHaveCSS("flex-direction", "row");
+  await page.setViewportSize({ width: 320, height: 800 });
+  await expect(progress).toHaveCSS("flex-direction", "column");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+
+  bankStatus = "REJECTED";
+  await page.clock.fastForward(5000);
+  await expect(current).toHaveText("Банк отказал");
+  await expect(progress.locator(".station-skipped")).toHaveCount(2);
+});
+
 test("an agent sees the server balance, award reasons and older entries even with no current assignments", async ({ page }) => {
   await session(page, "AGENT");
   await page.route("**/api/agent/coins?*", (route) => {

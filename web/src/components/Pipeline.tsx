@@ -2,6 +2,7 @@ import type { BankStatus, ClientStatus } from "../api/types";
 import { bankStatusLabel, clientStatusLabel, type Tone } from "../lib/labels";
 
 type Props = {
+  title?: string;
   stations: string[];
   current: number;
   currentLabel?: string;
@@ -12,11 +13,11 @@ type Props = {
 
 const stateText = { done: ", пройден", current: ", текущий этап", todo: ", впереди", skipped: ", не будет пройден" };
 
-export function Pipeline({ stations, current, currentLabel, tone, waiting, stopped }: Props) {
+export function Pipeline({ title = "Этапы заявки", stations, current, currentLabel, tone, waiting, stopped }: Props) {
   return (
     <section className="panel application-progress">
-      <h2>Этапы заявки</h2>
-      <ol className={`track track-${tone}`} aria-label="Этапы заявки">
+      <h2>{title}</h2>
+      <ol className={`track track-${tone}`} aria-label={title}>
         {stations.map((label, i) => {
           const state = i < current ? "done" : i === current ? "current" : stopped ? "skipped" : "todo";
           return (
