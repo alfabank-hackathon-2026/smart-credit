@@ -188,8 +188,9 @@ test("agent submits without a client session, then the director supplies a priva
     }
     await agent.getByRole("link", { name: "Вознаграждение по делу" }).click();
     await expect(agent).toHaveURL(url => url.pathname === "/agent/wallet/cases/" + caseId);
+    await expect(agent.getByRole("heading", { name: /^Тариф v/ })).toBeVisible();
+    await agent.getByText("Детали сделки", { exact: true }).click();
     await expect(agent.getByText(applicationId, { exact: true })).toBeVisible();
-    await expect(agent.getByText(/Зафиксированный тариф/)).toBeVisible();
   } finally {
     // Playwright can include the last accessibility tree in its failure report.
     await Promise.allSettled(contexts.flatMap(c => c.pages().map(page => page.goto("about:blank"))));

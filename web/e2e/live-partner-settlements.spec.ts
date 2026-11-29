@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 const partnerId = "01010101-0000-4000-8000-000000000010";
 const caseId = "01010101-0000-4000-8000-000000000011";
+const applicationId = "01010101-0000-4000-8000-000000000014";
 const statementId = "01010101-0000-4000-8000-000000000012";
 const payoutId = "01010101-0000-4000-8000-000000000013";
 const rub = (amount_kopecks: number) => ({ currency: "RUB", amount_kopecks });
@@ -17,7 +18,7 @@ async function settlements(page: Page, role: "ADMIN" | "AGENT" = "AGENT") {
     { id: "commission-first", kind: "ACCRUAL", amount: rub(330000), basis_amount: rub(30000000), posting_id: "bank-posting-300k" },
     { id: "bonus-first", kind: "NEW_CUSTOMER_BONUS", amount: rub(200000), basis_amount: rub(30000000), posting_id: "bank-posting-300k" },
     { id: "commission-second", kind: "ACCRUAL", amount: rub(220000), basis_amount: rub(20000000), posting_id: "bank-posting-200k" },
-  ].map(entry => ({ ...entry, case_id: caseId, application_id: caseId, loan_id: caseId, statement_id: statementId, tariff, posted_on: "2026-11-14", recorded_at: "2026-11-14T12:00:00Z" }));
+  ].map(entry => ({ ...entry, case_id: caseId, application_id: applicationId, loan_id: caseId, statement_id: statementId, tariff, posted_on: "2026-11-14", recorded_at: "2026-11-14T12:00:00Z" }));
   await page.route(url => url.pathname.startsWith("/api/"), async route => {
     const request = route.request();
     const url = new URL(request.url());
@@ -25,7 +26,8 @@ async function settlements(page: Page, role: "ADMIN" | "AGENT" = "AGENT") {
     if (path === "/api/auth/refresh") return route.fulfill({ json: { access_token: "test" } });
     if (path === "/api/auth/me") return route.fulfill({ json: { id: "agent", role: state.role, full_name: "Тест", email: "finance@example.test", can_submit: true } });
     if (path === "/api/agent/partner") return route.fulfill({ json: { partner_id: partnerId, legal_name: "Агентство Тест", membership: { agent_id: "agent", display_name: "Тест", role: state.manager ? "MANAGER" : "MEMBER", active: true } } });
-    if (path === "/api/agent/wallet/cases/" + caseId) return route.fulfill({ json: { case_id: caseId, earned: rub(750000), paid: rub(state.confirmed ? 750000 : 0), forecast: rub(550000), tariff, new_customer_bonus_status: "EARNED" } });
+    if (path === "/api/agent/wallet/cases/" + caseId) return route.fulfill({ json: { case_id: caseId, earned: rub(750000), paid: rub(state.confirmed ? 750000 : 0), forecast: rub(550000), tariff, new_customer_bonus_status: "EARNED",
+      attribution: { case_id: caseId, application_id: applicationId, partner_id: partnerId, originating_agent_id: "agent", channel: "AGENT", fixed_at: "2026-11-15T12:00:00Z" } } });
     if (request.method() === "POST") {
       state.commands.push({ path, key: request.headers()["idempotency-key"], etag: request.headers()["if-match"], body: request.postData() ? request.postDataJSON() : undefined });
       if (path.endsWith("/approve")) {
@@ -158,8 +160,57 @@ test("member has an independent receipt without agency wallet reads or borrower 
   await page.getByLabel("Идентификатор дела").fill(caseId);
   await page.getByRole("button", { name: "Открыть квитанцию" }).click();
   await expect(page.getByRole("heading", { name: "Квитанция по сделке" })).toBeVisible();
-  await expect(page.getByText(/Зафиксированный тариф v2/)).toBeVisible();
-  await expect(page.getByText(/5 компаний, порог 5/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Тариф v2" })).toBeVisible();
+  await expect(page.getByText("5 из 5", { exact: true })).toBeHidden();
+  await page.getByText("Условия тарифа", { exact: true }).click();
+  await expect(page.getByText("5 из 5", { exact: true })).toBeVisible();
+  expect(state.financialReads).toBe(0);
+});
+
+for (const width of [1440, 390]) test(`receipt cards, case number and deal details at ${width}px`, async ({ page }) => {
+  const state = await settlements(page);
+  state.manager = false;
+  await page.setViewportSize({ width, height: 900 });
+  await page.goto("/agent/wallet/cases/" + caseId);
+  const card = (label: string) => page.locator("section").filter({ has: page.getByRole("heading", { name: label, exact: true }) });
+  const earned = card("Начислено");
+  const paid = card("Выплачено");
+  const forecast = card("Оставшийся прогноз");
+  await expect(earned).toContainText(/7\s*500 ₽/);
+  await expect(paid).toContainText("0 ₽");
+  await expect(forecast).toContainText(/5\s*500 ₽/);
+  await expect(card("Бонус нового клиента")).toContainText("Начислен");
+  for (const next of [paid, forecast]) {
+    const first = (await earned.boundingBox())!;
+    const other = (await next.boundingBox())!;
+    if (width === 390) expect(other.y).toBeGreaterThanOrEqual(first.y + first.height);
+    else expect(other.y).toBe(first.y);
+  }
+  await expect(page.getByText(applicationId, { exact: true })).toBeHidden();
+  await test.info().attach(`receipt-${width}`, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
+  await page.getByText("Детали сделки", { exact: true }).click();
+  await expect(page.getByText(applicationId, { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  await page.getByText("Детали сделки", { exact: true }).click();
+  await expect(page.getByText(applicationId, { exact: true })).toBeHidden();
+
+  const copied: string[] = [];
+  await page.exposeFunction("recordCopy", (text: string) => { copied.push(text); });
+  await page.evaluate(() => {
+    const recorder = window as Window & { recordCopy: (text: string) => Promise<void> };
+    navigator.clipboard.writeText = recorder.recordCopy;
+  });
+  await page.getByRole("button", { name: "Скопировать номер дела" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Скопировано" })).toBeVisible();
+  expect(copied).toEqual([caseId]);
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async () => { throw new DOMException("Clipboard unavailable", "NotAllowedError"); };
+  });
+  await page.getByRole("button", { name: "Скопировать номер дела" }).click();
+  await expect(page.getByText("Дело " + caseId, { exact: true })).toBeVisible();
+  state.confirmed = true;
+  await page.getByRole("button", { name: "Обновить", exact: true }).click();
+  await expect(paid).toContainText(/7\s*500 ₽/);
   expect(state.financialReads).toBe(0);
 });
 
