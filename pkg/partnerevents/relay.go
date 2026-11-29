@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
-	"fmt"
 	"log/slog"
 	"sync"
 	"time"
@@ -148,7 +147,12 @@ func (r *Relay) publish(ctx context.Context, logger *slog.Logger) {
 	for ctx.Err() == nil {
 		worked, err := r.PublishOne(ctx)
 		if err != nil {
-			logger.Error("partner outbox failed", "error", err)
+			attrs := []slog.Attr{slog.Any("error", err)}
+			var failure *outboxError
+			if errors.As(err, &failure) {
+				attrs = failure.logAttrs()
+			}
+			logger.LogAttrs(ctx, slog.LevelError, "partner outbox failed", attrs...)
 		}
 		if !worked || err != nil {
 			if !pause(ctx) {
@@ -161,26 +165,32 @@ func (r *Relay) publish(ctx context.Context, logger *slog.Logger) {
 func (r *Relay) PublishOne(ctx context.Context) (bool, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
-		return false, err
+		return false, &outboxError{operation: "partner.outbox.begin", cause: err}
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	var id int64
-	var topic, key string
+	var eventID, topic, key string
 	var payload []byte
-	err = tx.QueryRow(ctx, `SELECT id,topic,aggregate_id,payload FROM partner_event_outbox WHERE published_at IS NULL ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1`).Scan(&id, &topic, &key, &payload)
+	err = tx.QueryRow(ctx, `SELECT id,event_id,topic,aggregate_id,payload FROM partner_event_outbox WHERE published_at IS NULL ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1`).Scan(&id, &eventID, &topic, &key, &payload)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
-		return false, err
+		return false, &outboxError{operation: "partner.outbox.read", cause: err}
+	}
+	failure := func(operation string, cause error) (bool, error) {
+		return false, &outboxError{operation: operation, eventID: eventID, topic: topic, cause: cause}
 	}
 	if err = r.client.ProduceSync(ctx, &kgo.Record{Topic: topic, Key: []byte(key), Value: payload}).FirstErr(); err != nil {
-		return false, fmt.Errorf("publish partner event: %w", err)
+		return failure("partner.outbox.publish", err)
 	}
 	if _, err = tx.Exec(ctx, `UPDATE partner_event_outbox SET published_at=now() WHERE id=$1`, id); err != nil {
-		return false, err
+		return failure("partner.outbox.mark", err)
 	}
-	return true, tx.Commit(ctx)
+	if err = tx.Commit(ctx); err != nil {
+		return true, &outboxError{operation: "partner.outbox.commit", eventID: eventID, topic: topic, cause: err}
+	}
+	return true, nil
 }
 
 func pause(ctx context.Context) bool {

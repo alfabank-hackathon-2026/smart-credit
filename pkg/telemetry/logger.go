@@ -2,10 +2,13 @@ package telemetry
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
 
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/twmb/franz-go/pkg/kerr"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -29,7 +32,7 @@ func (h logHandler) Handle(ctx context.Context, record slog.Record) error {
 	record.Attrs(func(attr slog.Attr) bool {
 		switch {
 		case attr.Key == "error":
-			clean.AddAttrs(slog.String("error_type", fmt.Sprintf("%T", attr.Value.Any())))
+			clean.AddAttrs(safeErrorAttrs(attr.Value.Any())...)
 		case attr.Key == logMethod:
 			clean.AddAttrs(slog.String(logMethod, httpMethod(attr.Value.String())))
 		case allowedLogAttribute(attr.Key):
@@ -60,7 +63,7 @@ func (h logHandler) WithGroup(name string) slog.Handler {
 func allowedLogAttribute(key string) bool {
 	switch key {
 	case "service.name", "service.version", "environment", "operation", "outcome",
-		"component", "entity", "request_id", "stack", logMethod, "route", "status", "duration", "duration_ms", "application_id", "case_id",
+		"sqlstate", "kafka_code", "request_format", "required_field_count", "required_document_count", "requirement_count", "component", "entity", "request_id", "stack", logMethod, "route", "status", "duration", "duration_ms", "application_id", "case_id",
 		"event_id", "aggregate_id", "assignment_id", "assistance_id", "correlation_id", "change_set_id", "topic", "partition", "offset", "attempt", "code":
 		return true
 	default:
@@ -92,4 +95,23 @@ func normalizeLogAttribute(attr slog.Attr) slog.Attr {
 		}
 	}
 	return attr
+}
+
+// Extract only typed protocol codes. Error messages and database details can
+// contain SQL parameters, credentials or client data and must never be logged.
+func safeErrorAttrs(value any) []slog.Attr {
+	attrs := []slog.Attr{slog.String("error_type", fmt.Sprintf("%T", value))}
+	err, ok := value.(error)
+	if !ok {
+		return attrs
+	}
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) {
+		attrs = append(attrs, slog.String("sqlstate", pg.Code))
+	}
+	var kafka *kerr.Error
+	if errors.As(err, &kafka) {
+		attrs = append(attrs, slog.Int("kafka_code", int(kafka.Code)))
+	}
+	return attrs
 }
