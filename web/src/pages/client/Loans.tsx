@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { creditApi, isMock } from "../../api/http";
+import { creditApi } from "../../api/http";
 import type { components } from "../../api/generated/client-credit";
 import { ApiError, assertPage, call, toApiError } from "../../api/problem";
 import { Archive, Badge, Dl, ErrorNote, Field, Loading, Select, useTitle } from "../../components/ui";
@@ -243,7 +243,7 @@ function LoanDetails({ id, bank }: { id: string; bank: boolean }) {
     <p>{bank && <>{loan.borrower_name} · </>}{loanStatus[loan.status]} · <Link to={bank ? `/bank/cases/${loan.application_id}` : `/cabinet/applications/${loan.application_id}`}>Открыть заявку</Link></p>
     <ErrorNote error={error} onRetry={() => void load()} />
     <button className="btn btn-secondary" onClick={() => void load()}>Обновить данные</button>
-    {!isMock && <LoanOperations loan={loan} etag={card.etag} tranches={card.tranches} bank={bank} reload={load} more={more("tranches", "Ещё транши")} />}
+    <LoanOperations loan={loan} etag={card.etag} tranches={card.tranches} bank={bank} reload={load} more={more("tranches", "Ещё транши")} />
     <section className="panel"><h2>Состояние на {date(loan.as_of_date)}</h2>
       <Dl items={[["Совокупный лимит выдач", money(loan.limit_amount, true)], ["Выдано за всё время", money(loan.total_disbursed, true)], ["Доступный лимит по данным банка", money(loan.available_limit, true)], ["Основной долг, включая просроченную часть", money(loan.principal_outstanding, true)], ["Начисленные неоплаченные проценты, включая просроченные", money(loan.accrued_interest, true)], ["Из основного долга просрочено", money(loan.overdue_principal, true)], ["Из процентов просрочено", money(loan.overdue_interest, true)], ["Ставка годовых", rate(loan.rate_bps)], ["Погашение до", date(loan.maturity_date)]]} />
       {loan.next_payment && <p>Ближайший платёж: {date(loan.next_payment.due_date)}. Основной долг {money(loan.next_payment.principal_due, true)}, проценты {money(loan.next_payment.interest_due, true)}.</p>}

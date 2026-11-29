@@ -1,3 +1,5 @@
+import { PayoutDocuments } from "./PayoutDocuments";
+import { activeScenario } from "../../demo/scenarios";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { isMock, partnerSettlementApi } from "../../api/http";
@@ -13,7 +15,7 @@ import "./settlements.css";
 export function PartnerStatementPage({ bank = false }: { bank?: boolean }) {
   const { id = "" } = useParams();
   useTitle("Месячный реестр");
-  return isMock ? <UnsupportedSettlements /> : <StatementDetail key={`${bank}:${id}`} id={id} bank={bank} />;
+  return isMock && !activeScenario?.id.startsWith("commission") ? <UnsupportedSettlements /> : <StatementDetail key={`${bank}:${id}`} id={id} bank={bank} />;
 }
 
 function StatementDetail({ id, bank }: { id: string; bank: boolean }) {
@@ -99,9 +101,10 @@ function StatementDetail({ id, bank }: { id: string; bank: boolean }) {
           <button className="btn btn-secondary" disabled={disabled || !reason.trim()} onClick={() => void resolve()}>Вернуть на согласование</button>
         </>}
         {bank && canStartPayout(statement) && <>
-          <p>Согласовано к перечислению {money(statement.total)}. Результат мок-перевода подтвердит банк.</p>
+          <p>Согласовано к перечислению {money(statement.total)}. {isMock ? "После запуска откройте историю заявок на выплату." : "Результат мок-перевода подтвердит банк."}</p>
           <button className="btn btn-primary" disabled={disabled} onClick={() => void startPayout()}>Начать банковскую выплату</button>
         </>}
+        {payoutId && <PayoutDocuments bank={bank} payoutId={payoutId} />}
         {payoutId && <PayoutPanel key={payoutId} id={payoutId} bank={bank} onChange={card.load} />}
       </section>
       <section className="panel"><h2>Точный состав реестра</h2><p>Все включённые записи: {card.data.entries.length}. Итог равен сумме записей и входящего переноса.</p><EntryTable entries={card.data.entries} bank={bank} /></section>
@@ -115,7 +118,7 @@ function PayoutPanel({ id, bank, onChange }: { id: string; bank: boolean; onChan
   const action = useAction();
   const intent = useIntents();
   const item = payout.data?.data;
-  const unresolved = !!item && payoutUnresolved(item);
+  const unresolved = !isMock && !!item && payoutUnresolved(item);
   const observedStatus = useRef<string | undefined>(undefined);
   // Refresh the statement after the server confirms a changed outcome.
   usePolling(async () => {
