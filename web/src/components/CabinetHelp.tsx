@@ -125,7 +125,7 @@ export function CabinetHelp({ open, onClose, navigation, publicPage }: Props) {
           if (nav?.link && (part.kind === "outside" || part.kind === "application")) {
             answers.push(nav);
           } else if (part.kind === "application") {
-            if (role === "AGENT") answers.push({ text: "Сведения по конкретному клиенту доступны в его сопровождении.", link: home });
+            if (role === "AGENT") answers.push({ text: "Откройте карточку компании в разделе «Дела агентства».", link: home });
             else scoped.push(part.question);
           } else if (part.kind === "outside") {
             answers.push({ text: part.text || nav?.text || "Могу помочь с заявкой или работой в кабинете." });

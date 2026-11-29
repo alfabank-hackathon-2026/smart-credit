@@ -11,8 +11,8 @@ test("document questions from a list direct the user to a case in their own cabi
     assert.match(answer.text, /вопрос о конкретном файле/u);
   }
   const agent = cabinetAnswer("AGENT", "/agent", nav("/agent"), false, "Проверь документы");
-  assert.equal(agent.link.to, "/agent");
-  assert.match(agent.text, /сопровождение/u);
+  assert.equal(agent.link.to, "/agent/portfolio");
+  assert.match(agent.text, /дело/u);
 });
 
 test("navigation respects the current page, account navigation and demo features", () => {

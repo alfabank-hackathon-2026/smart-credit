@@ -43,7 +43,6 @@ export function Portfolio() {
     navigate("/agent/portfolio/" + created.id);
   }
   return <div className="agency-portfolio">
-    <p><Link to="/agent/assignments">Сопровождения по запросам клиентов</Link></p>
     <header className="agency-portfolio-head">
       <h1>Дела агентства</h1>
       <button type="button" className="btn btn-primary" aria-expanded={creating} aria-controls={creating ? "agency-create" : undefined}

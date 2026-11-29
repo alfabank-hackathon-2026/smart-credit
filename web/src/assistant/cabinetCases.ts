@@ -7,7 +7,7 @@ import { isUuid } from "../lib/util";
 
 export async function cabinetCases(role: CurrentUser["role"], signal: AbortSignal, cursor?: string) {
   const params = { query: { limit: 20, cursor } };
-  if (role === "AGENT") throw new ApiError(403, "Выберите сопровождение в кабинете агента.");
+  if (role === "AGENT") throw new ApiError(403, "Откройте дело в разделе «Дела агентства».");
   if (role === "CLIENT") {
     const page = assertPage(await call(clientApi.GET("/client/applications", { params, signal })));
     return { cursor: page.next_cursor, items: page.items.map(row => ({

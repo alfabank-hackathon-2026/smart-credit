@@ -18,7 +18,6 @@ const bankNav = [
 ];
 const agentNav = [
   { to: "/agent/portfolio", label: "Дела агентства", end: false },
-  { to: "/agent/assignments", label: "Сопровождения", end: false },
 ];
 
 const workspaces = {
