@@ -33,19 +33,16 @@ const hasAgentScenarios = demoCompanies.every(company => agentCases.has(company.
 
 // Existing stands can use a published assessment from the configured demo cases.
 async function assessmentCase() {
-  let assessed: string | undefined;
   for (const id of new Set(agentCases.values())) {
     try {
       const { assessment_summary: summary } = await partnerRead<Schema["AgentApplicationState"]>(`/agent/partner-cases/${id}/application`);
       if (summary?.freshness !== "CURRENT" || !summary.valid_until || Date.parse(summary.valid_until) <= Date.now()) continue;
       if (summary.options?.some(option => Date.parse(option.valid_until) > Date.now())) return id;
-      assessed ??= id;
     } catch (error) {
       if (!(error instanceof ApiError) || ![403, 404].includes(error.status)) throw error;
     }
   }
-  if (!assessed) throw new ApiError(404, "В учебных делах пока нет актуальной оценки. Отправьте подготовленную заявку и дождитесь расчёта банка.");
-  return assessed;
+  throw new ApiError(404, "Среди учебных дел пока нет заявки с действующими предварительными условиями. Как только банк рассчитает варианты, сценарий сможет их показать.");
 }
 
 const heroStations = ["Заявка", "Проверка", "Решение", "Деньги"];

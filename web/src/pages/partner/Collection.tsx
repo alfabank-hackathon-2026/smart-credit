@@ -155,9 +155,11 @@ export function BorrowerCollection({ id, onAnswered, company }: {id: string; onA
 export function AgentCollection({ id, path, ...identity }: {id: string; path?: string} & BorrowerIdentity) {
   const base = path ?? "/agent/partner-cases/" + id + "/collection";
   const result = usePartnerRead<Schema["AgentCollection"]>(base, false, true);
-  return <section className="panel agency-bank-panel"><h2>Ответы банку</h2><ErrorNote error={result.error} />
-    {result.data && <><p role="status">{result.data.bank_status === "COMPLETE" ? "Сбор завершён" : "Ожидаем ответы"}</p>
-      {result.data.tasks.map(task => <Answer key={task.item.requirement_id + task.version} base={base} task={task} identity={identity} reload={result.reload} borrower={false} />)}
-    </>}
+  return <section className="panel agency-bank-panel">
+    <div className="agency-answer-heading"><h2>Ответы банку</h2>
+      {result.data && <p className="muted" role="status">{result.data.bank_status === "COMPLETE" ? "Сбор завершён" : "Ожидаем ответы"}</p>}
+    </div>
+    <ErrorNote error={result.error} />
+    {result.data?.tasks.map(task => <Answer key={task.item.requirement_id + task.version} base={base} task={task} identity={identity} reload={result.reload} borrower={false} />)}
   </section>;
 }
