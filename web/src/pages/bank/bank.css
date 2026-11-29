@@ -1,3 +1,69 @@
+.bank-intakes {
+  display: grid;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.intake-list {
+  --intake-inset: clamp(16px, 2.5vw, 24px);
+  padding: 0;
+}
+
+.intake-list > header,
+.intake-list > :is(p, .note, .loading, .form-actions) {
+  padding: 16px var(--intake-inset);
+}
+
+.intake-list > header p,
+.intake-borrower small,
+.intake-row time {
+  color: var(--muted);
+}
+
+.intake-list > header p { margin-top: 6px; }
+.intake-list ul { list-style: none; margin: 0; padding: 0; }
+.intake-list li { border-top: 1px solid var(--line); }
+
+.intake-columns,
+.intake-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(8.5rem, .6fr) 8px;
+  gap: 16px;
+  align-items: center;
+  padding: 12px var(--intake-inset);
+}
+
+.intake-columns {
+  background: var(--bg);
+  color: var(--muted);
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+.intake-row { min-height: 56px; overflow-wrap: anywhere; }
+.intake-borrower { display: grid; gap: 2px; }
+.intake-row time, .intake-borrower small { font-variant-numeric: tabular-nums; }
+.intake-row:hover, .intake-row:focus-visible { background: var(--info-tint); }
+.intake-row:focus-visible { outline-offset: -3px; }
+.intake-list li:last-child .intake-row { border-radius: 0 0 var(--r-lg) var(--r-lg); }
+.intake-row::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: solid var(--muted);
+  border-width: 1.5px 1.5px 0 0;
+  rotate: 45deg;
+}
+
+@media (max-width: 650px) {
+  .intake-columns { display: none; }
+  .intake-row { grid-template-columns: minmax(0, 1fr) 8px; gap: 4px 12px; }
+  .intake-row > * { grid-column: 1; }
+  .intake-row time { font-size: .875rem; }
+  .intake-row time::before { content: "Получена "; }
+  .intake-row::after { grid-area: 1 / 2 / span 3; }
+}
+
 .case-workspace {
   --case-gap: 16px;
   display: grid;

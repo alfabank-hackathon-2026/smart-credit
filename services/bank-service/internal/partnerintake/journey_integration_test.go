@@ -25,6 +25,7 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/partnercheck"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	partnerpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/partner"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/generated/origination"
 	api "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http"
 	doc "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/case/document"
 	auth "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/middleware/auth"
@@ -148,7 +149,7 @@ func TestConfirmedIntakeBeforeSubmission(t *testing.T) {
 	plan := metadata(commonpb.DocumentType_DOCUMENT_TYPE_BUSINESS_PLAN, "plan-demo.pdf")
 	private := metadata(commonpb.DocumentType_DOCUMENT_TYPE_BANK_STATEMENT, "bank-only.pdf")
 	private.RequirementId, private.CoveragePeriod = statement.RequirementId, statement.Period
-	intake := &partnerpb.PartnerIntakeSubmitted{Company: &commonpb.CompanySnapshot{Inn: "7707083893"}, Attribution: &partnerpb.Attribution{Channel: partnerpb.Attribution_AGENT, ApplicationId: app.String(), CaseId: uuid.NewString(), PartnerId: uuid.NewString(), OriginatingAgentId: uuid.NewString(), FixedAt: now}, OrgId: org.String(), ProductId: uuid.NewString(), ProductVersion: 1, DossierVersion: 3, SuppliedDocuments: []*commonpb.DocumentMetadata{plan}, RequestFromClient: []*partnerpb.CollectionSelector{statement}}
+	intake := &partnerpb.PartnerIntakeSubmitted{Company: &commonpb.CompanySnapshot{Inn: "7707083893", Name: "Example Bakery"}, Attribution: &partnerpb.Attribution{Channel: partnerpb.Attribution_AGENT, ApplicationId: app.String(), CaseId: uuid.NewString(), PartnerId: uuid.NewString(), OriginatingAgentId: uuid.NewString(), FixedAt: now}, OrgId: org.String(), ProductId: uuid.NewString(), ProductVersion: 1, DossierVersion: 3, SuppliedDocuments: []*commonpb.DocumentMetadata{plan}, RequestFromClient: []*partnerpb.CollectionSelector{statement}}
 	for _, option := range options {
 		s, err := partnercheck.ToProto(option.Item)
 		if err != nil {
@@ -183,9 +184,7 @@ func TestConfirmedIntakeBeforeSubmission(t *testing.T) {
 	call := (bankTestClient{t: t, server: server}).request
 	base := "/backoffice/applications/" + app.String()
 	collection := base + "/partner-collection"
-	if !bytes.Contains(call("GET", "/backoffice/partner-intakes", "ANALYST", "", nil, 200), []byte(app.String())) {
-		t.Fatal("missing queue row")
-	}
+	assertIntakeSummary(t, call("GET", "/backoffice/partner-intakes", "ANALYST", "", nil, 200), app, intake.Company)
 	if !bytes.Equal(call("GET", base+"/documents/"+plan.DocumentId+"/content", "ANALYST", "", nil, 200), pdf) {
 		t.Fatal("original not delivered")
 	}
@@ -289,5 +288,21 @@ func TestFrozenChecklistAcrossMonthAndLegacyIntake(t *testing.T) {
 	}
 	if _, err = submit([]*partnerpb.CollectionSelector{august}, []*partnerpb.CollectionSelector{undeclared}); !errors.Is(err, partnerintake.ErrInvalid) {
 		t.Fatal("accepted declaration outside the frozen checklist", err)
+	}
+}
+
+func assertIntakeSummary(t *testing.T, raw []byte, app uuid.UUID, company *commonpb.CompanySnapshot) {
+	t.Helper()
+	var queue origination.BankPartnerIntakePage
+	if err := json.Unmarshal(raw, &queue); err != nil {
+		t.Fatal(err)
+	}
+	if len(queue.Items) != 1 {
+		t.Fatalf("expected one intake, got %d", len(queue.Items))
+	}
+	row := queue.Items[0]
+	if row.ApplicationId != app || row.CompanyName == nil || *row.CompanyName != company.Name ||
+		row.CompanyInn == nil || *row.CompanyInn != company.Inn || row.ReceivedAt.IsZero() || row.ProductName != nil {
+		t.Fatalf("unexpected intake summary: %+v", row)
 	}
 }

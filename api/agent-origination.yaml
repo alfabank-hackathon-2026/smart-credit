@@ -1349,10 +1349,14 @@ components:
   schemas:
     BankPartnerIntakeItem:
       type: object
-      required: [application_id, dossier_version]
+      required: [application_id, dossier_version, received_at]
       properties:
         application_id: {$ref: './common.yaml#/components/schemas/Id'}
         dossier_version: {type: integer, format: int64, minimum: 1}
+        company_name: {type: string}
+        company_inn: {type: string}
+        product_name: {type: string}
+        received_at: {type: string, format: date-time}
     BankPartnerIntakePage:
       type: object
       required: [items]

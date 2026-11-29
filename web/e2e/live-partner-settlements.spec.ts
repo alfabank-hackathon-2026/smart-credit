@@ -137,6 +137,24 @@ test("member has an independent receipt without agency wallet reads or borrower 
   await page.goto("/agent/wallet");
   await expect(page.getByText(/Полный кошелёк и согласование реестров доступны менеджеру/)).toBeVisible();
   expect(state.financialReads).toBe(0);
+  const receipt = page.locator("section").filter({ has: page.getByRole("heading", { name: "Квитанция по привлечённой сделке" }) });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const heading = await receipt.getByRole("heading").boundingBox();
+    const hint = await receipt.locator("p").boundingBox();
+    const form = await receipt.locator("form").boundingBox();
+    const input = await receipt.getByRole("textbox").boundingBox();
+    const button = await receipt.getByRole("button").boundingBox();
+    expect(hint!.y - heading!.y - heading!.height).toBeGreaterThanOrEqual(8);
+    expect(form!.y - hint!.y - hint!.height).toBeGreaterThanOrEqual(12);
+    if (width === 390) {
+      expect(button!.y - input!.y - input!.height).toBeGreaterThanOrEqual(8);
+      expect(button!.x + button!.width).toBeLessThanOrEqual(width);
+    } else {
+      expect(button!.x - input!.x - input!.width).toBeGreaterThanOrEqual(8);
+    }
+    await test.info().attach(`wallet-${width}`, { body: await page.screenshot(), contentType: "image/png" });
+  }
   await page.getByLabel("Идентификатор дела").fill(caseId);
   await page.getByRole("button", { name: "Открыть квитанцию" }).click();
   await expect(page.getByRole("heading", { name: "Квитанция по сделке" })).toBeVisible();

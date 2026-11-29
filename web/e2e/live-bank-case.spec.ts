@@ -369,6 +369,21 @@ test("the case history explains scoring outcomes and decisions while preserving 
   await expect(history.getByText("Запрошены данные", { exact: true })).toBeVisible();
   await expect(history.getByText("Предложены другие условия: Уточнили график по договору ABC_12")).toBeVisible();
   await expect(history).not.toContainText(/BASELINE_|REQUEST_INFO|COUNTER/);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const row of await history.getByRole("listitem").all()) {
+      const gap = await row.locator("small").evaluate(actor =>
+        actor.getBoundingClientRect().top - actor.previousElementSibling!.getBoundingClientRect().bottom);
+      expect(gap).toBeGreaterThanOrEqual(4);
+    }
+    const profile = page.locator("#case-company dl").first();
+    const cards = profile.locator(":scope > div");
+    await expect(cards).toHaveCount(2);
+    const last = await cards.last().boundingBox();
+    const grid = await profile.boundingBox();
+    expect(Math.abs(last!.x + last!.width - grid!.x - grid!.width)).toBeLessThan(1);
+    await test.info().attach(`case-history-${width}`, { body: await history.screenshot(), contentType: "image/png" });
+  }
 });
 
 test("cash flow outcomes describe the assessment separately from the final decision", async ({ page }) => {
@@ -751,7 +766,7 @@ test("partner case keeps the collection and compares two saved statements before
     } });
   });
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Папка заёмщика · версия 3" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Папка заёмщика", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Проверка документов" })).toHaveCount(0);
   await page.getByRole("button", { name: "Помощник", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Помощник" });

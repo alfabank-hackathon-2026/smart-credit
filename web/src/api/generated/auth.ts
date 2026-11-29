@@ -55,6 +55,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/client-handoff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start the verified client session bound to a protected application link
+         * @description The opaque bearer secret is exchanged only after the client service verifies its application link and representative. Replaces the browser refresh session; does not sign or submit documents.
+         */
+        post: operations["exchangeClientHandoff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/refresh": {
         parameters: {
             query?: never;
@@ -147,6 +167,17 @@ export interface components {
             email: string;
             /** @description Весь JSON-запрос ограничен 64 КиБ. */
             password: string;
+        };
+        ClientHandoffRequest: {
+            token: string;
+        };
+        ClientHandoffResponse: {
+            access_token: string;
+            /** @description Always Bearer. */
+            token_type: string;
+            expires_in: number;
+            /** @description Same-origin application documents path derived by the server. */
+            redirect_path: string;
         };
         AccessTokenResponse: {
             access_token: string;
@@ -341,6 +372,47 @@ export interface operations {
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
+            };
+        };
+    };
+    exchangeClientHandoff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientHandoffRequest"];
+            };
+        };
+        responses: {
+            /** @description Client access JWT, replacement HttpOnly refresh cookie and an application path. */
+            200: {
+                headers: {
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientHandoffResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description Too many exchange attempts. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Link verification is temporarily unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

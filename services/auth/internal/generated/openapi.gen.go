@@ -87,6 +87,23 @@ type AccessTokenResponse struct {
 // AccessTokenResponseTokenType defines model for AccessTokenResponse.TokenType.
 type AccessTokenResponseTokenType string
 
+// ClientHandoffRequest defines model for ClientHandoffRequest.
+type ClientHandoffRequest struct {
+	Token *string `json:"token,omitempty"`
+}
+
+// ClientHandoffResponse defines model for ClientHandoffResponse.
+type ClientHandoffResponse struct {
+	AccessToken string `json:"access_token"`
+	ExpiresIn   int    `json:"expires_in"`
+
+	// RedirectPath Same-origin application documents path derived by the server.
+	RedirectPath string `json:"redirect_path"`
+
+	// TokenType Always Bearer.
+	TokenType string `json:"token_type"`
+}
+
 // CurrentUser defines model for CurrentUser.
 type CurrentUser struct {
 	// CanSubmit Whether the user can submit an application. Always false for AGENT.
@@ -152,6 +169,9 @@ type Unauthorized = externalRef0.Problem
 // ValidationError defines model for ValidationError.
 type ValidationError = externalRef0.Problem
 
+// ExchangeClientHandoffJSONRequestBody defines body for ExchangeClientHandoff for application/json ContentType.
+type ExchangeClientHandoffJSONRequestBody = ClientHandoffRequest
+
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest
 
@@ -160,6 +180,9 @@ type ServerInterface interface {
 	// GetJwks Get the public keys used to verify user access tokens
 	// (GET /.well-known/jwks.json)
 	GetJwks(w http.ResponseWriter, r *http.Request)
+	// ExchangeClientHandoff Start the verified client session bound to a protected application link
+	// (POST /auth/client-handoff)
+	ExchangeClientHandoff(w http.ResponseWriter, r *http.Request)
 	// Login Start a user session
 	// (POST /auth/login)
 	Login(w http.ResponseWriter, r *http.Request)
@@ -187,6 +210,12 @@ type Unimplemented struct{}
 // GetJwks Get the public keys used to verify user access tokens
 // (GET /.well-known/jwks.json)
 func (_ Unimplemented) GetJwks(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ExchangeClientHandoff Start the verified client session bound to a protected application link
+// (POST /auth/client-handoff)
+func (_ Unimplemented) ExchangeClientHandoff(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -240,6 +269,20 @@ func (siw *ServerInterfaceWrapper) GetJwks(w http.ResponseWriter, r *http.Reques
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetJwks(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExchangeClientHandoff operation middleware
+func (siw *ServerInterfaceWrapper) ExchangeClientHandoff(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExchangeClientHandoff(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -456,6 +499,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/auth/login", wrapper.Login)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/auth/client-handoff", wrapper.ExchangeClientHandoff)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/auth/refresh", wrapper.RefreshSession)
 	})
 	r.Group(func(r chi.Router) {
@@ -512,6 +558,86 @@ func (response GetJwks200JSONResponse) VisitGetJwksResponse(w http.ResponseWrite
 	w.WriteHeader(200)
 	_, err := buf.WriteTo(w)
 	return err
+}
+
+type ExchangeClientHandoffRequestObject struct {
+	Body *ExchangeClientHandoffJSONRequestBody
+}
+
+type ExchangeClientHandoffResponseObject interface {
+	VisitExchangeClientHandoffResponse(w http.ResponseWriter) error
+}
+
+type ExchangeClientHandoff200ResponseHeaders struct {
+	SetCookie *string
+}
+
+type ExchangeClientHandoff200JSONResponse struct {
+	Body    ClientHandoffResponse
+	Headers ExchangeClientHandoff200ResponseHeaders
+}
+
+func (response ExchangeClientHandoff200JSONResponse) VisitExchangeClientHandoffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		w.Header().Set("Set-Cookie", fmt.Sprint(*response.Headers.SetCookie))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExchangeClientHandoff400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ExchangeClientHandoff400ApplicationProblemPlusJSONResponse) VisitExchangeClientHandoffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExchangeClientHandoff401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ExchangeClientHandoff401ApplicationProblemPlusJSONResponse) VisitExchangeClientHandoffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExchangeClientHandoff429Response struct {
+}
+
+func (response ExchangeClientHandoff429Response) VisitExchangeClientHandoffResponse(w http.ResponseWriter) error {
+	w.WriteHeader(429)
+	return nil
+}
+
+type ExchangeClientHandoff503Response struct {
+}
+
+func (response ExchangeClientHandoff503Response) VisitExchangeClientHandoffResponse(w http.ResponseWriter) error {
+	w.WriteHeader(503)
+	return nil
 }
 
 type LoginRequestObject struct {
@@ -732,6 +858,9 @@ type StrictServerInterface interface {
 	// GetJwks Get the public keys used to verify user access tokens
 	// (GET /.well-known/jwks.json)
 	GetJwks(ctx context.Context, request GetJwksRequestObject) (GetJwksResponseObject, error)
+	// ExchangeClientHandoff Start the verified client session bound to a protected application link
+	// (POST /auth/client-handoff)
+	ExchangeClientHandoff(ctx context.Context, request ExchangeClientHandoffRequestObject) (ExchangeClientHandoffResponseObject, error)
 	// Login Start a user session
 	// (POST /auth/login)
 	Login(ctx context.Context, request LoginRequestObject) (LoginResponseObject, error)
@@ -808,6 +937,37 @@ func (sh *strictHandler) GetJwks(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetJwksResponseObject); ok {
 		if err := validResponse.VisitGetJwksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExchangeClientHandoff operation middleware
+func (sh *strictHandler) ExchangeClientHandoff(w http.ResponseWriter, r *http.Request) {
+	var request ExchangeClientHandoffRequestObject
+
+	var body ExchangeClientHandoffJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ExchangeClientHandoff(ctx, request.(ExchangeClientHandoffRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExchangeClientHandoff")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExchangeClientHandoffResponseObject); ok {
+		if err := validResponse.VisitExchangeClientHandoffResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -104,7 +104,7 @@ func (s *Service) agentApplicationHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		out = agentApplicationState(a)
-		return nil
+		return s.attachClientSessionLink(r.Context(), tx, l, p.UserID, &out)
 	})
 	if err != nil {
 		var p problem
