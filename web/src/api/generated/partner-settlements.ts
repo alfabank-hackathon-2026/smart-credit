@@ -267,7 +267,7 @@ export interface paths {
         put?: never;
         /**
          * Schedule one simulated transfer for the approved positive statement
-         * @description Schedule one simulated transfer for the approved positive statement. If-Match is the statement version; the returned ETag versions the payout.
+         * @description Schedule one simulated transfer for the approved positive statement. If-Match is the statement version; the returned ETag versions the payout. Atomically freezes one demo payout request document with number PR-<payout_id>. File generation failure does not require another payout command; find the document through GET documents?payout_id and retry only its content endpoint.
          */
         post: operations["startPartnerPayout"];
         delete?: never;
@@ -361,10 +361,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent/wallet/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List immutable demo payout request documents
+         * @description Active partner MANAGER or backoffice ADMIN. No historical backfill. Ordered by document UUID with cursor pagination.
+         */
+        get: operations["listPartnerPayoutDocuments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/wallet/documents/{document_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the stored payout request PDF
+         * @description Rechecks active membership and MANAGER role or ADMIN. Unknown and foreign IDs return 404. Retries file generation from the original immutable snapshot if necessary; never starts or retries a transfer. Returns 503 DOCUMENT_GENERATION_FAILED if generation still fails. READY bytes never change. This demo request is not proof of payment, regardless of the current payout status.
+         */
+        get: operations["downloadPartnerPayoutDocument"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backoffice/partner-settlements/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List immutable demo payout request documents
+         * @description Active partner MANAGER or backoffice ADMIN. No historical backfill. Ordered by document UUID with cursor pagination.
+         */
+        get: operations["listSettlementPayoutDocuments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backoffice/partner-settlements/documents/{document_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the stored payout request PDF
+         * @description Rechecks active membership and MANAGER role or ADMIN. Unknown and foreign IDs return 404. Retries file generation from the original immutable snapshot if necessary; never starts or retries a transfer. Returns 503 DOCUMENT_GENERATION_FAILED if generation still fails. READY bytes never change. This demo request is not proof of payment, regardless of the current payout status.
+         */
+        get: operations["downloadSettlementPayoutDocument"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        PayoutDocument: {
+            id: components["schemas"]["Id"];
+            payout_id: components["schemas"]["Id"];
+            partner_id: components["schemas"]["Id"];
+            number: string;
+            /** Format: date-time */
+            created_at: string;
+            /** @enum {string} */
+            status: "PENDING" | "READY" | "FAILED";
+            sha256?: string;
+            snapshot: components["schemas"]["PayoutDocumentSnapshot"];
+        };
+        PayoutDocumentSnapshot: {
+            bank_name: string;
+            recipient_legal_name: string;
+            recipient_partner_id: components["schemas"]["Id"];
+            amount: components["schemas"]["Money"];
+            /** Format: date-time */
+            requested_at: string;
+            basis: string;
+            /** @description Only recipient identity available in agent-service is frozen; this document does not attest bank account requisites. */
+            requisites_note: string;
+            statements: components["schemas"]["PayoutDocumentStatement"][];
+        };
+        PayoutDocumentStatement: {
+            id: components["schemas"]["Id"];
+            period: string;
+            total: components["schemas"]["SignedMoney"];
+            opening_carry: components["schemas"]["SignedMoney"];
+            entry_count: number;
+            entry_net: components["schemas"]["SignedMoney"];
+        };
+        PayoutDocumentPage: {
+            items: components["schemas"]["PayoutDocument"][];
+            next_cursor?: string;
+        };
         Month: string;
         Problem: {
             /**
@@ -1095,6 +1211,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WalletEntry"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listPartnerPayoutDocuments: {
+        parameters: {
+            query?: {
+                payout_id?: components["schemas"]["Id"];
+                /** @description Непрозрачный курсор из предыдущего ответа. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description PENDING, FAILED or READY documents. FAILED can be retried through the content endpoint without a payout command. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayoutDocumentPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    downloadPartnerPayoutDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Private PDF attachment, no-store, stable SHA-256 digest in ETag. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listSettlementPayoutDocuments: {
+        parameters: {
+            query?: {
+                payout_id?: components["schemas"]["Id"];
+                /** @description Непрозрачный курсор из предыдущего ответа. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description PENDING, FAILED or READY documents. FAILED can be retried through the content endpoint without a payout command. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayoutDocumentPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    downloadSettlementPayoutDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Private PDF attachment, no-store, stable SHA-256 digest in ETag. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
                 };
             };
             default: components["responses"]["Error"];

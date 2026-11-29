@@ -20,11 +20,14 @@ import (
 	common "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	partner "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/partner"
 	partnerpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/partner"
+	api "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/generated/settlements"
 )
 
 type Service struct {
 	DB  *pgxpool.Pool
 	Now func() time.Time
+	// Optional renderer override; production uses the embedded Cyrillic PDF renderer.
+	RenderPayoutDocument func(api.PayoutDocument) ([]byte, error)
 }
 
 func (s *Service) now() time.Time {
