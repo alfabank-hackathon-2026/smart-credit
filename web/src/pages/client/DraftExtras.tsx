@@ -1,3 +1,4 @@
+import "./earlyUpload.css";
 import { useEffect, useState } from "react";
 import type { AssessmentPreferences, DocumentMetadata, LegalForm, Requirement, RequirementsPlan } from "../../api/types";
 import { DocumentSlot, MoneyInput, BoundedInput } from "../../components/inputs";
@@ -128,7 +129,7 @@ export function PreferencesSection({ prefs, onChange, amountKopecks, onValidityC
   );
 }
 
-const stageOrder = ["SUBMIT", "ASSESSMENT", "ON_REQUEST"] as const;
+const earlyStages = ["ASSESSMENT", "ON_REQUEST"] as const;
 
 export function RequirementsSection({
   applicationId,
@@ -146,8 +147,15 @@ export function RequirementsSection({
   onUploaded: (doc: DocumentMetadata) => void;
 }) {
   const documentsNeeded = plan.items.filter((r) => r.kind === "DOCUMENT");
-  const fields = plan.items.filter((r) => r.kind === "FIELD");
-  const missingFields = fields.filter(r => r.status === "MISSING" && r.required_at === "SUBMIT");
+  const submitDocs = documentsNeeded.filter(r => r.required_at === "SUBMIT");
+  const slot = (r: Requirement, earlyUpload = false) => (
+    <DocumentSlot key={r.id} applicationId={applicationId} earlyUpload={earlyUpload} requirement={r}
+      legalForm={legalForm} documents={documents} enabled={canUpload} onUploaded={onUploaded} />
+  );
+  const missingFields = plan.items.filter(r =>
+    r.kind === "FIELD" && r.status === "MISSING" && r.required_at === "SUBMIT" &&
+    r.field_path !== "form.term_months" && r.code !== "FORM_TERM_MONTHS"
+  );
   return (
     <div className="requirements" id="requirements">
       {plan.route === "MANUAL_REVIEW" && (
@@ -161,27 +169,19 @@ export function RequirementsSection({
         </p>
       )}
       {documentsNeeded.length === 0 && <p className="field-hint">Пока документы не нужны.</p>}
-      {documentsNeeded.some(r => r.required_at !== "SUBMIT") &&
-        <p className="field-hint">Банк проверит доступные сведения и сообщит, если понадобится документ.</p>}
-      {stageOrder.map((stage) => {
-        const items = documentsNeeded.filter((r) => r.required_at === stage);
-        if (!items.length) return null;
-        const slots = items.map((r: Requirement) => (
-          <DocumentSlot key={r.id} applicationId={applicationId} requirement={r} legalForm={legalForm} documents={documents} enabled={canUpload} onUploaded={onUploaded} />
-        ));
-        if (stage !== "SUBMIT") return (
-          <details key={stage} className="draft-disclosure">
-            <summary>{requiredAtLabel[stage]} · приложить заранее</summary>
-            {slots}
-          </details>
-        );
-        return (
-          <div key={stage} className="req-group">
-            <h4>{requiredAtLabel[stage]}</h4>
-            {slots}
-          </div>
-        );
-      })}
+      {!!submitDocs.length && <div className="req-group"><h4>{requiredAtLabel.SUBMIT}</h4>{submitDocs.map(r => slot(r))}</div>}
+      {documentsNeeded.some(r => r.required_at !== "SUBMIT") && <section className="early-register" aria-label="Приложить заранее">
+        <h3>Приложить заранее</h3>
+        <p className="field-hint">Банк проверит доступные сведения и сообщит, если понадобится документ.</p>
+        {earlyStages.map(stage => {
+          const items = documentsNeeded.filter(r => r.required_at === stage);
+          if (!items.length) return null;
+          return <section key={stage} aria-label={requiredAtLabel[stage]}>
+            <h4>{requiredAtLabel[stage]} <span>{items.length}</span></h4>
+            <ul>{items.map(r => <li key={r.id}>{slot(r, true)}</li>)}</ul>
+          </section>;
+        })}
+      </section>}
     </div>
   );
 }

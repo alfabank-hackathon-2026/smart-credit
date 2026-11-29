@@ -1,3 +1,4 @@
+import { AttachmentRow } from "../../components/AttachmentRow";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ApiError } from "../../api/problem";
@@ -327,8 +328,8 @@ function PackageConfirmation({ item, change, canSubmit, refresh }: { item: Assis
         </table>
       )}
       <h3>Файлы</h3>
-      {change.documents.length ? <ul className="assistance-files">{change.documents.map((doc) => (
-        <li key={doc.id}><strong>{doc.file_name}</strong><span>{documentLabel[doc.document_type]}</span></li>
+      {change.documents.length ? <ul className="attachment-list" role="list">{change.documents.map((doc) => (
+        <li key={doc.id}><AttachmentRow name={doc.file_name} detail={documentLabel[doc.document_type]} /></li>
       ))}</ul> : <p className="muted">Новых файлов нет.</p>}
       {canReview && (
         <>

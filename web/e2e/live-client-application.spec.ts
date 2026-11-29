@@ -89,6 +89,7 @@ test("client opens an excerpt from the end of a compact PDF report and can inspe
   await (await pending).finished();
   completed = true;
   await page.clock.fastForward(16_000);
+  await card.getByRole("button", { name: "Срок · План.pdf" }).click();
   await expect(card).toContainText("Документ прочитан. Проверьте отмеченные реквизиты.");
   const dialog = await openAssistant(page);
   await askAssistant(dialog, "Проверь документы");
@@ -100,7 +101,7 @@ test("client opens an excerpt from the end of a compact PDF report and can inspe
   const conflict = details.getByRole("listitem").filter({ hasText: "Проверьте срок по оригиналу." });
   await conflict.getByRole("link", { name: "План.pdf · строка 100347" }).click();
   const missing = details.locator(".review-source-preview").filter({ hasText: "Текст этих строк не сохранён" });
-  await expect(missing.getByRole("button", { name: "План.pdf", exact: true })).toBeVisible();
+  await expect(missing.getByRole("button", { name: "Открыть План.pdf", exact: true })).toBeVisible();
   await expect(missing.locator("mark")).toHaveCount(0);
   expect(downloads).toBe(0);
 });
@@ -142,6 +143,155 @@ async function serveApplication(page: Page, app: ClientApplication, initial: Ass
   await page.goto("/cabinet/applications/" + app.id);
   return { writes, answer: () => answered };
 }
+
+for (const width of [1440, 375]) {
+  test(`early document groups open an upload form and submit the document period at ${width}px`, async ({ page }, testInfo) => {
+    const app = fixture("application-draft-ip-psn") as ClientApplication;
+    const period = { from: "2025-11-01", to: "2026-10-31" };
+    const report = "Управленческий отчёт";
+    const balance = "Расшифровка дебиторской и кредиторской задолженности";
+    const statement = "Выписка по расчётному счёту";
+    const common = { kind: "DOCUMENT" as const, reason: "Файл нужен для проверки данных за указанный период",
+      status: "MISSING" as const, document_ids: [], period };
+    app.requirements_plan = { ...fixture("requirements-plan-ip-psn"), items: [
+      { id: "form_term_months", code: "FORM_TERM_MONTHS", field_path: "form.term_months", kind: "FIELD",
+        label: "Срок кредита", reason: "Нужно для рассмотрения заявки", required_at: "SUBMIT", status: "MISSING", document_ids: [], accepted_document_types: [] },
+      { ...common, id: "cash", code: "CASH_FLOW", label: statement, required_at: "ASSESSMENT", accepted_document_types: ["BANK_STATEMENT"] },
+      { ...common, id: "report", code: "MANAGEMENT_REPORT", label: report, required_at: "ON_REQUEST", accepted_document_types: ["MANAGEMENT_REPORT"] },
+      { ...common, id: "balance", code: "DEBT", label: balance, required_at: "ON_REQUEST", accepted_document_types: ["RECEIVABLES_PAYABLES"], period: { from: "2026-11-28", to: "2026-11-28" } },
+    ] };
+    app.draft_fields = { amount: app.form!.amount, purpose: app.form!.purpose };
+    delete app.form;
+    app.requirements_plan!.can_submit = false;
+    app.documents = [];
+    await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });
+    await serveApplication(page, app, { schema_version: 1, preferences: {} });
+    const register = page.getByRole("region", { name: "Приложить заранее", exact: true });
+    await expect(register.getByRole("button", { name: /^Добавить/ })).toHaveCount(3);
+    const documents = page.getByRole("region", { name: "Документы", exact: true });
+    await expect(documents).not.toContainText("срок кредита", { ignoreCase: true });
+    await expect(page.getByText("Заполните перед отправкой: срок.", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Отправить заявку", exact: true })).toBeDisabled();
+    await page.evaluate(() => document.fonts.ready);
+    await register.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    await documents.screenshot({ path: testInfo.outputPath("register.png") });
+    const trigger = register.getByRole("button", { name: "Добавить · " + report });
+    await trigger.click();
+    const modal = page.getByRole("dialog", { name: report, exact: true });
+    const choose = modal.getByRole("button", { name: "Выбрать файл" });
+    await expect(choose).toBeDisabled();
+    await modal.getByRole("button", { name: "Указать запрошенный период" }).click();
+    await expect(choose).toBeEnabled();
+    await page.mouse.move(0, 0);
+    await page.screenshot({ path: testInfo.outputPath("dialog.png"), animations: "disabled" });
+    expect(await modal.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await modal.getByLabel("По", { exact: true }).fill(period.from);
+    await expect(choose).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+
+    await register.getByRole("button", { name: "Добавить · " + balance }).click();
+    const point = page.getByRole("dialog", { name: balance });
+    await expect(point.locator("input[type=date]")).toHaveCount(1);
+    await point.getByLabel("На дату").fill("2026-11-28");
+    await expect(point.getByRole("button", { name: "Выбрать файл" })).toBeEnabled();
+    await point.getByRole("button", { name: "Закрыть" }).click();
+
+    await register.getByRole("button", { name: "Добавить · " + statement }).click();
+    const cash = page.getByRole("dialog", { name: statement });
+    await cash.getByLabel("С", { exact: true }).fill("2026-01-01");
+    await cash.getByLabel("По", { exact: true }).fill("2026-01-31");
+    const uploadPath = "/api/client/applications/" + app.id + "/documents";
+    await page.route(url => url.pathname === uploadPath, route => {
+      const file = { ...paymentDocuments[0], file_name: "statement.txt", requirement_id: "cash" };
+      app.documents = [file];
+      return route.fulfill({ status: 201, json: file });
+    });
+    const request = page.waitForRequest(req => new URL(req.url()).pathname === uploadPath && req.method() === "POST");
+    const chooser = page.waitForEvent("filechooser");
+    await cash.getByRole("button", { name: "Выбрать файл" }).click();
+    await (await chooser).setFiles({ name: "statement.txt", mimeType: "text/plain", buffer: Buffer.from("Учебная выписка") });
+    const body = (await request).postData();
+    for (const [key, value] of Object.entries({ requirement_id: "cash", document_type: "BANK_STATEMENT", coverage_from: "2026-01-01", coverage_to: "2026-01-31" })) {
+      expect(body).toContain(`name="${key}"\r\n\r\n${value}`);
+    }
+    await expect(cash).toHaveCount(0);
+    await expect(register.getByRole("button", { name: "Подробнее · " + statement })).toBeVisible();
+  });
+}
+
+test("short attachment lists are visible and long lists stay compact with access to the last file", async ({ page }) => {
+  const app = fixture("application-needs-info") as ClientApplication;
+  app.status = "UNDER_REVIEW";
+  app.documents = paymentDocuments;
+  const reads: string[] = [];
+  page.on("request", request => {
+    if (new URL(request.url()).pathname.endsWith("/content")) reads.push(request.url());
+  });
+  await page.setViewportSize({ width: 320, height: 812 });
+  await serveApplication(page, app, { schema_version: 1, preferences: {} });
+  const summary = page.getByText("Данные заявки", { exact: true });
+  const files = page.locator(".summary-documents");
+  const toggle = files.locator("summary");
+  await summary.click();
+  await expect(files).toHaveJSProperty("open", true);
+  await expect(toggle).toContainText("2");
+  await expect(files.getByRole("listitem")).toHaveCount(2);
+
+  app.documents = Array.from({ length: 18 }, (_, index) => ({
+    ...paymentDocuments[0],
+    id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+    file_name: `Выписка_${"подтверждение".repeat(3)}_${index + 1}.txt`,
+  }));
+  const last = app.documents[app.documents.length - 1];
+  const contentPath = `/api/client/applications/${app.id}/documents/${last.id}/content`;
+  await page.route(url => url.pathname === contentPath, route => route.fulfill({ contentType: "text/plain", body: "Учебная выписка" }));
+  await page.reload();
+  await summary.click();
+  await expect(toggle).toContainText("18");
+  await expect(files).toHaveJSProperty("open", false);
+  await toggle.press("Enter");
+  const list = files.getByRole("list");
+  await expect(list.getByRole("listitem")).toHaveCount(18);
+  expect(await list.evaluate(el => el.scrollHeight > el.clientHeight && el.scrollWidth <= el.clientWidth)).toBe(true);
+  const download = files.getByRole("button", { name: `Скачать ${last.file_name}`, exact: true });
+  await download.scrollIntoViewIfNeeded();
+  expect(await list.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  expect(reads).toEqual([]);
+  const downloaded = page.waitForEvent("download");
+  await download.click();
+  expect((await downloaded).suggestedFilename()).toBe(last.file_name);
+  expect(reads.map(url => new URL(url).pathname)).toEqual([contentPath]);
+});
+
+test("the document register keeps twenty reports within its scroll area on desktop and mobile", async ({ page }) => {
+  const app = fixture("application-needs-info") as ClientApplication;
+  app.documents = Array.from({ length: 20 }, (_, i) => ({
+    ...paymentDocuments[0], id: `30000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
+    file_name: `Выписка_за_отчётный_период_${i + 1}.pdf`, content_type: "application/pdf",
+  }));
+  await serveApplication(page, app, { schema_version: 1, preferences: {} });
+  await page.route(url => url.pathname.endsWith("/analysis"), route => {
+    const id = new URL(route.request().url()).pathname.split("/").at(-2);
+    return route.fulfill({ json: { document_id: id, sha256: app.documents[0].sha256, revision: 1,
+      state: "needs_review", fields: [], checks: [{ code: "ocr", label: "Чтение изображения",
+        status: "unknown", message: "Сверьте цифры с оригиналом." }] } });
+  });
+  await page.reload();
+  const register = page.getByRole("region", { name: "Результаты по файлам" });
+  for (const width of [1440, 320]) {
+    await page.setViewportSize({ width, height: 820 });
+    const buttons = register.getByRole("button", { name: /^Цифры на скане/ });
+    await expect(buttons).toHaveCount(20);
+    expect(await register.evaluate(el => el.scrollHeight > el.clientHeight && el.scrollWidth <= el.clientWidth)).toBe(true);
+    await buttons.last().focus();
+    await buttons.last().press("Enter");
+    await expect(register.getByRole("button", { name: "Открыть " + app.documents[19].file_name })).toBeVisible();
+    await expect(register.getByText("Требует уточнения · Сверьте цифры с оригиналом.")).toBeVisible();
+    expect(await register.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+    await buttons.last().press("Enter");
+  }
+});
 
 test("an application disappears when a refresh reports loss of access", async ({ page }) => {
   const app = fixture("application-needs-info") as ClientApplication;
@@ -261,12 +411,19 @@ test("a status filter queries the server and resets pagination", async ({ page }
     }
     return route.fulfill({ json: { items: [] } });
   });
-  await page.goto("/cabinet");
+  await page.goto("/cabinet?source=overview");
   await expect(page.getByRole("button", { name: "Показать ещё" })).toBeVisible();
-  await page.getByLabel("Статус заявки").selectOption("NEEDS_INFO");
+  const status = page.getByRole("combobox", { name: "Статус заявки" });
+  await status.selectOption("NEEDS_INFO");
   await expect(page.getByText("Заявок со статусом «Нужны данные» нет.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Показать ещё" })).toHaveCount(0);
   expect(filters).toContain("NEEDS_INFO");
+  await page.getByRole("button", { name: "Снять фильтр «Статус заявки — Нужны данные»" }).press("Enter");
+  await expect(status).toBeFocused();
+  await expect(status).toHaveValue("");
+  await expect(page).toHaveURL(/\/cabinet\?source=overview$/);
+  await expect(page.getByRole("button", { name: "Показать ещё" })).toBeVisible();
+  expect(filters.at(-1)).toBe("");
 });
 
 test("the company profile submits historical regimes and a closed period", async ({ page }) => {
@@ -544,6 +701,7 @@ test("new attachment shows a saved check, mixed help hides internal rule sources
   const card = page.getByRole("region", { name: "Проверка документов" });
   await expect(card).toContainText("В очереди на проверку");
   ready = true;
+  await card.getByRole("button", { name: "Расхождение · Обороты · Выписка.txt" }).click();
   await expect(card).toContainText("Строка 12");
   expect(contentReads).toBe(0);
   const dialog = await openAssistant(page);
@@ -587,20 +745,22 @@ test("standalone status uses the same narrow context for GET and POST without sc
     methods.push(request.method());
     if (request.method() === "GET") return route.fulfill({ json: { context_id: "ctx", source_revision: "r1", catalog_version: "smart-credit-help-v1" } });
     const body = request.postDataJSON();
-    expect(body.question).toBe("Подскажите, почему моя заявка застряла?");
+    expect(body.question).toBe(methods.length === 2 ? "Подскажите, почему моя заявка застряла?" : "На каком этапе заявка?");
     expect(Object.hasOwn(body, "untrusted_screen")).toBe(false);
     expect(Object.hasOwn(body, "untrusted_history")).toBe(false);
     return route.fulfill({ json: { blocks: [{ items: [{ text: "Банк ожидает ответ по заявке." }] }] } });
   });
   const dialog = await openAssistant(page);
-  const suggestions = dialog.getByRole("button", { name: /Проверить документы|Что делать дальше|Зачем эти документы/ });
-  await expect(suggestions).toHaveCount(0);
+  const shortcut = dialog.getByRole("button", { name: "На каком этапе заявка?" });
   const input = dialog.getByPlaceholder("Вопрос о вашей заявке");
   await input.fill("Подскажите, почему моя заявка застряла?");
   await input.press("Enter");
   await expect(dialog.getByRole("log")).toContainText("Банк ожидает ответ по заявке.");
-  await expect(suggestions).toHaveCount(0);
-  expect(methods).toEqual(["GET", "POST"]);
+  await input.fill("Ещё один вопрос");
+  await shortcut.click();
+  await expect(dialog.getByRole("log").getByText("Банк ожидает ответ по заявке.", { exact: true })).toHaveCount(2);
+  await expect(input).toHaveValue("Ещё один вопрос");
+  expect(methods).toEqual(["GET", "POST", "GET", "POST"]);
 });
 
 test("help clears previous revisions and keeps conversation history out of requests", async ({ page }) => {

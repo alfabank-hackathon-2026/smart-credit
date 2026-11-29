@@ -133,103 +133,15 @@
 }
 
 .case-files-list {
+  display: grid;
+  gap: 6px;
   margin: 0;
-  padding: 0;
+  padding: 8px;
   list-style: none;
-}
-
-.case-file {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: 12px;
-  padding: 12px 14px;
-}
-
-.case-file + .case-file {
-  border-top: 1px solid var(--line);
-}
-
-.case-file-icon {
-  display: grid;
-  place-items: center;
-  position: relative;
-  width: 36px;
-  height: 40px;
-  border-radius: var(--r-sm);
-  background: var(--info-tint);
-  color: var(--info);
-}
-
-.case-file-icon::before {
-  content: "";
-  width: 16px;
-  height: 20px;
-  border: 1px solid currentColor;
-  border-radius: 3px;
-  background: var(--paper);
-}
-
-.case-file-icon::after {
-  content: "";
-  position: absolute;
-  top: 17px;
-  width: 6px;
-  height: 5px;
-  border-block: 1px solid currentColor;
-}
-
-.case-file-content .document-viewer {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 4px 10px;
-}
-
-.case-file-content .document-viewer-name {
-  justify-content: start;
-  padding-inline: 0;
-  color: var(--ink);
-  text-align: start;
-  font-size: 0.95rem;
-}
-
-.case-file-content .document-viewer-name:not(:disabled):hover {
-  background: transparent;
-  text-decoration: underline;
-}
-
-.case-file-content .document-viewer-download {
-  border-color: var(--line-strong);
-}
-
-.case-file-content .document-viewer > .note {
-  grid-column: 1 / -1;
-}
-
-.case-file-content > p {
-  margin-top: 4px;
-  color: var(--muted);
-  font-size: 0.85rem;
 }
 
 .case-file-meta {
   display: flex;
   flex-wrap: wrap;
   gap: 2px 12px;
-}
-
-@media (max-width: 400px) {
-  .case-file {
-    gap: 8px;
-    padding-inline: 10px;
-  }
-
-  .case-file-icon {
-    width: 30px;
-  }
-
-  .case-file-content .document-viewer-download {
-    padding-inline: 8px;
-  }
 }

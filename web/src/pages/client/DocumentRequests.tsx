@@ -1,3 +1,4 @@
+import { AttachmentRow } from "../../components/AttachmentRow";
 import { uploadPeriodFits } from "../../lib/applicationValidation";
 import { useState } from "react";
 import type { components } from "../../api/generated/assistance-workflow";
@@ -63,7 +64,7 @@ function RequestItem({ request, item, id, agent, busy, mutate, reload }: { reque
   return <div className="panel"><h3>{documentLabel[item.document_type]}</h3><p>{item.description}</p>
     {item.coverage_period && <p>Период: {item.coverage_period.from} — {item.coverage_period.to}</p>}
     <p role="status">{stateLabel[item.status]}</p>{item.reason && <p>Причина возврата: {item.reason}</p>}
-    {current && <p>Текущий файл: {current.file_name}. Версий: {item.documents.length}</p>}
+    {current && <AttachmentRow name={current.file_name} detail={`Текущий файл · Версий: ${item.documents.length}`} />}
     {!agent && ["REQUESTED", "REJECTED", "EXPIRED"].includes(item.status) && <form onSubmit={event => {
       event.preventDefault(); if (!selected || !periodValid) return;
       void upload.run(async () => {

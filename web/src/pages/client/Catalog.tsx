@@ -5,9 +5,11 @@ import { demoCompany } from "../../lib/demoCompanies";
 import { clientApi, isMock } from "../../api/http";
 import { ApiError, call } from "../../api/problem";
 import type { Product } from "../../api/types";
+import catalogCards from "../../assets/catalog/catalog-cards.webp";
+import { ActiveFilters } from "../../components/ActiveFilters";
 import { MoneyInput, TermInput } from "../../components/inputs";
 import { ErrorNote, Field, Loading, Select, useAction, useTitle } from "../../components/ui";
-import { money, moneyInputIssueMessage, rub, type MoneyInputIssue } from "../../lib/format";
+import { money, moneyInputIssueMessage, months, rub, type MoneyInputIssue } from "../../lib/format";
 import { purposeHint, purposeLabel, purposeOrder } from "../../lib/labels";
 import { useIntents } from "../../lib/util";
 import { CatalogProduct } from "./CatalogProduct";
@@ -85,10 +87,22 @@ export function CatalogPage() {
   }, [location.key, location.search]);
 
   function syncPrefill(next: Prefill, replace = true) {
-    const search = new URLSearchParams(prefillToParams(next));
+    const search = new URLSearchParams(params);
+    for (const key of ["purpose", "amount", "term"]) search.delete(key);
+    for (const [key, value] of Object.entries(prefillToParams(next))) search.set(key, value);
     if (search.toString() === params.toString()) return;
     editedSearch.current = search.toString();
     setParams(search, { replace });
+  }
+
+  function clearFilters(field?: keyof Prefill) {
+    if (!field || field === "amount") {
+      setAmount(undefined);
+      setAmountIssue(undefined);
+      setInputRevision(revision => revision + 1);
+    }
+    if (!field || field === "term") setTermText("");
+    syncPrefill(field ? { ...prefill, [field]: undefined } : {});
   }
 
   async function apply(product: Product) {
@@ -128,6 +142,7 @@ export function CatalogPage() {
             }}>Подставить параметры</button>
           )}
         </div>
+        <img className="catalog-banner-art" src={catalogCards} alt="" width="840" height="420" />
       </header>
       <section className="calc panel" aria-label="Параметры кредита">
         <div className="form-grid">
@@ -163,6 +178,14 @@ export function CatalogPage() {
               : "Укажите сумму и срок, чтобы сравнить платежи"}
           </p>}
         </div>
+        <ActiveFilters
+          filters={[
+            { key: "purpose", label: "Цель кредита", value: purpose && purposeLabel[purpose], controlId: "calc-purpose", onRemove: () => clearFilters("purpose") },
+            { key: "amount", label: "Сумма", value: !amountError && prefill.amount !== undefined && money(rub(prefill.amount)), controlId: "calc-amount", onRemove: () => clearFilters("amount") },
+            { key: "term", label: "Срок", value: !termError && term !== undefined && months(term), controlId: "calc-term", onRemove: () => clearFilters("term") },
+          ]}
+          onReset={() => clearFilters()} resetControlId="calc-purpose"
+        />
         <Link className="catalog-help" to="/cabinet/assistance?new=1" state={{ assistanceNeed: {
           purpose: prefill.purpose,
           requested_amount_kopecks: prefill.amount,

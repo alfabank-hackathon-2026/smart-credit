@@ -85,8 +85,8 @@ export function ReviewSourceLinks({ audience, applicationId, documents, sources,
     })}
     {preview && <div id={id} className="review-source-preview" aria-live="polite">
       <strong>{preview.name} · {lineLabel(preview.source)}{preview.extracted ? " извлечённого текста" : ""}</strong>
-      {preview.excerpts && <p>{preview.lines?.length ? "Фрагменты исходного текста." : "Текст этих строк не сохранён. Сверьте реквизиты по оригиналу."}{" "}
-        <DocumentViewer name={preview.name} load={() => readReviewOriginal(audience, applicationId, preview.source.documentId, active.current?.signal)} /></p>}
+      {preview.excerpts && <><p>{preview.lines?.length ? "Фрагменты исходного текста." : "Текст этих строк не сохранён. Сверьте реквизиты по оригиналу."}</p>
+        <DocumentViewer name={preview.name} load={() => readReviewOriginal(audience, applicationId, preview.source.documentId, active.current?.signal)} /></>}
       {preview.lines?.length ? <ol start={preview.lines[0].number}>
         {preview.lines.map((row, index) => <li key={index} value={row.number}>{row.number >= preview.source.line && row.number <= preview.source.endLine
           ? <mark ref={row.number === preview.source.line ? mark : undefined} tabIndex={row.number === preview.source.line ? -1 : undefined}>{row.text || "Пустая строка"}</mark> : row.text}</li>)}

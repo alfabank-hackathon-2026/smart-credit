@@ -1,6 +1,23 @@
 import { expect, test } from "@playwright/test";
 import { DEMO, codePoints, loginAs, trackProblems } from "./support";
 
+test("catalog filters can be removed individually or together while retaining other URL parameters", async ({ page }) => {
+  await loginAs(page, DEMO.client);
+  await page.goto("/cabinet/products?purpose=EQUIPMENT&term=12&amount=1600000&source=cabinet");
+  const calculator = page.getByRole("region", { name: "Параметры кредита" });
+  await expect(calculator.getByText("Подходит один продукт")).toBeVisible();
+  await calculator.getByRole("button", { name: /Снять фильтр.*Цель кредита/i }).click();
+  await expect(calculator.getByRole("combobox", { name: "Цель кредита" })).toBeFocused();
+  await expect(calculator.getByText("Подходит 2 продукта")).toBeVisible();
+  await expect(calculator.getByLabel("Срок, месяцев")).toHaveValue("12");
+  await expect(calculator.getByRole("button", { name: /Снять фильтр.*Сумма/i })).toBeVisible();
+  await calculator.getByRole("button", { name: "Сбросить фильтры" }).click();
+  await expect(calculator.getByLabel("Сумма", { exact: true })).toHaveValue("");
+  await expect(calculator.getByLabel("Срок, месяцев")).toHaveValue("");
+  await expect(calculator.getByRole("button", { name: /Снять фильтр/i })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/cabinet\/products\?source=cabinet$/);
+});
+
 test.describe("лимиты полей", () => {
   test("название компании: 256 символов, эмодзи считаются одним символом", async ({ page }) => {
     const problems = trackProblems(page);

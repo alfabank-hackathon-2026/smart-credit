@@ -40,7 +40,7 @@ export function Invitation() {
       {draft?.fields?.purpose && <><dt>Цель</dt><dd>{purposeLabel[draft.fields.purpose]}</dd></>}
       {draft?.fields?.purpose_description && <><dt>Описание цели</dt><dd>{draft.fields.purpose_description}</dd></>}
     </dl>
-    {data.dossier.documents.map(d => <div key={d.id}><DocumentViewer name={d.file_name} load={download => partnerFile(path + "/documents/" + d.id, download)} /></div>)}
+    {data.dossier.documents.map(d => <div key={d.id}><DocumentViewer name={d.file_name} contentType={d.content_type} load={download => partnerFile(path + "/documents/" + d.id, download)} /></div>)}
     <h2>Только для банка</h2>{direct.length ? direct.map(v => <p key={v.requirement_id}>{itemName(v)}</p>) : <p>Отдельные позиции не указаны.</p>}
     {inv.status === "PENDING" && <>
       <fieldset><legend>По каким позициям агент может помочь</legend>

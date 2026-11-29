@@ -58,6 +58,7 @@ export function LoginPage() {
   const emailInput = useRef<HTMLInputElement>(null);
   const [emailError, setEmailError] = useState<string | null>(null);
   const [password, setPassword] = useState("");
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [demoError, setDemoError] = useState<string | null>(null);
@@ -200,7 +201,20 @@ export function LoginPage() {
             <input ref={emailInput} id="email" type="email" autoComplete="username" maxLength={EMAIL_MAX_LENGTH} value={email} onChange={(e) => { setEmail(e.target.value); setEmailError(null); setError(null); }} required />
           </Field>
           <Field label="Пароль" htmlFor="password">
-            <input id="password" type="password" autoComplete="current-password" maxLength={LOGIN_REQUEST_MAX_BYTES} value={password} onChange={(e) => setPassword(e.target.value)} required />
+            <div className="login-password">
+              <input id="password" type={passwordVisible ? "text" : "password"} autoComplete="current-password"
+                autoCapitalize="none" spellCheck={false} maxLength={LOGIN_REQUEST_MAX_BYTES}
+                value={password} onChange={(e) => setPassword(e.target.value)} required />
+              <button type="button" aria-label={passwordVisible ? "Скрыть пароль" : "Показать пароль"}
+                aria-controls="password" onClick={() => setPasswordVisible(visible => !visible)}>
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+                  <circle cx="12" cy="12" r="3" />
+                  {passwordVisible && <path d="m3 3 18 18" />}
+                </svg>
+              </button>
+            </div>
           </Field>
           {(error || restoreError) && (
             <p className="note note-danger" role="alert">

@@ -173,6 +173,12 @@ test("bank loan registry replaces rows when paging and resets the cursor after f
   expect((await rows.first().getByRole("cell").first().boundingBox())?.width).toBeGreaterThanOrEqual(160);
   expect(await registry.evaluate(table => table.parentElement!.scrollWidth > table.parentElement!.clientWidth)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole("button", { name: "Сбросить фильтры" }).click();
+  await expect(page.getByRole("combobox", { name: "Статус", exact: true })).toBeFocused();
+  await expect(pager.getByRole("status")).toHaveText("Страница 1");
+  await expect(rows.first()).toContainText("Компания 1");
+  await expect(rows).toHaveCount(20);
+  expect(state.listReads.at(-1)).toEqual({ cursor: null, limit: 20, status: null });
 });
 
 test("additional history is loaded on demand and a repeated cursor stops pagination", async ({ page }) => {

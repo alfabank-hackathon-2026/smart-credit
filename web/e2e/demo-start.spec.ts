@@ -60,7 +60,7 @@ for (const id of ["private", "delegated"]) {
     await expect(page.getByText(/Ответ получен/).first()).toBeVisible();
     if (id === "private") {
       await participant(page, "Аналитик");
-      await page.getByRole("button", { name: "demo-statement.pdf", exact: true }).click();
+      await page.getByRole("button", { name: "Открыть demo-statement.pdf", exact: true }).click();
       await expect(page.getByRole("dialog", { name: "Просмотр demo-statement.pdf" })).toBeVisible();
       await page.getByRole("button", { name: "Закрыть просмотр" }).click();
       await participant(page, "Агент");

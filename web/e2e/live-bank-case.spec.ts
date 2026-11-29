@@ -32,7 +32,7 @@ test("a slow case opens its assistant only when the case context is available", 
   }
   await trigger.click();
   await expect(chat.getByPlaceholder("Вопрос по делу")).toBeVisible();
-  await expect(chat.getByRole("button", { name: /Проверить документы|Что делать дальше|Разобрать требование/ })).toHaveCount(0);
+  await expect(chat.getByRole("button", { name: "Что делать дальше?" })).toBeEnabled();
 });
 
 test("analyst carries document review and an independent product answer from the cabinet into the case", async ({ page }) => {
@@ -339,6 +339,24 @@ test("the original channel and the agent's participation in individual responses
   await expect(page.getByText("Не зафиксирован", { exact: true })).toBeVisible();
 });
 
+test("a long text attachment keeps its filename and download action on a narrow screen", async ({ page }) => {
+  const name = "Выписка_" + "операции".repeat(10) + ".txt";
+  const state = await dossier(page, { reviewText: "Выписка", documents: [{
+    id: document, sha256: "a".repeat(64), file_name: name, document_type: "BANK_STATEMENT",
+    content_type: "text/plain", uploaded_at: date, is_mock: false,
+  }] });
+  await page.setViewportSize({ width: 320, height: 812 });
+  const files = page.locator(".case-files");
+  await files.getByText("Файлы заявки (1)").click();
+  await expect(files.getByText(name, { exact: true })).toBeVisible();
+  await expect(files.getByRole("button", { name: /^Открыть/ })).toHaveCount(0);
+  expect(await files.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const downloaded = page.waitForEvent("download");
+  await files.getByRole("button", { name: `Скачать ${name}`, exact: true }).click();
+  expect((await downloaded).suggestedFilename()).toBe(name);
+  expect(state.documentQueries).toEqual(["true"]);
+});
+
 test("an employee can inspect a bank document and send a secured line offer with the same payload on retry", async ({ page }) => {
   const state = await dossier(page);
   const files = page.locator(".case-files");
@@ -349,7 +367,7 @@ test("an employee can inspect a bank document and send a secured line offer with
   await page.setViewportSize({ width: 320, height: 812 });
   expect(await files.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await file.getByRole("button", { name: "Залог.pdf", exact: true }).click();
+  await file.getByRole("button", { name: "Открыть Залог.pdf", exact: true }).click();
   const preview = page.getByRole("dialog", { name: "Просмотр Залог.pdf", exact: true });
   await expect(preview).toBeVisible();
   const frame = preview.getByTitle("PDF: Залог.pdf", { exact: true });
@@ -448,19 +466,19 @@ test("the case keeps even panel spacing and shows the client status above the ac
   }
 });
 
-test("case help keeps the selected requirement and detail level when its context expires", async ({ page }) => {
+test("case help keeps the selected requirement and analyst response detail when its context expires", async ({ page }) => {
   const state = await dossier(page);
   const trigger = page.getByRole("button", { name: "Помощник", exact: true });
   const dialog = page.getByRole("dialog", { name: "Помощник" });
   await expect(dialog).toBeHidden();
   await trigger.click();
-  await dialog.getByLabel("Подробность ответа").selectOption("CONCISE");
+  await expect(dialog.getByText("Подробность ответа", { exact: true })).toHaveCount(0);
   await askAssistant(dialog, "Объясните требование банка");
   await dialog.getByRole("checkbox", { name: "Прибыль" }).check();
   await dialog.getByRole("button", { name: "Получить объяснение" }).click();
   await expect(dialog.getByText("Ответ по выбранному полю.")).toBeVisible();
   expect(state.help).toHaveLength(2);
-  expect(state.help[1]).toMatchObject({ source_revision: "rev2", target_ids: ["field-2"], mode: "REQUIREMENT", detail: "CONCISE" });
+  expect(state.help[1]).toMatchObject({ source_revision: "rev2", target_ids: ["field-2"], mode: "REQUIREMENT", detail: "DETAILED" });
   await dialog.getByText("Ответ по выбранному полю.").click();
   await expect(dialog).toBeVisible();
   const box = (await dialog.boundingBox())!;
@@ -630,7 +648,6 @@ test("assistant guides the assigned analyst to the next missing decision field",
   await expect(page.locator("#d-msg")).toBeFocused();
   await page.locator("#d-msg").fill("Уточните период выписки.");
   await page.getByRole("button", { name: "Помощник", exact: true }).click();
-  await chat.getByLabel("Подробность ответа").selectOption("CONCISE");
   await askAssistant(chat, "Какой следующий шаг?");
   await chat.getByRole("link", { name: "Отметьте хотя бы одно поле или документ." }).last().click();
   await expect(page.locator("#d-requirements")).toBeFocused();

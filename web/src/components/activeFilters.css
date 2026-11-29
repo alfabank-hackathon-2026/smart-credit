@@ -1,0 +1,23 @@
+.active-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-block: 8px 14px;
+}
+
+.active-filters .active-filter {
+  gap: 8px;
+  padding-block: 6px;
+  border-radius: 100px;
+  font-weight: 500;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.active-filter-cross {
+  flex: none;
+  color: var(--ink-2);
+  font-size: 1.1em;
+  line-height: 1;
+}

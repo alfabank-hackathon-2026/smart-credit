@@ -15,6 +15,11 @@
   box-shadow: 0 4px 14px rgb(30 32 38 / 14%);
 }
 
+.case-help-trigger[data-pointer-focus]:focus,
+.case-help-dialog[data-pointer-focus] .case-help-close:focus {
+  outline: none;
+}
+
 @media (max-width: 720px) {
   .app {
     --case-help-inset: 16px;
@@ -27,10 +32,10 @@
   --case-help-max-height: calc(100dvh - var(--case-help-dialog-bottom) - var(--case-help-inset) - env(safe-area-inset-top));
   position: fixed;
   inset: auto var(--case-help-right) var(--case-help-dialog-bottom) auto;
-  width: var(--case-help-width, 30rem);
+  width: var(--case-help-width, 22rem);
   min-width: min(20rem, var(--case-help-max-width));
   max-width: var(--case-help-max-width);
-  max-height: min(32rem, var(--case-help-max-height));
+  max-height: var(--case-help-max-height);
   margin: 0;
   padding: 0;
   border: 1px solid var(--line);
@@ -70,14 +75,17 @@
 }
 
 .case-help-dialog .helper {
-  gap: 12px;
+  gap: 0;
   margin: 0;
-  padding: 16px;
+  padding: 0;
   border: 0;
 }
 
 .case-help-dialog .helper-log {
-  height: clamp(8rem, 24dvh, 15rem);
+  height: clamp(8rem, 29dvh, 16rem);
+  padding: 14px;
+  background: var(--paper);
+  border-radius: 0;
 }
 
 .case-help-dialog[data-resized] .helper {
@@ -128,21 +136,16 @@
 
 .case-help-dialog .helper-head,
 .case-help-header h2 {
-  padding-inline-start: 24px;
+  padding-inline-start: 30px;
 }
 
 .case-help-dialog .helper-toolbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px 16px;
-}
-
-.case-help-dialog .helper-detail {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
+  gap: 4px 12px;
+  padding: 8px 12px;
+  background: #25272b;
+  color: white;
 }
 
 .case-help-demo {
@@ -163,3 +166,120 @@
 }
 
 .case-help-slot { display: contents; }
+
+.case-help-dialog .helper-head h2 {
+  margin: 0;
+  color: inherit;
+  font: 600 1rem/1.4 var(--text);
+}
+
+.case-help-dialog .helper-toolbar .case-help-close,
+.case-help-dialog:has(.helper-toolbar) .case-help-resize {
+  background: transparent;
+  border-color: transparent;
+  color: white;
+}
+
+.case-help-dialog .helper-toolbar .case-help-close:hover,
+.case-help-dialog:has(.helper-toolbar) .case-help-resize:hover {
+  background: #43464d;
+}
+
+.case-help-dialog .helper-bubble {
+  background: var(--bg);
+}
+
+.case-help-dialog .helper-bubble.helper-own {
+  background: var(--red-tint);
+}
+
+.assistant-composer {
+  display: grid;
+  gap: 10px;
+}
+
+.case-help-dialog .assistant-composer {
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.assistant-quick-replies {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.assistant-quick-replies button {
+  min-height: 32px;
+  max-width: 100%;
+  padding: 5px 10px;
+  border: 1px solid currentColor;
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--info);
+  font: 500 0.82rem/1.3 var(--text);
+  cursor: pointer;
+}
+
+.assistant-quick-replies button:hover:enabled {
+  background: var(--info-tint);
+}
+
+.assistant-quick-replies button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.assistant-composer .helper-question {
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--control-border);
+  border-radius: 14px;
+}
+
+.assistant-composer input {
+  min-width: 0;
+  padding-inline: 8px;
+  border: 0;
+}
+
+.assistant-composer .assistant-send {
+  width: 38px;
+  min-height: 38px;
+  padding: 0;
+  border-radius: 10px;
+  font-size: 1.25rem;
+}
+
+@media (max-width: 480px) {
+  .app > .page {
+    padding-bottom: calc(var(--case-help-bottom) + var(--case-help-trigger-height) + 16px);
+  }
+
+  .case-help-dialog .assistant-quick-replies button {
+    min-height: 38px;
+  }
+}
+
+@media (max-height: 540px) {
+  .case-help-dialog {
+    --case-help-dialog-bottom: var(--case-help-bottom);
+  }
+
+  .case-help-dialog .helper {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(var(--case-help-max-height) - 2px);
+  }
+
+  .case-help-dialog .helper-log {
+    flex: 1 1 auto;
+    min-height: 3rem;
+  }
+
+  .case-help-dialog .assistant-composer {
+    flex: none;
+  }
+}

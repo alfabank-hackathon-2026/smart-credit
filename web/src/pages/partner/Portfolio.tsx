@@ -136,7 +136,7 @@ function DossierEditor({ item, after }: { item: Schema["PartnerCase"]; after: ()
         <label>Цель <select name="purpose" defaultValue={data.draft.fields?.purpose ?? ""}><option value="">Пока неизвестна</option>{Object.entries(purposeLabel).map(([k,v]) => <option key={k} value={k}>{v}</option>)}</select></label>
         <button className="btn" disabled={action.busy}>Сохранить условия заявки</button>
       </form></details>}
-    {data.documents.map(d => <div key={d.id}><DocumentViewer name={d.file_name} load={download => partnerFile(path + "/dossier/documents/" + d.id, download)} /></div>)}
+    {data.documents.map(d => <div key={d.id}><DocumentViewer name={d.file_name} contentType={d.content_type} load={download => partnerFile(path + "/dossier/documents/" + d.id, download)} /></div>)}
     {editable && <><form onSubmit={e => { e.preventDefault(); if (file) void action.run(async () => {
       const body = new FormData(); body.set("document_type", fileType); body.set("file", file);
       if (from && to) { body.set("coverage_from", from); body.set("coverage_to", to); }

@@ -1,5 +1,7 @@
+import { AttachmentRow } from "../../components/AttachmentRow";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { ActiveFilters } from "../../components/ActiveFilters";
 import type { AssistanceCase, HistoryEntry, NeedFields } from "../../assistance/model";
 import { AGENT_CAPACITY } from "../../assistance/model";
 import { demoAssistance } from "../../assistance/useDemo";
@@ -157,7 +159,7 @@ export function AgentPage() {
               <div className="filters">
                 <label>
                   Статус
-                  <Select value={status} onChange={(event) => setStatus(event.target.value)}>
+                  <Select id="agent-case-status" value={status} onChange={(event) => setStatus(event.target.value)}>
                     <option value="working">В работе</option>
                     <option value="">Все статусы</option>
                     {(["ACTIVE", "WAITING_CLIENT", "WAITING_BANK", "PENDING_ACTIVATION", "DECLINED", "EXPIRED", "CLOSED"] as const).map((key) => (
@@ -168,7 +170,7 @@ export function AgentPage() {
                 {companies.size > 0 && (
                   <label>
                     Компания
-                    <Select value={selectedCompany} onChange={(event) => setOrgId(event.target.value)}>
+                    <Select id="agent-case-company" value={selectedCompany} onChange={(event) => setOrgId(event.target.value)}>
                       <option value="">Все компании</option>
                       {[...companies].map(([id, label]) => <option key={id} value={id}>{label}</option>)}
                     </Select>
@@ -176,6 +178,13 @@ export function AgentPage() {
                 )}
               </div>
             )}
+            {assigned.length > 0 && <ActiveFilters
+              filters={[
+                { key: "status", label: "Статус", value: status !== "working" && (status ? statuses[status as AgentStatus].label : "Все статусы"), controlId: "agent-case-status", onRemove: () => setStatus("working") },
+                { key: "company", label: "Компания", value: companies.get(selectedCompany), controlId: "agent-case-company", onRemove: () => setOrgId("") },
+              ]}
+              onReset={() => { setStatus("working"); setOrgId(""); }} resetControlId="agent-case-status"
+            />}
             {visible.length === 0 && <p className="panel empty">{assigned.length ? "По этим фильтрам ничего нет." : "Сопровождений пока нет."}</p>}
             <div className="agent-cases">
               {[...groups].map(([id, group]) => (
@@ -288,8 +297,8 @@ export function AgentCasePage() {
                   {app.documents.length > 0 && (
                     <details className="agent-disclosure">
                       <summary>Файлы в заявке · {app.documents.length}</summary>
-                      <ul className="agent-list">
-                        {app.documents.map((doc) => <li key={doc.id}>{documentLabel[doc.document_type]} · {doc.file_name}</li>)}
+                      <ul className="attachment-list" role="list">
+                        {app.documents.map((doc) => <li key={doc.id}><AttachmentRow name={doc.file_name} detail={documentLabel[doc.document_type]} /></li>)}
                       </ul>
                     </details>
                   )}
