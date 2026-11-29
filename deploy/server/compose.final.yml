@@ -1,4 +1,9 @@
 services:
+  web:
+    build:
+      args:
+        VITE_AGENT_SCENARIO_CASES: ${AGENT_SCENARIO_CASES:-}
+
   postgres:
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "postgres"]

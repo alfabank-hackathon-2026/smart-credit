@@ -6,6 +6,7 @@ import type { CurrentUser } from "../api/types";
 import { homeFor, useSession } from "../auth/session";
 import { Field, ErrorNote, Loading, useTitle } from "../components/ui";
 
+import { isUuid } from "../lib/util";
 import { localDemoAccounts } from "../lib/runtime";
 import type { DemoCompany } from "../demo/applicationData";
 import { applicationAttempt, prepareApplication } from "../demo/prepareApplication";
@@ -15,6 +16,14 @@ import servicingProfiles from "../../../pkg/demodata/servicing.json";
 const EMAIL_MAX_LENGTH = 254;
 const LOGIN_REQUEST_MAX_BYTES = 64 * 1024;
 const showLocalDemo = !isMock && localDemoAccounts;
+
+const agentEmail = "agent@smart-credit.test";
+const agentCases = new Map<string, string>();
+for (const entry of (import.meta.env.VITE_AGENT_SCENARIO_CASES ?? "").split(",")) {
+  const [inn, caseId] = entry.split("=");
+  if (caseId && isUuid(caseId)) agentCases.set(inn, caseId);
+}
+const hasAgentScenarios = demoCompanies.every(company => agentCases.has(company.inn));
 
 const heroStations = ["Заявка", "Проверка", "Решение", "Деньги"];
 
@@ -61,6 +70,7 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [demoError, setDemoError] = useState<string | null>(null);
+  const [asAgent, setAsAgent] = useState(false);
   const [selected, setSelected] = useState<DemoCompany | null>(null);
   const attempt = useRef<ReturnType<typeof applicationAttempt> | null>(null);
   const [target, setTarget] = useState<string | null>(null);
@@ -83,6 +93,14 @@ export function LoginPage() {
 
   async function finishLogin(me: CurrentUser, company = selected) {
     if (!company) return;
+    if (asAgent) {
+      const caseId = agentCases.get(company.inn);
+      if (!caseId || me.role !== "AGENT" || me.email !== agentEmail) {
+        throw new ApiError(403, "Войдите в учётную запись демоагента.");
+      }
+      setTarget("/agent/portfolio/" + caseId);
+      return;
+    }
     attempt.current ??= applicationAttempt(company);
     setTarget(await prepareApplication(me, attempt.current));
   }
@@ -98,12 +116,14 @@ export function LoginPage() {
 
   function selectScenario(company: DemoCompany) {
     setSelected(company);
-    attempt.current = applicationAttempt(company);
-    setEmail(company.email);
+    const address = asAgent ? agentEmail : company.email;
+    attempt.current = null;
+    if (email !== address) setPassword("");
+    setEmail(address);
     setEmailError(null);
     setError(null);
     setDemoError(null);
-    if (showLocalDemo) void enterDemo(company.email, company);
+    if (showLocalDemo) void enterDemo(address, company);
     else document.getElementById("password")?.focus();
   }
 
@@ -238,6 +258,7 @@ export function LoginPage() {
       <section className="login-side">
         <form className="login-form" onSubmit={submit} noValidate>
           <h2>Вход в кабинет</h2>
+          {selected && <p role="status">Выбран сценарий «{selected.title}». Войдите как {asAgent ? agentEmail : selected.email}.</p>}
           <Field label="Электронная почта" htmlFor="email" error={emailError}>
             <input ref={emailInput} id="email" type="email" autoComplete="username" maxLength={EMAIL_MAX_LENGTH} value={email} onChange={(e) => {
               setEmail(e.target.value); setEmailError(null); setError(null); setSelected(null); attempt.current = null;
@@ -270,8 +291,19 @@ export function LoginPage() {
         </form>
         {!isMock && <section className="demo-accounts" aria-labelledby="scenario-title">
           <h2 id="scenario-title">Попробовать сценарий</h2>
-          <p>Выберите условия заявки. После входа в учётную запись учебной компании откроется заполненный черновик с документами. Отправьте его в банк, чтобы пройти сценарий.</p>
-          {selected && <p role="status">Выбран сценарий «{selected.title}». Войдите как {selected.email}.</p>}
+          {hasAgentScenarios && <div className="demo-role-buttons" role="group" aria-label="Роль в сценарии">
+            {["Клиент", "Агент"].map(role => {
+              const agent = role === "Агент";
+              return <button type="button" key={role} disabled={busy} aria-pressed={agent === asAgent}
+                className={"btn btn-sm " + (agent === asAgent ? "btn-primary" : "btn-secondary")}
+                onClick={() => {
+                  if (asAgent === agent) return;
+                  setAsAgent(agent); setSelected(null); attempt.current = null;
+                  setEmail(""); setPassword(""); setError(null); setEmailError(null); setDemoError(null);
+                }}>{role}</button>;
+            })}
+          </div>}
+          {asAgent ? <p>Выберите компанию и войдите как агент. Откроется её учебное дело с подготовленной заявкой.</p> : <p>Выберите условия заявки. После входа в учётную запись учебной компании откроется заполненный черновик с документами. Отправьте его в банк, чтобы пройти сценарий.</p>}
           <div className="demo-group"><ul>{demoCompanies.map(company => <li key={company.inn}>
             <button type="button" disabled={busy} aria-pressed={selected?.inn === company.inn} onClick={() => selectScenario(company)}>
               <span><strong>{company.title}</strong><span>{company.name}. {company.description}</span></span>
@@ -328,6 +360,7 @@ export function LoginPage() {
                     <button
                       type="button"
                       onClick={() => {
+                        setSelected(null); attempt.current = null;
                         setEmail(a.email);
                         document.getElementById("password")?.focus();
                       }}

@@ -11,6 +11,32 @@ async function session(page: Page, role: "AGENT" | "CLIENT") {
     ...(role === "CLIENT" && { organization: { id: "org", name: profile.name, inn: profile.inn } }),
   } }));
 }
+test("client and agent share the scenario catalog and selection opens the assigned agent case", async ({ page }) => {
+  const companies: { number: number; inn: string; title: string; email: string }[] =
+    JSON.parse(readFileSync(new URL("../../pkg/demodata/companies.json", import.meta.url), "utf8"));
+  await page.route("**/api/auth/refresh", route => route.fulfill({ status: 401, json: {} }));
+  await page.route("**/api/auth/login", route => route.fulfill({ json: { access_token: "test" } }));
+  await page.route("**/api/auth/me", route => route.fulfill({ json: {
+    id: "agent", email: "agent@smart-credit.test", full_name: "Агент", role: "AGENT", can_submit: false,
+  } }));
+  await page.route("**/api/agent/partner**", route => route.fulfill({ status: 404, json: {} }));
+  await page.goto("/login");
+  const catalog = page.getByRole("region", { name: "Попробовать сценарий" });
+  const roles = catalog.getByRole("group", { name: "Роль в сценарии" });
+  for (const role of ["Клиент", "Агент"]) {
+    await roles.getByRole("button", { name: role, exact: true }).click();
+    await expect(catalog.locator("li strong")).toHaveText(companies.map(company => company.title));
+    for (const company of companies) {
+      await catalog.getByRole("button", { name: company.title, exact: false }).click();
+      await expect(page.getByLabel("Электронная почта")).toHaveValue(role === "Клиент" ? company.email : "agent@smart-credit.test");
+    }
+  }
+  await page.locator("#password").fill("test");
+  await page.getByRole("button", { name: "Войти", exact: true }).click();
+  const last = companies[companies.length - 1];
+  await expect(page).toHaveURL(new RegExp("/agent/portfolio/00000000-0000-4000-8000-" + String(last.number).padStart(12, "0") + "$"));
+});
+
 test("editing a company name preserves every tax period in the submitted profile", async ({ page }) => {
   await session(page, "CLIENT");
   await page.route("**/api/client/company", (route) => route.fulfill({ json: { profile, version: 1 } }));
