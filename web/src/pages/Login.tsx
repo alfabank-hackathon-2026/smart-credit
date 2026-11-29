@@ -41,15 +41,12 @@ const seedStaff = [
 const quickAccounts = [{ role: "Клиент", email: "client@smart-credit.test" }, ...seedStaff];
 const seedAccounts = [
   ...seedStaff,
-  { email: "colleague@smart-credit.test", who: "Коллега агента", outcome: "Приём переданного дела" },
-  { email: "other-agency@smart-credit.test", who: "Сотрудник другого агентства", outcome: "Портфель второй компании" },
   ...demoCompanies.map((c) => ({ email: c.email, who: c.name, outcome: c.title })),
 ];
 
 const demoStaff = [{ email: "analyst@demo.local", who: "Анна Аналитик", outcome: "очередь дел и ручные решения" }];
 const demoAgents = [
   { email: "agent@demo.local", who: "Елена Агент", outcome: "Менеджер агентства: портфель, назначения и рублёвый кошелёк" },
-  { email: "agent2@demo.local", who: "Иван Агент", outcome: "Работа с переданными делами агентства" },
 ];
 
 export function LoginPage() {

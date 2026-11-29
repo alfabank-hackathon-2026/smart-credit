@@ -265,7 +265,15 @@ export async function partnerRequest(ctx: Context, me: CurrentUser, req: Request
   }
   const visible = ctx.cases.filter(c => member.role === "MANAGER" || c.item.status === "AVAILABLE" || c.item.assigned_agent_id === me.id || (c.item.status === "CLOSED" && c.item.originating_agent_id === me.id));
   if (!p[2]) {
-    if (get) return { items: visible.map(c => c.item) };
+    if (get) {
+      const status = url.searchParams.get("status");
+      const cases = visible.map(c => c.item).filter(item => !status || item.status === status);
+      const cursor = url.searchParams.get("cursor");
+      const start = cursor ? cases.findIndex(item => item.id === cursor) + 1 : 0;
+      const limit = Number(url.searchParams.get("limit") ?? 30);
+      const items = cases.slice(start, start + limit);
+      return { items, next_cursor: start + limit < cases.length ? items.at(-1)?.id : undefined };
+    }
     const body = await req.json();
     const group = ctx.prospects.find(v => v.id === body.prospect_id);
     if (!group) return denied();

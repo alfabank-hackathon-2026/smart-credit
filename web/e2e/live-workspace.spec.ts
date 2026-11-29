@@ -41,6 +41,38 @@ test("old agent bookmarks open the agency portfolio", async ({ page }) => {
   expect(assignmentRequests).toEqual([]);
 });
 
+test("portfolio status survives pagination and reload and resets to all cases", async ({ page }) => {
+  await session(page, "AGENT");
+  await page.route("**/api/agent/partner-cases?*", route => {
+    const query = new URL(route.request().url()).searchParams;
+    const status = query.get("status");
+    const older = query.has("cursor");
+    const items = status === "CLOSED" ? [] : [{
+      id: "case", company_name: older ? "Вторая компания" : status ? "Первая компания" : "Все компании",
+      status: status ?? "AVAILABLE", updated_at: "2026-11-29T10:00:00Z",
+    }];
+    return route.fulfill({ json: { items, next_cursor: status === "LINKED" && !older ? "next" : undefined } });
+  });
+  await page.goto("/agent/portfolio");
+  const filter = page.getByRole("combobox", { name: "Статус" });
+  await expect(filter.locator("option")).toHaveCount(7);
+  await filter.selectOption("LINKED");
+  await expect(page.getByRole("link", { name: "Первая компания" })).toBeVisible();
+  await page.getByRole("button", { name: "Следующая страница" }).click();
+  await expect(page.getByRole("link", { name: "Вторая компания" })).toBeVisible();
+  await page.reload();
+  await expect(filter).toHaveValue("LINKED");
+  await expect(page.getByRole("link", { name: "Вторая компания" })).toBeVisible();
+  await filter.selectOption("CLOSED");
+  await expect(page).toHaveURL(/portfolio\?status=CLOSED$/);
+  await expect(page.getByRole("heading", { name: "Дел с таким статусом нет" })).toBeVisible();
+  await page.getByRole("button", { name: "Сбросить фильтры" }).click();
+  await expect(filter).toHaveValue("");
+  await expect(page.getByRole("link", { name: "Все компании" })).toBeVisible();
+  await page.goBack();
+  await expect(filter).toHaveValue("CLOSED");
+});
+
 test("retired client assistance links open applications without contacting the assistance service", async ({ page }) => {
   await session(page, "CLIENT");
   await page.route("**/api/client/applications?*", route => route.fulfill({ json: { items: [] } }));

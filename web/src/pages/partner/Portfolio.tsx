@@ -1,6 +1,7 @@
+import { ActiveFilters } from "../../components/ActiveFilters";
 import { AttachmentRegister } from "../../components/AttachmentRegister";
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ApiError } from "../../api/problem";
 import { Badge, ErrorNote, Field, Loading, Select, useAction, useTitle } from "../../components/ui";
 import { documentFileName, documentMetadataError, documentUploadError } from "../../assistance/documentUpload";
@@ -28,8 +29,21 @@ export function Portfolio() {
   const [creating, setCreating] = useState(false);
   const [company, setCompany] = useState("");
   const [inn, setInn] = useState("");
-  const [cursor, setCursor] = useState("");
-  const list = usePartnerRead<Schema["CasePage"]>("/agent/partner-cases?limit=30" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""));
+  const [params, setParams] = useSearchParams();
+  const status = (Object.keys(caseStatus) as Schema["CaseStatus"][]).find(value => value === params.get("status"));
+  const cursor = params.get("cursor");
+  const query = new URLSearchParams({ limit: "30" });
+  if (status) query.set("status", status);
+  if (cursor) query.set("cursor", cursor);
+  const list = usePartnerRead<Schema["CasePage"]>("/agent/partner-cases?" + query);
+
+  function changePage(key: "status" | "cursor", value: string) {
+    const next = new URLSearchParams(params);
+    if (key === "status") next.delete("cursor");
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setParams(next);
+  }
   const write = usePartnerWrite();
   const action = useAction();
   const navigate = useNavigate();
@@ -60,6 +74,17 @@ export function Portfolio() {
       </form>
       <ErrorNote error={action.error} />
     </section>}
+    <div className="filters">
+      <label>Статус
+        <Select id="portfolio-status" value={status ?? ""} onChange={event => changePage("status", event.target.value)}>
+          <option value="">Все статусы</option>
+          {Object.entries(caseStatus).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </Select>
+      </label>
+    </div>
+    <ActiveFilters resetControlId="portfolio-status" onReset={() => changePage("status", "")} filters={[
+      { key: "status", label: "Статус", value: status && caseStatus[status], controlId: "portfolio-status", onRemove: () => changePage("status", "") },
+    ]} />
     <section className="panel agency-register" aria-label="Портфель">
       {!list.data && !listError && <Loading label="Загружаем дела…" />}
       <ErrorNote error={listError} onRetry={list.reload} />
@@ -75,10 +100,10 @@ export function Portfolio() {
             </Link>
           </li>)}
         </ul>
-      </> : <div className="agency-register-empty"><h2>В портфеле пока нет дел</h2><p>Создайте дело по ИНН компании, чтобы начать работу.</p></div>)}
+      </> : status ? <div className="agency-register-empty"><h2>Дел с таким статусом нет</h2></div> : <div className="agency-register-empty"><h2>В портфеле пока нет дел</h2><p>Создайте дело по ИНН компании, чтобы начать работу.</p></div>)}
       {(cursor || list.data?.next_cursor) && <div className="agency-register-pages">
-        {cursor && <button className="btn btn-quiet btn-sm" onClick={() => setCursor("")}>В начало</button>}
-        {list.data?.next_cursor && <button className="btn btn-secondary btn-sm" onClick={() => setCursor(list.data?.next_cursor ?? "")}>Следующая страница</button>}
+        {cursor && <button className="btn btn-quiet btn-sm" onClick={() => changePage("cursor", "")}>В начало</button>}
+        {list.data?.next_cursor && <button className="btn btn-secondary btn-sm" onClick={() => changePage("cursor", list.data?.next_cursor ?? "")}>Следующая страница</button>}
       </div>}
     </section>
   </div>;
