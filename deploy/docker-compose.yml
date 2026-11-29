@@ -21,7 +21,7 @@ services:
     restart: unless-stopped
 
   kafka:
-    image: apache/kafka:3.9.2
+    image: &kafka-image apache/kafka:3.9.2
     environment:
       CLUSTER_ID: 4L6g3nShT-eMCtK--X86sw
       KAFKA_NODE_ID: 1
@@ -46,6 +46,36 @@ services:
       retries: 20
       start_period: 30s
     restart: unless-stopped
+
+  kafka-topics:
+    image: *kafka-image
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        for topic in "$$@"; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 \
+            --create --if-not-exists --topic "$$topic" --partitions 1 --replication-factor 1
+        done
+      - create-topics
+    command:
+      - client.events
+      - bank.events
+      - client.assistance.events
+      - agent.events
+      - partner.origination.agent
+      - partner.origination.client
+      - partner.intake.bank
+      - partner.intake.client
+      - partner.settlements.bank
+      - partner.settlements.agent
+      - partner.counteroffer.bank
+      - partner.counteroffer.client
+      - partner.counteroffer.agent
+      - partner.counteroffer.decisions
 
   bank-service:
     group_add: ["10001"]
@@ -89,6 +119,8 @@ services:
       BANK_CLIENT_DOCUMENT_URL: http://client-service:8080
       BANK_CLIENT_DOCUMENT_TIMEOUT: ${BANK_CLIENT_DOCUMENT_TIMEOUT:-5s}
     depends_on:
+      kafka-topics:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       bureau-mocks:
@@ -236,8 +268,8 @@ services:
         condition: service_healthy
       postgres:
         condition: service_healthy
-      kafka:
-        condition: service_healthy
+      kafka-topics:
+        condition: service_completed_successfully
     ports:
       - "127.0.0.1:8083:8080"
     volumes:
