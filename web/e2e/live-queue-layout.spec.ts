@@ -75,3 +75,53 @@ test("agent folders identify the borrower and open the right dossier", async ({ 
   await page.getByRole("main").getByRole("link", { name: /Очередь$/ }).click();
   await expect(page).toHaveURL("/bank?status=MANUAL_REVIEW");
 });
+
+test("an analyst registers an agency mandate from the responsive queue form", async ({ page }, testInfo) => {
+  await restoreRole(page, "ANALYST");
+  for (const resource of ["products", "applications", "partner-intakes"]) {
+    await page.route(`**/api/backoffice/${resource}*`, route => route.fulfill({ json: { items: [] } }));
+  }
+  await page.route("**/api/backoffice/agent-representations", route => route.fulfill({ status: 201, json: {} }));
+  await page.goto("/bank");
+  const panel = page.locator("details").filter({ has: page.getByText("Полномочия агентства", { exact: true }) });
+  await panel.locator("summary").focus();
+  await page.keyboard.press("Enter");
+  const org = panel.getByRole("textbox", { name: "Организация заёмщика" });
+  const representative = panel.getByRole("textbox", { name: "Проверенный представитель" });
+  const confirmation = panel.getByRole("checkbox");
+  const register = panel.getByRole("button", { name: "Зарегистрировать основание" });
+  await expect(register).toBeDisabled();
+  await panel.locator("legend").first().click();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 1120 });
+    const first = (await org.boundingBox())!;
+    const second = (await representative.boundingBox())!;
+    if (width === 390) expect(second.y).toBeGreaterThan(first.y + first.height);
+    else expect(second.y).toBe(first.y);
+    const confirmationRow = (await confirmation.locator("..").boundingBox())!;
+    expect((await register.boundingBox())!.y).toBeGreaterThan(confirmationRow.y + confirmationRow.height + 10);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const capture = width === 390 ? panel : page;
+    await capture.screenshot({ path: testInfo.outputPath(`representation-${width}.png`) });
+  }
+  const ids = [1, 2, 3].map(n => `00000000-0000-4000-8000-00000000000${n}`);
+  await org.fill(ids[0]);
+  await representative.fill(ids[1]);
+  await panel.getByLabel("Агентство", { exact: true }).fill(ids[2]);
+  await panel.getByLabel("Реквизиты документа").fill("Доверенность № 15");
+  await panel.getByLabel("Действует до").fill("2030-12-31T12:00");
+  await panel.getByLabel("Разрешённые позиции").fill("form.amount\nform.term_months");
+  await panel.getByLabel("Подписанный документ (PDF)").setInputFiles({
+    name: "mandate.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-test"),
+  });
+  await expect(panel.getByText("mandate.pdf")).toBeVisible();
+  await expect(register).toBeDisabled();
+  await confirmation.check();
+  const request = page.waitForRequest(req => req.url().endsWith("/api/backoffice/agent-representations") && req.method() === "POST");
+  await register.click();
+  const body = (await request).postDataJSON();
+  expect(body).toMatchObject({ org_id: ids[0], representative_user_id: ids[1], partner_id: ids[2],
+    allowed_items: ["form.amount", "form.term_months"], evidence_pdf: Buffer.from("%PDF-test").toString("base64") });
+  expect(body).not.toHaveProperty("case_id");
+  await expect(panel.getByRole("status")).toHaveText("Документальное основание зарегистрировано.");
+});
