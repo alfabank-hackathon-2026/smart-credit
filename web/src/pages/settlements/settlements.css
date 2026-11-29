@@ -1,4 +1,4 @@
-.settlement-page { display: grid; gap: 24px; }
+.settlement-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
 .settlement-page h1, .settlement-page h2 { margin-top: 0; }
 .settlement-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .settlement-heading h1 { margin-bottom: 0; }
@@ -35,6 +35,11 @@
 .settlement-payout { border-left: 4px solid #5074bf; padding-left: 20px; margin-top: 24px; }
 .settlement-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
 @media (max-width: 600px) { .settlement-table th, .settlement-table td { padding: 12px 8px; } .wallet-balances { grid-template-columns: 1fr; } }
+
+.settlement-page section.panel:not(.wallet-balance, .receipt-lookup) > * + *,
+.settlement-payout > * + *,
+.settlement-page .archive-items article > * + * { margin-block-start: 12px; }
+.settlement-page .panel { min-width: 0; overflow-wrap: anywhere; }
 
 .case-receipt { gap: 20px; }
 .receipt-back, .receipt-title, .receipt-case-number, .receipt-card-heading {

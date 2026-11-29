@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { FilePicker } from "../../components/FilePicker";
 import { MoneyInput } from "../../components/inputs";
 import { formForInn } from "../client/Company";
 import { ApiError } from "../../api/problem";
@@ -9,7 +10,7 @@ import { financialBasisLabel, legalFormLabel, purposeLabel, taxRegimeLabel, taxR
 import { FinancialEditor } from "../client/FinancialEditor";
 import { hasFinancialAnswer, type Financials } from "../client/financialInput";
 import { CompanyTaxHistory, selectedRegimes, taxHistoryError } from "../client/CompanyTaxHistory";
-import { ErrorNote, Select, useAction } from "../../components/ui";
+import { Badge, ErrorNote, Select, useAction } from "../../components/ui";
 import { itemName, type Schema, usePartnerRead, usePartnerWrite } from "./api";
 import "./bankPanels.css";
 
@@ -102,6 +103,7 @@ function financialValue(path: string, value: Financials) {
 function Answer({ base, task, reload, borrower, identity }: {
   base: string; task: Schema["AgentCollectionTask"] | Schema["CollectionTask"]; reload: () => Promise<void>; borrower: boolean; identity: BorrowerIdentity;
 }) {
+  const fileId = useId();
   const [file, setFile] = useState<File>();
   const [text, setText] = useState("");
   const write = usePartnerWrite();
@@ -121,8 +123,11 @@ function Answer({ base, task, reload, borrower, identity }: {
     await reload();
   }
   return <article className="agency-bank-answer">
-    <h3>{itemName(task.item)}</h3>
-    <p>{open ? "Требуется ответ" : "Ответ получен"}{borrower && (delegated ? " · Назначенный агент" : " · Директор")}</p>
+    <header className="collection-task-heading">
+      <h3>{itemName(task.item)}</h3>
+      <Badge tone={open ? "attention" : "success"}>{open ? "Требуется ответ" : "Ответ получен"}</Badge>
+    </header>
+    {borrower && <p className="muted">{delegated ? "Назначенный агент" : "Директор"}</p>}
     {open && task.item.field_path?.startsWith("financials.") ? <FinancialEditor id={task.item.requirement_id}
       questions={[task.item.field_path.slice("financials.".length)]} onDirty={() => {}} onReload={() => void reload()}
       onSave={async value => {
@@ -130,7 +135,9 @@ function Answer({ base, task, reload, borrower, identity }: {
         await write(path + "/answer", { value: JSON.stringify(fact) }, task.version);
         await reload();
       }} /> : open && <form className="agency-bank-answer-form" onSubmit={e => { e.preventDefault(); void action.run(answer); }}>
-      {document ? <label>Файл PDF <input type="file" required accept="application/pdf" onChange={e => setFile(e.target.files?.[0])} /></label>
+      {document ? <div className="field"><label htmlFor={fileId}>Файл PDF</label>
+        <FilePicker id={fileId} required disabled={action.busy} accept="application/pdf" fileName={file?.name} onChange={e => setFile(e.target.files?.[0])} />
+      </div>
         : <FieldAnswer identity={identity} path={task.item.field_path ?? ""} label={itemName(task.item)} onChange={setText} />}
       <button className="btn btn-primary" disabled={action.busy || !(document ? file : text.trim())}>Отправить банку</button>
     </form>}

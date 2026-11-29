@@ -1,3 +1,4 @@
+import "./bankPanels.css";
 import { AttachmentRegister } from "../../components/AttachmentRegister";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -17,7 +18,7 @@ export function Invitation() {
   const review = usePartnerRead<Schema["BorrowerReview"]>(id ? path : undefined, false, !!id);
   const draft = review.data?.dossier.draft;
   const product = usePartnerRead<{ name: string }>(draft?.product_id ? "/client/products/" + draft.product_id : undefined);
-  if (!id) return <section className="panel"><h1>Приглашение от агентства</h1>
+  if (!id) return <section className="panel agency-bank-panel"><h1>Приглашение от агентства</h1>
     {token ? <button className="btn btn-primary" disabled={action.busy} onClick={() => void action.run(async () => {
       const v = await write<Schema["BorrowerReview"]>("/client/partner-invitations/resolve", { invitation_token: token });
       navigate("/cabinet/partner-invitation/" + v.invitation.id, { replace: true });
@@ -35,7 +36,7 @@ export function Invitation() {
   if (fields?.term_months) terms.push(["Срок", months(fields.term_months)]);
   if (fields?.purpose) terms.push(["Цель", purposeLabel[fields.purpose]]);
   if (fields?.purpose_description) terms.push(["На что потратить", fields.purpose_description]);
-  return <section className="panel"><h1>Папка для {data.company_name}</h1>
+  return <section className="panel agency-bank-panel"><h1>Папка для {data.company_name}</h1>
     <p>ИНН {data.inn} · {data.partner_name} · {data.originator_name} · Версия {inv.dossier_version}</p>
     <Dl items={terms} />
     <AttachmentRegister label="Файлы папки">{data.dossier.documents.map(d => <li key={d.id}><DocumentViewer name={d.file_name} contentType={d.content_type} load={download => partnerFile(path + "/documents/" + d.id, download)} /></li>)}</AttachmentRegister>

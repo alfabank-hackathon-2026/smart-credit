@@ -163,6 +163,7 @@ test("member has an independent receipt without agency wallet reads or borrower 
   await expect(page.getByRole("heading", { name: "Тариф v2" })).toBeVisible();
   await expect(page.getByText("5 из 5", { exact: true })).toBeHidden();
   await page.getByText("Условия тарифа", { exact: true }).click();
+  await expect(page.getByText(/октябрь 2026/)).toBeVisible();
   await expect(page.getByText("5 из 5", { exact: true })).toBeVisible();
   expect(state.financialReads).toBe(0);
 });

@@ -940,3 +940,28 @@ test("a direct application stops polling for an absent partner folder", async ({
   expect(reads).toBe(initialReads);
   await expect(page.getByRole("heading", { name: "Запросы по папке" })).toHaveCount(0);
 });
+
+test("a borrower replaces a PDF for a partner collection request before sending it", async ({ page }) => {
+  const app = fixture("application-needs-info") as ClientApplication;
+  await serveApplication(page, app, { schema_version: 1, preferences: {} });
+  const base = `**/api/client/applications/${app.id}/partner-collection`;
+  const item = { kind: "DOCUMENT", requirement_id: "statement", document_type: "BANK_STATEMENT" };
+  const task = { item, recipient: "BORROWER_DIRECT", version: 1, status: "OPEN" };
+  await page.route(base, route => route.fulfill({ json: { items: [task] } }));
+  await page.route(base + "/statement/answer", route => {
+    expect(route.request().postDataBuffer()?.toString()).toContain("updated.pdf");
+    task.status = "ANSWERED";
+    return route.fulfill({ status: 204 });
+  });
+  await page.reload();
+  const card = page.locator("section").filter({ has: page.getByRole("heading", { name: "Запросы по папке" }) });
+  const picker = card.getByLabel("Файл PDF");
+  const send = card.getByRole("button", { name: "Отправить банку" });
+  await expect(send).toBeDisabled();
+  for (const name of ["initial.pdf", "updated.pdf"]) {
+    await picker.setInputFiles({ name, mimeType: "application/pdf", buffer: Buffer.from("%PDF-test") });
+    await expect(card.getByText(name)).toBeVisible();
+  }
+  await send.click();
+  await expect(card.getByText("Ответ получен")).toBeVisible();
+});

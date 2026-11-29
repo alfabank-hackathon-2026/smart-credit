@@ -13,6 +13,7 @@ import { EntryTable, StatementList, useSettlementRead } from "../settlements/Set
 import "../settlements/settlements.css";
 
 type Schemas = components["schemas"];
+const receiptMonth = new Intl.DateTimeFormat("ru-RU", { month: "long", year: "numeric", timeZone: "UTC" });
 const entryKey = (entry: Schemas["WalletEntry"]) => entry.id;
 const statementKey = (statement: Schemas["Statement"]) => statement.id;
 const readAccount = (signal: AbortSignal) => call(partnerOriginationApi.GET("/agent/partner", { signal }));
@@ -164,6 +165,7 @@ function CaseReceipt({ id }: { id: string }) {
 
 function ReceiptTariff({ tariff }: { tariff: Schemas["Tariff"] }) {
   const incentive = tariff.incentive;
+  const periodStart = Date.parse(incentive?.qualifying_period + "-01T00:00:00Z");
   return <section className="panel">
     <div className="receipt-card-heading"><span className="receipt-icon receipt-icon-red"><CabinetIcon icon="percent" /></span>
       <h2>Тариф <small>v{tariff.rule_version}</small></h2>
@@ -171,7 +173,7 @@ function ReceiptTariff({ tariff }: { tariff: Schemas["Tariff"] }) {
     <p className="receipt-card-value"><strong>{rate(tariff.rate_bps)}</strong> от проведённой выдачи</p>
     {incentive && <details className="receipt-conditions">
       <summary>Условия тарифа</summary>
-      <Dl items={[["Расчётный месяц", incentive.qualifying_period], ["Компаний за месяц", `${incentive.financed_companies} из ${incentive.tier_threshold}`],
+      <Dl items={[["Расчётный месяц", Number.isFinite(periodStart) ? receiptMonth.format(periodStart) : incentive.qualifying_period], ["Компаний за месяц", `${incentive.financed_companies} из ${incentive.tier_threshold}`],
         ["Бонус нового клиента", money(incentive.bonus)], ["Минимальная сумма выдачи для бонуса", money(incentive.minimum_funded)]]} />
     </details>}
   </section>;

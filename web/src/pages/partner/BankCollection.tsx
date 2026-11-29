@@ -3,11 +3,12 @@ import { RepresentationRegistration } from "./Representation";
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { DownloadDocument } from "../../components/inputs";
-import { ErrorNote, Loading, useAction } from "../../components/ui";
+import { Badge, ErrorNote, Loading, Select, useAction } from "../../components/ui";
 import { dateTime } from "../../lib/format";
 import { productName } from "../../lib/presentation";
 import type { components } from "../../api/generated/agent-origination";
 import { itemName, type Schema, usePartnerRead, usePartnerWrite } from "./api";
+import "./bankPanels.css";
 
 export function IntakeQueue() {
   const [cursor, setCursor] = useState("");
@@ -47,10 +48,10 @@ function ExtraRequest({ options, send, busy }: {
   const [selected, setSelected] = useState("");
   const current = options.find(option => option.requirement_id === selected) ?? options[0];
   if (!current) return null;
-  return <form onSubmit={event => { event.preventDefault(); send(current); }}>
-    <label>Дополнительная позиция <select value={current.requirement_id} onChange={event => setSelected(event.target.value)}>
+  return <form className="agency-bank-answer-form collection-extra-request" onSubmit={event => { event.preventDefault(); send(current); }}>
+    <label>Дополнительная позиция <Select value={current.requirement_id} onChange={event => setSelected(event.target.value)}>
       {options.map(option => <option key={option.requirement_id} value={option.requirement_id}>{itemName(option)}</option>)}
-    </select></label>
+    </Select></label>
     <button className="btn btn-secondary" disabled={busy}>Запросить позицию</button>
   </form>;
 }
@@ -63,17 +64,26 @@ export function BankCollection({ id, early = false }: { id: string; early?: bool
   const data = view.data;
   if (!data) return view.error ? <ErrorNote error={view.error} onRetry={view.reload} /> : early ? <Loading /> : null;
   const request = (item: Schema["CollectionItemSpec"]) => void action.run(async () => { await write(base + "/requests", item); await view.reload(); });
-  return <section className="panel"><h2>Папка заёмщика</h2>
-    {early && data.supplied_fields?.company && <p>{[data.supplied_fields.company.name, data.supplied_fields.company.inn && `ИНН ${data.supplied_fields.company.inn}`].filter(Boolean).join(" · ")}</p>}
-    {data.supplied_documents.length ? <AttachmentRegister label="Файлы папки">{data.supplied_documents.map(d => <li key={d.id}><DownloadDocument audience="bank" applicationId={id} document={d} /></li>)}</AttachmentRegister> : <p>Агент передал папку без файлов.</p>}
-    {data.request_from_client.map(v => <p key={v.requirement_id}>{itemName(v)} · Только директор
-      {!data.tasks.some(t => t.item.requirement_id === v.requirement_id && t.status === "ANSWERED") && <button className="btn" disabled={action.busy} onClick={() => request(v)}>Запросить у директора</button>}</p>)}
-    <h3>Дозапросы</h3>{data.tasks.map(t => <article key={t.item.requirement_id}>
-      <strong>{itemName(t.item)}</strong><p>{t.recipient === "BORROWER_DIRECT" ? "Директор" : t.recipient === "ASSIGNED_AGENT" ? "Назначенный агент" : "Уточняется получатель"} · {t.status === "ANSWERED" ? "Ответ получен" : "Ожидаем ответ"}</p>
-      {t.document && <DownloadDocument audience="bank" applicationId={id} document={t.document} />}
-      {t.text && <p>{t.text.value}</p>}
-      {t.status === "ANSWERED" && <button className="btn" disabled={action.busy} onClick={() => request(t.item)}>Запросить исправление</button>}
+  return <section className="panel agency-bank-panel"><h2>Папка заёмщика</h2>
+    {early && data.supplied_fields?.company && <p className="muted">{[data.supplied_fields.company.name, data.supplied_fields.company.inn && `ИНН ${data.supplied_fields.company.inn}`].filter(Boolean).join(" · ")}</p>}
+    {data.supplied_documents.length ? <AttachmentRegister label="Файлы папки">{data.supplied_documents.map(d => <li key={d.id}><DownloadDocument audience="bank" applicationId={id} document={d} /></li>)}</AttachmentRegister> : <p className="muted">Агент передал папку без файлов.</p>}
+    {data.request_from_client.map(item => <article className="agency-bank-answer" key={item.requirement_id}>
+      <div className="collection-task-heading"><strong>{itemName(item)}</strong><Badge tone="neutral">Только директор</Badge></div>
+      {!data.tasks.some(t => t.item.requirement_id === item.requirement_id && t.status === "ANSWERED") &&
+        <button className="btn btn-secondary" disabled={action.busy} onClick={() => request(item)}>Запросить у директора</button>}
     </article>)}
-    {<ExtraRequest options={data.collection_options ?? data.request_from_client} busy={action.busy} send={request} />}<ErrorNote error={action.error} />
+    {data.tasks.length > 0 && <div className="collection-requests"><h3>Дозапросы</h3>
+      {data.tasks.map(task => <article className="agency-bank-answer" key={task.item.requirement_id}>
+        <header className="collection-task-heading"><strong>{itemName(task.item)}</strong>
+          <Badge tone={task.status === "ANSWERED" ? "success" : "attention"}>{task.status === "ANSWERED" ? "Ответ получен" : "Ожидаем ответ"}</Badge>
+        </header>
+        <p className="muted">{task.recipient === "BORROWER_DIRECT" ? "Директор" : task.recipient === "ASSIGNED_AGENT" ? "Назначенный агент" : "Уточняется получатель"}</p>
+        {task.document && <DownloadDocument audience="bank" applicationId={id} document={task.document} />}
+        {task.text && <p>{task.text.value}</p>}
+        {task.status === "ANSWERED" && <button className="btn btn-secondary" disabled={action.busy} onClick={() => request(task.item)}>Запросить исправление</button>}
+      </article>)}
+    </div>}
+    <ExtraRequest options={data.collection_options ?? data.request_from_client} busy={action.busy} send={request} />
+    <ErrorNote error={action.error} />
   </section>;
 }

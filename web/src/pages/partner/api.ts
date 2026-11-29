@@ -3,6 +3,7 @@ import { authFetch } from "../../api/http";
 import { ApiError, toApiError } from "../../api/problem";
 import type { components } from "../../api/generated/partner-common";
 import { etag, useIntents } from "../../lib/util";
+import { dateRange } from "../../lib/format";
 import { monthlyFields } from "../client/financialInput";
 import { documentLabel, infoFieldLabel } from "../../lib/labels";
 
@@ -95,5 +96,5 @@ export function itemName(item: Schema["CollectionItemSpec"]) {
     label = monthlyFields[component as keyof typeof monthlyFields] + " за " + month;
   }
   if (path.startsWith("financials.debt_schedule.")) label = "График платежей по действующим долгам по " + month;
-  return [label, item.period && [item.period.from, item.period.to].join(" — ")].filter(Boolean).join(" · ");
+  return [label, item.period && dateRange(item.period.from, item.period.to)].filter(Boolean).join(" · ");
 }

@@ -88,3 +88,32 @@
 }
 
 .client-signing-url { overflow-wrap: anywhere; }
+
+.agency-bank-panel { min-width: 0; gap: 16px; overflow-wrap: anywhere; }
+.agency-bank-panel > :is(h1, h2, h3), .collection-task-heading h3 { margin: 0; }
+.agency-bank-panel > a { justify-self: start; }
+
+.collection-requests {
+  display: grid;
+  gap: 14px;
+  margin-top: 4px;
+}
+
+.collection-task-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.collection-task-heading > :first-child { flex: 1 1 18rem; min-width: 0; }
+.collection-task-heading .badge { max-width: 100%; }
+.agency-bank-answer > .muted { font-size: .9rem; }
+.collection-extra-request { border-top: 1px solid var(--line); padding-top: 16px; }
+.agency-bank-answer-form > fieldset {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+.agency-bank-answer-form > fieldset > label:not(.check) { display: grid; gap: 6px; min-width: 0; }
+.agency-bank-answer-form .select-control { min-width: 0; }

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 const cases = JSON.parse(readFileSync(new URL("../../pkg/requirements/testdata/cases.json", import.meta.url), "utf8")).cases;
 const { profile } = cases.find((value: { scenario_id: string }) => value.scenario_id === "regime_changed");
 
-async function session(page: Page, role: "AGENT" | "CLIENT") {
+async function session(page: Page, role: "AGENT" | "CLIENT" | "ANALYST") {
   await page.route("**/api/auth/refresh", (route) => route.fulfill({ json: { access_token: "test" } }));
   await page.route("**/api/auth/me", (route) => route.fulfill({ json: {
     id: "test", email: "test@example.test", full_name: "Тест", role, can_submit: true,
@@ -315,4 +315,77 @@ test("a client can still open a dossier using the invitation sent by an agent", 
   await expect(page).toHaveURL(new RegExp(`/cabinet/partner-invitation/${assistanceId}$`));
   await expect(page.getByRole("heading", { name: `Папка для ${profile.name}` })).toBeVisible();
   await expect(page.getByText(/Заявку готовит и отправляет уполномоченный агент/)).toBeVisible();
+});
+
+for (const role of ["AGENT", "ANALYST"] as const) {
+  test(role + " collection separates the document, status and action at both widths", async ({ page }, testInfo) => {
+    await session(page, role);
+    const item = { kind: "DOCUMENT", requirement_id: "statement", document_type: "BANK_STATEMENT",
+      period: { from: "2026-10-01", to: "2026-10-31" } };
+    const task = { item, recipient: "ASSIGNED_AGENT", version: 1, status: "OPEN" };
+    const bank = role === "ANALYST";
+    const base = bank ? `**/api/backoffice/applications/${applicationId}/partner-collection` : "**/api/agent/partner-cases/case/collection";
+    await page.route(base, route => route.fulfill({ json: { tasks: [task], bank_status: "COLLECTING",
+      supplied_documents: [], request_from_client: [], collection_options: [item] } }));
+    if (!bank) {
+      await page.route("**/api/agent/partner", route => route.fulfill({ json: { membership: { agent_id: "test", active: true } } }));
+      await page.route("**/api/agent/partner-cases/case", route => route.fulfill({ json: { id: "case", company_name: profile.name,
+        status: "LINKED", assigned_agent_id: "test", link: { application_id: applicationId, assignment_id: assistanceId } } }));
+      await page.route("**/api/agent/partner-cases/case/application", route => route.fulfill({ json: { status: "SUBMITTED" } }));
+      await page.route("**/counteroffer-review", route => route.fulfill({ status: 404, json: {} }));
+    }
+    await page.goto(bank ? "/bank/intakes/" + applicationId : "/agent/portfolio/case");
+    const card = page.locator("section").filter({ has: page.getByRole("heading", { name: bank ? "Папка заёмщика" : "Ответы банку", exact: true }) });
+    const form = card.locator("form");
+    const submit = form.getByRole("button", { name: bank ? "Запросить позицию" : "Отправить банку" });
+    const control = bank ? form.getByRole("combobox") : form.getByLabel("Файл PDF");
+    if (!bank) {
+      await expect(submit).toBeDisabled();
+      await control.setInputFiles({ name: "Выписка-по-расчётному-счёту-за-октябрь.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-test") });
+      await expect(form.getByText("Заменить файл")).toBeVisible();
+    }
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 960 });
+      await expect(submit).toBeEnabled();
+      const selection = (await (bank ? control : form.locator(".file-picker")).boundingBox())!;
+      expect((await submit.boundingBox())!.y - selection.y - selection.height).toBeGreaterThanOrEqual(10);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      await card.screenshot({ path: testInfo.outputPath(`collection-${role}-${width}.png`) });
+    }
+    const suffix = bank ? "/requests" : "/statement/answer";
+    await page.route(base + suffix, route => {
+      if (bank) expect(route.request().postDataJSON()).toEqual(item);
+      else expect(route.request().postDataBuffer()?.toString()).toContain("%PDF-test");
+      task.status = "ANSWERED";
+      return route.fulfill({ status: 204 });
+    });
+    await submit.click();
+    await expect(card.getByText("Ответ получен", { exact: true })).toBeVisible();
+  });
+}
+
+test("agent submission explains missing authority for this case and permits a retry", async ({ page }) => {
+  await session(page, "AGENT");
+  const base = "**/api/agent/partner-cases/case";
+  const record = { id: "case", company_name: profile.name, assigned_agent_id: "test", status: "IN_PROGRESS" };
+  const message = "Для этого дела нет действующего подтверждения полномочий агентства.";
+  await page.route("**/api/agent/partner", route => route.fulfill({ json: { membership: { agent_id: "test", active: true } } }));
+  await page.route(base, route => route.fulfill({ json: record }));
+  await page.route(base + "/dossier", route => route.fulfill({ json: { version: 3, draft: { product_id: "product", product_version: 1 }, documents: [] } }));
+  await page.route("**/api/agent/partner-products", route => route.fulfill({ json: { items: [] } }));
+  let authorized = false;
+  await page.route(base + "/submit", route => {
+    if (!authorized) return route.fulfill({ status: 403, json: { status: 403, title: "DOCUMENTED_AUTHORITY_REQUIRED", code: "DOCUMENTED_AUTHORITY_REQUIRED" } });
+    record.status = "LINKING";
+    return route.fulfill({ status: 202, json: {} });
+  });
+  await page.goto("/agent/portfolio/case");
+  const send = page.getByRole("button", { name: "Отправить заявку в банк" });
+  await send.click();
+  await expect(page.getByRole("alert")).toContainText(message, { timeout: 3000 });
+  await expect(page.getByRole("alert")).toContainText("аналитика");
+  authorized = true;
+  await send.click();
+  await expect(send).toHaveCount(0);
+  await expect(page.getByText(message, { exact: false })).toHaveCount(0);
 });

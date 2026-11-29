@@ -81,6 +81,14 @@ export function date(value: string | undefined): string {
   return formatter.format(new Date(value));
 }
 
+export function dateRange(from: string, to: string): string {
+  const start = Date.parse(from);
+  const end = Date.parse(to);
+  return Number.isFinite(start) && Number.isFinite(end) && start <= end
+    ? businessDateFmt.formatRange(start, end)
+    : [from, to].filter(Boolean).join(" — ");
+}
+
 export function dateTime(value: string | undefined): string {
   return value ? dateTimeFmt.format(new Date(value)) : "—";
 }
