@@ -27,6 +27,16 @@ const operationStatus = { PENDING: "Ожидает решения банка", D
 const scheduleStatus = { PLANNED: "По графику", PARTIALLY_PAID: "Оплачен частично", PAID: "Оплачен", OVERDUE: "Просрочен" };
 const transactionKinds = { DISBURSEMENT: "Выдача", INTEREST_ACCRUAL: "Начисление процентов", REPAYMENT: "Погашение" };
 
+type Transaction = Schemas["LoanTransaction"];
+const postingColumns = [
+  { label: "Бизнес-дата", value: (row: Transaction) => date(row.business_date) },
+  { label: "Время проведения", value: (row: Transaction) => dateTime(row.posted_at) },
+  { label: "Операция", value: (row: Transaction) => transactionKinds[row.kind] },
+  { label: "Сумма", value: (row: Transaction) => money(row.amount, true) },
+  { label: "Основной долг", value: (row: Transaction) => money(row.principal_component, true) },
+  { label: "Проценты", value: (row: Transaction) => money(row.interest_component, true) },
+];
+
 function loanTitle(loan: Loan) {
   const kind = loan.terms.financing_mode === "SINGLE" ? "Разовый кредит" : "Невозобновляемая кредитная линия";
   return `${kind} на ${money(loan.limit_amount, true)}`;
@@ -311,8 +321,24 @@ function LoanDetails({ id, bank }: { id: string; bank: boolean }) {
       })}
       {more("repayments", "Ещё погашения")}
     </section>}
-    <section className="panel" id="loan-transactions"><h2>Проводки</h2><div className="table-wrap"><table><thead><tr><th>Бизнес-дата</th><th>Время проведения</th><th>Операция</th><th>Сумма</th><th>Основной долг</th><th>Проценты</th></tr></thead><tbody>
-      {card.transactions.map((row) => <tr key={row.id}><td>{date(row.business_date)}</td><td>{dateTime(row.posted_at)}</td><td>{transactionKinds[row.kind]}</td><td>{money(row.amount, true)}</td><td>{money(row.principal_component, true)}</td><td>{money(row.interest_component, true)}</td></tr>)}
-    </tbody></table></div>{!card.transactions.length && <p>Проводок пока нет.</p>}{more("transactions", "Ещё проводки")}</section>
+    <section className="panel loan-postings" id="loan-transactions">
+      <h2 id="loan-postings-title">Проводки</h2>
+      {card.transactions.length > 0 ? <div className="table-wrap">
+        <table className="cases postings-table" aria-labelledby="loan-postings-title" role="table">
+          <thead role="rowgroup"><tr role="row">
+            {postingColumns.map(column => <th key={column.label} role="columnheader" scope="col">{column.label}</th>)}
+          </tr></thead>
+          <tbody role="rowgroup">{card.transactions.map(row => (
+            <tr key={row.id} role="row">{postingColumns.map(column => (
+              <td key={column.label} role="cell">
+                <span className="posting-label" aria-hidden="true">{column.label}</span>
+                <span>{column.value(row)}</span>
+              </td>
+            ))}</tr>
+          ))}</tbody>
+        </table>
+      </div> : <p>Проводок пока нет.</p>}
+      {more("transactions", "Ещё проводки")}
+    </section>
   </div>;
 }

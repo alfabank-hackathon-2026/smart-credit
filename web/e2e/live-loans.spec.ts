@@ -407,3 +407,43 @@ test("a bank analyst can find the posting for a settled repayment", async ({ pag
   await expect(page.getByRole("columnheader", { name: "Время проведения" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Подтвердить демо-поступление" })).toHaveCount(0);
 });
+
+for (const role of ["CLIENT", "ANALYST"] as const) {
+  test(`posting columns and mobile labels keep each value separate for ${role}`, async ({ page }, testInfo) => {
+    await servicing(page, role);
+    const issuance = {
+      id: loanId, loan_id: loanId, business_date: "2026-11-29", posted_at: "2026-11-29T07:00:00Z",
+      kind: "DISBURSEMENT", amount: rub(100000000), principal_component: rub(100000000), interest_component: rub(0),
+    };
+    await page.route("**/transactions?*", route => route.fulfill({ headers: { ETag: '"1"' }, json: { items: [
+      issuance, { ...issuance, id: requestId, kind: "REPAYMENT", amount: rub(1234567), principal_component: rub(1200000), interest_component: rub(34567) },
+    ] } }));
+    await page.goto((role === "CLIENT" ? "/cabinet" : "/bank") + "/loans/" + loanId);
+    const panel = page.locator("#loan-transactions");
+    const table = panel.getByRole("table", { name: "Проводки" });
+    const columns = table.getByRole("columnheader");
+    await expect(columns).toHaveCount(6);
+    const cells = table.getByRole("row").nth(1).getByRole("cell");
+    await expect(cells.nth(3)).toHaveAccessibleName(/1\s000\s000\s₽/);
+    const content = cells.locator("span:last-child");
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      await panel.scrollIntoViewIfNeeded();
+      const rects = await content.evaluateAll(elements => elements.map(element => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return range.getBoundingClientRect().toJSON();
+      }));
+      if (width === 1440) {
+        expect(rects.slice(1).every((rect, i) => rect.left - rects[i].right >= 16)).toBe(true);
+      } else {
+        const labels = cells.locator(".posting-label");
+        for (const label of await labels.all()) await expect(label).toBeVisible();
+        expect(await labels.allTextContents()).toEqual(await columns.allTextContents());
+        expect(rects.slice(1).every((rect, i) => rect.top > rects[i].bottom)).toBe(true);
+        expect(await table.evaluate(el => el.parentElement!.scrollWidth <= el.parentElement!.clientWidth)).toBe(true);
+      }
+      if (role === "CLIENT" && width !== 320) await panel.screenshot({ path: testInfo.outputPath(`postings-${width}.png`) });
+    }
+  });
+}
