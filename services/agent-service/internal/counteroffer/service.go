@@ -152,7 +152,7 @@ func writeError(w http.ResponseWriter, err error) {
 		return
 	}
 	// SQL and upstream bodies can include private values: never log their text.
-	slog.Error("counteroffer request failed", "error_type", fmt.Sprintf("%T", err))
+	slog.Error("counteroffer request failed", "error", err)
 	httpjson.Problem(w, 503, "COUNTEROFFER_ACCESS_UNAVAILABLE")
 }
 
