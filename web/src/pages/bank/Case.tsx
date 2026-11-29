@@ -39,6 +39,7 @@ import { BankCaseServicing } from "./LoanDecision";
 import { useBankPages } from "./useBankPages";
 import { BankCollection } from "../partner/BankCollection";
 import { CaseRequest } from "./CaseRequest";
+import { BankCounteroffer } from "./CounterofferReview";
 import { clientCommunication } from "../../lib/clientCommunication";
 import "./bank.css";
 
@@ -105,6 +106,8 @@ function CaseWorkspace({ id }: { id: string }) {
   if (error && !kase) return <><ErrorNote error={error} onRetry={load} /><PageHelpError error={error} onRetry={load} /></>;
   if (!kase) return <Loading />;
   const communication = clientCommunication(kase);
+  const showCounteroffer = user?.role === "ANALYST" && (kase.submission_channel === "AGENT" || kase.status === "AGENT_NEGOTIATION" || !!kase.counteroffer_review);
+  const negotiating = showCounteroffer && kase.status === "AGENT_NEGOTIATION";
 
   const lineOpened = !!kase.loan_id && kase.offer?.credit_terms?.financing_mode === "NON_REVOLVING_LINE";
   return (
@@ -133,11 +136,16 @@ function CaseWorkspace({ id }: { id: string }) {
             <p aria-live="polite">
               <Badge tone={clientStatusTone[communication.status]}>{clientStatusLabel[communication.status]}</Badge>
             </p>
+            {negotiating && <div className="form-actions">
+              <a className="btn btn-secondary btn-sm" href="#bank-counteroffer">К согласованию</a>
+            </div>}
           </section>
-          <Actions key={`${kase.version}-${decisionReset}`} documentDraft={documentDraft?.version === kase.version ? documentDraft : null} kase={kase} onUpdated={apply} reload={load} prefill={prefill} basis={basis} />
+          {!negotiating && <Actions key={`${kase.version}-${decisionReset}`} documentDraft={documentDraft?.version === kase.version ? documentDraft : null} kase={kase} onUpdated={apply} reload={load} prefill={prefill} basis={basis} />}
         </aside>
 
         <div className="case-main">
+          {showCounteroffer &&
+            <BankCounteroffer kase={kase} basis={basis} assigned={!!user && kase.assignee_id === user.id} reloadCase={load} />}
           <BankAssessmentPanel kase={kase} onUse={(c) => setPrefill({ candidate: c, nonce: Date.now() })} onChanged={() => void load()} onBasis={setBasis} />
 
           {!isMock && <BankCaseServicing kase={kase} reload={load} />}
@@ -444,6 +452,7 @@ function DecisionForm({ documentDraft, kase, onUpdated, reload, prefill, basis }
 
   const withOffer = outcome === "APPROVE" || outcome === "COUNTER";
   const needsReason = outcome === "REJECT" || outcome === "COUNTER";
+  const agentCounter = outcome === "COUNTER" && kase.submission_channel === "AGENT";
   const selectedProduct = !products || products.some((product) => product.id === productId) ? productId : "";
   const finalProduct = picked?.product_id ?? (selectedProduct === "other" ? otherProduct.trim() : selectedProduct);
   const rateBps = parsePercent(ratePct);
@@ -472,7 +481,7 @@ function DecisionForm({ documentDraft, kase, onUpdated, reload, prefill, basis }
       problems.push({ field: "d-requirements", message: "Отметьте хотя бы одно поле или документ." });
     }
   }
-  if (needsReason && !publicReason.trim()) problems.push({ field: "d-public", message: "Для клиента нужна понятная причина решения." });
+  if (needsReason && !publicReason.trim()) problems.push({ field: "d-public", message: agentCounter ? "Добавьте пояснение к встречному предложению." : "Для клиента нужна понятная причина решения." });
   if (!comment.trim()) problems.push({ field: "d-comment", message: "Добавьте внутренний комментарий." });
   const fieldError = (field: string) => shown ? problems.find((problem) => problem.field === field)?.message : undefined;
 
@@ -701,7 +710,7 @@ function DecisionForm({ documentDraft, kase, onUpdated, reload, prefill, basis }
       )}
 
       {outcome && outcome !== "REQUEST_INFO" && (
-        <Field label={needsReason ? "Причина для клиента" : "Пояснение для клиента, необязательно"} htmlFor="d-public" hint={`${[...publicReason].length} из ${BANK_PUBLIC_REASON_MAX} символов. Клиент увидит этот текст. Внутренние детали укажите в комментарии.`} error={fieldError("d-public")}>
+        <Field label={agentCounter ? "Пояснение к встречному предложению" : needsReason ? "Причина для клиента" : "Пояснение для клиента, необязательно"} htmlFor="d-public" hint={`${[...publicReason].length} из ${BANK_PUBLIC_REASON_MAX} символов. ${agentCounter ? "Этот текст увидит получатель предложения." : "Клиент увидит этот текст."} Внутренние детали укажите в комментарии.`} error={fieldError("d-public")}>
           <textarea id="d-public" rows={3} maxLength={2 * BANK_PUBLIC_REASON_MAX} value={publicReason} required={needsReason} aria-invalid={!!fieldError("d-public")} onChange={(e) => setPublicReason(limitDecisionText(e.target.value, BANK_PUBLIC_REASON_MAX))} />
         </Field>
       )}

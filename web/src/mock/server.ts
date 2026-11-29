@@ -31,6 +31,8 @@ import { createAssistanceCommands, type StoredAssistance } from "./assistance";
 import { activeScenario, isPartnerScenario, type Scenario, type Participant } from "../demo/scenarios";
 import { openCase, prospect, invite, setOptions, linkCase, partnerRequest, type PartnerDemoCase } from "./partner";
 import type { components as PartnerComponents } from "../api/generated/partner-common";
+import { addDemoRevision, advanceDemoReview, bankReview, demoCounterofferAssessment, demoCreditTerms, demoReviewRequest, routeReview,
+  submitDemoDecision, type DemoCounteroffer } from "./counteroffer";
 
 const STEP_MS = 1500;
 const KEY = activeScenario ? "scenario-state:" + activeScenario.id : "smart-credit-mock-v1";
@@ -204,6 +206,7 @@ type MockApp = {
   timeline: TimelineEntry[];
   postingId?: string;
   assistancePreferences?: Pick<NeedFields, "max_payment_kopecks" | "minimum_useful_amount_kopecks">;
+  counteroffer?: DemoCounteroffer;
 };
 
 type State = {
@@ -477,6 +480,17 @@ function tick() {
       changed = true;
     }
     if (m.bank) while (step(m, now)) changed = true;
+    if (m.bank && m.counteroffer) {
+      const demo = m.counteroffer;
+      const linked = state.partnerCases.find(c => c.item.id === demo.review.current.case_id)?.item;
+      changed = routeReview(demo, linked?.assigned_agent_id, linked?.status === "LINKED") || changed;
+      const result = advanceDemoReview(demo, now, m.bank.status);
+      changed = result.changed || changed;
+      if (result.final) {
+        m.app.offer = result.final;
+        move(m, "OFFER", "Оферта выпущена после согласования с агентом");
+      }
+    }
     if (m.bank?.status && (m.bank.status === "OFFER" || m.bank.status === "COUNTER_OFFER") && m.app.offer && new Date(m.app.offer.expires_at).getTime() < now) {
       move(m, "EXPIRED", "Срок оферты истёк");
       changed = true;
@@ -545,7 +559,7 @@ function view(m: MockApp): ClientApplication {
     if (status === "NEEDS_INFO") allowed.push("PROVIDE_INFO", "UPLOAD_DOCUMENT");
     if (status === "OFFER_AVAILABLE") allowed.push("ACCEPT_OFFER", "DECLINE_OFFER");
     if (m.bank?.status === "OFFER_ACCEPTED") allowed.push("SIGN");
-    if (["SUBMITTED", "UNDER_REVIEW", "NEEDS_INFO", "OFFER_AVAILABLE"].includes(status) || m.bank?.status === "OFFER_ACCEPTED") allowed.push("CANCEL");
+    if (["SUBMITTED", "UNDER_REVIEW", "NEEDS_INFO", "TERMS_NEGOTIATION", "OFFER_AVAILABLE"].includes(status) || m.bank?.status === "OFFER_ACCEPTED") allowed.push("CANCEL");
   }
   const showOffer = m.bank && ["OFFER", "COUNTER_OFFER", "OFFER_ACCEPTED", "SIGNING", "DISBURSED"].includes(m.bank.status);
   const f = m.app.form;
@@ -555,7 +569,7 @@ function view(m: MockApp): ClientApplication {
     purpose_description: f?.purpose_description,
     offer: showOffer ? m.app.offer : undefined,
     info_request: m.bank?.status === "NEEDS_INFO" ? m.app.info_request : undefined,
-    public_reason: m.bank?.public_reason,
+    public_reason: status === "TERMS_NEGOTIATION" ? undefined : m.bank?.public_reason,
     status,
     stage_label: clientStatusLabel[status],
     next_action: nextAction[status],
@@ -662,6 +676,24 @@ function bankCase(id: string): MockApp {
 
 function checkVersion(request: Request, version: number) {
   if (request.headers.get("If-Match") !== `"${version}"`) fail(409, "VERSION_CONFLICT", "Данные успели измениться. Обновите страницу и повторите действие.");
+}
+
+function startDemoCounteroffer(m: MockApp, c: PartnerDemoCase, product: Product, input: PartnerComponents["schemas"]["CounterofferBankOfferInput"], explanation: string) {
+  const form = m.app.form!;
+  const requested = productOf(m);
+  const expiresAt = new Date(Date.now() + 72 * 3600_000).toISOString();
+  const terms = demoCreditTerms(input.amount.amount_kopecks, input.term_months, input.rate_bps);
+  m.counteroffer = addDemoRevision(m.counteroffer, {
+    application_id: m.app.id, case_id: c.item.id, partner_id: c.item.partner_id,
+    original_terms: { product_id: requested.id, product_version: requested.version, product_name: requested.name,
+      amount: form.amount, term_months: form.term_months, financing_mode: "SINGLE", security_kinds: [] },
+  }, { product_id: product.id, product_version: product.version, product_name: product.name, amount: input.amount,
+    term_months: input.term_months, rate_bps: input.rate_bps, credit_terms: { ...terms, ...input.credit_terms } }, explanation, expiresAt);
+  routeReview(m.counteroffer, c.item.assigned_agent_id, c.item.status === "LINKED");
+  m.app.offer = undefined;
+  m.bank!.public_reason = undefined;
+  move(m, "AGENT_NEGOTIATION", "Условия переданы агенту на согласование");
+  recordTimeline(m);
 }
 
 const later = () => Date.now() + STEP_MS;
@@ -1136,6 +1168,56 @@ const routes: [string, RegExp, Handler][] = [
       return json(200, c, { ETag: `"${c.version}"` });
     },
   ],
+  ["GET", new RegExp(`^${B}/assessment$`), (r, [id]) => {
+    requireAnalyst(r);
+    const m = bankCase(id);
+    if (activeScenario?.id !== "agent-counteroffer") return problem(404, "ASSESSMENT_NOT_FOUND", "Оценка отсутствует.");
+    return json(200, demoCounterofferAssessment(id, m.bank!.status, m.bank!.version, m.app.created_at, productOf(m)));
+  }],
+  ["POST", new RegExp(`^${B}/recheck$`), (r, [id]) => {
+    const user = requireAnalyst(r);
+    const m = bankCase(id);
+    const b = m.bank!;
+    if (activeScenario?.id !== "agent-counteroffer") return problem(404, "ASSESSMENT_NOT_FOUND", "Оценка отсутствует.");
+    checkVersion(r, b.version);
+    if (b.assignee !== user.id || !["MANUAL_REVIEW", "AGENT_NEGOTIATION"].includes(b.status)) {
+      return problem(409, "RECHECK_NOT_ALLOWED", "Пересчёт недоступен на текущем этапе.");
+    }
+    move(m, "MANUAL_REVIEW", "Аналитик пересчитал оценку", "ANALYST", user.id);
+    return json(202, { assessment_generation: b.version });
+  }],
+  ["GET", new RegExp(`^${B}/counteroffer-review$`), (r, [id]) => {
+    requireAnalyst(r);
+    const m = bankCase(id);
+    return m.counteroffer ? json(200, bankReview(m.counteroffer, m.bank!.version), { ETag: `"${m.counteroffer.review.version}"` })
+      : problem(404, "NOT_FOUND", "Согласование условий ещё не началось.");
+  }],
+  ["POST", new RegExp(`^${B}/counteroffer-review/revisions$`), async (r, [id]) => {
+    const me = requireAnalyst(r);
+    const m = bankCase(id);
+    const b = m.bank!;
+    const demo = m.counteroffer;
+    const c = demo && state.partnerCases.find(item => item.item.id === demo.review.current.case_id);
+    if (!demo || !c) return problem(404, "NOT_FOUND", "Согласование условий ещё не началось.");
+    if (b.assignee !== me.id) return problem(403, "CASE_NOT_ASSIGNED", "Условия может изменить назначенный аналитик.");
+    const body = await r.json() as PartnerComponents["schemas"]["CounterofferReplacement"];
+    const command = demoReviewRequest(demo.bankRequests, r, body, me.id);
+    if (command.replay) return json(200, command.replay, { ETag: `"${command.replay.review.version}"` });
+    command.check(demo.review, body);
+    if (!["MANUAL_REVIEW", "AGENT_NEGOTIATION"].includes(b.status) || demo.review.current.status === "APPROVED") {
+      return problem(409, "COUNTEROFFER_STATE_CONFLICT", "На этом этапе условия менять нельзя.");
+    }
+    const input = body.offer;
+    const product = PRODUCTS.find(item => item.id === input?.product_id);
+    const amount = input?.amount?.amount_kopecks;
+    if (!product || !isBoundedText(body.bank_explanation, 2000) || !body.bank_explanation.trim() || input?.amount?.currency !== "RUB" ||
+      !Number.isSafeInteger(amount) || amount < product.min_amount.amount_kopecks || amount > product.max_amount.amount_kopecks ||
+      !Number.isInteger(input.term_months) || input.term_months < product.min_term_months || input.term_months > product.max_term_months ||
+      !Number.isInteger(input.rate_bps) || input.rate_bps < 0) return problem(422, "INVALID_COUNTEROFFER", "Проверьте условия новой версии.");
+    startDemoCounteroffer(m, c, product, input, body.bank_explanation);
+    if (body.internal_comment) audit(m, "ANALYST_DECISION", "ANALYST", undefined, undefined, body.internal_comment, me.id);
+    return json(200, command.save(bankReview(demo, b.version)), { ETag: `"${demo.review.version}"` });
+  }],
   [
     "POST",
     new RegExp(`^${B}/take$`),
@@ -1191,6 +1273,12 @@ const routes: [string, RegExp, Handler][] = [
         if (o.term_months < product.min_term_months || o.term_months > product.max_term_months) return problem(422, "OFFER_TERM_OUT_OF_RANGE", `Срок вне диапазона продукта «${product.name}».`);
         const missing = product.required_document_types.filter((t) => !m.app.documents.some((x) => x.document_type === t));
         if (missing.length) return problem(422, "DOCUMENTS_MISSING", "Для этого продукта у клиента нет нужных документов. Выберите «Запросить данные».");
+        const partner = d.outcome === "COUNTER" && state.partnerCases.find(c => c.item.link?.application_id === id);
+        if (partner) {
+          audit(m, "ANALYST_DECISION", "ANALYST", undefined, undefined, `${d.outcome}: ${d.comment}`, me.id);
+          startDemoCounteroffer(m, partner, product, o, d.public_reason!);
+          return json(200, caseView(m, me));
+        }
         b.public_reason = d.public_reason;
         const kind = d.outcome === "APPROVE" && product.id === m.app.product_id ? "OFFER" : "COUNTER_OFFER";
         m.app.offer = offer(kind, product, o.amount, o.term_months, o.rate_bps, d.public_reason ?? "Банк одобрил заявку после проверки специалистом.");
@@ -1266,6 +1354,15 @@ function partnerContext() {
       touch(m);
     },
     draft: (id: string) => state.apps.some(m => m.app.id === id && m.draft),
+    counteroffer: async (c: PartnerDemoCase, me: CurrentUser, req: Request, decision: boolean) => {
+      const m = state.apps.find(app => app.app.id === c.item.link?.application_id);
+      const demo = m?.counteroffer;
+      if (!m?.bank || !demo) return problem(404, "NOT_FOUND", "Согласование условий ещё не началось.");
+      if (!decision) return json(200, demo.review, { ETag: `"${demo.review.version}"` });
+      const body = await req.json() as PartnerComponents["schemas"]["CounterofferDecisionInput"];
+      if (c.item.assigned_agent_id !== me.id || c.item.status !== "LINKED") return problem(404, "NOT_FOUND", "Дело недоступно.");
+      return json(202, submitDemoDecision(demo, req, body, me.id, m.bank.status, Date.now()));
+    },
     funding: (id: string) => {
       const m = state.apps.find(m => m.app.id === id && m.bank?.status === "DISBURSED");
       if (m?.app.offer && m.app.loan_id) return { amount: m.app.offer.amount.amount_kopecks, loan: m.app.loan_id,
@@ -1296,7 +1393,7 @@ function scenarioBorrower(id: string) {
   return users.find(u => u.orgId === org)!;
 }
 
-function prepareScenario(scenario: Scenario) {
+function prepareScenario(scenario: Scenario, withCounteroffer = false) {
   state = seed();
   state.apps = [];
   state.companies[ORG.bakery] = { version: 1, profile: profile("7707083893", "ООО «Северная пекарня»", "2019-04-15", "10.71", 12000000, 1500000, 1200000) };
@@ -1322,7 +1419,7 @@ function prepareScenario(scenario: Scenario) {
     }
     setOptions(c.dossier, product);
     if (scenario.id === "private") c.dossier.draft.request_from_client = c.dossier.collection_options.map(o => o.item);
-    if (["private", "delegated", "commission"].includes(scenario.id)) {
+    if (["private", "delegated", "commission", "agent-counteroffer"].includes(scenario.id)) {
       invite(c);
       const id = partnerApplication(c, borrower);
       linkCase(c, org, id, scenario.id === "delegated" ? ["BANK_STATEMENT"] : []);
@@ -1331,6 +1428,15 @@ function prepareScenario(scenario: Scenario) {
         submitToBank(m, borrower);
         processUntilDecision(m);
         seedFunding(m);
+      }
+      if (scenario.id === "agent-counteroffer") {
+        const m = ownApp(borrower, id);
+        submitToBank(m, borrower);
+        move(m, "MANUAL_REVIEW", "Аналитик проверяет условия агентской заявки");
+        m.bank!.assignee = users.find(user => user.role === "ANALYST")!.id;
+        if (withCounteroffer) startDemoCounteroffer(m, c, product, {
+          product_id: product.id, amount: rub(800_000), term_months: 9, rate_bps: product.indicative_rate_bps ?? 1900,
+        }, "Банк предлагает снизить сумму до 800 000 ₽ и сократить срок до 9 месяцев.");
       }
     }
     state.focusId = c.item.id;
@@ -1366,9 +1472,10 @@ function prepareScenario(scenario: Scenario) {
 // Entry links are full navigations so no reads or auth state survive a role switch.
 export function enterScenario(scenario: Scenario, path: string) {
   const start = path === "/start";
-  const role = start ? scenario.start : path.match(/^\/as\/(\w+)$/)?.[1] as Participant | undefined;
+  const startWithAgent = scenario.id === "agent-counteroffer" && path === "/start/agent";
+  const role = startWithAgent ? "agent" : start ? scenario.start : path.match(/^\/as\/(\w+)$/)?.[1] as Participant | undefined;
   if (!role || !scenario.participants.includes(role)) return;
-  if (start || !state.focusId) prepareScenario(scenario);
+  if (start || startWithAgent || !state.focusId) prepareScenario(scenario, startWithAgent);
   const borrower = scenarioBorrower(scenario.id);
   const agents = users.filter(u => u.role === "AGENT");
   const user = { client: borrower, analyst: users.find(u => u.role === "ANALYST")!, agent: agents[0], colleague: agents[1] }[role];
@@ -1423,7 +1530,7 @@ export async function mockFetch(request: Request): Promise<Response> {
       return result instanceof Response ? result : json(200, result);
     } catch (err) {
       if (err instanceof Fail) return err.response;
-      return problem(err instanceof ApiError ? err.status : 500, "PARTNER_DEMO", err instanceof Error ? err.message : "Ошибка демо.");
+      return problem(err instanceof ApiError ? err.status : 500, err instanceof ApiError ? err.code ?? "PARTNER_DEMO" : "PARTNER_DEMO", err instanceof Error ? err.message : "Ошибка демо.");
     }
   }
   for (const [method, pattern, handler] of routes) {
@@ -1435,6 +1542,7 @@ export async function mockFetch(request: Request): Promise<Response> {
         return response;
       } catch (e) {
         if (e instanceof Fail) return e.response;
+        if (e instanceof ApiError) return problem(e.status, e.code ?? "MOCK_ERROR", e.message);
         return problem(500, "MOCK_ERROR", String(e));
       }
     }

@@ -44,6 +44,12 @@ function checkApplication(value: ClientApplication, id: string): ClientApplicati
       (value.form != null && (typeof value.form !== "object" || (value.form.amount != null && typeof value.form.amount.amount_kopecks !== "number")))) {
     throw new ApiError(502, "Сервер вернул некорректную карточку заявки. Повторите позже.");
   }
+  if (value.status === "TERMS_NEGOTIATION") {
+    return { ...value, stage_label: clientStatusLabel.TERMS_NEGOTIATION, next_action: "Итоговое предложение банка появится здесь после согласования.",
+      offer: undefined, info_request: undefined, public_reason: undefined, securities: undefined,
+      requirements_plan: undefined, allowed_actions: value.allowed_actions.filter(action => action === "CANCEL"),
+      pending_action: value.pending_action === "CANCEL_PENDING" ? value.pending_action : undefined };
+  }
   return value;
 }
 
@@ -118,6 +124,7 @@ function ApplicationDetails({ id }: { id: string }) {
   if (!app) return <Loading />;
 
   const isDraft = app.status === "DRAFT";
+  const negotiating = app.status === "TERMS_NEGOTIATION";
   const amount = app.form?.amount;
   const issued = app.status === "FORMALIZING" || app.status === "DISBURSED" ? (app.offer ?? recallOffer(app.id)) : null;
   const hasCreditLine = (app.offer ?? issued)?.credit_terms?.financing_mode === "NON_REVOLVING_LINE";
@@ -167,7 +174,7 @@ function ApplicationDetails({ id }: { id: string }) {
             <NextStep app={app} product={product} reload={load} onChange={apply} />
           </section>
           <ApplicationAssistanceLink applicationId={app.id} />
-          <AssessmentView app={app} />
+          {!negotiating && <AssessmentView app={app} />}
           <Summary app={app} />
           <Timeline id={app.id} version={app.version} />
         </>

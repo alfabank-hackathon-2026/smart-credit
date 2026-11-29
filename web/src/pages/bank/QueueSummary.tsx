@@ -5,6 +5,7 @@ type Group = { key: string; label: string; color: string; statuses: BankStatus[]
 const groups: Group[] = [
   { key: "auto", label: "Автоматическая обработка", color: "#2c58b5", statuses: ["SUBMITTED", "VALIDATION", "ENRICHMENT", "SCORING", "DECISION"] },
   { key: "manual", label: "Ручной разбор", color: "#a35700", statuses: ["MANUAL_REVIEW"] },
+  { key: "agent", label: "Согласование с агентом", color: "#146b7e", statuses: ["AGENT_NEGOTIATION"] },
   { key: "client", label: "Ждут клиента", color: "#7a4fb5", statuses: ["NEEDS_INFO", "OFFER", "COUNTER_OFFER"] },
   { key: "signing", label: "Оформление", color: "#4c697b", statuses: ["OFFER_ACCEPTED", "SIGNING"] },
   { key: "done", label: "Выдано", color: "#0f7451", statuses: ["DISBURSED"] },

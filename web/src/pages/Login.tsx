@@ -5,14 +5,13 @@ import { ApiError, errorMessage } from "../api/problem";
 import { homeFor, useSession } from "../auth/session";
 import { Field, Loading, useTitle } from "../components/ui";
 
-import { isPartnerScenario, scenarios, participantNames, activeScenario } from "../demo/scenarios";
+import { isPartnerScenario, scenarios, participantNames, activeScenario, localDemoAccounts } from "../demo/scenarios";
 import { demoCompanies } from "../lib/demoCompanies";
 import servicingProfiles from "../../../pkg/demodata/servicing.json";
 
 const EMAIL_MAX_LENGTH = 254;
 const LOGIN_REQUEST_MAX_BYTES = 64 * 1024;
-const showLocalDemo = !isMock && import.meta.env.VITE_LOCAL_DEMO_LOGIN === "true" &&
-  ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
+const showLocalDemo = !isMock && localDemoAccounts;
 
 const heroStations = ["Заявка", "Проверка", "Решение", "Деньги"];
 

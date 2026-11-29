@@ -19,6 +19,14 @@ export function initialTerms(kase: BankCase): Draft {
   };
 }
 
+export function reviseTerms(terms: Terms): Draft {
+  return {
+    mode: terms.financing_mode,
+    deadline: terms.drawdown_deadline ?? "",
+    rows: terms.security_requirements.map(requirement => ({ ...requirement, key: uuid() })),
+  };
+}
+
 function lastDrawdownDate(months: number) {
   if (!Number.isInteger(months) || months < 1 || months > 60) return undefined;
   const today = new Date();
@@ -55,24 +63,24 @@ export function toOfferTerms(draft: Draft): Terms {
   };
 }
 
-export function OfferCreditTerms({ draft, product, months, error, onChange }: {
-  draft: Draft; product?: Product; months: number; error?: string; onChange: (draft: Draft) => void;
+export function OfferCreditTerms({ draft, product, months, error, onChange, idPrefix = "d" }: {
+  draft: Draft; product?: Product; months: number; error?: string; onChange: (draft: Draft) => void; idPrefix?: string;
 }) {
   const modes = product?.financing_modes ?? ["SINGLE"];
   const kinds = product?.security_kinds ?? [];
   function patchRow(key: string, change: Partial<Row>) {
     onChange({ ...draft, rows: draft.rows.map(row => row.key === key ? { ...row, ...change } : row) });
   }
-  return <fieldset id="d-credit-terms" tabIndex={-1} className="sub-form">
+  return <fieldset id={`${idPrefix}-credit-terms`} tabIndex={-1} className="sub-form">
     <legend>Выдача и обеспечение</legend>
-    <Field label="Режим финансирования" htmlFor="d-mode">
-      <Select id="d-mode" value={draft.mode} onChange={e => onChange({ ...draft, mode: e.target.value as Terms["financing_mode"] })}>
+    <Field label="Режим финансирования" htmlFor={`${idPrefix}-mode`}>
+      <Select id={`${idPrefix}-mode`} value={draft.mode} onChange={e => onChange({ ...draft, mode: e.target.value as Terms["financing_mode"] })}>
         {Array.from(new Set([...modes, draft.mode])).map(mode =>
           <option key={mode} value={mode} disabled={!modes.includes(mode)}>{mode === "SINGLE" ? "Разовый кредит" : "Невозобновляемая кредитная линия"}</option>)}
       </Select>
     </Field>
-    {draft.mode === "NON_REVOLVING_LINE" && <Field label="Последний день выборки транша" htmlFor="d-deadline">
-      <input type="date" id="d-deadline" required min={new Date().toISOString().slice(0, 10)} max={lastDrawdownDate(months)} value={draft.deadline}
+    {draft.mode === "NON_REVOLVING_LINE" && <Field label="Последний день выборки транша" htmlFor={`${idPrefix}-deadline`}>
+      <input type="date" id={`${idPrefix}-deadline`} required min={new Date().toISOString().slice(0, 10)} max={lastDrawdownDate(months)} value={draft.deadline}
         onChange={e => onChange({ ...draft, deadline: e.target.value })} />
     </Field>}
     {draft.rows.map(row => <fieldset key={row.key} className="sub-form">
