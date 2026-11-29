@@ -114,23 +114,7 @@ func ServeHTTP(w http.ResponseWriter, r *http.Request, target string, audience p
 		m.record("model_roundtrip", started)
 	}
 	if err != nil {
-		if errors.Is(err, ErrModelBusy) {
-			w.Header().Set("Retry-After", "2")
-			httpjson.Problem(w, 503, "HELP_QUEUE_FULL")
-			return
-		}
-		if errors.Is(err, ErrModelRejected) {
-			httpjson.Problem(w, 502, "HELP_INVALID_MODEL_OUTPUT")
-			return
-		}
-		code := "HELP_INCOMPATIBLE"
-		if errors.Is(err, ErrExpired) {
-			code = "CONTEXT_STALE"
-		}
-		if errors.Is(err, ErrIncompatible) {
-			code = "UNSUPPORTED_CATALOG_VERSION"
-		}
-		httpjson.Problem(w, 409, code)
+		writeHelpAnswerError(w, err)
 		return
 	}
 	if searchOnMiss && answer.Status == pb.AnswerStatus_ANSWER_STATUS_INSUFFICIENT_DATA {
@@ -141,35 +125,7 @@ func ServeHTTP(w http.ResponseWriter, r *http.Request, target string, audience p
 		}
 		m.record("knowledge_lookup", started)
 	}
-	started = time.Now()
-	if !authorizeSource(w, r, check) {
-		return
-	}
-	latest, err := load(r.Context(), scope)
-	m.record("recheck", started)
-	if err != nil {
-		sourceProblem(w, err, "APPLICATION_NOT_FOUND")
-		return
-	}
-	if viewID(latest, audience) != input.ContextID || viewFingerprint(latest, audience) != fingerprint || !req.Context.ValidUntil.AsTime().After(time.Now()) {
-		httpjson.Problem(w, 409, "CONTEXT_STALE")
-		return
-	}
-	started = time.Now()
-	data, err := (protojson.MarshalOptions{UseProtoNames: true, EmitUnpopulated: true}).Marshal(answer)
-	m.record("encode", started)
-	if err != nil {
-		httpjson.Problem(w, 500, "INTERNAL_ERROR")
-		return
-	}
-	if !authorizeSource(w, r, check) {
-		return
-	}
-	m.headers(w)
-	w.Header().Set("Content-Type", "application/json")
-	started = time.Now()
-	_, _ = w.Write(data)
-	m.record("http_write", started)
+	writeHelpAnswer(w, r, check, load, scope, audience, input, fingerprint, req, answer, &m)
 }
 
 func routeCardQuestion(ctx context.Context, input SelectionRequest, target string, audience pb.Audience, projection string, topics []adviceTopic, decision string) ([]adviceTopic, string, []intentPart) {
@@ -224,7 +180,7 @@ func readHelpSelection(w http.ResponseWriter, r *http.Request, m *httpMeasuremen
 	var input SelectionRequest
 	query, err := url.ParseQuery(r.URL.RawQuery)
 	projection := query.Get("projection")
-	if err != nil || len(query) > 1 || len(query) == 1 && len(query["projection"]) != 1 || !slices.Contains([]string{"", string(statusAdvice), "metadata", targetRequirements, "options", "changes", targetAssessment}, projection) || r.Method == http.MethodPost && projection != "" && projection != string(statusAdvice) {
+	if invalidHelpProjectionQuery(query, err, projection, r.Method) {
 		httpjson.Problem(w, 400, "INVALID_HELP_PROJECTION")
 		return input, nil, decisionInvalid, false
 	}
@@ -359,4 +315,60 @@ func authorizeSource(w http.ResponseWriter, r *http.Request, check func(context.
 		return false
 	}
 	return true
+}
+
+func writeHelpAnswer(w http.ResponseWriter, r *http.Request, check func(context.Context) error, load func(context.Context, HelpScope) (View, error), scope HelpScope, audience pb.Audience, input SelectionRequest, fingerprint string, req *pb.HelpRequest, answer *pb.HelpResponse, m *httpMeasurements) {
+	started := time.Now()
+	if !authorizeSource(w, r, check) {
+		return
+	}
+	latest, err := load(r.Context(), scope)
+	m.record("recheck", started)
+	if err != nil {
+		sourceProblem(w, err, "APPLICATION_NOT_FOUND")
+		return
+	}
+	if viewID(latest, audience) != input.ContextID || viewFingerprint(latest, audience) != fingerprint || !req.Context.ValidUntil.AsTime().After(time.Now()) {
+		httpjson.Problem(w, 409, "CONTEXT_STALE")
+		return
+	}
+	started = time.Now()
+	data, err := (protojson.MarshalOptions{UseProtoNames: true, EmitUnpopulated: true}).Marshal(answer)
+	m.record("encode", started)
+	if err != nil {
+		httpjson.Problem(w, 500, "INTERNAL_ERROR")
+		return
+	}
+	if !authorizeSource(w, r, check) {
+		return
+	}
+	m.headers(w)
+	w.Header().Set("Content-Type", "application/json")
+	started = time.Now()
+	_, _ = w.Write(data)
+	m.record("http_write", started)
+}
+
+func invalidHelpProjectionQuery(query url.Values, err error, projection, method string) bool {
+	return err != nil || len(query) > 1 || len(query) == 1 && len(query["projection"]) != 1 || !slices.Contains([]string{"", string(statusAdvice), "metadata", targetRequirements, "options", "changes", targetAssessment}, projection) || method == http.MethodPost && projection != "" && projection != string(statusAdvice)
+}
+
+func writeHelpAnswerError(w http.ResponseWriter, err error) {
+	if errors.Is(err, ErrModelBusy) {
+		w.Header().Set("Retry-After", "2")
+		httpjson.Problem(w, 503, "HELP_QUEUE_FULL")
+		return
+	}
+	if errors.Is(err, ErrModelRejected) {
+		httpjson.Problem(w, 502, "HELP_INVALID_MODEL_OUTPUT")
+		return
+	}
+	code := "HELP_INCOMPATIBLE"
+	if errors.Is(err, ErrExpired) {
+		code = "CONTEXT_STALE"
+	}
+	if errors.Is(err, ErrIncompatible) {
+		code = "UNSUPPORTED_CATALOG_VERSION"
+	}
+	httpjson.Problem(w, 409, code)
 }
