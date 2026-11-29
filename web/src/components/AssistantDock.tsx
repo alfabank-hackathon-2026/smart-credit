@@ -49,7 +49,7 @@ export function PublicAssistant({ page, children }: { page: PublicHelpPage; chil
 export function AssistantDock({ children, navigation, expectsPageHelp, publicPage }: {
   children: ReactNode; expectsPageHelp: boolean; navigation: readonly { to: string; label: string }[]; publicPage?: PublicHelpPage;
 }) {
-  const { pathname, search } = useLocation();
+  const { pathname } = useLocation();
   const dialog = useRef<HTMLDialogElement>(null);
   const [target, setTarget] = useState<HTMLDivElement | null>(null);
   const [hasPagePanel, setPagePanel] = useState(false);
@@ -138,7 +138,7 @@ export function AssistantDock({ children, navigation, expectsPageHelp, publicPag
         <div className="case-help-content">
           <div className="case-help-slot" ref={setTarget} />
           {loading && <p className="case-help-demo" role="status">Загружаем данные заявки…</p>}
-          {!expectsPageHelp && !hasPagePanel && <CabinetHelp key={pathname === "/cabinet/assistance" ? search : pathname} open={open} onClose={close} navigation={navigation} publicPage={publicPage} />}
+          {!expectsPageHelp && !hasPagePanel && <CabinetHelp key={pathname} open={open} onClose={close} navigation={navigation} publicPage={publicPage} />}
         </div>
         <button type="button" className="case-help-resize" aria-label="Изменить размер окна" aria-describedby="case-help-resize-hint"
           title="Изменить размер окна" onPointerDown={startResize} onPointerMove={resize}

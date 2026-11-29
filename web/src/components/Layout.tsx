@@ -9,7 +9,6 @@ const clientNav = [
   { to: "/cabinet", label: "Мои заявки", end: true },
   { to: "/cabinet/loans", label: "Мои кредиты" },
   { to: "/cabinet/products", label: "Подобрать кредит" },
-  { to: "/cabinet/assistance", label: "Помощь агента" },
   { to: "/cabinet/company", label: "Компания" },
 ];
 

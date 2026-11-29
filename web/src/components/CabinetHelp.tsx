@@ -22,7 +22,7 @@ type Turn = { prompt: string; answers: CabinetAnswer[]; working?: boolean; error
 
 export function CabinetHelp({ open, onClose, navigation, publicPage }: Props) {
   const { user } = useSession();
-  const { pathname, search } = useLocation();
+  const { pathname } = useLocation();
   const handoff = useCabinetQuestion();
   const [question, setQuestion] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -41,7 +41,7 @@ export function CabinetHelp({ open, onClose, navigation, publicPage }: Props) {
   }, [turns]);
   if (!publicPage && !user) return null;
   const role = publicPage ? undefined : user?.role;
-  const guide = role ? guideForPage(pathname, isMock, search) : undefined;
+  const guide = role ? guideForPage(pathname, isMock) : undefined;
   const homeQuestion = role === "CLIENT" ? "Где найти мои заявки?" :
     role === "AGENT" ? "Где найти дела агентства?" : "Где найти очередь дел?";
   const suggestions = publicPage ? publicQuestions(publicPage) : guide ? [guide.question, homeQuestion] :

@@ -13,7 +13,6 @@ import { LoginPage } from "./pages/Login";
 
 const LiveAssignments = lazy(() => import("./pages/agent/LiveAssignments").then(m => ({ default: m.LiveAssignments })));
 const AgentWorkspacePage = lazy(() => import("./pages/client/AssistanceWorkspace").then(m => ({ default: m.AgentWorkspacePage })));
-const ClientAssistancePage = lazy(() => import("./pages/client/ClientAssistance").then(m => ({ default: m.ClientAssistancePage })));
 const Portfolio = lazy(() => import("./pages/partner/Portfolio").then(m => ({ default: m.Portfolio })));
 const PartnerCasePage = lazy(() => import("./pages/partner/Portfolio").then(m => ({ default: m.PartnerCasePage })));
 const Invitation = lazy(() => import("./pages/partner/Invitation").then(m => ({ default: m.Invitation })));
@@ -72,7 +71,7 @@ export function App() {
       >
         <Route path="/cabinet/partner-invitation/:id?" element={<Invitation />} />
         <Route path="/cabinet" element={<ApplicationsPage />} />
-        <Route path="/cabinet/assistance" element={<ClientAssistancePage />} />
+        <Route path="/cabinet/assistance" element={<Navigate to="/cabinet" replace />} />
         <Route path="/cabinet/loans" element={<LoansPage />} />
         <Route path="/cabinet/loans/:id" element={<LoanPage />} />
         <Route path="/cabinet/products" element={<CatalogPage />} />

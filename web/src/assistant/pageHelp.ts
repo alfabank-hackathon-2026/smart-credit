@@ -14,9 +14,8 @@ const statement = { question: "Где посмотреть состав реес
 const guides: PageGuide[] = [
   { path: "/cabinet/products", question: "Как сравнить условия кредитов?", answer: "Введите сумму и срок в подборе кредита. В карточках подходящих продуктов нажмите «Подробнее», чтобы сверить условия." },
   { path: "/cabinet/company", question: "Где проверить реквизиты компании?", answer: "В форме «Сведения о бизнесе» выберите форму бизнеса, чтобы увидеть блок «Реквизиты». Налоги и финансовые показатели вынесены в отдельные блоки формы." },
-  { path: "/cabinet/assistance", question: "Где посмотреть историю сопровождения?", answer: "Откройте нужный запрос и разверните его историю в карточке сопровождения." },
   { path: "/cabinet/partner-invitation", question: "Как открыть приглашение?", answer: "Откройте полную ссылку от агента и нажмите «Проверить приглашение»." },
-  { path: "/cabinet/partner-invitation/:id", question: "Как вернуть папку на исправление?", answer: "Если приглашение ожидает решения, раскройте «Вернуть агенту или отклонить», опишите исправление и нажмите «Вернуть на исправление»." },
+  { path: "/cabinet/partner-invitation/:id", question: "Кто отправляет заявку в банк?", answer: "Заявку готовит и отправляет уполномоченный агент. После отправки в папке появится ссылка на заявку и запросы банка." },
   { path: "/cabinet/loans", ...loanList },
   { path: "/cabinet/loans/:id", question: loanCard.question, answer: "Согласованный график находится в разделе «Условия и обеспечение». Если у кредита нет согласованного графика, текущие платежи показаны в разделе «График платежей». Проведённые операции — в разделе «Проводки»." },
   { path: "/bank/loans", ...loanList },
@@ -33,13 +32,7 @@ const guides: PageGuide[] = [
 
 const demoSettlement = { question: "Как посмотреть расчёты в демо?", answer: "Для этого раздела нужно подключение к серверу. В автономном демо расчёты по реестрам недоступны." };
 
-export function guideForPage(pathname: string, mock: boolean, search: string) {
-  if (matchPath("/cabinet/assistance", pathname)) {
-    const params = new URLSearchParams(search);
-    if (!params.has("id") && (params.get("new") === "1" || mock && !params.has("draft"))) {
-      return { question: "Что указать для подбора кредита?", answer: "В запросе на подбор можно указать цель, желаемую сумму, срок и описать, на что пойдут деньги." };
-    }
-  }
+export function guideForPage(pathname: string, mock: boolean) {
   const guide = guides.find(item => matchPath(item.path, pathname));
   return guide?.serverOnly && mock ? demoSettlement : guide;
 }
