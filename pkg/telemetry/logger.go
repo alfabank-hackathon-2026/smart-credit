@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"go.opentelemetry.io/otel/trace"
@@ -27,13 +28,8 @@ func (h logHandler) Enabled(ctx context.Context, level slog.Level) bool {
 func (h logHandler) Handle(ctx context.Context, record slog.Record) error {
 	clean := slog.NewRecord(record.Time, record.Level, record.Message, record.PC)
 	record.Attrs(func(attr slog.Attr) bool {
-		switch {
-		case attr.Key == "error":
-			clean.AddAttrs(slog.String("error_type", fmt.Sprintf("%T", attr.Value.Any())))
-		case attr.Key == logMethod:
-			clean.AddAttrs(slog.String(logMethod, httpMethod(attr.Value.String())))
-		case allowedLogAttribute(attr.Key):
-			clean.AddAttrs(normalizeLogAttribute(attr))
+		if safe, ok := sanitizeLogAttribute(attr); ok {
+			clean.AddAttrs(safe)
 		}
 		return true
 	})
@@ -46,8 +42,8 @@ func (h logHandler) Handle(ctx context.Context, record slog.Record) error {
 func (h logHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
 	safe := make([]slog.Attr, 0, len(attrs))
 	for _, attr := range attrs {
-		if allowedLogAttribute(attr.Key) {
-			safe = append(safe, normalizeLogAttribute(attr))
+		if attr, ok := sanitizeLogAttribute(attr); ok {
+			safe = append(safe, attr)
 		}
 	}
 	return logHandler{next: h.next.WithAttrs(safe), level: h.level}
@@ -55,6 +51,55 @@ func (h logHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
 
 func (h logHandler) WithGroup(name string) slog.Handler {
 	return logHandler{next: h.next.WithGroup(name), level: h.level}
+}
+
+func sanitizeLogAttribute(attr slog.Attr) (slog.Attr, bool) {
+	switch {
+	case attr.Key == "error":
+		err, ok := attr.Value.Resolve().Any().(error)
+		if !ok || err == nil {
+			return slog.Attr{}, false
+		}
+		return slog.String("error_type", concreteErrorTypes(err)), true
+	case attr.Key == logMethod:
+		return slog.String(logMethod, httpMethod(attr.Value.String())), true
+	case allowedLogAttribute(attr.Key):
+		return normalizeLogAttribute(attr), true
+	default:
+		return slog.Attr{}, false
+	}
+}
+
+// Report the causes rather than wrapper types, without exposing error messages.
+// Joined errors retain each distinct cause type in traversal order.
+func concreteErrorTypes(err error) string {
+	var types []string
+	var visit func(error)
+	visit = func(err error) {
+		if err == nil {
+			return
+		}
+		switch wrapped := err.(type) {
+		case interface{ Unwrap() []error }:
+			if children := wrapped.Unwrap(); len(children) > 0 {
+				for _, child := range children {
+					visit(child)
+				}
+				return
+			}
+		case interface{ Unwrap() error }:
+			if cause := wrapped.Unwrap(); cause != nil {
+				visit(cause)
+				return
+			}
+		}
+		name := fmt.Sprintf("%T", err)
+		if !slices.Contains(types, name) {
+			types = append(types, name)
+		}
+	}
+	visit(err)
+	return strings.Join(types, ", ")
 }
 
 func allowedLogAttribute(key string) bool {
