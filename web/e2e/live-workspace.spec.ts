@@ -115,7 +115,7 @@ test("retired client assistance links open applications without contacting the a
   expect(requests).toEqual([]);
 });
 
-test("the agent can open a linked case from the portfolio and copy the client signing link", async ({ page, baseURL }) => {
+test("the linked agent case spaces bank actions and shows the client signing link", async ({ page, baseURL }) => {
   await session(page, "AGENT");
   const item = {
     id: "case", company_name: profile.name, status: "LINKED", assigned_agent_id: "test",
@@ -126,11 +126,43 @@ test("the agent can open a linked case from the portfolio and copy the client si
   await page.route("**/api/agent/partner-cases?*", route => route.fulfill({ json: { items: [item] } }));
   await page.route("**/api/agent/partner", route => route.fulfill({ json: { membership: { agent_id: "test", active: true } } }));
   await page.route(path, route => route.fulfill({ json: item }));
-  await page.route(path + "/application", route => route.fulfill({ json: { status: "FORMALIZING", documents_url: documents } }));
+  let status = "DRAFT";
+  await page.route(path + "/application", route => route.fulfill({ json: {
+    status, documents_url: documents, ...(status === "OFFER_AVAILABLE" && {
+      offer: { amount: { currency: "RUB", amount_kopecks: 100000000 }, term_months: 12, rate_bps: 1450 },
+    }),
+  } }));
   await page.route(path + "/collection", route => route.fulfill({ json: { bank_status: "COMPLETE", tasks: [] } }));
   await page.route(path + "/counteroffer-review", route => route.fulfill({ status: 404, json: {} }));
   await page.goto("/agent/portfolio");
   await page.getByRole("link", { name: profile.name }).click();
+  const application = page.locator("section").filter({ has: page.getByRole("heading", { name: "Заявка в банке" }) });
+  const answers = page.locator("section").filter({ has: page.getByRole("heading", { name: "Ответы банку" }) });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    status = "DRAFT";
+    await page.reload();
+    const submit = application.getByRole("button", { name: "Отправить заявку в банк" });
+    await expect(submit).toBeVisible();
+    for (const card of [application, answers]) {
+      const title = await card.getByRole("heading").boundingBox();
+      const line = await card.locator("p").first().boundingBox();
+      expect(line!.y - title!.y - title!.height).toBeGreaterThanOrEqual(10);
+    }
+    const statusLine = await application.locator("p").first().boundingBox();
+    const submitBox = await submit.boundingBox();
+    expect(submitBox!.y - statusLine!.y - statusLine!.height).toBeGreaterThanOrEqual(10);
+    status = "OFFER_AVAILABLE";
+    await page.reload();
+    const accept = application.getByRole("button", { name: "Принять предложение" });
+    await expect(accept).toBeVisible();
+    const first = await accept.boundingBox();
+    const second = await application.getByRole("button", { name: "Отклонить предложение" }).boundingBox();
+    const gap = width === 390 ? second!.y - first!.y - first!.height : second!.x - first!.x - first!.width;
+    expect(gap).toBeGreaterThanOrEqual(8);
+  }
+  status = "FORMALIZING";
+  await page.reload();
   await expect(page.getByLabel("Ссылка клиенту на документы")).toHaveValue(new URL(documents, baseURL).href);
   await expect(page.getByRole("link", { name: /сопровожден/i })).toHaveCount(0);
 });

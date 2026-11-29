@@ -11,6 +11,7 @@ import { hasFinancialAnswer, type Financials } from "../client/financialInput";
 import { CompanyTaxHistory, selectedRegimes, taxHistoryError } from "../client/CompanyTaxHistory";
 import { ErrorNote, Select, useAction } from "../../components/ui";
 import { itemName, type Schema, usePartnerRead, usePartnerWrite } from "./api";
+import "./bankPanels.css";
 
 const moneyFields = new Set(["company.revenue_12m", "company.profit_12m", "company.obligations", "form.amount"]);
 const choices: Record<string, Record<string, string>> = {
@@ -119,7 +120,7 @@ function Answer({ base, task, reload, borrower, identity }: {
     await write(path + "/answer", body, task.version);
     await reload();
   }
-  return <article>
+  return <article className="agency-bank-answer">
     <h3>{itemName(task.item)}</h3>
     <p>{open ? "Требуется ответ" : "Ответ получен"}{borrower && (delegated ? " · Назначенный агент" : " · Директор")}</p>
     {open && task.item.field_path?.startsWith("financials.") ? <FinancialEditor id={task.item.requirement_id}
@@ -128,7 +129,7 @@ function Answer({ base, task, reload, borrower, identity }: {
         const fact = financialValue(task.item.field_path!.slice("financials.".length), value);
         await write(path + "/answer", { value: JSON.stringify(fact) }, task.version);
         await reload();
-      }} /> : open && <form onSubmit={e => { e.preventDefault(); void action.run(answer); }}>
+      }} /> : open && <form className="agency-bank-answer-form" onSubmit={e => { e.preventDefault(); void action.run(answer); }}>
       {document ? <label>Файл PDF <input type="file" required accept="application/pdf" onChange={e => setFile(e.target.files?.[0])} /></label>
         : <FieldAnswer identity={identity} path={task.item.field_path ?? ""} label={itemName(task.item)} onChange={setText} />}
       <button className="btn btn-primary" disabled={action.busy || !(document ? file : text.trim())}>Отправить банку</button>
@@ -145,7 +146,7 @@ export function BorrowerCollection({ id, onAnswered, company }: {id: string; onA
   const result = usePartnerRead<Schema["CollectionTaskList"]>(base, true, true);
   if (result.missing) return null;
   if (!result.data) return <ErrorNote error={result.error} onRetry={result.reload} />;
-  return <section className="panel"><h2>Запросы по папке</h2>
+  return <section className="panel agency-bank-panel"><h2>Запросы по папке</h2>
     {result.data.items.length === 0 && <p>Открытых запросов пока нет.</p>}
     {result.data.items.map(task => <Answer key={task.item.requirement_id + task.version} base={base} task={task} identity={{ company }} reload={async () => { await result.reload(); await onAnswered(); }} borrower />)}
   </section>;
@@ -154,7 +155,7 @@ export function BorrowerCollection({ id, onAnswered, company }: {id: string; onA
 export function AgentCollection({ id, path, ...identity }: {id: string; path?: string} & BorrowerIdentity) {
   const base = path ?? "/agent/partner-cases/" + id + "/collection";
   const result = usePartnerRead<Schema["AgentCollection"]>(base, false, true);
-  return <section className="panel"><h2>Ответы банку</h2><ErrorNote error={result.error} />
+  return <section className="panel agency-bank-panel"><h2>Ответы банку</h2><ErrorNote error={result.error} />
     {result.data && <><p role="status">{result.data.bank_status === "COMPLETE" ? "Сбор завершён" : "Ожидаем ответы"}</p>
       {result.data.tasks.map(task => <Answer key={task.item.requirement_id + task.version} base={base} task={task} identity={identity} reload={result.reload} borrower={false} />)}
     </>}
