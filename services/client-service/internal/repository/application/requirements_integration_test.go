@@ -640,9 +640,11 @@ func TestCashFlowPartialUploadsCompleteDeclaredPeriod(t *testing.T) {
 		{"first.txt", from, firstEnd, commonpb.RequirementStatus_REQUIREMENT_STATUS_MISSING},
 		{"rest.txt", restStart, to, commonpb.RequirementStatus_REQUIREMENT_STATUS_PROVIDED},
 	} {
-		_, err := f.repo.AddDocument(t.Context(), model.AddApplicationDocumentParams{OrgID: f.params.OrgID, UserID: f.params.UserID,
+		_, err := f.repo.AddDocument(t.Context(), model.AddApplicationDocumentParams{
+			OrgID: f.params.OrgID, UserID: f.params.UserID,
 			ApplicationID: app.ID, IdempotencyKey: uuid.New(), DocumentType: "BANK_STATEMENT", FileName: part.name, Content: []byte(part.name),
-			RequirementID: profile.Ptr(cash.Id), CoverageFrom: &part.start, CoverageTo: &part.end})
+			RequirementID: profile.Ptr(cash.Id), CoverageFrom: &part.start, CoverageTo: &part.end,
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
