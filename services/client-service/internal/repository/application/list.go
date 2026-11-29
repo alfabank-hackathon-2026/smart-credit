@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/counterofferroute"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	listapplication "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/usecase/application/list"
 )
@@ -24,7 +25,8 @@ func (r *Repository) List(ctx context.Context, query listapplication.RepositoryQ
 	}
 	rows, err := r.db.Query(ctx, `
 		SELECT id, product_id, requested_amount_kopecks, status, next_action, created_at
-		FROM applications
+		FROM (SELECT a.id,a.org_id,a.product_id,a.requested_amount_kopecks,a.created_at,
+ `+counterofferroute.StatusSQL+` AS status,CASE WHEN `+counterofferroute.WaitingSQL+` THEN '' ELSE a.next_action END AS next_action FROM applications a) visible
 		WHERE org_id = $1
 		  AND ($2::text IS NULL OR status = $2)
 		  AND ($3::timestamptz IS NULL OR (created_at, id) > ($3::timestamptz, $4::uuid))

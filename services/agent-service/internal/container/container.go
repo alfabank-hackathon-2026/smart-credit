@@ -12,9 +12,11 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/partnerevents"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/partneridentity"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/partnerstream"
+	partnerpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/partner"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/client/clientservice"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/config"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/consumer/clientassistance"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/counteroffer"
 	httpapi "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/http"
 	workflowhandler "github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/http/workflow"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/agent-service/internal/infra/jwt"
@@ -45,6 +47,7 @@ import (
 )
 
 type Container struct {
+	Counteroffer     *counteroffer.Service
 	PartnerEvents    *partnerevents.Relay
 	Partner          *partnerstream.Worker
 	DB               *pgxpool.Pool
@@ -67,6 +70,14 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 		return nil, err
 	}
 	partnerSigner, err := partneridentity.NewSigner(cfg.ClientAccess.PrivateKeyPath, cfg.ClientAccess.KeyID, "agent-service", "client-service", "linked-case-access")
+	if err != nil {
+		return nil, err
+	}
+	reviewSigner, err := partneridentity.NewSigner(cfg.ClientAccess.PrivateKeyPath, cfg.ClientAccess.KeyID, "agent-service", "client-service", "counteroffer-review")
+	if err != nil {
+		return nil, err
+	}
+	availabilityVerifier, err := partneridentity.NewVerifier(cfg.PartnerClientPublicKeyPath, cfg.PartnerClientKeyID, "client-service", "agent-service", "counteroffer-availability")
 	if err != nil {
 		return nil, err
 	}
@@ -121,7 +132,13 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 		return nil, err
 	}
 	origin := origination.New(db, partnerVerifier, partnerSigner, cfg.ClientAccess.BaseURL, settlements)
-	partnerWorker, err := partnerstream.New(db, brokers, cfg.KafkaConsumerGroup+"-origination", []string{"partner.origination.client"}, origin.Consume)
+	review := counteroffer.New(db, reviewSigner, availabilityVerifier, cfg.ClientAccess.BaseURL, cfg.ClientAccess.Timeout)
+	partnerWorker, err := partnerstream.New(db, brokers, cfg.KafkaConsumerGroup+"-origination", []string{"partner.origination.client", "partner.counteroffer.client"}, func(ctx context.Context, e *partnerpb.PartnerEvent) error {
+		if e.GetCounterofferRouted() != nil {
+			return review.Consume(ctx, e)
+		}
+		return origin.Consume(ctx, e)
+	})
 	if err != nil {
 		partnerRelay.Close()
 		publisher.Close()
@@ -133,6 +150,7 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 	handler := httpapi.New(db, consumer, cfg.ReadinessTimeout, verifier, read.New(assignments, access, cfg.ClientAccess.ReadTimeout), respond.New(transactions, requests, assignments, idempotencyrepository.New(db), events), coins.New(db), workflowhandler.New(read.New(assignments, access, cfg.ClientAccess.ReadTimeout), access))
 	handler = settlement.NewHandler(settlements, verifier).Wrap(handler)
 	return &Container{
+		Counteroffer:  review,
 		PartnerEvents: partnerRelay,
 		Partner:       partnerWorker,
 		DB:            db,
@@ -150,7 +168,7 @@ func New(ctx context.Context, cfg config.Config) (*Container, error) {
 		Outbox:           outboxworker.New(events, publisher, cfg.Outbox),
 		publisher:        publisher,
 		ClientAssistance: consumer,
-		HTTPHandler:      origin.Wrap(handler, verifier),
+		HTTPHandler:      review.Wrap(origin.Wrap(handler, verifier), verifier),
 	}, nil
 }
 

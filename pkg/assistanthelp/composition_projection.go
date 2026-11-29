@@ -34,13 +34,7 @@ func projectHelpRequest(original *pb.HelpRequest) *pb.HelpRequest {
 	eligible := factorStatementEligibility(r)
 	for _, s := range c.Statements {
 		statements[s.Id] = s
-		if blocked || !eligible(s) || !relevant(s, r) || !advisor && len(r.TargetIds) > 0 && s.TargetId != "" && !targets[s.TargetId] {
-			continue
-		}
-		if question && !advisor && len(topics) == 0 && len(r.TargetIds) == 0 {
-			continue
-		}
-		if question && !advisor && len(topics) > 0 && !slices.Contains(topics, topic(s)) && (!s.Required || topic(s) != topicDataQuality) {
+		if !keepProjectedStatement(s, r, blocked, advisor, question, topics, targets, eligible) {
 			continue
 		}
 		keep[s.Id] = true
@@ -49,24 +43,7 @@ func projectHelpRequest(original *pb.HelpRequest) *pb.HelpRequest {
 		includeRelatedTopics(r, topics, keep, targets, statements, eligible)
 	}
 	includeProjectionCompanions(keep, statements)
-	evidence := map[string]bool{}
-	c.Statements = slices.DeleteFunc(c.Statements, func(s *pb.Statement) bool { return !keep[s.Id] })
-	for _, s := range c.Statements {
-		targets[s.TargetId] = true
-		for _, id := range s.EvidenceIds {
-			evidence[id] = true
-		}
-	}
-	if r.Mode == pb.HelpMode_HELP_MODE_NEXT_STEP && c.InterfaceContext != nil && keep["s:application"] {
-		for _, action := range c.Actions {
-			if action.Id == actionOpenApplication {
-				targets[action.TargetId] = true
-			}
-		}
-	}
-	c.Targets = slices.DeleteFunc(c.Targets, func(t *pb.Target) bool { return !targets[t.Id] })
-	c.Evidence = slices.DeleteFunc(c.Evidence, func(e *pb.Evidence) bool { return !evidence[e.Id] })
-	c.Actions = slices.DeleteFunc(c.Actions, func(a *pb.Action) bool { return blocked || !targets[a.TargetId] })
+	pruneHelpContext(r, keep, targets, blocked)
 	return r
 }
 
@@ -406,4 +383,39 @@ func attachStructuredActions(r *pb.HelpRequest, plan *pb.AnswerPlan, statements 
 	if r.Mode == pb.HelpMode_HELP_MODE_CASE_SUMMARY && len(selected) == len(statements) {
 		plan.Status = pb.AnswerStatus_ANSWER_STATUS_ANSWERED
 	}
+}
+
+func keepProjectedStatement(s *pb.Statement, r *pb.HelpRequest, blocked, advisor, question bool, topics []string, targets map[string]bool, eligible func(*pb.Statement) bool) bool {
+	if blocked || !eligible(s) || !relevant(s, r) || !advisor && len(r.TargetIds) > 0 && s.TargetId != "" && !targets[s.TargetId] {
+		return false
+	}
+	if question && !advisor && len(topics) == 0 && len(r.TargetIds) == 0 {
+		return false
+	}
+	if question && !advisor && len(topics) > 0 && !slices.Contains(topics, topic(s)) && (!s.Required || topic(s) != topicDataQuality) {
+		return false
+	}
+	return true
+}
+
+func pruneHelpContext(r *pb.HelpRequest, keep, targets map[string]bool, blocked bool) {
+	c := r.Context
+	evidence := map[string]bool{}
+	c.Statements = slices.DeleteFunc(c.Statements, func(s *pb.Statement) bool { return !keep[s.Id] })
+	for _, s := range c.Statements {
+		targets[s.TargetId] = true
+		for _, id := range s.EvidenceIds {
+			evidence[id] = true
+		}
+	}
+	if r.Mode == pb.HelpMode_HELP_MODE_NEXT_STEP && c.InterfaceContext != nil && keep["s:application"] {
+		for _, action := range c.Actions {
+			if action.Id == actionOpenApplication {
+				targets[action.TargetId] = true
+			}
+		}
+	}
+	c.Targets = slices.DeleteFunc(c.Targets, func(t *pb.Target) bool { return !targets[t.Id] })
+	c.Evidence = slices.DeleteFunc(c.Evidence, func(e *pb.Evidence) bool { return !evidence[e.Id] })
+	c.Actions = slices.DeleteFunc(c.Actions, func(a *pb.Action) bool { return blocked || !targets[a.TargetId] })
 }

@@ -30,15 +30,18 @@ import (
 )
 
 type Service struct {
-	analysisMode string
-	db           *pgxpool.Pool
-	store        storage.Store
-	users        middleware.Verifier
-	signer       *partneridentity.Signer
-	agency       *partneridentity.Verifier
-	agentURL     string
-	client       *http.Client
-	routes       http.Handler
+	reviewVerifier *partneridentity.Verifier
+	reviewSigner   *partneridentity.Signer
+	reviewRoutes   http.Handler
+	analysisMode   string
+	db             *pgxpool.Pool
+	store          storage.Store
+	users          middleware.Verifier
+	signer         *partneridentity.Signer
+	agency         *partneridentity.Verifier
+	agentURL       string
+	client         *http.Client
+	routes         http.Handler
 }
 
 func New(db *pgxpool.Pool, store storage.Store, users middleware.Verifier, signer *partneridentity.Signer, agency *partneridentity.Verifier, agentURL string) *Service {
@@ -114,9 +117,22 @@ func (s *Service) IsRoute(path string) bool {
 
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	if reviewPath(r.URL.Path) {
+		if s.reviewVerifier == nil || s.reviewRoutes == nil {
+			fail(w, r, reviewUnavailable)
+			return
+		}
+		fields := strings.Fields(r.Header.Get("Authorization"))
+		if len(fields) != 2 || !strings.EqualFold(fields[0], "Bearer") || !s.reviewVerifier.Verify(fields[1]) {
+			fail(w, r, problem{401, reviewUnauthorized})
+			return
+		}
+		s.reviewRoutes.ServeHTTP(w, r)
+		return
+	}
 	fields := strings.Fields(r.Header.Get("Authorization"))
 	if len(fields) != 2 || !strings.EqualFold(fields[0], "Bearer") {
-		fail(w, r, problem{401, "UNAUTHORIZED"})
+		fail(w, r, problem{401, reviewUnauthorized})
 		return
 	}
 	path := r.URL.Path
@@ -130,7 +146,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	p, err := s.users.Verify(r.Context(), fields[1])
 	if err != nil || p.UserID == uuid.Nil {
-		fail(w, r, problem{401, "UNAUTHORIZED"})
+		fail(w, r, problem{401, reviewUnauthorized})
 		return
 	}
 	if strings.HasPrefix(path, "/agent/") {
@@ -255,3 +271,5 @@ func checkedID(raw string) (uuid.UUID, error) {
 	}
 	return v, nil
 }
+
+const reviewUnauthorized = "UNAUTHORIZED"

@@ -250,7 +250,7 @@ func validRoute(r *pb.CounterofferRoute) bool {
 }
 
 func validCommand(v *pb.CounterofferReview, b *pb.CounterofferDecisionAuthorized) bool {
-	if b == nil || !identity(v, b.ApplicationId, b.CaseId, b.PartnerId) || !validID(b.AssignmentId) || !validID(b.GrantId) || b.GrantVersion < 1 || b.AccessRevision < 1 || b.ExpectedReviewVersion < 1 {
+	if b == nil || !identity(v, b.ApplicationId, b.CaseId, b.PartnerId) || !validID(b.AssignmentId) || !validID(b.GrantId) || b.GrantVersion < 1 || b.AccessRevision < 0 || b.ExpectedReviewVersion < 1 {
 		return false
 	}
 	d := b.Decision

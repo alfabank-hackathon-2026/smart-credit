@@ -23,7 +23,7 @@ func DocumentPeriodMatches(req *commonpb.Requirement, d *commonpb.DocumentMetada
 	if !okFrom || !okTo || !okStart || !okEnd || from.After(to) || start.After(end) {
 		return false
 	}
-	if req.GetCode() == "CASH_FLOW" && d.GetDocumentType() == commonpb.DocumentType_DOCUMENT_TYPE_BANK_STATEMENT {
+	if req.GetCode() == cashFlowCode && d.GetDocumentType() == commonpb.DocumentType_DOCUMENT_TYPE_BANK_STATEMENT {
 		return !from.After(end) && !to.Before(start)
 	}
 	return !from.After(start) && !to.Before(end)
@@ -164,7 +164,7 @@ func DocumentReplyProvided(requested, current *commonpb.Requirement, documents .
 			previous[key] = true
 		}
 	}
-	if requested.GetCode() == "CASH_FLOW" && slices.ContainsFunc(documents, func(d *commonpb.DocumentMetadata) bool {
+	if requested.GetCode() == cashFlowCode && slices.ContainsFunc(documents, func(d *commonpb.DocumentMetadata) bool {
 		return d.GetRequirementId() == requested.GetId() && d.GetCoveragePeriod() != nil
 	}) {
 		var replacements []*commonpb.DocumentMetadata

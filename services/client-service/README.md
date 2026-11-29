@@ -208,3 +208,51 @@ CI `.github/workflows/client.yml` выполняет `make client-test` при p
 `TrancheRequested` и `RepaymentRequested` задайте `CLIENT_LOAN_EVENTS_ENABLED=true`
 в окружении процесса client-service после развёртывания consumer банка.
 По умолчанию команды по кредитам остаются в outbox до включения публикации.
+
+## Согласование агентского контрпредложения: этап 4
+
+Миграция 31 добавляет безопасный банковский снимок/историю, независимые версии
+маршрута и доступности, inbox с event_id/hash и постоянные квитанции команд.
+`partner.counteroffer.bank` и `partner.counteroffer.agent` подключены к существующему
+partner worker. Изменение снимка/квитанции, inbox и исходящий маршрут коммитятся
+вместе; решение и `partner.counteroffer.decisions` outbox также атомарны.
+
+В runtime подключены GET `/internal/client/partner-cases/{case_id}/counteroffer-review/access`
+и POST `.../decisions`. Нужен отдельный JWT agent-service → client-service со scope
+`counteroffer-review`; штатные JWT `linked-case-access`, пользовательские JWT и
+другой audience не подходят. Используются существующие RSA-ключи
+`CLIENT_AGENT_SERVICE_JWT_PUBLIC_KEY_PATH` / `CLIENT_AGENT_SERVICE_JWT_KEY_ID`.
+Клиентский signer на существующих `CLIENT_PARTNER_JWT_PRIVATE_KEY_PATH` /
+`CLIENT_PARTNER_JWT_KEY_ID` выдаёт JWT client-service → agent-service со scope
+`counteroffer-availability`. Internal ingress остаётся закрытым извне.
+
+Команда не вызывает agent-service. Под application/link/assistance/grant locks
+проверяются сохранённая атрибуция, живой scope, назначение, grant/version и
+access_revision. Отзыв конфликтует с SHARE-lock assistance/grant; переназначение —
+с application/link lock. Commit команды определяет порядок относительно отзыва.
+При противоположном административном порядке блокировок PostgreSQL может прервать
+одну транзакцию как deadlock: безопасен повтор с прежним Idempotency-Key.
+Квитанция проверяет доступ заново; тот же key после продвижения банковской версии
+восстанавливает прежний decision_id и актуальный сохранённый результат.
+
+На старте и каждые 30 секунд выполняется живой HTTP GET agent availability до
+клиентской транзакции. Под блокировками повторно читается grant. Недоступность
+проверки блокирует маршрут; последующий банковский снимок не восстанавливает
+кеш доступности после неудачи. Доступность старше 60 секунд не разрешает маршрут;
+новый checked_at при той же availability.version обновляет свежесть, а не назначение.
+При BLOCKED нет review/финансов. Закрытие сопровождения и переназначение сразу
+публикуют блокировку в своей транзакции. Прямое изменение grant в БД обнаруживается
+живой проверкой команды/чтения и периодической сверкой маршрута.
+
+TERMS_NEGOTIATION очищает промежуточную оферту, старые поля формы, план,
+assessment, обеспечение и документы из карточки; остаётся обычная отмена заявки.
+AGENT COUNTER защищён по сохранённой атрибуции даже до нового банковского события:
+новое принятие/отклонение и подпись AVAILABLE counter запрещены. Банк-подтверждённые
+принятые legacy пути в FORMALIZING и прямые COUNTER сохраняют прежний путь.
+Итоговая OFFER хранит source_counteroffer и принимается/подписывается самим клиентом.
+
+Флаг COUNTEROFFER_REVIEW_ENABLED не включён. Автоматического/массового backfill нет.
+Прежде чем отдельно разворачивать клиентскую защиту, нужно согласовать судьбу
+активных legacy AGENT COUNTER и дренировать ACCEPT_PENDING/SIGN_PENDING. Перенос
+по BackfillOne требует внешнего fence и сверки клиента/банка; этап 4 не доказывает
+готовность production-переноса. Сквозной запуск зависит от этапа 3 и frontend.
