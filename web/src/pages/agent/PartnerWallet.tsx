@@ -22,10 +22,10 @@ const readStatements = (cursor: string | undefined, signal: AbortSignal) => call
 function ReceiptLookup() {
   const [id, setId] = useState("");
   const navigate = useNavigate();
-  return <section className="panel">
+  return <section className="panel receipt-lookup">
     <h2>Квитанция по привлечённой сделке</h2>
-    <p>Сотрудник видит своё вознаграждение независимо от доступа к документам заёмщика.</p>
-    <form className="settlement-filters" onSubmit={event => { event.preventDefault(); if (isUuid(id.trim())) navigate(`/agent/wallet/cases/${id.trim()}`); }}>
+    <p className="muted">Сотрудник видит своё вознаграждение независимо от доступа к документам заёмщика.</p>
+    <form className="receipt-lookup-form" onSubmit={event => { event.preventDefault(); if (isUuid(id.trim())) navigate(`/agent/wallet/cases/${id.trim()}`); }}>
       <Field label="Идентификатор дела" htmlFor="commission-case"><input id="commission-case" value={id} onChange={event => setId(event.target.value)} placeholder="UUID дела" /></Field>
       <button className="btn btn-secondary" disabled={!isUuid(id.trim())}>Открыть квитанцию</button>
     </form>
@@ -47,7 +47,7 @@ function PartnerWalletAccess() {
       <p>{account.data.legal_name} · Получатель по партнёрскому договору</p>
       {account.data.membership.active && account.data.membership.role === "MANAGER"
         ? <ManagerWallet />
-        : <p className="note">Полный кошелёк и согласование реестров доступны менеджеру агентства. Вы можете открыть квитанцию по своей привлечённой сделке.</p>}
+        : <p className="muted">Полный кошелёк и согласование реестров доступны менеджеру агентства. Вы можете открыть квитанцию по своей привлечённой сделке.</p>}
     </>}
     <ReceiptLookup />
   </div>;
