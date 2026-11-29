@@ -250,7 +250,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "{service_name=~\"${service:regex}\"} | outcome=~\"error|timeout\" or severity_text=~\"ERROR|WARN\" | line_format \"{{.service_name}}{{with .operation}} · {{.}}{{end}}{{with .outcome}} · {{.}}{{end}} — {{__line__}}\"",
+          "expr": "{service_name=~\"${service:regex}\"} | outcome=~\"error|timeout\" or severity_text=~\"ERROR|WARN\" | line_format \"{{.service_name}}{{with .operation}} · {{.}}{{end}}{{with .outcome}} · {{.}}{{end}} — {{__line__}}{{with .topic}} · {{.}}{{end}}{{with .code}} · {{.}}{{end}}{{with .sqlstate}} · SQLSTATE {{.}}{{end}}{{with .kafka_code}} · Kafka {{.}}{{end}}{{with .error_type}} · {{.}}{{end}}{{with .attempt}} · попытка {{.}}{{end}}\"",
           "queryType": "range",
           "maxLines": 100
         }
@@ -283,7 +283,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "{service_name=~\"${service:regex}\"} | route !~ \"^/(healthz|readyz)$\" | operation != \"/grpc.health.v1.Health/Check\" | line_format \"{{.service_name}}{{with .operation}} · {{.}}{{end}}{{with .outcome}} · {{.}}{{end}} — {{__line__}}\"",
+          "expr": "{service_name=~\"${service:regex}\"} | route !~ \"^/(healthz|readyz)$\" | operation != \"/grpc.health.v1.Health/Check\" | line_format \"{{.service_name}}{{with .operation}} · {{.}}{{end}}{{with .outcome}} · {{.}}{{end}} — {{__line__}}{{with .topic}} · {{.}}{{end}}{{with .code}} · {{.}}{{end}}{{with .sqlstate}} · SQLSTATE {{.}}{{end}}{{with .kafka_code}} · Kafka {{.}}{{end}}{{with .error_type}} · {{.}}{{end}}{{with .attempt}} · попытка {{.}}{{end}}\"",
           "queryType": "range",
           "maxLines": 60
         }

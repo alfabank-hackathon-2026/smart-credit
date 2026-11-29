@@ -21,6 +21,7 @@ import (
 )
 
 const reviewCurrency = "RUB"
+const availabilityMaxAge = time.Minute
 
 func validReviewID(s string) bool { id, e := uuid.Parse(s); return e == nil && id != uuid.Nil }
 func noUnknown(m protoreflect.Message) bool {
@@ -268,6 +269,20 @@ func (s *Service) HandleCounteroffer(ctx context.Context, e *pb.PartnerEvent) er
 
 func applyCounterofferTx(ctx context.Context, tx pgx.Tx, e *pb.PartnerEvent, caseID uuid.UUID, partner, topic string, hash []byte) error {
 	a, err := reviewAccess(ctx, tx, caseID)
+	if av := e.GetCounterofferAvailabilityChanged(); av != nil && errors.Is(err, pgx.ErrNoRows) {
+		// An expired snapshot cannot authorize a route. Once a linked review
+		// exists, reconciliation fetches the agent's current availability.
+		var obsolete bool
+		if lookupErr := tx.QueryRow(ctx, `SELECT clock_timestamp() > $3::timestamptz
+			AND NOT EXISTS (SELECT 1 FROM partner_applications WHERE case_id=$1 OR application_id=$2)
+			AND NOT EXISTS (SELECT 1 FROM client_counteroffer_inbox WHERE event_id=$4)`,
+			caseID, e.AggregateId, av.CheckedAt.AsTime().Add(availabilityMaxAge), e.EventId).Scan(&obsolete); lookupErr != nil {
+			return lookupErr
+		}
+		if obsolete {
+			return nil
+		}
+	}
 	if err != nil {
 		return err
 	}
@@ -423,7 +438,7 @@ func publishReviewRoute(ctx context.Context, tx pgx.Tx, a api.CounterofferAccess
 	}
 	if !a.Active {
 		next.BlockReason = pb.CounterofferBlockReason_COUNTEROFFER_BLOCK_REASON_GRANT_REVOKED
-	} else if !unavailable && !failed && av.AccessRevision == a.AccessRevision && av.CheckedAt != nil && !av.CheckedAt.AsTime().After(a.CheckedAt.Add(5*time.Second)) && a.CheckedAt.Sub(av.CheckedAt.AsTime()) <= 60*time.Second {
+	} else if !unavailable && !failed && av.AccessRevision == a.AccessRevision && av.CheckedAt != nil && !av.CheckedAt.AsTime().After(a.CheckedAt.Add(5*time.Second)) && a.CheckedAt.Sub(av.CheckedAt.AsTime()) <= availabilityMaxAge {
 		if av.Available && av.GetAssignedAgentId() == a.AssignedAgentId.String() {
 			next.Recipient = pb.CounterofferRoute_ASSIGNED_AGENT
 			next.AssignedAgentId = av.AssignedAgentId

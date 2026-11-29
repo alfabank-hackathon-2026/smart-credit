@@ -150,6 +150,45 @@ func (f reviewFixture) count(t *testing.T, query string) int {
 	return n
 }
 
+func TestAvailabilityWithoutClientLink(t *testing.T) {
+	f := newReviewFixture(t)
+	app := uuid.NewString()
+	av := &pb.CounterofferAvailabilityChanged{
+		ApplicationId: app, CaseId: uuid.NewString(), PartnerId: f.in.Identity.PartnerId.String(),
+		Version: 1, BlockReason: pb.CounterofferBlockReason_COUNTEROFFER_BLOCK_REASON_NO_ASSIGNEE,
+		CheckedAt: timestamppb.Now(),
+	}
+	event := &pb.PartnerEvent{
+		EventId: uuid.NewString(), AggregateId: app, AggregateVersion: 1,
+		CorrelationId: uuid.NewString(), OccurredAt: timestamppb.Now(),
+		Payload: &pb.PartnerEvent_CounterofferAvailabilityChanged{CounterofferAvailabilityChanged: av},
+	}
+	ctx := t.Context()
+	if err := f.s.HandleEvent(ctx, event); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("fresh availability must wait for the link: %v", err)
+	}
+	av.CheckedAt = timestamppb.New(time.Now().Add(-2 * time.Minute))
+	for range 2 {
+		if err := f.s.HandleEvent(ctx, event); err != nil {
+			t.Fatalf("expired availability for an unknown case blocked delivery: %v", err)
+		}
+	}
+	if f.count(t, "SELECT count(*) FROM client_counteroffer_inbox WHERE topic='partner.counteroffer.agent'") != 0 {
+		t.Fatal("unknown availability created a projection")
+	}
+	av.ApplicationId, event.AggregateId = f.app.String(), f.app.String()
+	if err := f.s.HandleEvent(ctx, event); err == nil {
+		t.Fatal("accepted mismatched case for a known application")
+	}
+	av.CaseId = f.caseID.String()
+	if err := f.s.HandleEvent(ctx, event); err != nil {
+		t.Fatalf("availability for the linked case: %v", err)
+	}
+	if f.count(t, "SELECT count(*) FROM client_counteroffer_inbox WHERE topic='partner.counteroffer.agent'") != 1 {
+		t.Fatal("linked availability was skipped")
+	}
+}
+
 func TestCounterofferDurableReplayAndBankResult(t *testing.T) {
 	f := newReviewFixture(t)
 	key := uuid.New()

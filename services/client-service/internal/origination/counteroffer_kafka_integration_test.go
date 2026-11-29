@@ -28,13 +28,14 @@ func TestCounterofferKafkaInboxAndTransactionalOutbox(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
 	brokers := strings.Split(address, ",")
-	peer, err := kgo.NewClient(kgo.SeedBrokers(brokers...), kgo.AllowAutoTopicCreation(), kgo.ConsumeTopics(reviewRoute, reviewDecision), kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()))
+	peer, err := kgo.NewClient(kgo.SeedBrokers(brokers...), kgo.RecordPartitioner(kgo.ManualPartitioner()), kgo.AllowAutoTopicCreation(), kgo.ConsumeTopics(reviewRoute, reviewDecision), kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer peer.Close()
+	unlinkedApp := uuid.NewString()
 	worker, err := partnerstream.New(f.s.db, brokers, "client-review-test-"+uuid.NewString(), []string{ReviewBank, ReviewAgent}, func(ctx context.Context, e *pb.PartnerEvent) error {
-		if e.AggregateId != f.app.String() {
+		if e.AggregateId != f.app.String() && e.AggregateId != unlinkedApp {
 			return nil
 		}
 		return f.s.HandleEvent(ctx, e)
@@ -59,6 +60,19 @@ func TestCounterofferKafkaInboxAndTransactionalOutbox(t *testing.T) {
 		}
 	}
 	availability := &pb.PartnerEvent{EventId: uuid.NewString(), AggregateId: f.app.String(), AggregateVersion: 1, OccurredAt: timestamppb.Now(), CorrelationId: uuid.NewString(), Payload: &pb.PartnerEvent_CounterofferAvailabilityChanged{CounterofferAvailabilityChanged: &pb.CounterofferAvailabilityChanged{ApplicationId: f.app.String(), CaseId: f.caseID.String(), PartnerId: f.in.Identity.PartnerId.String(), Version: 1, Available: false, BlockReason: pb.CounterofferBlockReason_COUNTEROFFER_BLOCK_REASON_MEMBERSHIP_INACTIVE, CheckedAt: timestamppb.Now()}}}
+	// The next linked case must progress past an obsolete availability on the same partition.
+	expired := proto.Clone(availability).(*pb.PartnerEvent)
+	expired.EventId, expired.AggregateId = uuid.NewString(), unlinkedApp
+	expired.GetCounterofferAvailabilityChanged().ApplicationId = unlinkedApp
+	expired.GetCounterofferAvailabilityChanged().CaseId = uuid.NewString()
+	expired.GetCounterofferAvailabilityChanged().CheckedAt = timestamppb.New(time.Now().Add(-2 * time.Minute))
+	raw, err = proto.Marshal(expired)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = peer.ProduceSync(ctx, &kgo.Record{Topic: ReviewAgent, Key: []byte(unlinkedApp), Value: raw}).FirstErr(); err != nil {
+		t.Fatal(err)
+	}
 	raw, err = proto.Marshal(availability)
 	if err != nil {
 		t.Fatal(err)

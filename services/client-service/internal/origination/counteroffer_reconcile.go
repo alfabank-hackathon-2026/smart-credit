@@ -54,7 +54,7 @@ func (s *Service) fetchReviewAvailability(ctx context.Context, id uuid.UUID) (*p
 	if a.BlockReason != nil {
 		out.BlockReason = pb.CounterofferBlockReason(pb.CounterofferBlockReason_value["COUNTEROFFER_BLOCK_REASON_"+string(*a.BlockReason)])
 	}
-	if !validReviewAvailability(out) || a.CaseId != id || time.Since(a.CheckedAt) > 60*time.Second || a.CheckedAt.After(time.Now().Add(5*time.Second)) {
+	if !validReviewAvailability(out) || a.CaseId != id || time.Since(a.CheckedAt) > availabilityMaxAge || a.CheckedAt.After(time.Now().Add(5*time.Second)) {
 		return nil, invalid
 	}
 	return out, nil
