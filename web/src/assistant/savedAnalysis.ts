@@ -1,5 +1,6 @@
 import type { components } from "../api/generated/client";
 import { formatAmount, parseDocumentMoney, type DocumentFacts } from "./documentFacts.ts";
+import { compactModelReport } from "./documentEvidence.ts";
 
 export type SavedAnalysis = components["schemas"]["DocumentAnalysis"];
 export const analysisLabels = {
@@ -10,9 +11,22 @@ export const analysisLabels = {
 export const checkLabels = { passed: "Проверено", unknown: "Требует уточнения", issue: "Расхождение" };
 export const pendingAnalysis = (state: SavedAnalysis["state"]) => state === "queued" || state === "processing";
 
+export function completedReadLabel(report?: SavedAnalysis | null, fieldsNeedReview = false) {
+  if (report?.profile_version !== "document-fields-qwen-v3" || report.error_code ||
+      !["ready", "partial", "needs_review"].includes(report.state)) return;
+  const model = report.checks.find(c => c.code === "qwen_fields");
+  if (!model || model.status === "issue" || !report.checks.some(c => c.code === "extraction" && c.status === "passed")) return;
+  // Only field ambiguity can coexist with a confirmed full read. Unknown extraction errors must keep the server status.
+  if (report.checks.some(c => c.code === "ocr" || c.code === "qwen_vision" ||
+      (c.status !== "passed" && c.code !== "qwen_fields" && !c.code.startsWith("model_conflict_")))) return;
+  if (model.status === "unknown") return "Документ прочитан. Реквизиты не удалось определить. Проверьте их по оригиналу.";
+  return fieldsNeedReview || report.checks.some(c => c.code.startsWith("model_conflict_"))
+    ? "Документ прочитан. Проверьте отмеченные реквизиты." : "Документ прочитан.";
+}
+
 export function needsReviewOriginal(report: SavedAnalysis | null | undefined, fileName: string): boolean {
   if (!report || report.state === "not_analyzed") return true;
-  return (report.state === "partial" || report.state === "needs_review") && !report.format && !report.extracted_text && !report.fields.length &&
+  return (report.state === "partial" || report.state === "needs_review") && !compactModelReport(report) && !report.format && !report.extracted_text && !report.fields.length &&
     report.checks.some(check => check.code === "profile" && check.status === "unknown") &&
     /\.(?:pdf|docx|xlsx|txt|csv|png|jpe?g)$/iu.test(fileName);
 }

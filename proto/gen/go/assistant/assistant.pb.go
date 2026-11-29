@@ -504,6 +504,266 @@ func (*TextResponse_FocusIndex) isTextResponse_Selection() {}
 
 func (*TextResponse_Style) isTextResponse_Selection() {}
 
+type ParseDocumentRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Lines         []string               `protobuf:"bytes,1,rep,name=lines,proto3" json:"lines,omitempty"` // Lines of one document chunk in source order.
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ParseDocumentRequest) Reset() {
+	*x = ParseDocumentRequest{}
+	mi := &file_proto_assistant_assistant_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ParseDocumentRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ParseDocumentRequest) ProtoMessage() {}
+
+func (x *ParseDocumentRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_assistant_assistant_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ParseDocumentRequest.ProtoReflect.Descriptor instead.
+func (*ParseDocumentRequest) Descriptor() ([]byte, []int) {
+	return file_proto_assistant_assistant_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ParseDocumentRequest) GetLines() []string {
+	if x != nil {
+		return x.Lines
+	}
+	return nil
+}
+
+type DocumentField struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Key           string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	Line          uint32                 `protobuf:"varint,2,opt,name=line,proto3" json:"line,omitempty"`  // One-based index into the original lines.
+	Value         string                 `protobuf:"bytes,3,opt,name=value,proto3" json:"value,omitempty"` // Verbatim span in the referenced line.
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DocumentField) Reset() {
+	*x = DocumentField{}
+	mi := &file_proto_assistant_assistant_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DocumentField) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DocumentField) ProtoMessage() {}
+
+func (x *DocumentField) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_assistant_assistant_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DocumentField.ProtoReflect.Descriptor instead.
+func (*DocumentField) Descriptor() ([]byte, []int) {
+	return file_proto_assistant_assistant_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *DocumentField) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *DocumentField) GetLine() uint32 {
+	if x != nil {
+		return x.Line
+	}
+	return 0
+}
+
+func (x *DocumentField) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
+type ParseDocumentResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Fields        []*DocumentField       `protobuf:"bytes,1,rep,name=fields,proto3" json:"fields,omitempty"`
+	ModelVersion  string                 `protobuf:"bytes,2,opt,name=model_version,json=modelVersion,proto3" json:"model_version,omitempty"`
+	AmbiguousKeys []string               `protobuf:"bytes,3,rep,name=ambiguous_keys,json=ambiguousKeys,proto3" json:"ambiguous_keys,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ParseDocumentResponse) Reset() {
+	*x = ParseDocumentResponse{}
+	mi := &file_proto_assistant_assistant_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ParseDocumentResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ParseDocumentResponse) ProtoMessage() {}
+
+func (x *ParseDocumentResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_assistant_assistant_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ParseDocumentResponse.ProtoReflect.Descriptor instead.
+func (*ParseDocumentResponse) Descriptor() ([]byte, []int) {
+	return file_proto_assistant_assistant_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ParseDocumentResponse) GetFields() []*DocumentField {
+	if x != nil {
+		return x.Fields
+	}
+	return nil
+}
+
+func (x *ParseDocumentResponse) GetModelVersion() string {
+	if x != nil {
+		return x.ModelVersion
+	}
+	return ""
+}
+
+func (x *ParseDocumentResponse) GetAmbiguousKeys() []string {
+	if x != nil {
+		return x.AmbiguousKeys
+	}
+	return nil
+}
+
+type DocumentPageRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Image         []byte                 `protobuf:"bytes,1,opt,name=image,proto3" json:"image,omitempty"` // One bounded raster page.
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DocumentPageRequest) Reset() {
+	*x = DocumentPageRequest{}
+	mi := &file_proto_assistant_assistant_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DocumentPageRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DocumentPageRequest) ProtoMessage() {}
+
+func (x *DocumentPageRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_assistant_assistant_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DocumentPageRequest.ProtoReflect.Descriptor instead.
+func (*DocumentPageRequest) Descriptor() ([]byte, []int) {
+	return file_proto_assistant_assistant_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *DocumentPageRequest) GetImage() []byte {
+	if x != nil {
+		return x.Image
+	}
+	return nil
+}
+
+type DocumentPageResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
+	ModelVersion  string                 `protobuf:"bytes,2,opt,name=model_version,json=modelVersion,proto3" json:"model_version,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DocumentPageResponse) Reset() {
+	*x = DocumentPageResponse{}
+	mi := &file_proto_assistant_assistant_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DocumentPageResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DocumentPageResponse) ProtoMessage() {}
+
+func (x *DocumentPageResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_assistant_assistant_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DocumentPageResponse.ProtoReflect.Descriptor instead.
+func (*DocumentPageResponse) Descriptor() ([]byte, []int) {
+	return file_proto_assistant_assistant_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *DocumentPageResponse) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *DocumentPageResponse) GetModelVersion() string {
+	if x != nil {
+		return x.ModelVersion
+	}
+	return ""
+}
+
 var File_proto_assistant_assistant_proto protoreflect.FileDescriptor
 
 const file_proto_assistant_assistant_proto_rawDesc = "" +
@@ -545,12 +805,29 @@ const file_proto_assistant_assistant_proto_rawDesc = "" +
 	"\vfocus_index\x18\x03 \x01(\rH\x00R\n" +
 	"focusIndex\x12<\n" +
 	"\x05style\x18\x04 \x01(\x0e2$.smartcredit.assistant.DecisionStyleH\x00R\x05styleB\v\n" +
-	"\tselection*j\n" +
+	"\tselection\",\n" +
+	"\x14ParseDocumentRequest\x12\x14\n" +
+	"\x05lines\x18\x01 \x03(\tR\x05lines\"K\n" +
+	"\rDocumentField\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x12\n" +
+	"\x04line\x18\x02 \x01(\rR\x04line\x12\x14\n" +
+	"\x05value\x18\x03 \x01(\tR\x05value\"\xa1\x01\n" +
+	"\x15ParseDocumentResponse\x12<\n" +
+	"\x06fields\x18\x01 \x03(\v2$.smartcredit.assistant.DocumentFieldR\x06fields\x12#\n" +
+	"\rmodel_version\x18\x02 \x01(\tR\fmodelVersion\x12%\n" +
+	"\x0eambiguous_keys\x18\x03 \x03(\tR\rambiguousKeys\"+\n" +
+	"\x13DocumentPageRequest\x12\x14\n" +
+	"\x05image\x18\x01 \x01(\fR\x05image\"O\n" +
+	"\x14DocumentPageResponse\x12\x12\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\x12#\n" +
+	"\rmodel_version\x18\x02 \x01(\tR\fmodelVersion*j\n" +
 	"\rDecisionStyle\x12\x1e\n" +
 	"\x1aDECISION_STYLE_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16DECISION_STYLE_NEUTRAL\x10\x01\x12\x1d\n" +
-	"\x19DECISION_STYLE_EMPATHETIC\x10\x022\xdc\x01\n" +
-	"\x10AssistantService\x12a\n" +
+	"\x19DECISION_STYLE_EMPATHETIC\x10\x022\xb5\x03\n" +
+	"\x10AssistantService\x12k\n" +
+	"\x10ReadDocumentPage\x12*.smartcredit.assistant.DocumentPageRequest\x1a+.smartcredit.assistant.DocumentPageResponse\x12j\n" +
+	"\rParseDocument\x12+.smartcredit.assistant.ParseDocumentRequest\x1a,.smartcredit.assistant.ParseDocumentResponse\x12a\n" +
 	"\rSummarizeCase\x12+.smartcredit.assistant.SummarizeCaseRequest\x1a#.smartcredit.assistant.TextResponse\x12e\n" +
 	"\x0fExplainDecision\x12-.smartcredit.assistant.ExplainDecisionRequest\x1a#.smartcredit.assistant.TextResponseBTZRgithub.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistant;assistantpbb\x06proto3"
 
@@ -567,7 +844,7 @@ func file_proto_assistant_assistant_proto_rawDescGZIP() []byte {
 }
 
 var file_proto_assistant_assistant_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_proto_assistant_assistant_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_proto_assistant_assistant_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_proto_assistant_assistant_proto_goTypes = []any{
 	(DecisionStyle)(0),             // 0: smartcredit.assistant.DecisionStyle
 	(*SummarizeCaseRequest)(nil),   // 1: smartcredit.assistant.SummarizeCaseRequest
@@ -575,21 +852,31 @@ var file_proto_assistant_assistant_proto_goTypes = []any{
 	(*ExplainDecisionRequest)(nil), // 3: smartcredit.assistant.ExplainDecisionRequest
 	(*DecisionOffer)(nil),          // 4: smartcredit.assistant.DecisionOffer
 	(*TextResponse)(nil),           // 5: smartcredit.assistant.TextResponse
+	(*ParseDocumentRequest)(nil),   // 6: smartcredit.assistant.ParseDocumentRequest
+	(*DocumentField)(nil),          // 7: smartcredit.assistant.DocumentField
+	(*ParseDocumentResponse)(nil),  // 8: smartcredit.assistant.ParseDocumentResponse
+	(*DocumentPageRequest)(nil),    // 9: smartcredit.assistant.DocumentPageRequest
+	(*DocumentPageResponse)(nil),   // 10: smartcredit.assistant.DocumentPageResponse
 }
 var file_proto_assistant_assistant_proto_depIdxs = []int32{
-	2, // 0: smartcredit.assistant.SummarizeCaseRequest.reason_facts:type_name -> smartcredit.assistant.SummaryFact
-	2, // 1: smartcredit.assistant.SummarizeCaseRequest.triggered_rule_facts:type_name -> smartcredit.assistant.SummaryFact
-	4, // 2: smartcredit.assistant.ExplainDecisionRequest.selected_offer:type_name -> smartcredit.assistant.DecisionOffer
-	0, // 3: smartcredit.assistant.TextResponse.style:type_name -> smartcredit.assistant.DecisionStyle
-	1, // 4: smartcredit.assistant.AssistantService.SummarizeCase:input_type -> smartcredit.assistant.SummarizeCaseRequest
-	3, // 5: smartcredit.assistant.AssistantService.ExplainDecision:input_type -> smartcredit.assistant.ExplainDecisionRequest
-	5, // 6: smartcredit.assistant.AssistantService.SummarizeCase:output_type -> smartcredit.assistant.TextResponse
-	5, // 7: smartcredit.assistant.AssistantService.ExplainDecision:output_type -> smartcredit.assistant.TextResponse
-	6, // [6:8] is the sub-list for method output_type
-	4, // [4:6] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	2,  // 0: smartcredit.assistant.SummarizeCaseRequest.reason_facts:type_name -> smartcredit.assistant.SummaryFact
+	2,  // 1: smartcredit.assistant.SummarizeCaseRequest.triggered_rule_facts:type_name -> smartcredit.assistant.SummaryFact
+	4,  // 2: smartcredit.assistant.ExplainDecisionRequest.selected_offer:type_name -> smartcredit.assistant.DecisionOffer
+	0,  // 3: smartcredit.assistant.TextResponse.style:type_name -> smartcredit.assistant.DecisionStyle
+	7,  // 4: smartcredit.assistant.ParseDocumentResponse.fields:type_name -> smartcredit.assistant.DocumentField
+	9,  // 5: smartcredit.assistant.AssistantService.ReadDocumentPage:input_type -> smartcredit.assistant.DocumentPageRequest
+	6,  // 6: smartcredit.assistant.AssistantService.ParseDocument:input_type -> smartcredit.assistant.ParseDocumentRequest
+	1,  // 7: smartcredit.assistant.AssistantService.SummarizeCase:input_type -> smartcredit.assistant.SummarizeCaseRequest
+	3,  // 8: smartcredit.assistant.AssistantService.ExplainDecision:input_type -> smartcredit.assistant.ExplainDecisionRequest
+	10, // 9: smartcredit.assistant.AssistantService.ReadDocumentPage:output_type -> smartcredit.assistant.DocumentPageResponse
+	8,  // 10: smartcredit.assistant.AssistantService.ParseDocument:output_type -> smartcredit.assistant.ParseDocumentResponse
+	5,  // 11: smartcredit.assistant.AssistantService.SummarizeCase:output_type -> smartcredit.assistant.TextResponse
+	5,  // 12: smartcredit.assistant.AssistantService.ExplainDecision:output_type -> smartcredit.assistant.TextResponse
+	9,  // [9:13] is the sub-list for method output_type
+	5,  // [5:9] is the sub-list for method input_type
+	5,  // [5:5] is the sub-list for extension type_name
+	5,  // [5:5] is the sub-list for extension extendee
+	0,  // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_proto_assistant_assistant_proto_init() }
@@ -607,7 +894,7 @@ func file_proto_assistant_assistant_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_assistant_assistant_proto_rawDesc), len(file_proto_assistant_assistant_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   5,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -1112,7 +1112,7 @@ type DocumentAnalysis struct {
 	DocumentId  Id                      `json:"document_id"`
 	ErrorCode   *string                 `json:"error_code,omitempty"`
 
-	// ExtractedText Extracted plain text with source line breaks.
+	// ExtractedText Extracted plain text with source line breaks. Large model reports may omit it and retain cited excerpts in fields.
 	ExtractedText   *string                  `json:"extracted_text,omitempty"`
 	Fields          []DocumentAnalysisField  `json:"fields"`
 	Format          *string                  `json:"format,omitempty"`

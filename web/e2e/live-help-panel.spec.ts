@@ -21,14 +21,13 @@ for (const audience of ["client", "analyst"] as const) {
     await expect(page.getByText("Ожидайте решения банка.", { exact: true })).toBeVisible();
     await expect(page.getByText("Документ загружен, но ещё не проверен.", { exact: true })).toBeVisible();
     await expect(page.getByText(/База знаний/)).toHaveCount(0);
+    await expect(page.getByText("Ответ по шаблону банка", { exact: true })).toHaveCount(0);
     if (audience === "client") {
       await expect(page.getByText("На чём основан ответ", { exact: true })).toHaveCount(0);
-      await expect(page.getByText("Ответ по шаблону банка", { exact: true })).toHaveCount(0);
       await expect(page.getByRole("combobox")).toHaveValue("CONCISE");
       await page.screenshot({ path: "/tmp/smart-credit-client-help.png", fullPage: true });
     } else {
       await expect(page.getByText("На чём основан ответ", { exact: true })).toBeVisible();
-      await expect(page.getByText("Ответ по шаблону банка", { exact: true })).toBeVisible();
     }
     expect(await page.locator("body").evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(390);
   });

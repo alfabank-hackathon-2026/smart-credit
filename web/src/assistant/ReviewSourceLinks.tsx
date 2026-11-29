@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { readAnalysis, readReviewOriginal } from "./documentAnalysis";
+import { compactModelReport, fieldExcerpt, sourceWindow } from "./documentEvidence";
+import { DocumentViewer } from "../components/DocumentViewer";
 import type { ReviewDocument, ReviewSource } from "./documentReview";
 
 interface Props {
@@ -7,17 +9,18 @@ interface Props {
   applicationId: string;
   documents: readonly ReviewDocument[];
   sources?: readonly ReviewSource[];
+  fieldKey?: string;
   groupAdjacent?: boolean;
 }
 
 interface Citation extends ReviewSource { endLine: number }
-interface Preview { source: Citation; name: string; extracted?: boolean; lines?: { number: number; text: string }[]; error?: string }
+interface Preview { source: Citation; name: string; extracted?: boolean; excerpts?: boolean; lines?: { number: number; text: string }[]; error?: string }
 
 function lineLabel(source: Citation) {
   return source.endLine === source.line ? `строка ${source.line}` : `строки ${source.line}–${source.endLine}`;
 }
 
-export function ReviewSourceLinks({ audience, applicationId, documents, sources, groupAdjacent }: Props) {
+export function ReviewSourceLinks({ audience, applicationId, documents, sources, groupAdjacent, fieldKey }: Props) {
   const id = useId();
   const active = useRef<AbortController | null>(null);
   const mark = useRef<HTMLElement>(null);
@@ -47,6 +50,15 @@ export function ReviewSourceLinks({ audience, applicationId, documents, sources,
     try {
       // Normalized table and PDF lines are stable only in the extraction that produced the finding.
       const report = await readAnalysis(audience, applicationId, doc, signal);
+      if (report && compactModelReport(report)) {
+        const lines = report.fields.flatMap(field => {
+          if (fieldKey && field.key !== fieldKey) return [];
+          const excerpt = fieldExcerpt(report, field);
+          return excerpt && excerpt.number >= source.line && excerpt.number <= source.endLine ? [excerpt] : [];
+        }).filter((row, index, rows) => rows.findIndex(other => other.number === row.number && other.text === row.text) === index);
+        if (!signal.aborted) setPreview({ name: doc.file_name, source, lines, excerpts: true });
+        return;
+      }
       let text = report?.extracted_text;
       if (!text) {
         if (!/\.(?:csv|txt)$/iu.test(doc.file_name)) throw new Error();
@@ -57,12 +69,9 @@ export function ReviewSourceLinks({ audience, applicationId, documents, sources,
         text = original.pages[0]?.text;
       }
       if (!text) throw new Error();
-      const rows = text.split(/\r\n?|\n/u);
-      if (source.endLine > rows.length) throw new Error();
-      const start = Math.max(0, source.line - 3);
       const payment = report?.payment_evidence?.rows.find(row => row.line === source.line);
-      const end = Math.max(source.endLine + 2, Math.min(payment?.end_line ?? source.line, source.line + 40));
-      const lines = rows.slice(start, end).map((value, index) => ({ number: start + index + 1, text: value }));
+      const lines = sourceWindow(text, source.line, source.endLine, payment?.end_line);
+      if (!lines.length) throw new Error();
       if (!signal.aborted) setPreview({ name: doc.file_name, source, lines, extracted: !!report?.extracted_text });
     } catch {
       if (!signal.aborted) setPreview({ name: doc.file_name, source, error: "Не удалось открыть строку. Проверьте доступ к оригиналу и повторите попытку." });
@@ -76,10 +85,12 @@ export function ReviewSourceLinks({ audience, applicationId, documents, sources,
     })}
     {preview && <div id={id} className="review-source-preview" aria-live="polite">
       <strong>{preview.name} · {lineLabel(preview.source)}{preview.extracted ? " извлечённого текста" : ""}</strong>
-      {preview.lines ? <ol start={preview.lines[0].number}>
-        {preview.lines.map(row => <li key={row.number}>{row.number >= preview.source.line && row.number <= preview.source.endLine
+      {preview.excerpts && <p>{preview.lines?.length ? "Фрагменты исходного текста." : "Текст этих строк не сохранён. Сверьте реквизиты по оригиналу."}{" "}
+        <DocumentViewer name={preview.name} load={() => readReviewOriginal(audience, applicationId, preview.source.documentId, active.current?.signal)} /></p>}
+      {preview.lines?.length ? <ol start={preview.lines[0].number}>
+        {preview.lines.map((row, index) => <li key={index} value={row.number}>{row.number >= preview.source.line && row.number <= preview.source.endLine
           ? <mark ref={row.number === preview.source.line ? mark : undefined} tabIndex={row.number === preview.source.line ? -1 : undefined}>{row.text || "Пустая строка"}</mark> : row.text}</li>)}
-      </ol> : <p>{preview.error || "Открываю источник…"}</p>}
+      </ol> : !preview.excerpts && <p>{preview.error || "Открываю источник…"}</p>}
     </div>}
   </div>;
 }

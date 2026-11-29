@@ -20,3 +20,8 @@ func New(db DB, stores ...storage.Store) *Repository {
 	}
 	return &Repository{db: db, storage: store}
 }
+
+const (
+	statusOfferAvailable   = "OFFER_AVAILABLE"
+	statusTermsNegotiation = "TERMS_NEGOTIATION"
+)

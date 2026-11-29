@@ -18,6 +18,7 @@ import (
 
 	common "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	partner "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/partner"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/documentdelivery"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/httpjson"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/partnerevents"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
@@ -93,9 +94,11 @@ type scope struct {
 	displayName string
 }
 type result struct {
-	body   any
-	status int
-	etag   string
+	body        any
+	status      int
+	etag        string
+	file        *documentFile
+	failureCode string
 }
 type action func(context.Context, pgx.Tx, scope) (result, error)
 
@@ -144,6 +147,16 @@ func (h *Handler) run(w http.ResponseWriter, r *http.Request, manager bool, fn a
 	}
 	if out.etag != "" {
 		w.Header().Set("ETag", out.etag)
+	}
+	if out.failureCode != "" {
+		httpjson.Problem(w, 503, out.failureCode)
+		return
+	}
+	if out.file != nil {
+		documentdelivery.Headers(w, out.file.name, out.file.content, "application/pdf", true)
+		w.WriteHeader(out.status)
+		_, _ = w.Write(out.file.content)
+		return
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(out.status)
@@ -596,6 +609,9 @@ func (h *Handler) StartPartnerPayout(w http.ResponseWriter, r *http.Request, id 
 			}
 			p := partner.Payout{Id: uuid.New(), AttemptId: uuid.New(), StatementId: s.Id, PartnerId: s.PartnerId, Version: 1, Amount: money(s.Total.AmountKopecks), Status: statusPending, RequestedAt: h.service.now()}
 			if _, err := tx.Exec(ctx, `INSERT INTO settlement_payouts(id,statement_id,partner_id,payload) VALUES($1,$2,$3,$4)`, p.Id, p.StatementId, p.PartnerId, encode(p)); err != nil {
+				return result{}, err
+			}
+			if err := h.service.createPayoutDocument(ctx, tx, p, s); err != nil {
 				return result{}, err
 			}
 			s.Status = statusPaying

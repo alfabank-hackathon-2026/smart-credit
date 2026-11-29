@@ -63,6 +63,48 @@ test("client opens a line from the saved PDF extraction without downloading bina
   expect(answer()).toBeUndefined();
 });
 
+test("client opens an excerpt from the end of a compact PDF report and can inspect its original for a conflict", async ({ page }) => {
+  const app = fixture("application-needs-info") as ClientApplication;
+  const file = { ...paymentDocuments[0], document_type: "BUSINESS_PLAN" as const, file_name: "План.pdf", content_type: "application/pdf" };
+  app.documents = [file];
+  await serveApplication(page, app, { schema_version: 1, preferences: {} });
+  const base = `/api/client/applications/${app.id}/documents/${file.id}`;
+  await page.clock.install();
+  let downloads = 0;
+  let completed = false;
+  await page.route(url => url.pathname === base + "/content", route => { downloads++; return route.abort(); });
+  await page.route(url => url.pathname === base + "/analysis", route => route.fulfill({ json: completed ? {
+    document_id: file.id, sha256: file.sha256, profile_version: "document-fields-qwen-v3", revision: 2, state: "partial", format: "Apache Tika",
+    fields: [{ key: "amount", label: "Сумма", value: "8246000", source: "Строка 100345", raw: "Для закупки просим 8246000 RUB." },
+      { key: "owner", label: "Владелец", value: "Лён", source: "Строка 100347", raw: "Организация Лён" }],
+    checks: [{ code: "extraction", label: "Чтение оригинала", status: "passed", message: "Извлечён текст для сверки с заявкой." },
+      { code: "qwen_fields", label: "Разбор", status: "passed", message: "Реквизиты распознаны." },
+      { code: "model_conflict_term", label: "Срок", status: "unknown", message: "Проверьте срок по оригиналу.", source: "Строка 8, Строка 100347" }],
+  } : { document_id: file.id, sha256: file.sha256, profile_version: "document-fields-qwen-v3", revision: 1, state: "processing", fields: [], checks: [] } }));
+  await page.reload();
+  const card = page.getByRole("region", { name: "Проверка документов" });
+  await expect(card).toContainText("Идёт проверка");
+  const pending = page.waitForResponse(response => response.url().endsWith(base + "/analysis"));
+  await page.clock.fastForward(95_000);
+  await (await pending).finished();
+  completed = true;
+  await page.clock.fastForward(16_000);
+  await expect(card).toContainText("Документ прочитан. Проверьте отмеченные реквизиты.");
+  const dialog = await openAssistant(page);
+  await askAssistant(dialog, "Проверь документы");
+  const details = dialog.getByRole("log").locator(".review-file");
+  await details.locator("summary").click();
+  await expect(details.getByText("Документ прочитан. Проверьте отмеченные реквизиты.", { exact: true })).toBeVisible();
+  await details.getByRole("link", { name: "План.pdf · строка 100345" }).first().click();
+  await expect(details.locator("mark")).toHaveText("Для закупки просим 8246000 RUB.");
+  const conflict = details.getByRole("listitem").filter({ hasText: "Проверьте срок по оригиналу." });
+  await conflict.getByRole("link", { name: "План.pdf · строка 100347" }).click();
+  const missing = details.locator(".review-source-preview").filter({ hasText: "Текст этих строк не сохранён" });
+  await expect(missing.getByRole("button", { name: "План.pdf", exact: true })).toBeVisible();
+  await expect(missing.locator("mark")).toHaveCount(0);
+  expect(downloads).toBe(0);
+});
+
 async function serveApplication(page: Page, app: ClientApplication, initial: AssessmentSubmission) {
   const path = "/api/client/applications/" + app.id;
   const writes: AssessmentSubmission[] = [];

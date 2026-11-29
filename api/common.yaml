@@ -138,8 +138,7 @@ components:
           items: {type: string, format: uuid}
         extracted_text:
           type: string
-          maxLength: 100000
-          description: Extracted plain text with source line breaks.
+          description: Extracted plain text with source line breaks. Large model reports may omit it and retain cited excerpts in fields.
     DocumentPaymentEvidence:
       type: object
       required: [count, digest, complete, rows]

@@ -774,7 +774,7 @@ export interface components {
             payment_evidence?: components["schemas"]["DocumentPaymentEvidence"];
             /** @description Previously supplied documents that this original was sent to replace in a client response. */
             reply_to_document_ids?: string[];
-            /** @description Extracted plain text with source line breaks. */
+            /** @description Extracted plain text with source line breaks. Large model reports may omit it and retain cited excerpts in fields. */
             extracted_text?: string;
         };
     };

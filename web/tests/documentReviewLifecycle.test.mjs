@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { needsReviewOriginal } from "../src/assistant/savedAnalysis.ts";
+import { completedReadLabel, needsReviewOriginal } from "../src/assistant/savedAnalysis.ts";
 import { reviewDocuments } from "../src/assistant/documentReview.ts";
 
 const period = { from: "2025-11-01", to: "2026-10-31" };
@@ -30,6 +30,20 @@ function file(id, day, {
   };
 }
 const review = (files, requirement = req) => reviewDocuments(files, { inn, requirements: [requirement] });
+test("full Qwen reads keep field uncertainty separate from processing and scan status", () => {
+  const extraction = { code: "extraction", status: "passed" };
+  const model = { code: "qwen_fields", status: "passed" };
+  const report = { state: "partial", profile_version: "document-fields-qwen-v3", checks: [extraction, model] };
+  assert.equal(completedReadLabel(report), "Документ прочитан.");
+  assert.equal(completedReadLabel({ ...report, checks: [...report.checks, { code: "model_conflict_term", status: "unknown" }] }),
+    "Документ прочитан. Проверьте отмеченные реквизиты.");
+  assert.match(completedReadLabel({ ...report, checks: [extraction, { ...model, status: "unknown" }] }), /Реквизиты не удалось определить/u);
+  for (const change of [{ state: "failed" }, { error_code: "ANALYSIS_TIMEOUT" }, { profile_version: "document-fields-qwen-v2" },
+    { checks: [extraction] }, { checks: [model, { ...extraction, status: "unknown" }] },
+    ...["ocr", "qwen_vision", "limit", "document_model_unavailable"].map(code => ({ checks: [...report.checks, { code, status: "unknown" }] }))]) {
+    assert.equal(completedReadLabel({ ...report, ...change }), undefined);
+  }
+});
 const tagged = (result, id, kind) => result.findings.filter(f => f.kind === kind && f.documentIds.includes(id));
 test("a failed stored original never produces a successful read or balance", async () => {
   const input = file("unavailable", "11");
@@ -137,6 +151,7 @@ test("compares text extracted on demand and links to its exact lines without dow
   assert.deepEqual(result.requestSources, [{ documentId: plan.id, line: 3 }, { documentId: plan.id, line: 4 }]);
   assert.equal(result.documents[0].status, "partial");
   assert.ok(result.documents[0].details.some(line => line.includes(profile.message)));
+  assert.equal(result.documents[0].recognizedScan, false);
   assert.match(result.suggestedRequest, /сумму кредита/u);
   assert.match(result.suggestedRequest, /срок кредита/u);
 });
@@ -145,6 +160,8 @@ test("OCR discrepancies stay tentative, keeping the draft clear and linking the 
   const result = await reviewDocuments([{ document: plan, analysis: { ...extracted, checks: [
     { code: "ocr", status: "unknown", label: "Качество распознавания", message: "Сверьте с оригиналом." },
   ] } }], { termMonths: 7 });
+  assert.equal(result.documents[0].recognizedScan, true);
+  assert.equal(result.documents[0].status, "partial");
   assert.equal(result.suggestedRequest, "");
   assert.deepEqual(result.findings.find(f => f.kind === "limitation" && f.message.includes("срок")).sources, [{ documentId: plan.id, line: 4 }]);
 });
