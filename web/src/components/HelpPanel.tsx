@@ -13,6 +13,7 @@ import { ApiError, call, errorMessage } from "../api/problem";
 import { systemMessage } from "../lib/presentation";
 import type { BankCase, ClientApplication, HelpContext, HelpResponse, HelpSelectionRequest } from "../api/types";
 import { tidyBlocks } from "../lib/helpBlocks";
+import { AssistantTyping, useTypingTurn } from "./AssistantTyping";
 import { AssistantComposer } from "./AssistantComposer";
 import { ErrorNote, useAction } from "./ui";
 
@@ -187,13 +188,15 @@ function ScopedHelpPanel({ applicationId, audience, onOpenProfile, record, onDoc
   const following = useRef(true);
   const nextId = useRef(0);
   const act = useAction();
+  const typing = useTypingTurn();
+  const busy = act.busy || typing.turn !== null;
   const path = audience === "client" ? "/client/applications/{application_id}/help" : "/backoffice/applications/{application_id}/help";
   const visible = dialog?.open ?? true;
   const resizable = dialog !== undefined;
 
   useLayoutEffect(() => {
     if (visible && following.current && log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [turns, visible]);
+  }, [turns, visible, typing.turn]);
 
   useEffect(() => {
     const element = log.current;
@@ -208,6 +211,7 @@ function ScopedHelpPanel({ applicationId, audience, onOpenProfile, record, onDoc
   const forgetUnavailableSource = useEffectEvent((documentId: string) => {
     unavailableIds.current.add(documentId);
     if (!turns.some(turn => turn.local?.documents)) return;
+    typing.stop();
     requests.current?.abort();
     requests.current = new AbortController();
     setPicker(null);
@@ -237,6 +241,7 @@ function ScopedHelpPanel({ applicationId, audience, onOpenProfile, record, onDoc
   }));
 
   function lostAccess(message = "Доступ к заявке изменился.") {
+    typing.stop();
     setAccessNotice(message);
     lastBinding.current = "";
     requests.current?.abort();
@@ -252,6 +257,7 @@ function ScopedHelpPanel({ applicationId, audience, onOpenProfile, record, onDoc
     const signal = requests.current?.signal;
     const projection = status ? "status" : pickerProjection[prompt.mode] ?? "metadata";
     const id = retryId ?? ++nextId.current;
+    typing.start(id);
     function update(reply: Reply) {
       if (signal?.aborted) return;
       setTurns(previous => previous.map(turn => turn.id === id ? { ...turn, reply } : turn));
@@ -309,6 +315,7 @@ function ScopedHelpPanel({ applicationId, audience, onOpenProfile, record, onDoc
         lostAccess();
         throw error;
       }
+      typing.stop();
       update({ status: "failed", message: errorMessage(error) });
     }
   }
@@ -352,6 +359,7 @@ function ScopedHelpPanel({ applicationId, audience, onOpenProfile, record, onDoc
         else {
           following.current = true;
           const turn: Turn = { id: retryId ?? ++nextId.current, prompt, local, reply: { status: "local" } };
+          typing.start(turn.id);
           setTurns(previous => retryId === undefined ? [...previous, turn] : previous.map(t => t.id === retryId ? turn : t));
         }
         return;
@@ -418,22 +426,24 @@ function ScopedHelpPanel({ applicationId, audience, onOpenProfile, record, onDoc
         {turns.map(({ id, prompt, reply, local }) => <Fragment key={id}>
           <div className="helper-bubble helper-own"><span className="helper-sender">Вы</span><p>{prompt.label}</p></div>
           <div className="helper-bubble"><span className="helper-sender">Помощник</span>
-            {prompt.answers?.map((answer, i) => <Fragment key={i}><p>{answer.text}</p>
-              {answer.link && <Link className="helper-field-link" to={answer.link.to} onClick={dialog?.onClose}>{answer.link.label}</Link>}
-            </Fragment>)}
-            {reply.status === "pending" && <p className="muted">Готовлю ответ…</p>}
-            {local?.skipped && <p>Проверка файлов пропущена по вашему запросу.</p>}
-            {local?.steps && <GuidanceAnswer steps={local.steps} onNavigate={dialog?.onClose} />}
-            {local?.documents && record && (local.documents.selection.kind === "review"
-              ? <DocumentReviewAnswer record={record} audience={audience} version={local.documents.version} selection={local.documents.selection} detailed={prompt.detail === "DETAILED"} formValues={local.documents.formValues} onDraft={onDocumentDraft} onAccessLost={() => lostAccess("Документ недоступен")}
-                  onAvailable={ids => ids.forEach(id => unavailableIds.current.delete(id))} onNavigate={dialog?.onClose} />
-              : <p style={{ whiteSpace: "pre-line" }}>{local.documents.selection.message}</p>)}
-            {reply.status === "failed" && <><p>{reply.message}</p>
-              <button type="button" className="btn btn-secondary btn-sm" disabled={act.busy}
-                onClick={() => ask(prompt, undefined, id)}>Повторить</button></>}
-            {reply.status === "answered" && <Answer audience={audience} record={record} binding={reply} onAccessLost={lostAccess} response={reply.response} prompt={prompt} busy={act.busy} onOpenProfile={onOpenProfile}
-              onNavigate={dialog?.onClose}
-              onClarify={(target, label) => ask({ ...prompt, label, targets: [target] })} />}
+            {(reply.status === "pending" || typing.turn === id) && <AssistantTyping />}
+            <div className="helper-reply-body" hidden={typing.turn === id}>
+              {prompt.answers?.map((answer, i) => <Fragment key={i}><p>{answer.text}</p>
+                {answer.link && <Link className="helper-field-link" to={answer.link.to} onClick={dialog?.onClose}>{answer.link.label}</Link>}
+              </Fragment>)}
+              {local?.skipped && <p>Проверка файлов пропущена по вашему запросу.</p>}
+              {local?.steps && <GuidanceAnswer steps={local.steps} onNavigate={dialog?.onClose} />}
+              {local?.documents && record && (local.documents.selection.kind === "review"
+                ? <DocumentReviewAnswer record={record} audience={audience} version={local.documents.version} selection={local.documents.selection} detailed={prompt.detail === "DETAILED"} formValues={local.documents.formValues} onDraft={onDocumentDraft} onAccessLost={() => lostAccess("Документ недоступен")}
+                    onAvailable={ids => ids.forEach(id => unavailableIds.current.delete(id))} onNavigate={dialog?.onClose} />
+                : <p style={{ whiteSpace: "pre-line" }}>{local.documents.selection.message}</p>)}
+              {reply.status === "failed" && <><p>{reply.message}</p>
+                <button type="button" className="btn btn-secondary btn-sm" disabled={busy}
+                  onClick={() => ask(prompt, undefined, id)}>Повторить</button></>}
+              {reply.status === "answered" && <Answer audience={audience} record={record} binding={reply} onAccessLost={lostAccess} response={reply.response} prompt={prompt} busy={busy} onOpenProfile={onOpenProfile}
+                onNavigate={dialog?.onClose}
+                onClarify={(target, label) => ask({ ...prompt, label, targets: [target] })} />}
+            </div>
           </div>
         </Fragment>)}
       </div>
@@ -447,17 +457,17 @@ function ScopedHelpPanel({ applicationId, audience, onOpenProfile, record, onDoc
           const statement = picker.context.statements?.find(s => s.target_id === id)?.variants?.find(v => v.text);
           const repeatedLabel = (picker.context.targets ?? []).some(t => t.id !== id && t.label === target.label);
           return <label className="check" key={id}><input type="checkbox" checked={checked}
-            disabled={act.busy || (!checked && rule.max > 1 && picker.ids.length >= rule.max)}
+            disabled={busy || (!checked && rule.max > 1 && picker.ids.length >= rule.max)}
             onChange={() => setPicker({ ...picker, ids: checked ? picker.ids.filter(value => value !== id) : rule.max === 1 ? [id] : [...picker.ids, id] })} />
             {repeatedLabel && statement?.text ? systemMessage(statement.text) : target.label ?? id}</label>;
         })}
-        <button type="button" className="btn btn-secondary btn-sm" disabled={act.busy || picker.ids.length < rule.min}
+        <button type="button" className="btn btn-secondary btn-sm" disabled={busy || picker.ids.length < rule.min}
           onClick={() => {
             const labels = picker.context.targets?.filter(t => t.id && picker.ids.includes(t.id)).map(t => t.label).filter(Boolean) ?? [];
             ask({ mode: picker.mode, label: [picker.label, ...labels].join(" · "), detail, targets: picker.ids }, picker.context);
           }}>Получить объяснение</button>
       </fieldset>}
-      <AssistantComposer draft={question} onDraftChange={setQuestion} busy={act.busy}
+      <AssistantComposer draft={question} onDraftChange={setQuestion} busy={busy}
         placeholder={audience === "client" ? "Вопрос о вашей заявке" : "Вопрос по делу"}
         suggestions={picker || accessNotice ? [] : suggestions}
         onAsk={text => {

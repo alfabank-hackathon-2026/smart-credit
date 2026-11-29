@@ -4171,6 +4171,39 @@ fieldset.group > legend {
   overflow-wrap: anywhere;
 }
 
+.helper-reply-body:not([hidden]) {
+  display: contents;
+}
+
+.assistant-typing {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 1.4em;
+  color: var(--muted);
+}
+
+.assistant-typing > [aria-hidden] {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .assistant-typing > [aria-hidden] {
+    animation: assistant-typing-pulse 1.2s ease-in-out infinite;
+  }
+
+  .assistant-typing > [aria-hidden]:nth-last-child(2) { animation-delay: 150ms; }
+  .assistant-typing > [aria-hidden]:last-child { animation-delay: 300ms; }
+}
+
+@keyframes assistant-typing-pulse {
+  0%, 60%, 100% { opacity: 0.55; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-2px); }
+}
+
 .helper-bubble.helper-own {
   align-self: end;
   border-radius: 16px 16px 4px 16px;

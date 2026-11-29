@@ -7,6 +7,7 @@ import { guideForPage, publicAnswer, publicQuestions, type PublicHelpPage } from
 import { cabinetCases } from "../assistant/cabinetCases";
 import { useCabinetQuestion, type CabinetQuestion } from "../assistant/cabinetQuestion";
 import { useSession } from "../auth/session";
+import { AssistantTyping, useTypingTurn } from "./AssistantTyping";
 import { AssistantComposer } from "./AssistantComposer";
 import { useAction } from "./ui";
 
@@ -30,6 +31,8 @@ export function CabinetHelp({ open, onClose, navigation, publicPage }: Props) {
   const log = useRef<HTMLDivElement>(null);
   const heading = useId();
   const act = useAction();
+  const typing = useTypingTurn();
+  const busy = act.busy || typing.turn !== null;
   useEffect(() => () => requests.current?.abort(), []);
   useEffect(() => {
     if (open || !requests.current) return;
@@ -38,7 +41,7 @@ export function CabinetHelp({ open, onClose, navigation, publicPage }: Props) {
   }, [open]);
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [turns]);
+  }, [turns, typing.turn]);
   if (!publicPage && !user) return null;
   const role = publicPage ? undefined : user?.role;
   const guide = role ? guideForPage(pathname, isMock) : undefined;
@@ -54,6 +57,7 @@ export function CabinetHelp({ open, onClose, navigation, publicPage }: Props) {
   }
 
   function failed(index: number, error: unknown) {
+    typing.stop();
     if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
       setTurns([{ prompt: "", answers: [{ text: "Доступ к кабинету изменился." }] }]);
       setQuestion("");
@@ -88,16 +92,18 @@ export function CabinetHelp({ open, onClose, navigation, publicPage }: Props) {
     const label = prompt.trim();
     if (!label) return;
     const localText = publicPage ? publicAnswer(label, publicPage) : label === guide?.question ? guide.answer : undefined;
+    const index = retryIndex ?? turns.length;
     if (localText) {
       const link = publicPage === "recovery" ? { to: "/login", label: "Перейти ко входу" } : undefined;
+      typing.start(index);
       setTurns(previous => [...previous, { prompt: label, answers: [{ text: localText, link }] }]);
       return;
     }
     if (!role) return;
-    const index = retryIndex ?? turns.length;
     void act.run(async () => {
       const request = new AbortController();
       requests.current = request;
+      typing.start(index);
       if (retryIndex === undefined) {
         setTurns(previous => [...previous, { prompt: label, answers: [], working: true }]);
       } else {
@@ -163,26 +169,28 @@ export function CabinetHelp({ open, onClose, navigation, publicPage }: Props) {
       {turns.map((turn, index) => <Fragment key={index}>
         {turn.prompt && <div className="helper-bubble helper-own"><span className="helper-sender">Вы</span><p>{turn.prompt}</p></div>}
         <div className="helper-bubble"><span className="helper-sender">Помощник</span>
-          {turn.answers.map((answer, i) => <Fragment key={i}><p>{answer.text}</p>
-            {answer.link && <Link className="helper-field-link" to={answer.link.to} onClick={onClose}>{answer.link.label}</Link>}
-          </Fragment>)}
-          {turn.working && <p className="muted">Готовлю ответ…</p>}
-          {turn.choices && turn.caseQuestion && <label>По какой заявке посмотреть сведения?
-            <select value="" disabled={act.busy} onChange={event => {
-              const choice = turn.choices?.items.find(row => row.id === event.target.value);
-              if (choice && turn.caseQuestion) openCase(choice.id, { label: turn.prompt, question: turn.caseQuestion, answers: turn.answers });
-            }}>
-              <option value="" disabled>Выберите заявку</option>
-              {turn.choices.items.map(row => <option key={row.id} value={row.id}>{row.label}</option>)}
-            </select>
-          </label>}
-          {turn.choices?.cursor && !turn.error && <button className="btn btn-quiet btn-sm" disabled={act.busy} type="button" onClick={() => loadChoices(index, turn)}>Показать ещё заявки</button>}
-          {turn.error && <><p role="alert">{turn.error}</p><button type="button" className="btn btn-secondary btn-sm" disabled={act.busy}
+          {(turn.working || typing.turn === index) && !turn.error && <AssistantTyping />}
+          <div className="helper-reply-body" hidden={typing.turn === index && !turn.error}>
+            {turn.answers.map((answer, i) => <Fragment key={i}><p>{answer.text}</p>
+              {answer.link && <Link className="helper-field-link" to={answer.link.to} onClick={onClose}>{answer.link.label}</Link>}
+            </Fragment>)}
+            {turn.choices && turn.caseQuestion && <label>По какой заявке посмотреть сведения?
+              <select value="" disabled={busy} onChange={event => {
+                const choice = turn.choices?.items.find(row => row.id === event.target.value);
+                if (choice && turn.caseQuestion) openCase(choice.id, { label: turn.prompt, question: turn.caseQuestion, answers: turn.answers });
+              }}>
+                <option value="" disabled>Выберите заявку</option>
+                {turn.choices.items.map(row => <option key={row.id} value={row.id}>{row.label}</option>)}
+              </select>
+            </label>}
+            {turn.choices?.cursor && !turn.error && <button className="btn btn-quiet btn-sm" disabled={busy} type="button" onClick={() => loadChoices(index, turn)}>Показать ещё заявки</button>}
+          </div>
+          {turn.error && <><p role="alert">{turn.error}</p><button type="button" className="btn btn-secondary btn-sm" disabled={busy}
             onClick={() => turn.caseQuestion ? loadChoices(index, turn) : ask(turn.prompt, index)}>Повторить</button></>}
         </div>
       </Fragment>)}
     </div>
-    <AssistantComposer draft={question} onDraftChange={setQuestion} onAsk={ask} busy={act.busy}
+    <AssistantComposer draft={question} onDraftChange={setQuestion} onAsk={ask} busy={busy}
       placeholder={publicPage ? "Вопрос о входе" : "Вопрос о кабинете"} suggestions={suggestions} />
   </section>;
 }

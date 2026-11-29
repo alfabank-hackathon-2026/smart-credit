@@ -604,7 +604,7 @@ test("help keeps the conversation, the reader's scroll position and the question
   await expect(log.getByText("Пояснение 1, пункт 24.", { exact: true })).toBeInViewport();
   await input.fill("Какие сроки?");
   await input.press("Enter");
-  await expect(log.getByText("Готовлю ответ…")).toBeInViewport();
+  await expect(log.locator(".assistant-typing")).toBeInViewport();
   await expect(input).toBeEmpty();
   await input.fill("Мой черновик");
   await log.focus();

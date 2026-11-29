@@ -84,3 +84,42 @@ for (const role of ["ANALYST", "AGENT"] as const) {
     expect(calls).toEqual([{ path: "/api/" + (role === "AGENT" ? "agent" : "backoffice") + "/help", body: { question } }]);
   });
 }
+
+test("a template reply shows the typing indicator for 2.5 seconds with reduced motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await cabinet(page, "AGENT");
+  await page.clock.install({ time: new Date("2026-11-29T09:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-11-29T09:01:00Z"));
+  const chat = page.getByRole("dialog", { name: "Помощник" });
+  await askAssistant(chat, "Зачем нужна выписка?");
+  const indicator = chat.locator(".assistant-typing");
+  // Wait for the template to arrive, while the presentation clock is paused.
+  const answer = chat.getByText(general, { exact: true });
+  await expect(answer).toBeAttached();
+  await expect(indicator).toBeVisible();
+  await expect(indicator.locator("[aria-hidden]").first()).toHaveCSS("animation-name", "none");
+  await page.clock.fastForward(2499);
+  await expect(answer).toBeHidden();
+  await page.clock.fastForward(1);
+  await expect(answer).toBeVisible();
+  await expect(indicator).toHaveCount(0);
+});
+
+test("a slow reply replaces the typing indicator as soon as it arrives", async ({ page }) => {
+  await cabinet(page, "AGENT");
+  let deliver!: () => void;
+  const pending = new Promise<void>(resolve => { deliver = resolve; });
+  await page.route("**/api/agent/help", async route => {
+    await pending;
+    await route.fulfill({ json: { parts: [{ kind: "answer", question: "Каков статус?", text: current }] } });
+  });
+  await page.clock.install({ time: new Date("2026-11-29T09:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-11-29T09:01:00Z"));
+  const chat = page.getByRole("dialog", { name: "Помощник" });
+  await askAssistant(chat, "Каков статус?");
+  await page.clock.fastForward(3000);
+  await expect(chat.locator(".assistant-typing")).toBeVisible();
+  deliver();
+  await expect(chat.getByText(current, { exact: true })).toBeVisible();
+  await expect(chat.locator(".assistant-typing")).toHaveCount(0);
+});
