@@ -22,6 +22,7 @@ type Client struct {
 func New(origin string) *Client {
 	return &Client{endpoint: strings.TrimRight(origin, "/") + "/internal/client/session-handoffs/resolve", http: &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
+
 func (c *Client) Resolve(ctx context.Context, token string) (model.HandoffIdentity, error) {
 	body, _ := json.Marshal(struct {
 		Token string `json:"token"`

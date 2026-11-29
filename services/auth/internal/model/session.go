@@ -47,8 +47,10 @@ type HandoffIdentity struct {
 	ApplicationID uuid.UUID `json:"application_id"`
 }
 
-type HandoffParams struct{ Token, PreviousRefresh string }
-type HandoffResult struct {
-	LoginResult
-	RedirectPath string
-}
+type (
+	HandoffParams struct{ Token, PreviousRefresh string }
+	HandoffResult struct {
+		LoginResult
+		RedirectPath string
+	}
+)

@@ -9,9 +9,10 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/google/uuid"
+
 	api "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/partner"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/partneridentity"
-	"github.com/google/uuid"
 )
 
 func handoffFixture(t *testing.T) (reviewFixture, uuid.UUID, uuid.UUID) {
@@ -36,6 +37,7 @@ func issueHandoff(t *testing.T, f reviewFixture, who string) *httptest.ResponseR
 	f.s.agentApplicationHTTP(w, r)
 	return w
 }
+
 func handoffSecret(t *testing.T, w *httptest.ResponseRecorder) string {
 	t.Helper()
 	if w.Code != 200 {
@@ -50,6 +52,7 @@ func handoffSecret(t *testing.T, w *httptest.ResponseRecorder) string {
 	}
 	return strings.TrimPrefix(state.DocumentsUrl, "/client-access#")
 }
+
 func resolveHandoff(f reviewFixture, token string) *httptest.ResponseRecorder {
 	raw, _ := json.Marshal(map[string]string{"token": token})
 	r := httptest.NewRequest(http.MethodPost, sessionHandoffResolve, strings.NewReader(string(raw)))

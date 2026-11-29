@@ -76,9 +76,8 @@ func Load() (Config, error) {
 	if err != nil || (parsed.Scheme != "postgres" && parsed.Scheme != "postgresql") || parsed.Hostname() == "" || parsed.Path == "" || parsed.Path == "/" {
 		return Config{}, fmt.Errorf("AUTH_DATABASE_URL must be a postgres URL with host and database name")
 	}
-	clientURL, err := url.Parse(cfg.ClientServiceURL)
-	if err != nil || clientURL.Hostname() == "" || clientURL.User != nil || clientURL.RawQuery != "" || clientURL.Fragment != "" || (clientURL.Path != "" && clientURL.Path != "/") {
-		return Config{}, fmt.Errorf("AUTH_CLIENT_SERVICE_URL must be a service origin without credentials or path")
+	if err := validateClientServiceURL(cfg.ClientServiceURL); err != nil {
+		return Config{}, err
 	}
 	for _, field := range []struct{ name, value string }{
 		{"AUTH_JWT_ISSUER", cfg.JWT.Issuer},
@@ -108,4 +107,12 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("__Host- cookies require AUTH_REFRESH_COOKIE_SECURE and path /")
 	}
 	return cfg, nil
+}
+
+func validateClientServiceURL(origin string) error {
+	clientURL, err := url.Parse(origin)
+	if err != nil || clientURL.Hostname() == "" || clientURL.User != nil || clientURL.RawQuery != "" || clientURL.Fragment != "" || (clientURL.Path != "" && clientURL.Path != "/") {
+		return fmt.Errorf("AUTH_CLIENT_SERVICE_URL must be a service origin without credentials or path")
+	}
+	return nil
 }

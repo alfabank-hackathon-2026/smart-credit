@@ -3,12 +3,14 @@ package handoffclient
 import (
 	"encoding/json"
 	"errors"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/domain"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/model"
-	"github.com/google/uuid"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/domain"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/auth/internal/model"
 )
 
 func TestResolveUsesOnlyFixedOriginAndJSONCredential(t *testing.T) {
@@ -29,6 +31,7 @@ func TestResolveUsesOnlyFixedOriginAndJSONCredential(t *testing.T) {
 		t.Fatalf("got=%+v err=%v", got, err)
 	}
 }
+
 func TestResolveRejectsRedirectsAndBadOrOversizedResponses(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

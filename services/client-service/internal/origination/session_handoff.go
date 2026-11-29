@@ -11,6 +11,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	api "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/partner"
 )
 
 const sessionHandoffResolve = "/internal/client/session-handoffs/resolve"
@@ -140,4 +142,20 @@ func (s *Service) resolveSessionHandoffHTTP(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	result(w, out)
+}
+
+func (s *Service) attachClientSessionLink(ctx context.Context, tx pgx.Tx, l linked, agent uuid.UUID, state *api.AgentApplicationState) error {
+	if state.Status != "FORMALIZING" {
+		return nil
+	}
+	link, err := s.clientSessionLink(ctx, tx, l, agent)
+	if err != nil {
+		var failure problem
+		if errors.As(err, &failure) {
+			return failure
+		}
+		return unavailable
+	}
+	state.DocumentsUrl = link
+	return nil
 }

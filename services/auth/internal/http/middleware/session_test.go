@@ -113,6 +113,7 @@ func TestHandoffRequiresBoundedCredentialOnlyJSONAndNeverCaches(t *testing.T) {
 		})
 	}
 }
+
 func TestHandoffAttemptsUseSessionRateLimit(t *testing.T) {
 	handler := NewSessions(config.CookieConfig{}).Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) }))
 	for i := 0; i <= loginAttempts; i++ {

@@ -22,6 +22,7 @@ type Handler struct {
 func New(usecase Usecase, cookies loginhttp.Cookies) *Handler {
 	return &Handler{usecase: usecase, cookies: cookies}
 }
+
 func (h *Handler) Exchange(ctx context.Context, request generated.ExchangeClientHandoffRequestObject) (generated.ExchangeClientHandoffResponseObject, error) {
 	if request.Body == nil || request.Body.Token == nil {
 		return nil, domain.ErrInvalidRequest
