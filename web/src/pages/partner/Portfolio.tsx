@@ -7,7 +7,11 @@ import { Badge, ErrorNote, Field, Loading, Select, useAction, useTitle } from ".
 import { documentFileName, documentMetadataError, documentUploadError } from "../../assistance/documentUpload";
 import { DocumentViewer } from "../../components/DocumentViewer";
 import { calendarDateError, COMPANY_DATE_MIN } from "../../lib/companyDates";
-import { dateTime } from "../../lib/format";
+import { HintsPanel } from "../client/DraftExtras";
+import { applicationHints } from "../../lib/hints";
+import type { Product } from "../../api/types";
+import { MoneyInput } from "../../components/inputs";
+import { dateTime, rub } from "../../lib/format";
 import { documentLabel, purposeLabel, type Tone } from "../../lib/labels";
 import { AgentCollection } from "./Collection";
 import { AgentApplication } from "./AgentApplication";
@@ -335,7 +339,7 @@ function DossierEditor({ item, after }: { item: Schema["PartnerCase"]; after: ()
       </form>
       <details className="agency-dossier-terms">
         <summary>Заполнить известные условия заявки</summary>
-        <DossierTerms key={version} fields={draft.fields} busy={action.busy} onSave={fields => void action.run(() => save({ ...draft, fields }))} />
+        <DossierTerms key={version} fields={draft.fields} product={selectedProduct} busy={action.busy} onSave={fields => void action.run(() => save({ ...draft, fields }))} />
       </details>
       <div className="agency-dossier-requests" role="group" aria-labelledby="agency-requests-title">
         <h3 id="agency-requests-title">Банк запросит у клиента</h3>
@@ -365,9 +369,21 @@ function DossierEditor({ item, after }: { item: Schema["PartnerCase"]; after: ()
   </section>;
 }
 
-function DossierTerms({ fields: initial, busy, onSave }: {
-  fields: Schema["DossierDraft"]["fields"]; busy: boolean; onSave: (fields: Schema["DossierDraft"]["fields"]) => void;
+function DossierTerms({ fields: initial, product, busy, onSave }: {
+  fields: Schema["DossierDraft"]["fields"]; product?: Product; busy: boolean; onSave: (fields: Schema["DossierDraft"]["fields"]) => void;
 }) {
+  const [amountText, setAmountText] = useState(initial?.amount ? String(initial.amount.amount_kopecks / 100) : "");
+  const [termText, setTermText] = useState(initial?.term_months?.toString() ?? "");
+  const [revenue, setRevenue] = useState<number>();
+  const [profit, setProfit] = useState<number>();
+  const [obligations, setObligations] = useState<number>();
+  const company = initial?.company;
+  const hints = applicationHints({
+    ...company,
+    revenue_12m: company?.revenue_12m ?? (revenue === undefined ? undefined : rub(revenue)),
+    profit_12m: company?.profit_12m ?? (profit === undefined ? undefined : rub(profit)),
+    obligations: company?.obligations ?? (obligations === undefined ? undefined : rub(obligations)),
+  }, product, amountText ? Math.round(Number(amountText) * 100) : undefined, termText ? Number(termText) : undefined);
   return <form className="agency-dossier-terms-form" onSubmit={event => {
     event.preventDefault();
     const input = new FormData(event.currentTarget);
@@ -382,10 +398,10 @@ function DossierTerms({ fields: initial, busy, onSave }: {
   }}>
     <div className="agency-dossier-terms-numbers">
       <Field label="Сумма, ₽" htmlFor="agency-term-amount">
-        <input id="agency-term-amount" name="amount" type="number" min="0.01" step="0.01" defaultValue={initial?.amount ? initial.amount.amount_kopecks / 100 : ""} />
+        <input id="agency-term-amount" name="amount" type="number" min="0.01" step="0.01" value={amountText} onChange={e => setAmountText(e.target.value)} />
       </Field>
       <Field label="Срок, месяцев" htmlFor="agency-term-months">
-        <input id="agency-term-months" name="term" type="number" min="1" max="120" defaultValue={initial?.term_months ?? ""} />
+        <input id="agency-term-months" name="term" type="number" min="1" max="120" value={termText} onChange={e => setTermText(e.target.value)} />
       </Field>
     </div>
     <Field label="Цель" htmlFor="agency-term-purpose">
@@ -394,6 +410,14 @@ function DossierTerms({ fields: initial, busy, onSave }: {
         {Object.entries(purposeLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </Select>
     </Field>
+    {(!company?.revenue_12m || !company?.profit_12m || !company?.obligations) && <details>
+      <summary>Указать известные показатели для подсказок</summary>
+      <p className="field-hint">Эти значения используются только для предварительной оценки на экране.</p>
+      {!company?.revenue_12m && <Field label="Выручка за отчётный период, ₽" htmlFor="hint-revenue"><MoneyInput id="hint-revenue" value={revenue} onChange={v => setRevenue(v ?? undefined)} /></Field>}
+      {!company?.profit_12m && <Field label="Прибыль за отчётный период, ₽" htmlFor="hint-profit"><MoneyInput id="hint-profit" value={profit} allowNegative onChange={v => setProfit(v ?? undefined)} /></Field>}
+      {!company?.obligations && <Field label="Действующие кредиты, ₽" htmlFor="hint-debt"><MoneyInput id="hint-debt" value={obligations} onChange={v => setObligations(v ?? undefined)} /></Field>}
+    </details>}
+    <HintsPanel hints={hints} />
     <div><button className="btn btn-secondary" disabled={busy}>Сохранить условия заявки</button></div>
   </form>;
 }

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -179,3 +180,72 @@ func TestAgentApplicationProjectionExcludesPrivateState(t *testing.T) {
 }
 
 func pointer(s string) *string { return &s }
+
+func TestAgentAssessmentSummary(t *testing.T) {
+	now := time.Date(2026, 11, 10, 10, 0, 0, 0, time.UTC)
+	raw := []byte(`{"schema_version":1,"status":"READY_FOR_CONFIRMATION","as_of":"2026-11-10T09:00:00Z","valid_until":"2026-11-10T12:00:00Z",
+		"financial":{"private":"client only"},"issues":[{"message":"private statement"}],"checks":{"sources":["private"]},"risk":{"score":950},
+		"candidates":[{"product_name":"SME","schedule":{"amount_kopecks":1000050,"term_months":12,"rate_bps":1650,"payment_kopecks":11234,"payments":[{}]},"valid_until":"2026-11-10T11:00:00Z","base":[{}]},
+		{"product_name":"expired","valid_until":"2026-11-10T09:00:00Z"}]}`)
+	current := agentAssessmentSummary(raw, false, now)
+	if current == nil || current.Options == nil || len(*current.Options) != 1 {
+		t.Fatalf("expected one option, got %+v", current)
+	}
+	encoded, err := json.Marshal(current)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var actual, want any
+	const expected = `{"freshness":"CURRENT","status":"READY_FOR_CONFIRMATION","as_of":"2026-11-10T09:00:00Z","valid_until":"2026-11-10T12:00:00Z","options":[{"product_name":"SME","amount_kopecks":1000050,"term_months":12,"rate_bps":1650,"payment_kopecks":11234,"valid_until":"2026-11-10T11:00:00Z"}]}`
+	if json.Unmarshal(encoded, &actual) != nil || json.Unmarshal([]byte(expected), &want) != nil || !reflect.DeepEqual(actual, want) {
+		t.Fatalf("unexpected public fields: %s", encoded)
+	}
+	for _, tc := range []struct {
+		raw       []byte
+		pending   bool
+		clock     time.Time
+		freshness string
+	}{
+		{raw, true, now, "PENDING"}, {nil, false, now, "PENDING"}, {raw, false, now.Add(2 * time.Hour), "STALE"},
+	} {
+		got := agentAssessmentSummary(tc.raw, tc.pending, tc.clock)
+		if got == nil || string(got.Freshness) != tc.freshness || got.Status != nil || got.Options != nil {
+			t.Fatalf("unexpected result: %+v", got)
+		}
+	}
+	if agentAssessmentSummary([]byte(`{"schema_version":99}`), false, now) != nil {
+		t.Fatal("unexpected historical format")
+	}
+}
+
+func TestAgentAssessmentReadAccess(t *testing.T) {
+	f, representation, _ := documentedFixture(t)
+	if _, err := f.s.db.Exec(t.Context(), `UPDATE applications SET status='UNDER_REVIEW', submitted_at=now(),client_event_version=1, public_assessment=jsonb_build_object('schema_version',1,'status','MANUAL_REVIEW','as_of',now(),'valid_until',now()+interval '1 day') WHERE id=$1`, f.app); err != nil {
+		t.Fatal(err)
+	}
+	read := func(path, who string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("X-Agent-Authorization", "Bearer "+who)
+		w := httptest.NewRecorder()
+		f.s.agentApplicationHTTP(w, req)
+		return w
+	}
+	path := "/internal/client/partner-cases/" + f.caseID.String() + "/application"
+	check := func(w *httptest.ResponseRecorder, status int, hasSummary bool) {
+		t.Helper()
+		if w.Code != status || bytes.Contains(w.Body.Bytes(), []byte(`"assessment_summary"`)) != hasSummary {
+			t.Fatalf("status %d, summary expected %v", w.Code, hasSummary)
+		}
+	}
+	check(read(path, "agent"), 200, true)
+	check(read(path, "stranger"), 404, false)
+	check(read("/internal/client/assistances/"+f.caseID.String()+"/workspace/application", "agent"), 200, false)
+	if _, err := f.s.db.Exec(t.Context(), `UPDATE applications SET status='TERMS_NEGOTIATION' WHERE id=$1`, f.app); err != nil {
+		t.Fatal(err)
+	}
+	check(read(path, "agent"), 200, false)
+	if _, err := f.s.db.Exec(t.Context(), `UPDATE agent_representations SET revoked_at=now() WHERE id=$1`, representation); err != nil {
+		t.Fatal(err)
+	}
+	check(read(path, "agent"), 403, false)
+}

@@ -28,7 +28,7 @@ import { FinancialEditor } from "./FinancialEditor";
 import { financialReplyReady, historyPeriods, hasFinancialAnswer, type Financials } from "./financialInput";
 import { readAssessmentInput, saveFinancialInput, useAssessmentInput, writeAssessmentInput } from "./assessmentInput";
 import { AssessmentView } from "./AssessmentView";
-import { loanHints, monthsBetween } from "../../lib/hints";
+import { applicationHints } from "../../lib/hints";
 import { productName, systemMessage } from "../../lib/presentation";
 import { CreditRequestEditor, securitySubmitHint } from "./CreditRequest";
 import { FormGuidance, FormGuidanceScope, type FormStep } from "../../assistant/formGuidance";
@@ -581,21 +581,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
   }
 
   const plan = app.requirements_plan;
-  const company = app.company;
-  const periodMonths = company.financial_period ? Math.max(1, monthsBetween(company.financial_period.from, new Date(company.financial_period.to)) + 1) : 12;
-  const hints = loanHints({
-    amountKopecks: form.amount ?? undefined,
-    termMonths: form.term,
-    rateBps: product?.indicative_rate_bps,
-    profitKopecks: company.profit_12m?.amount_kopecks,
-    revenueKopecks: company.revenue_12m?.amount_kopecks,
-    obligationsKopecks: company.obligations?.amount_kopecks,
-    periodMonths,
-    registeredAt: company.registered_at,
-    maxPaymentKopecks: prefs?.max_payment_kopecks,
-    maxTerm: product?.max_term_months,
-    minAmountKopecks: product?.min_amount.amount_kopecks,
-  });
+  const hints = applicationHints(app.company, product ?? undefined, form.amount ?? undefined, form.term, prefs?.max_payment_kopecks);
   const planReady = !plan || plan.can_submit;
   const missingSubmitDocs = plan ? plan.items.filter((r) => r.kind === "DOCUMENT" && r.required_at === "SUBMIT" && r.status === "MISSING") : [];
   const missingCompanyFields = plan?.items.some((r) => r.field_path?.startsWith("company.") && r.required_at === "SUBMIT" && r.status === "MISSING");

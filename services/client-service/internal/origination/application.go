@@ -7,11 +7,14 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	api "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/partner"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assessment"
 	applicationget "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/application/get"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/etag"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
@@ -104,6 +107,10 @@ func (s *Service) agentApplicationHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		out = agentApplicationState(a)
+		out.AssessmentSummary, err = readAgentAssessment(r, tx, l, a)
+		if err != nil {
+			return err
+		}
 		return s.attachClientSessionLink(r.Context(), tx, l, p.UserID, &out)
 	})
 	if err != nil {
@@ -118,6 +125,22 @@ func (s *Service) agentApplicationHTTP(w http.ResponseWriter, r *http.Request) {
 	result(w, out)
 }
 
+func readAgentAssessment(r *http.Request, tx pgx.Tx, l linked, a model.Application) (*api.AgentAssessmentSummary, error) {
+	if r.Method != http.MethodGet || l.generic || !strings.Contains(r.URL.Path, "/partner-cases/") {
+		return nil, nil
+	}
+	switch common.ClientStatus(a.Status) {
+	case common.ClientStatusSUBMITTED, common.ClientStatusUNDERREVIEW, common.ClientStatusNEEDSINFO:
+		var raw []byte
+		if err := tx.QueryRow(r.Context(), "SELECT public_assessment FROM applications WHERE org_id=$1 AND id=$2", l.org, l.app).Scan(&raw); err != nil {
+			return nil, err
+		}
+		return agentAssessmentSummary(raw, a.PendingAction != nil, time.Now()), nil
+	default:
+		return nil, nil
+	}
+}
+
 func agentApplicationState(a model.Application) api.AgentApplicationState {
 	// Explicit allowlist. Never serialize Application, requirements, company,
 	// documents, extracted fields or free-form bank/client text to an agent.
@@ -130,6 +153,43 @@ func agentApplicationState(a model.Application) api.AgentApplicationState {
 		}
 	}
 	return out
+}
+
+// Read an explicit subset of the published assessment. Financial inputs, private
+// issues, schedules and risk factors are outside the partner response contract.
+func agentAssessmentSummary(raw []byte, pending bool, now time.Time) *api.AgentAssessmentSummary {
+	if pending || len(raw) == 0 || string(raw) == "null" {
+		return &api.AgentAssessmentSummary{Freshness: "PENDING"}
+	}
+	var published assessment.PublicResult
+	if json.Unmarshal(raw, &published) != nil || published.SchemaVersion != assessment.SchemaVersion ||
+		published.AsOf.IsZero() || published.ValidUntil.IsZero() {
+		return nil
+	}
+	status := api.AgentAssessmentSummaryStatus(published.Status)
+	if !status.Valid() {
+		return nil
+	}
+	summary := &api.AgentAssessmentSummary{Freshness: "STALE", AsOf: &published.AsOf, ValidUntil: &published.ValidUntil}
+	if !published.ValidUntil.After(now) {
+		return summary
+	}
+	summary.Freshness = "CURRENT"
+	summary.Status = &status
+	var options []api.AgentAssessmentOption
+	for _, c := range published.Candidates {
+		if !c.ValidUntil.After(now) {
+			continue
+		}
+		options = append(options, api.AgentAssessmentOption{
+			ProductName: c.ProductName, ValidUntil: c.ValidUntil, AmountKopecks: c.Schedule.AmountKopecks,
+			TermMonths: c.Schedule.TermMonths, RateBps: c.Schedule.RateBPS, PaymentKopecks: c.Schedule.PaymentKopecks,
+		})
+	}
+	if len(options) > 0 {
+		summary.Options = &options
+	}
+	return summary
 }
 
 func commandProblem() error {

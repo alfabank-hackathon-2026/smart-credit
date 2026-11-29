@@ -31,6 +31,54 @@ func (e AgentApplicationCommandAction) Valid() bool {
 	}
 }
 
+// Defines values for AgentAssessmentSummaryFreshness.
+const (
+	AgentAssessmentSummaryFreshnessCURRENT AgentAssessmentSummaryFreshness = "CURRENT"
+	AgentAssessmentSummaryFreshnessPENDING AgentAssessmentSummaryFreshness = "PENDING"
+	AgentAssessmentSummaryFreshnessSTALE   AgentAssessmentSummaryFreshness = "STALE"
+)
+
+// Valid indicates whether the value is a known member of the AgentAssessmentSummaryFreshness enum.
+func (e AgentAssessmentSummaryFreshness) Valid() bool {
+	switch e {
+	case AgentAssessmentSummaryFreshnessCURRENT:
+		return true
+	case AgentAssessmentSummaryFreshnessPENDING:
+		return true
+	case AgentAssessmentSummaryFreshnessSTALE:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AgentAssessmentSummaryStatus.
+const (
+	MANUALREVIEW         AgentAssessmentSummaryStatus = "MANUAL_REVIEW"
+	NEEDSINFO            AgentAssessmentSummaryStatus = "NEEDS_INFO"
+	NOAFFORDABLEOPTION   AgentAssessmentSummaryStatus = "NO_AFFORDABLE_OPTION"
+	READYFORCONFIRMATION AgentAssessmentSummaryStatus = "READY_FOR_CONFIRMATION"
+	REJECT               AgentAssessmentSummaryStatus = "REJECT"
+)
+
+// Valid indicates whether the value is a known member of the AgentAssessmentSummaryStatus enum.
+func (e AgentAssessmentSummaryStatus) Valid() bool {
+	switch e {
+	case MANUALREVIEW:
+		return true
+	case NEEDSINFO:
+		return true
+	case NOAFFORDABLEOPTION:
+		return true
+	case READYFORCONFIRMATION:
+		return true
+	case REJECT:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AgentCollectionBankStatus.
 const (
 	COMPLETE AgentCollectionBankStatus = "COMPLETE"
@@ -660,12 +708,38 @@ type AgentApplicationCommandAction string
 
 // AgentApplicationState defines model for AgentApplicationState.
 type AgentApplicationState struct {
-	ApplicationId openapi_types.UUID  `json:"application_id"`
-	DocumentsUrl  string              `json:"documents_url"`
-	Offer         *externalRef0.Offer `json:"offer,omitempty"`
-	Status        string              `json:"status"`
-	Version       int64               `json:"version"`
+	ApplicationId     openapi_types.UUID      `json:"application_id"`
+	AssessmentSummary *AgentAssessmentSummary `json:"assessment_summary,omitempty"`
+	DocumentsUrl      string                  `json:"documents_url"`
+	Offer             *externalRef0.Offer     `json:"offer,omitempty"`
+	Status            string                  `json:"status"`
+	Version           int64                   `json:"version"`
 }
+
+// AgentAssessmentOption defines model for AgentAssessmentOption.
+type AgentAssessmentOption struct {
+	AmountKopecks  int64     `json:"amount_kopecks"`
+	PaymentKopecks int64     `json:"payment_kopecks"`
+	ProductName    string    `json:"product_name"`
+	RateBps        int       `json:"rate_bps"`
+	TermMonths     int       `json:"term_months"`
+	ValidUntil     time.Time `json:"valid_until"`
+}
+
+// AgentAssessmentSummary defines model for AgentAssessmentSummary.
+type AgentAssessmentSummary struct {
+	AsOf       *time.Time                      `json:"as_of,omitempty"`
+	Freshness  AgentAssessmentSummaryFreshness `json:"freshness"`
+	Options    *[]AgentAssessmentOption        `json:"options,omitempty"`
+	Status     *AgentAssessmentSummaryStatus   `json:"status,omitempty"`
+	ValidUntil *time.Time                      `json:"valid_until,omitempty"`
+}
+
+// AgentAssessmentSummaryFreshness defines model for AgentAssessmentSummary.Freshness.
+type AgentAssessmentSummaryFreshness string
+
+// AgentAssessmentSummaryStatus defines model for AgentAssessmentSummary.Status.
+type AgentAssessmentSummaryStatus string
 
 // AgentCollection Only explicitly delegated tasks of the currently authorised agent. Other items contribute at most to aggregate status. No private names, IDs, answers or files.
 type AgentCollection struct {
