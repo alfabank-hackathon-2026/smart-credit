@@ -11,8 +11,8 @@ test("document questions from a list direct the user to a case in their own cabi
     assert.match(answer.text, /вопрос о конкретном файле/u);
   }
   const agent = cabinetAnswer("AGENT", "/agent", nav("/agent"), false, "Проверь документы");
-  assert.equal(agent.link.to, "/agent");
-  assert.match(agent.text, /сопровождение/u);
+  assert.equal(agent.link.to, "/agent/portfolio");
+  assert.match(agent.text, /дело/u);
 });
 
 test("navigation respects the current page, account navigation and demo features", () => {
@@ -24,7 +24,11 @@ test("navigation respects the current page, account navigation and demo features
   assert.equal(cabinetAnswer("ADMIN", "/bank", admin, true, query).link, undefined);
   assert.equal(cabinetAnswer("CLIENT", "/cabinet/company", nav("/cabinet", "/cabinet/company"), false, "Что делать дальше").link.to, "/cabinet/company");
   assert.equal(cabinetAnswer("AGENT", "/agent", nav("/agent"), false, "Где кошелёк?").link.to, "/agent/wallet");
-  assert.equal(cabinetAnswer("AGENT", "/agent", nav("/agent"), true, "Где кошелёк?").link, undefined);
+  for (const mock of [true, false]) {
+    const answer = question => cabinetAnswer("AGENT", "/agent/portfolio", nav("/agent/portfolio"), mock, question);
+    assert.equal(answer("Где найти дела агентства?").link?.to, "/agent/portfolio");
+    assert.equal(answer("Где посмотреть начисления?").link?.to, "/agent/wallet");
+  }
 });
 
 test("an unrelated question redirects to manual input, while a compound question keeps both destinations", () => {

@@ -41,6 +41,33 @@ func New(db transaction.Queryer) *Repository {
 }
 
 func (r *Repository) Apply(ctx context.Context, input receive.Input) (bool, error) {
+	applied, err := r.apply(ctx, input)
+	if err != nil || !applied || input.Actor == nil {
+		return applied, err
+	}
+	return applied, r.auditCommandActor(ctx, input)
+}
+
+// Both applied and skipped commands retain their authenticated actor. This
+// runs in the receiving transaction, so audit failures roll back the inbox and
+// all business changes and the outbox delivery can safely retry.
+func (r *Repository) auditCommandActor(ctx context.Context, input receive.Input) error {
+	if input.Actor == nil {
+		return nil
+	}
+	q := transaction.QueryerFromContext(ctx, r.db)
+	tag, err := q.Exec(ctx, `UPDATE audit_log SET actor_type='AGENT',actor_id=$3,details=details||jsonb_build_object('representation_id',$4::text,'assignment_id',$5::text,'grant_id',$6::text,'partner_id',$7::text)
+      WHERE case_id=$1 AND details->>'event_id'=$2 AND actor_type='CLIENT'`, input.ApplicationID, input.EventID.String(), input.Actor.UserId, input.Actor.RepresentationId, input.Actor.AssignmentId, input.Actor.GrantId, input.Actor.PartnerId)
+	if err != nil {
+		return fmt.Errorf("audit agent command: %w", err)
+	}
+	if tag.RowsAffected() != 1 {
+		return errors.New("agent command must have exactly one audit fact")
+	}
+	return nil
+}
+
+func (r *Repository) apply(ctx context.Context, input receive.Input) (bool, error) {
 	if len(input.AssessmentInputJSON) == 0 {
 		input.AssessmentInputJSON = []byte(`{"schema_version":1,"preferences":{}}`)
 	}
@@ -180,7 +207,7 @@ func (r *Repository) Skip(ctx context.Context, input receive.Input, reason strin
 		reason, input.EventID.String(), clientEventType(input)); err != nil {
 		return fmt.Errorf("audit skipped client event: %w", err)
 	}
-	return nil
+	return r.auditCommandActor(ctx, input)
 }
 
 func clientEventType(input receive.Input) string {

@@ -117,9 +117,24 @@ func (h *Handler) Handle(ctx context.Context, r generated.DecideCaseRequestObjec
 		case errors.Is(err, decide.ErrValidation):
 			return nil, &domainerror.Error{Status: 422, Code: "DECISION_RULE_VIOLATION", Title: "Нарушено бизнес-правило", Detail: ruleCode(err)}
 		default:
+			h.logFailure(ctx, input, err)
 			return nil, fmt.Errorf("execute decision: %w", err)
 		}
 	}
 	h.logger.InfoContext(ctx, "decision request accepted", "operation", "case.decide", "case_id", r.ApplicationId.String())
 	return generated.DecideCase200JSONResponse(gethandler.ToBankCase(getcase.Output{Case: result, AllowedActions: []model.CaseAction{model.CaseActionView}})), nil
+}
+
+func (h *Handler) logFailure(ctx context.Context, input decide.Input, err error) {
+	format := "none"
+	var fields, documents, requirements int
+	if info := input.InfoRequest; info != nil {
+		format = "legacy"
+		if info.V2 {
+			format = "v2"
+		}
+		fields, documents, requirements = len(info.RequiredFields), len(info.RequiredDocumentTypes), len(info.RequirementIDs)
+	}
+	h.logger.ErrorContext(ctx, "decision request failed", "operation", "case.decide", "case_id", input.CaseID,
+		"request_format", format, "required_field_count", fields, "required_document_count", documents, "requirement_count", requirements, "error", err)
 }

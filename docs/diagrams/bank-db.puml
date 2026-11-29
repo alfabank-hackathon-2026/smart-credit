@@ -72,12 +72,29 @@ decisions |o--o{ info_requests : decision_id
 cases ||--o{ offers : case_id
 decisions ||--o{ offers : decision_id
 
+entity bank_counteroffer_reviews {
+ * application_id : UUID <<PK, FK cases>>
+ * negotiation_id : UUID <<UNIQUE>>
+ * version : BIGINT
+ snapshot : BYTEA
+}
+entity bank_counteroffer_revisions {
+ * negotiation_id : UUID <<PK part, FK>>
+ * proposal_version : BIGINT <<PK part>>
+ * bank_offer_id : UUID <<UNIQUE, FK offers>>
+ snapshot / assessment provenance
+}
+cases ||--o| bank_counteroffer_reviews
+bank_counteroffer_reviews ||--o{ bank_counteroffer_revisions : negotiation_id
+offers ||--o| bank_counteroffer_revisions : bank_offer_id
+
 legend bottom
 Сплошная связь — FK внутри bank_db; пунктир — логическая связь без FK.
 Служебные таблицы (outbox, processed_events, audit_log,
 scoring_attempts и другие) опущены для читаемости.
 Их состав и FK — в миграциях bank-service.
 Идентификаторы пользователя, организации и клиентской заявки не связаны межбазовыми FK.
+Итоговая offers уникальна по source_negotiation_id / source_proposal_version (без FK).
 Кредиты / обеспечение / проводки — на loan-db.svg.
 Полный состав колонок — в миграциях bank-service.
 endlegend

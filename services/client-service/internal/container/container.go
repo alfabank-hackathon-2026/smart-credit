@@ -77,6 +77,7 @@ import (
 )
 
 type Container struct {
+	Counteroffer     *origination.Service
 	Partner          *partnerstream.Worker
 	DB               *pgxpool.Pool
 	HTTPHandler      http.Handler
@@ -97,6 +98,14 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 		return nil, err
 	}
 	agency, err := partneridentity.NewVerifier(cfg.AgentServiceJWT.PublicKeyPath, cfg.AgentServiceJWT.KeyID, cfg.AgentServiceJWT.Issuer, "client-service", "linked-case-access")
+	if err != nil {
+		return nil, err
+	}
+	reviewVerifier, err := partneridentity.NewVerifier(cfg.AgentServiceJWT.PublicKeyPath, cfg.AgentServiceJWT.KeyID, "agent-service", "client-service", "counteroffer-review")
+	if err != nil {
+		return nil, err
+	}
+	reviewSigner, err := partneridentity.NewSigner(cfg.PartnerKeyPath, cfg.PartnerKeyID, "client-service", "agent-service", "counteroffer-availability")
 	if err != nil {
 		return nil, err
 	}
@@ -147,15 +156,20 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 	}
 	var analysisWorker *documentanalysis.Worker
 	if documentjobs.Enabled(cfg.DocumentAnalysisMode) {
-		analysisWorker = documentanalysis.New(db, documentStorage).WithExtractor(cfg.DocumentExtractorURL)
+		analysisWorker = documentanalysis.New(db, documentStorage).
+			WithExtractor(cfg.DocumentExtractorURL).
+			WithAssistant(cfg.AssistantTarget).
+			WithDocumentChunkConcurrency(cfg.DocumentParseSlots)
 	}
 	var partnerRoutes httpapi.PartnerRoutes
 	var partnerWorker *partnerstream.Worker
+	var reviewService *origination.Service
+	partnerService := origination.New(db, documentStorage, userIdentity, signer, agency, cfg.PartnerAgentURL).WithWorkflowVerifier(serviceIdentity).WithDocumentAnalysis(cfg.DocumentAnalysisMode).WithCounteroffer(reviewVerifier, reviewSigner)
+	partnerRoutes = partnerService
 	if signer != nil {
-		partnerService := origination.New(db, documentStorage, userIdentity, signer, agency, cfg.PartnerAgentURL).WithDocumentAnalysis(cfg.DocumentAnalysisMode)
+		reviewService = partnerService
 		partnerRoutes = partnerService
-		assistanceRepository.RequirePartnerOrigin()
-		partnerWorker, err = partnerstream.New(db, brokers, cfg.KafkaConsumerGroup+"-partner", []string{origination.OriginAgent, origination.IntakeBank}, partnerService.HandleEvent)
+		partnerWorker, err = partnerstream.New(db, brokers, cfg.KafkaConsumerGroup+"-partner", []string{origination.OriginAgent, origination.IntakeBank, origination.ReviewBank, origination.ReviewAgent}, partnerService.HandleEvent)
 		if err != nil {
 			agentEvents.Close()
 			bankEvents.Close()
@@ -165,6 +179,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 		}
 	}
 	return &Container{
+		Counteroffer:     reviewService,
 		Partner:          partnerWorker,
 		DocumentAnalysis: analysisWorker,
 		AgentEvents:      agentEvents,

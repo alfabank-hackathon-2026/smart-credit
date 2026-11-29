@@ -16,8 +16,6 @@ def main():
     accounts["agent@smart-credit.test"] = (
         os.environ.get("AUTH_DEV_AGENT_PASSWORD") or (identity / "password").read_text().rstrip("\n")
     )
-    for email in ("colleague@smart-credit.test", "other-agency@smart-credit.test"):
-        accounts[email] = accounts["agent@smart-credit.test"]
     directory = identity / "web-login"
     directory.mkdir(mode=0o700, exist_ok=True)
     with NamedTemporaryFile(mode="w", dir=directory, delete=False) as tmp:

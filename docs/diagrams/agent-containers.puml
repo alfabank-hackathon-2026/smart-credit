@@ -13,14 +13,14 @@ Person(agent_user, "Агент", "Портфель, досье, сопровож
 Container_Ext(web, "web", "React + nginx :3000", "Общий интерфейс Smart Credit, кабинет /agent")
 Container_Ext(auth, "auth", "Go / HTTP", "Сессии AGENT и JWKS; ключ access JWT")
 Container_Ext(client, "client-service", "Go / HTTP + Kafka", "Источник истины для grant; workspace и документы в client_db / S3")
-ContainerQueue_Ext(kafka, "Kafka KRaft", "Kafka", "Сопровождение + шесть partner.* топиков")
+ContainerQueue_Ext(kafka, "Kafka KRaft", "Kafka", "Сопровождение + десять partner.* топиков")
 
 Container_Ext(bank, "bank-service", "Go / HTTP + Kafka", "Intake и требования сбора, кредитное решение, проводки выдачи, демо-выплаты")
 
 System_Boundary(agent_scope, "Агентский контур Smart Credit") {
     Container(gateway, "agent-gateway", "nginx :8002", "Проксирует /api/agent, auth и JWKS; internal закрыт")
     Container(agent, "agent-service", "Go / HTTP :8084 + Kafka", "HTTP API, dispatch / activation, assistance consumer, partnerstream и settlement relay")
-    ContainerDb(db, "agent_db", "PostgreSQL", "Очередь и слоты; портфель и PDF досье; приглашения; RUB ledger / реестры / выплаты; inbox / outbox")
+    ContainerDb(db, "agent_db", "PostgreSQL", "Очередь и слоты; портфель и PDF досье; приглашения; RUB ledger / реестры / выплаты; PDF выплат; inbox / outbox")
 }
 
 Rel(agent_user, web, "Работает в кабинете", "HTTPS / HTTP")
@@ -40,6 +40,11 @@ Rel(bank, agent, "Квалификация, фактическая выдача 
 Rel(agent, bank, "Команда / сверка демо-выплаты", "Kafka: partner.settlements.agent")
 Rel(client, agent, "Проверенный заёмщик читает и подтверждает invitation", "Internal HTTP, JWT scope partner-invitations")
 Rel(agent, client, "Переназначение / закрытие связанного дела", "Internal HTTP, JWT scope linked-case-access")
+
+Rel(agent, client, "Заполнение / подача по документальному полномочию", "Internal HTTP / service JWT")
+Rel(client, agent, "Доступность назначенного сотрудника", "Internal HTTP / service JWT")
+Rel(client, agent, "Безопасные редакции / маршрут согласования", "Kafka: partner.counteroffer.client")
+Rel(agent, client, "Доступность сотрудника", "Kafka: partner.counteroffer.agent")
 
 SHOW_LEGEND()
 @enduml

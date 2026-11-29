@@ -825,6 +825,7 @@ components:
           - SYSTEM
           - ANALYST
           - CLIENT
+          - AGENT
         agent_participation:
           type: string
           description: Активное сопровождение на момент события или пакет агента, отправку которого клиент подтвердил для этой операции.

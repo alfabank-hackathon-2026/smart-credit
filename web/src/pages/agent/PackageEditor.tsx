@@ -1,3 +1,5 @@
+import { AttachmentRegister } from "../../components/AttachmentRegister";
+import { AttachmentRow } from "../../components/AttachmentRow";
 import { useState } from "react";
 import type { DocumentType, InfoField, PurposeTag } from "../../api/types";
 import type { AssistanceApplication, AssistanceCase, ChangeSet, PackagePatch } from "../../assistance/model";
@@ -36,9 +38,9 @@ function applicationValues(application: AssistanceApplication): PackagePatch {
 
 function PackageFiles({ files }: { files: ChangeSet["documents"] }) {
   return files.length > 0 && (
-    <ul className="agent-list">
-      {files.map((document) => <li key={document.id}>{documentLabel[document.document_type]} · {document.file_name}</li>)}
-    </ul>
+    <AttachmentRegister label="Файлы пакета">
+      {files.map((document) => <li key={document.id}><AttachmentRow name={document.file_name} detail={documentLabel[document.document_type]} /></li>)}
+    </AttachmentRegister>
   );
 }
 
@@ -141,7 +143,7 @@ export function PackageEditor({ item, application, refresh }: { item: Assistance
       try {
         const next = await demoAssistance.savePackage(item.id, application.version, patch, publish, reviewedVersion);
         setReviewedVersion(next.changeSet?.version);
-        setNotice(publish ? "Передано клиенту." : "Черновик сохранён.");
+        setNotice(publish ? "Подготовлено к отправке." : "Черновик сохранён.");
       } finally {
         await refresh();
       }
@@ -180,7 +182,7 @@ export function PackageEditor({ item, application, refresh }: { item: Assistance
     <section className="panel agent-section">
       <div className="agent-case-heading">
         <h2>{request ? "Ответ на запрос банка" : "Изменения к заявке"}</h2>
-        {waiting && <Badge tone="progress">Ждёт клиента</Badge>}
+        {waiting && <Badge tone="progress">Подготовлено</Badge>}
       </div>
       {request && <blockquote className="agent-user-text">{request.message}</blockquote>}
       {waiting && changeSet ? (
@@ -195,7 +197,7 @@ export function PackageEditor({ item, application, refresh }: { item: Assistance
             <p className="note agent-user-text" role="status">Клиент вернул пакет.{changeSet.comment ? " " + changeSet.comment : " Уточните данные."}</p>
           )}
           {changeSet?.status === "APPLIED" && <p className="muted">Клиент подтвердил прошлые изменения.</p>}
-          <p className="muted">{request ? "Подготовьте ответ. Клиент проверит его и отправит в банк." : "Предложенные правки появятся в заявке после подтверждения клиента."}</p>
+          <p className="muted">{request ? "Подготовьте ответ и отправьте его банку в пределах документальных полномочий." : "Примените подготовленные изменения и отправьте заявку в банк."}</p>
           {versionChanged && !save.busy && (
             <div className="note">
               <p role="status">Пакет обновился. Загрузите новую версию, чтобы продолжить работу.</p>
@@ -266,7 +268,7 @@ export function PackageEditor({ item, application, refresh }: { item: Assistance
             <div className="form-actions">
               <button type="button" className="btn btn-secondary" disabled={formDisabled || malformed || !canSaveDraft} onClick={() => void persist(false)}>Сохранить черновик</button>
               <button type="submit" className="btn btn-primary" disabled={formDisabled || (!request && !packageHasContent)}>
-                {request ? "Передать ответ клиенту" : "Передать пакет клиенту"}
+                {request ? "Подготовить ответ банку" : "Подготовить пакет к отправке"}
               </button>
             </div>
           </form>

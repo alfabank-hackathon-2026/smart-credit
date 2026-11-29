@@ -14,7 +14,7 @@ import (
 func TestAuthorizedCommentMatchesPublicContract(t *testing.T) {
 	current := &pb.CounterofferRevision{ApplicationId: uuid.NewString(), CaseId: uuid.NewString(), PartnerId: uuid.NewString(), NegotiationId: uuid.NewString(), ProposalVersion: 1}
 	review := &pb.CounterofferReview{Current: current, Version: 1}
-	command := &pb.CounterofferDecisionAuthorized{ApplicationId: current.ApplicationId, CaseId: current.CaseId, PartnerId: current.PartnerId, AssignmentId: uuid.NewString(), GrantId: uuid.NewString(), GrantVersion: 1, AccessRevision: 1, ExpectedReviewVersion: 1, Decision: &pb.CounterofferDecision{DecisionId: uuid.NewString(), AgentId: uuid.NewString(), NegotiationId: current.NegotiationId, ProposalVersion: 1, DecidedAt: timestamppb.Now(), Result: pb.CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_PENDING, Action: pb.CounterofferAction_COUNTEROFFER_ACTION_APPROVE}}
+	command := &pb.CounterofferDecisionAuthorized{ApplicationId: current.ApplicationId, CaseId: current.CaseId, PartnerId: current.PartnerId, AssignmentId: uuid.NewString(), GrantId: uuid.NewString(), GrantVersion: 1, AccessRevision: 0, ExpectedReviewVersion: 1, Decision: &pb.CounterofferDecision{DecisionId: uuid.NewString(), AgentId: uuid.NewString(), NegotiationId: current.NegotiationId, ProposalVersion: 1, DecidedAt: timestamppb.Now(), Result: pb.CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_PENDING, Action: pb.CounterofferAction_COUNTEROFFER_ACTION_APPROVE}}
 	for _, tc := range []struct {
 		name, comment          string
 		present, changes, want bool

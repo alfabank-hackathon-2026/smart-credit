@@ -62,7 +62,7 @@ func (s *Service) attach(ctx context.Context, tx pgx.Tx, app, user uuid.UUID, d 
 	if res.RowsAffected() != 1 {
 		return fmt.Errorf("staged file unavailable")
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO partner_delivered_documents(application_id,document_id,requirement_id,request_revision) VALUES($1,$2,$3,$4)`, app, d.Id, requirement, revision)
+	_, err = tx.Exec(ctx, `INSERT INTO partner_delivered_documents(application_id,document_id,requirement_id,request_revision) SELECT $1,$2,$3,$4 WHERE EXISTS(SELECT 1 FROM partner_applications WHERE application_id=$1)`, app, d.Id, requirement, revision)
 	if err != nil {
 		return err
 	}

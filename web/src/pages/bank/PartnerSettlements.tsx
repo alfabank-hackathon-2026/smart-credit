@@ -4,6 +4,7 @@ import type { components } from "../../api/generated/partner-common";
 import { isMock, partnerSettlementApi } from "../../api/http";
 import { call } from "../../api/problem";
 import { ErrorNote, Field, Loading, Select, useAction, useTitle } from "../../components/ui";
+import { ActiveFilters } from "../../components/ActiveFilters";
 import { money } from "../../lib/format";
 import { currentMoscowMonth, statementLabels } from "../../lib/partnerSettlements";
 import { useCursorPage } from "../../lib/useCursorPage";
@@ -39,6 +40,24 @@ function BankSettlements() {
   const partners = useCursorPage(readPartners, partnerKey);
   const statements = useCursorPage(readStatements, statementKey);
   const busy = action.busy || partners.loading || statements.loading;
+  const defaultPeriod = currentMoscowMonth();
+  function clearPeriod() {
+    setPeriodDraft(defaultPeriod);
+    setPeriod(defaultPeriod);
+  }
+  function clearPartner() {
+    setPartnerDraft("");
+    setPartner("");
+  }
+  function clearStatus() {
+    setStatusDraft("");
+    setStatus("");
+  }
+  function resetFilters() {
+    clearPeriod();
+    clearPartner();
+    clearStatus();
+  }
   function filter() {
     if (!/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(periodDraft)) return;
     if (periodDraft === period && partner === partnerDraft.trim() && status === statusDraft) {
@@ -63,6 +82,11 @@ function BankSettlements() {
       <Field label="Состояние реестра" htmlFor="settlement-status"><Select id="settlement-status" value={statusDraft} onChange={event => setStatusDraft(event.target.value as typeof statusDraft)}><option value="">Все состояния</option>{Object.entries(statementLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select></Field>
       <button className="btn btn-secondary" disabled={busy}>Найти / обновить</button>
     </form>
+    <ActiveFilters resetControlId="settlement-period" onReset={resetFilters} disabled={action.busy} filters={[
+      { key: "period", label: "Период", value: period !== defaultPeriod && period, controlId: "settlement-period", onRemove: clearPeriod },
+      { key: "partner", label: "Партнёр", value: partner, controlId: "settlement-partner", onRemove: clearPartner },
+      { key: "status", label: "Состояние реестра", value: status && statementLabels[status], controlId: "settlement-status", onRemove: clearStatus },
+    ]} />
     <ErrorNote error={action.error} />
     <section className="panel"><h2>Партнёры для закрытия за {period}</h2>
       <p>Закрытие включает ещё не распределённые начисления и входящий перенос. Месяцы закрываются по порядку. После закрытия менеджер партнёра согласует реестр.</p>

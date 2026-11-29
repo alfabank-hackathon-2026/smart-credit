@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { AssessmentInputEnvelope, AssessmentPreferences } from "../../api/types";
 import { ErrorNote, Loading, useAction } from "../../components/ui";
 import { PreferencesSection } from "./DraftExtras";
-import { useAssessmentInput, writeAssessmentInput } from "./assessmentInput";
+import { savePreferences, useAssessmentInput } from "./assessmentInput";
 
 export function PreferencesEditor({ id, amount, onSaved, onDirty }: {
   id: string; amount?: number; onSaved: () => Promise<void>; onDirty: (dirty: boolean) => void;
@@ -28,7 +28,7 @@ function LoadedPreferences({ id, amount, envelope, onSaved, onDirty, onReload }:
   useEffect(() => () => onDirty(false), [onDirty]);
   async function save() {
     if (!dirty || invalid || act.busy) return;
-    const saved = await act.run(() => writeAssessmentInput(id, envelope.version, { ...envelope.assessment_input, schema_version: 1, preferences: prefs }));
+    const saved = await act.run(() => savePreferences(id, envelope.assessment_input.preferences, prefs));
     if (saved) await onSaved(saved);
   }
   return <>

@@ -2,13 +2,15 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { authApi, getSessionEpoch, onSessionExpired, refreshAccessToken, refreshFailure, setAccessToken } from "../api/http";
 import { ApiError, call } from "../api/problem";
 import type { AccessToken, CurrentUser } from "../api/types";
+import { clientHandoffEntry, clientHandoffTarget, invalidClientLink } from "./clientHandoff";
 
-import { activeScenario, demoCachePrefix } from "../demo/scenarios";
+import { storagePrefix } from "../lib/runtime";
 
 type Session = {
   user: CurrentUser | null;
   loading: boolean;
   restoreError: string | null;
+  clientAccessTarget: string | null;
   retryRestore: () => void;
   login: (email: string, password: string) => Promise<CurrentUser>;
   loginDemo: (email: string) => Promise<CurrentUser>;
@@ -22,15 +24,16 @@ function forgetLocalData() {
     try {
       const storage = window[kind];
       for (const key of Object.keys(storage)) {
-        if (key.startsWith(demoCachePrefix) || (!activeScenario && key.startsWith("smart-credit-assistance-refs-v1:"))) storage.removeItem(key);
+        if (key.startsWith(storagePrefix) || key.startsWith("smart-credit-assistance-refs-v1:")) storage.removeItem(key);
       }
     } catch { /* storage may be disabled */ }
   }
 }
 
 const logoutSignal = "smart-credit-logout";
+const sessionChangedSignal = "smart-credit-session-changed";
 const restoreMessage = "Не удалось проверить сессию. Проверьте подключение и повторите попытку.";
-const ownerKey = demoCachePrefix + "session-owner";
+const ownerKey = storagePrefix + "session-owner";
 function bindLocalData(user: CurrentUser) {
   const owner = JSON.stringify([user.id, user.organization?.id]);
   try {
@@ -52,11 +55,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const [restoreError, setRestoreError] = useState<string | null>(null);
+  const [clientAccessTarget, setClientAccessTarget] = useState<string | null>(null);
+  const handoff = useRef(clientHandoffEntry(window.location.pathname, window.location.hash));
+  const handoffRequest = useRef<Promise<{ access_token: string; redirect_path: string }> | null>(null);
   const [attempt, setAttempt] = useState(0);
   const channel = useRef<BroadcastChannel | null>(null);
   const retryRestore = useCallback(() => {
     setLoading(true);
     setRestoreError(null);
+    handoffRequest.current = null;
     setAttempt(n => n + 1);
   }, []);
 
@@ -70,14 +77,27 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const unsubscribe = onSessionExpired(clearSession);
+    const sessionChanged = () => {
+      // Refresh cookies are shared by tabs. Discard the old actor before restoring.
+      setAccessToken(null);
+      forgetLocalData();
+      handoff.current = null;
+      handoffRequest.current = null;
+      setClientAccessTarget(null);
+      setUser(null);
+      retryRestore();
+    };
     const onStorage = (event: StorageEvent) => {
       if (event.key === logoutSignal && event.newValue) clearSession();
+      if (event.key === sessionChangedSignal && event.newValue) sessionChanged();
     };
-    if (activeScenario) return unsubscribe;
     window.addEventListener("storage", onStorage);
     try {
       channel.current = new BroadcastChannel(logoutSignal);
-      channel.current.onmessage = event => { if (event.data === "logout") clearSession(); };
+      channel.current.onmessage = event => {
+        if (event.data === "logout") clearSession();
+        if (event.data === "changed") sessionChanged();
+      };
     } catch { /* Storage events also work in browsers without BroadcastChannel. */ }
     return () => {
       unsubscribe();
@@ -85,14 +105,47 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       channel.current?.close();
       channel.current = null;
     };
-  }, [clearSession]);
+  }, [clearSession, retryRestore]);
 
   useEffect(() => {
     let active = true;
-    const epoch = getSessionEpoch();
+    let epoch = getSessionEpoch();
     const current = () => active && epoch === getSessionEpoch();
+    const entry = handoff.current;
     async function restore() {
       try {
+        if (entry) {
+          if (!entry.token) throw new ApiError(400, invalidClientLink);
+          // React StrictMode repeats effect setup. Share the exchange rather than
+          // minting a second refresh cookie from a cancelled first restoration.
+          if (!handoffRequest.current) {
+            setAccessToken(null);
+            handoffRequest.current = call(authApi.POST("/auth/client-handoff", { body: { token: entry.token } }));
+          }
+          epoch = getSessionEpoch();
+          const response = await handoffRequest.current;
+          if (!current()) return;
+          const target = clientHandoffTarget(response.redirect_path);
+          if (!target || typeof response.access_token !== "string" || !response.access_token) {
+            throw new ApiError(502, "Не удалось открыть кабинет клиента. Повторите попытку.");
+          }
+          setAccessToken(response.access_token);
+          epoch = getSessionEpoch();
+          const me = validateUser(await call(authApi.GET("/auth/me")));
+          if (!current()) return;
+          if (me.role !== "CLIENT" || !me.can_submit || !me.organization?.id) throw new ApiError(403, invalidClientLink);
+          bindLocalData(me);
+          handoff.current = null;
+          handoffRequest.current = null;
+          setRestoreError(null);
+          setUser(me);
+          setClientAccessTarget(target);
+          if (channel.current) channel.current.postMessage("changed");
+          else {
+            try { localStorage.setItem(sessionChangedSignal, crypto.randomUUID()); } catch { /* storage unavailable */ }
+          }
+          return;
+        }
         const refreshed = await refreshAccessToken();
         if (!current()) return;
         if (!refreshed) {
@@ -107,7 +160,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         }
       } catch (error) {
         if (!current()) return;
-        if (error instanceof ApiError && [401, 403].includes(error.status)) clearSession();
+        if (entry) {
+          setAccessToken(null);
+          epoch = getSessionEpoch();
+          setUser(null);
+          setRestoreError(error instanceof ApiError && [400, 401, 403, 404, 410].includes(error.status)
+            ? invalidClientLink : "Не удалось открыть кабинет клиента. Проверьте подключение и повторите попытку.");
+        } else if (error instanceof ApiError && [401, 403].includes(error.status)) clearSession();
         else setRestoreError(restoreMessage);
       } finally {
         if (current()) setLoading(false);
@@ -157,7 +216,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
     if (epoch !== getSessionEpoch()) return false;
     clearSession();
-    if (activeScenario) return true;
     if (channel.current) channel.current.postMessage("logout");
     else {
       try { localStorage.setItem(logoutSignal, crypto.randomUUID()); } catch { /* storage unavailable */ }
@@ -165,7 +223,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return true;
   }, [clearSession]);
 
-  const value = useMemo(() => ({ user, loading, restoreError, retryRestore, login, loginDemo, logout }), [user, loading, restoreError, retryRestore, login, loginDemo, logout]);
+  const value = useMemo(() => ({ user, loading, restoreError, clientAccessTarget, retryRestore, login, loginDemo, logout }), [user, loading, restoreError, clientAccessTarget, retryRestore, login, loginDemo, logout]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

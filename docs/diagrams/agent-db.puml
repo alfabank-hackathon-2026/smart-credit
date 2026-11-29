@@ -130,6 +130,23 @@ package "Комиссия и расчёты" {
  settlement_partners ||--o{ settlement_statements
  settlement_statements ||--o| settlement_payouts
 }
+entity counteroffer_reviews {
+ * case_id : UUID <<PK, FK>>
+ application_id : UUID <<UNIQUE>>
+ route / review / proposal versions
+ safe review : JSONB
+}
+entity settlement_payout_documents {
+ * id : UUID <<PK>>
+ payout_id : UUID <<UNIQUE, FK>>
+ partner_id : UUID <<FK>>
+ number : TEXT <<UNIQUE>>
+ snapshot / status / PDF / SHA256
+}
+partner_cases ||--o| counteroffer_reviews
+settlement_payouts ||--o| settlement_payout_documents
+settlement_partners ||--o{ settlement_payout_documents
+
 legend bottom
 Показаны основные таблицы и физические FK; application / loan UUID не имеют межбазовых FK.
 Связь case с application / assistance / grant хранится в JSON link и UUID, не FK.

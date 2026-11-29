@@ -30,20 +30,29 @@ import (
 )
 
 type Service struct {
-	analysisMode string
-	db           *pgxpool.Pool
-	store        storage.Store
-	users        middleware.Verifier
-	signer       *partneridentity.Signer
-	agency       *partneridentity.Verifier
-	agentURL     string
-	client       *http.Client
-	routes       http.Handler
+	workflowVerifier interface{ Verify(string) error }
+	reviewVerifier   *partneridentity.Verifier
+	reviewSigner     *partneridentity.Signer
+	reviewRoutes     http.Handler
+	analysisMode     string
+	db               *pgxpool.Pool
+	store            storage.Store
+	users            middleware.Verifier
+	signer           *partneridentity.Signer
+	agency           *partneridentity.Verifier
+	agentURL         string
+	client           *http.Client
+	routes           http.Handler
 }
 
 func New(db *pgxpool.Pool, store storage.Store, users middleware.Verifier, signer *partneridentity.Signer, agency *partneridentity.Verifier, agentURL string) *Service {
 	s := &Service{db: db, store: store, users: users, signer: signer, agency: agency, agentURL: strings.TrimRight(agentURL, "/"), client: &http.Client{Timeout: 10 * time.Second, Transport: telemetry.HTTPTransport("partner.invitation"), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	s.routes = documentdelivery.Preference(gen.Handler(s))
+	return s
+}
+
+func (s *Service) WithWorkflowVerifier(v interface{ Verify(string) error }) *Service {
+	s.workflowVerifier = v
 	return s
 }
 
@@ -107,34 +116,47 @@ func actor(r *http.Request) model.Principal {
 }
 
 func (s *Service) IsRoute(path string) bool {
-	return strings.HasPrefix(path, "/client/partner-invitations/") || strings.HasPrefix(path, "/agent/partner-cases/") ||
+	return path == sessionHandoffResolve || strings.HasPrefix(path, "/internal/client/assistances/") && strings.Contains(path, "/workspace/collection") || strings.HasPrefix(path, representationBase) || path == representationResolve || strings.HasPrefix(path, "/internal/client/assistances/") && strings.HasSuffix(path, "/workspace/application") || strings.HasPrefix(path, "/internal/client/partner-cases/") && strings.HasSuffix(path, "/application") || strings.HasSuffix(path, "/application") && strings.HasPrefix(path, "/agent/partner-cases/") || strings.HasPrefix(path, "/client/partner-invitations/") || strings.HasPrefix(path, "/agent/partner-cases/") ||
 		path == "/agent/partner-products" || strings.HasPrefix(path, "/internal/client/partner-cases/") ||
 		(strings.HasPrefix(path, "/client/applications/") && strings.Contains(path, "/partner-collection"))
 }
 
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	if r.URL.Path == sessionHandoffResolve {
+		s.resolveSessionHandoffHTTP(w, r)
+		return
+	}
+	if reviewPath(r.URL.Path) {
+		if s.reviewVerifier == nil || s.reviewRoutes == nil {
+			fail(w, r, reviewUnavailable)
+			return
+		}
+		fields := strings.Fields(r.Header.Get("Authorization"))
+		if len(fields) != 2 || !strings.EqualFold(fields[0], "Bearer") || !s.reviewVerifier.Verify(fields[1]) {
+			fail(w, r, problem{401, reviewUnauthorized})
+			return
+		}
+		s.reviewRoutes.ServeHTTP(w, r)
+		return
+	}
 	fields := strings.Fields(r.Header.Get("Authorization"))
 	if len(fields) != 2 || !strings.EqualFold(fields[0], "Bearer") {
-		fail(w, r, problem{401, "UNAUTHORIZED"})
+		fail(w, r, problem{401, reviewUnauthorized})
 		return
 	}
 	path := r.URL.Path
 	if strings.HasPrefix(path, "/internal/") {
-		if !s.agency.Verify(fields[1]) {
-			fail(w, r, problem{403, "SERVICE_REQUIRED"})
-			return
-		}
-		s.routes.ServeHTTP(w, r)
+		s.serveInternal(w, r, fields[1])
 		return
 	}
 	p, err := s.users.Verify(r.Context(), fields[1])
 	if err != nil || p.UserID == uuid.Nil {
-		fail(w, r, problem{401, "UNAUTHORIZED"})
+		fail(w, r, problem{401, reviewUnauthorized})
 		return
 	}
 	if strings.HasPrefix(path, "/agent/") {
-		if p.Role != "AGENT" {
+		if p.Role != roleAgent {
 			fail(w, r, problem{403, "FORBIDDEN"})
 			return
 		}
@@ -155,14 +177,28 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			result(w, out)
 			return
 		}
-	} else if p.Role != "CLIENT" || p.OrgID == uuid.Nil {
+	} else if strings.HasPrefix(path, representationBase) {
+		if p.Role != "ANALYST" && p.Role != "ADMIN" {
+			fail(w, r, forbidden)
+			return
+		}
+	} else if p.Role != roleClient || p.OrgID == uuid.Nil {
 		fail(w, r, forbidden)
 		return
 	} else if _, err = s.borrower(r.Context(), p); err != nil {
 		fail(w, r, err)
 		return
 	}
-	s.routes.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), actorKey{}, p)))
+	r = r.WithContext(context.WithValue(r.Context(), actorKey{}, p))
+	if strings.HasPrefix(path, representationBase) {
+		s.representationHTTP(w, r)
+		return
+	}
+	if strings.HasSuffix(path, "/application") && strings.HasPrefix(path, "/agent/partner-cases/") {
+		s.agentApplicationHTTP(w, r)
+		return
+	}
+	s.routes.ServeHTTP(w, r)
 }
 
 func (s *Service) borrower(ctx context.Context, p model.Principal) (api.VerifiedBorrower, error) {
@@ -222,12 +258,12 @@ func (s *Service) WrapBorrowerCommands(next http.Handler) http.Handler {
 }
 
 func (s *Service) agentMembership(r *http.Request, p model.Principal) (uuid.UUID, error) {
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, s.agentURL+"/agent/partner", nil)
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, s.agentURL+"/agent/partner", nil) // #nosec G704 -- Destination origin comes only from trusted service configuration; request data cannot change its host.
 	if err != nil {
 		return uuid.Nil, err
 	}
 	req.Header.Set("Authorization", r.Header.Get("Authorization"))
-	res, err := s.client.Do(req)
+	res, err := s.client.Do(req) // #nosec G704 -- Destination origin comes only from trusted service configuration; request data cannot change its host.
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -254,4 +290,29 @@ func checkedID(raw string) (uuid.UUID, error) {
 		return uuid.Nil, fmt.Errorf("invalid event identifier")
 	}
 	return v, nil
+}
+
+const reviewUnauthorized = "UNAUTHORIZED"
+
+func (s *Service) serveInternal(w http.ResponseWriter, r *http.Request, token string) {
+	path := r.URL.Path
+
+	valid := s.agency != nil && s.agency.Verify(token)
+	if strings.HasPrefix(path, "/internal/client/assistances/") {
+		valid = s.workflowVerifier != nil && s.workflowVerifier.Verify(token) == nil
+	}
+	if !valid {
+		fail(w, r, problem{403, "SERVICE_REQUIRED"})
+		return
+	}
+	switch {
+	case path == representationResolve:
+		s.representationHTTP(w, r)
+	case strings.Contains(path, "/workspace/collection"):
+		s.internalCollection(w, r)
+	case strings.HasSuffix(path, "/application"):
+		s.agentApplicationHTTP(w, r)
+	default:
+		s.routes.ServeHTTP(w, r)
+	}
 }

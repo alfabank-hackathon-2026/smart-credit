@@ -45,19 +45,22 @@ func (e AnalystDecisionRequestOutcome) Valid() bool {
 
 // Defines values for AuditEntryActorType.
 const (
-	ANALYST AuditEntryActorType = "ANALYST"
-	CLIENT  AuditEntryActorType = "CLIENT"
-	SYSTEM  AuditEntryActorType = "SYSTEM"
+	AuditEntryActorTypeAGENT   AuditEntryActorType = "AGENT"
+	AuditEntryActorTypeANALYST AuditEntryActorType = "ANALYST"
+	AuditEntryActorTypeCLIENT  AuditEntryActorType = "CLIENT"
+	AuditEntryActorTypeSYSTEM  AuditEntryActorType = "SYSTEM"
 )
 
 // Valid indicates whether the value is a known member of the AuditEntryActorType enum.
 func (e AuditEntryActorType) Valid() bool {
 	switch e {
-	case ANALYST:
+	case AuditEntryActorTypeAGENT:
 		return true
-	case CLIENT:
+	case AuditEntryActorTypeANALYST:
 		return true
-	case SYSTEM:
+	case AuditEntryActorTypeCLIENT:
+		return true
+	case AuditEntryActorTypeSYSTEM:
 		return true
 	default:
 		return false
@@ -132,16 +135,16 @@ func (e BankCaseRecommendation) Valid() bool {
 
 // Defines values for BankCaseSubmissionChannel.
 const (
-	AGENT  BankCaseSubmissionChannel = "AGENT"
-	DIRECT BankCaseSubmissionChannel = "DIRECT"
+	BankCaseSubmissionChannelAGENT  BankCaseSubmissionChannel = "AGENT"
+	BankCaseSubmissionChannelDIRECT BankCaseSubmissionChannel = "DIRECT"
 )
 
 // Valid indicates whether the value is a known member of the BankCaseSubmissionChannel enum.
 func (e BankCaseSubmissionChannel) Valid() bool {
 	switch e {
-	case AGENT:
+	case BankCaseSubmissionChannelAGENT:
 		return true
-	case DIRECT:
+	case BankCaseSubmissionChannelDIRECT:
 		return true
 	default:
 		return false

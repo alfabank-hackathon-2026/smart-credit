@@ -15,15 +15,15 @@
 | `backoffice-gateway` | 8001 | Только банковские API, четыре auth-маршрута и JWKS; остальные пути 404. |
 | `agent-gateway` | 8002 | Только `/api/agent/*`, четыре auth-маршрута и JWKS. В базе Compose upstream — агент на хосте; в demo-overlay — `agent-service:8084`. |
 | `swagger-ui` | 8081 | Swagger UI по `api/auth.yaml`, `client.yaml`, `bank.yaml`, `agent.yaml`, `assessment.yaml`. |
-| `auth` | 8082 | Логин, refresh-cookie, `me`, выпуск RS256 JWT, `/.well-known/jwks.json`. Роли `CLIENT`, `AGENT`, `ANALYST`, `ADMIN`. БД `auth_db`. |
+| `auth` | 8082 | Логин, обмен защищённой клиентской ссылки, refresh-cookie, `me`, выпуск RS256 JWT, `/.well-known/jwks.json`. Роли `CLIENT`, `AGENT`, `ANALYST`, `ADMIN`. БД `auth_db`. |
 | `client-service` | 8083 | Профиль компании, каталог (проекция), черновики, документы, отправка и действия клиента, Help клиента, проекция публичной оценки. Потребности, согласия/grants, рекомендации, пакеты и запросы документов агента; проекция кредитов. Оригиналы — приватный S3 bucket, `client_documents` — legacy volume миграции. БД `client_db`. |
 | `agent-service` | не опубликован в demo-overlay; 8084 при запуске на хосте | Очередь сопровождений, слоты, активация/retry; портфель агентства, исходные досье и приглашения; рублёвый ledger, реестры и демо-выплаты. БД `agent_db`. Исторические монеты заморожены. Доступ к клиентским данным — через client-service. |
 | `bank-service` | 8080 | Конвейер дела (validation → enrichment → scoring → assessment), очередь и решения аналитика, повторная оценка, оферты, истечение, подпись, демо-выдача, аудит, публикация каталога; обеспечение, разовые кредиты/линии, транши, ежедневные проценты, график и погашения. БД `bank_db`. |
 | `bureau-mocks` | 50053 | gRPC-моки внешних источников по `seed/personas.yaml`: профиль компании, кредитная история, синтетические источники оценки. |
 | `scoring` | 50051 | Python gRPC `ScoringService/Score`: детерминированная скоркарта `monotone-scorecard-v1` (`ml/scoring/models/scorecard-v1.json`). В v2 её результат хранится как `baseline_v1`. |
-| `assistant` | 50052 | Python gRPC: `AssistantService` (резюме дела, текст решения) и `AssistantHelpService/Help`, `/Guide`. Help поддерживает историю чата и проверяемую генерацию; Guide рассчитывает покрытие покупки и рекомендует готовые варианты. Вызывает Ollama; timeout/unavailable допускают аварийный шаблон. В полной генерации очередь и невалидный текст дают явную ошибку Help. |
+| `assistant` | Unix-сокеты, без host-порта | Python gRPC: `AssistantService` (резюме дела, текст решения) и `AssistantHelpService/Help`, `/Guide`. Help поддерживает историю чата и проверяемую генерацию; Guide рассчитывает покрытие покупки и рекомендует готовые варианты. `ParseDocument` извлекает реквизиты, `ReadDocumentPage` читает сканы. В Compose банк и клиент подключены к разным Unix-сокетам; assistant находится только в inference-сети. Вызывает Ollama; timeout/unavailable допускают аварийный шаблон. В полной генерации очередь и невалидный текст дают явную ошибку Help. |
 | `postgres` | 5432 | PostgreSQL 16.15, четыре БД с отдельными ролями (`deploy/postgres/init-dbs.sh`). |
-| `kafka` | 9092 (внутри 19092) | Apache Kafka 3.9.2 KRaft, десять топиков: `client.events`, `bank.events`, `client.assistance.events`, `agent.events` и шесть `partner.*` по одной партиции (`make infra-up`). |
+| `kafka` | 9092 (внутри 19092) | Apache Kafka 3.9.2 KRaft, четырнадцать топиков: `client.events`, `bank.events`, `client.assistance.events`, `agent.events` и десять `partner.*` по одной партиции (`make infra-up`). |
 | `minio` / `document-storage-init` | не опубликован | Приватные оригиналы S3; init создаёт bucket. Метаданные, SHA-256 и очередь очистки — в client_db. |
 | OpenTelemetry Collector / Prometheus / Loki / Jaeger / Grafana / Alertmanager | 9090 / 16686 / 3001 / 9093 для UI, loopback | Дополнительный observability-overlay; метрики, трассы, логи, dashboards и алерты. [Конфигурация](../deploy/observability/README.md). |
 | Ollama | 11434 | Локально запускается на хосте и не входит в compose; на публичном сервере — контейнер из `deploy/server/compose.server.yml`. Модель по умолчанию `OLLAMA_MODEL=qwen2.5:7b`. |
@@ -44,7 +44,7 @@ Swagger UI открывается на `http://localhost:8081` (`make docs-up`).
 
 ## Статусы дела в bank-service
 
-Допустимые значения — `CHECK` в `services/bank-service/migrations/00001_bank_init.sql`; переходы — предикаты `WHERE status = ...` в `services/bank-service/internal/repository/*`. `SUBMITTED` есть в ограничении и как значение по умолчанию, но код создаёт дело сразу в `VALIDATION` (или `MANUAL_REVIEW`).
+Допустимые значения — ограничения в миграциях bank-service, включая `00019_counteroffer_review.sql`; переходы — предикаты `WHERE status = ...` в `services/bank-service/internal/repository/*`. `SUBMITTED` есть в ограничении и как значение по умолчанию, но код создаёт дело сразу в `VALIDATION` (или `MANUAL_REVIEW`).
 
 ```mermaid
 stateDiagram-v2
@@ -68,7 +68,10 @@ stateDiagram-v2
 
     MANUAL_REVIEW --> MANUAL_REVIEW: take, назначение аналитика
     MANUAL_REVIEW --> OFFER: решение APPROVE
-    MANUAL_REVIEW --> COUNTER_OFFER: решение COUNTER
+    MANUAL_REVIEW --> COUNTER_OFFER: COUNTER по прямой заявке
+    MANUAL_REVIEW --> AGENT_NEGOTIATION: COUNTER по агентской заявке
+    AGENT_NEGOTIATION --> AGENT_NEGOTIATION: возврат или новая редакция
+    AGENT_NEGOTIATION --> OFFER: согласование агентом
     MANUAL_REVIEW --> NEEDS_INFO: решение REQUEST_INFO
     MANUAL_REVIEW --> REJECTED: решение REJECT
     MANUAL_REVIEW --> VALIDATION: recheck
@@ -106,6 +109,7 @@ bank-service публикует клиенту только `ApplicationPublicSt
 | `SUBMITTED`, `VALIDATION` | `SUBMITTED` | client-service при отправке; банк ещё не публиковал состояние |
 | `ENRICHMENT`, `SCORING`, `DECISION`, `MANUAL_REVIEW` | `UNDER_REVIEW` | validation (`UnderReview`), assessment и take (`ManualReview`/`UnderReview`), recheck |
 | `NEEDS_INFO` | `NEEDS_INFO` | validation, assessment, решение `REQUEST_INFO` |
+| `AGENT_NEGOTIATION` | `TERMS_NEGOTIATION` | безопасный снимок банка и маршрут клиентского сервиса |
 | `OFFER`, `COUNTER_OFFER` | `OFFER_AVAILABLE` | решение аналитика `APPROVE`/`COUNTER` |
 | `OFFER_ACCEPTED`, `SIGNING` | `FORMALIZING` | ответ на оферту, подпись |
 | `DISBURSED` | `DISBURSED` | disbursement worker |
@@ -215,7 +219,7 @@ Go `pkg/telemetry` и Python `ml/telemetry/smart_credit_telemetry` связыв�
 назначенного исполнителя и менеджера. Client-service проверяет CLIENT,
 организацию, ИНН и мандат; подтверждение фиксирует атрибуцию/тариф и запускает
 событийное связывание с заявкой, assistance и grant. Такое назначение обходит
-legacy dispatch. Формальная подача и подпись остаются клиентскими действиями.
+legacy dispatch. Агент подаёт связанную заявку при документально проверенном полномочии; принятие итоговой оферты и подпись остаются действиями клиента.
 
 Исходные PDF партнёрского досье хранятся как `partner_documents.content` в agent_db.
 Позициями банковского сбора и приватными ответами заёмщика владеет client-service;
@@ -231,9 +235,7 @@ legacy dispatch. Формальная подача и подпись остаю�
 демо-выплаты. Неизвестный результат сверяется до новой попытки. Исторический
 `agent_coin_ledger` доступен для чтения, новые монеты запрещены миграцией `00007`.
 
-Банковский `COUNTER_OFFER` относится к обычному пути заявки и подтверждается
-клиентом по `offer_id`; отдельное пересогласование контроффера через новую
-партнёрскую папку в текущем API не реализовано.
+Прямое `COUNTER_OFFER` подтверждается клиентом по `offer_id`. Заявка с атрибуцией `AGENT` проходит `AGENT_NEGOTIATION`; агент согласует редакцию, после чего банк выпускает итоговую `OFFER`. Новая папка для согласования не создаётся.
 
 Партнёрские топики: `partner.origination.agent`, `partner.origination.client`,
 `partner.intake.bank`, `partner.intake.client`, `partner.settlements.bank`,
@@ -242,3 +244,13 @@ legacy dispatch. Формальная подача и подпись остаю�
 [agent-origination.yaml](../api/agent-origination.yaml),
 [partner-settlements.yaml](../api/partner-settlements.yaml).
 Сквозные переходы, права и правила кошелька — [AGENT_WORKFLOW.md](AGENT_WORKFLOW.md).
+
+## Анализ документов и клиентский вход
+
+Client-service арендует задачи анализа, читает приватный оригинал с проверкой SHA-256 и публикует отчёт после повторной проверки актуальности. Apache Tika извлекает текст и таблицы; PDF разбирается по страницам, изображения читаются `qwen2.5vl:3b`, резервный OCR выполняет Tesseract. Текстовые фрагменты обрабатываются `qwen2.5:7b` через клиентский Unix-сокет. Поля, цитаты и проверки не переписывают финансовый вход автоматически. [Настройка](../services/client-service/README.md#асинхронный-анализ-документов).
+
+Agent-service подаёт заявку только при документально проверенном полномочии из client-service. Auth обменивает хранимую клиентом защищённую ссылку на обычную сессию точного представителя; подпись остаётся его отдельным действием. [Границы и ограничение публичного gateway](agent-origination/CLIENT_ACCESS.md).
+
+Контрпредложение с атрибуцией `AGENT` проходит отдельный маршрут согласования. Доступ проверяется живым grant и назначением, решение фиксируется в client-service и применяется банком; результатом становится единственная итоговая оферта. [Версии и события](agent-origination/COUNTEROFFER_REVIEW.md).
+
+Полная карта таблиц, включая новые согласования, полномочия, защищённые ссылки и PDF-заявки на выплату, находится в [модели данных](DATA_MODEL.md#согласование-условий-полномочия-и-вход-по-ссылке). Направления расширения инфраструктуры — в [корневом README](../README.md#дальнейшее-масштабирование-проекта).

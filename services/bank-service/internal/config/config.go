@@ -13,7 +13,7 @@ import (
 )
 
 type Config struct {
-	CounterofferReviewEnabled bool `env:"COUNTEROFFER_REVIEW_ENABLED" env-default:"false"`
+	CounterofferReviewEnabled bool `env:"COUNTEROFFER_REVIEW_ENABLED" env-default:"true"`
 	LoanEventsEnabled         bool `env:"BANK_LOAN_EVENTS_ENABLED" env-default:"false"`
 	JWT                       JWTConfig
 	HTTP                      HTTPConfig

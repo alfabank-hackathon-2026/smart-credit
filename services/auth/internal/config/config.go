@@ -14,6 +14,7 @@ import (
 )
 
 type Config struct {
+	ClientServiceURL string `env:"AUTH_CLIENT_SERVICE_URL" env-default:"http://127.0.0.1:8083" validate:"required,http_url"`
 	HTTP             HTTPConfig
 	Database         DatabaseConfig
 	JWT              JWTConfig
@@ -75,6 +76,9 @@ func Load() (Config, error) {
 	if err != nil || (parsed.Scheme != "postgres" && parsed.Scheme != "postgresql") || parsed.Hostname() == "" || parsed.Path == "" || parsed.Path == "/" {
 		return Config{}, fmt.Errorf("AUTH_DATABASE_URL must be a postgres URL with host and database name")
 	}
+	if err := validateClientServiceURL(cfg.ClientServiceURL); err != nil {
+		return Config{}, err
+	}
 	for _, field := range []struct{ name, value string }{
 		{"AUTH_JWT_ISSUER", cfg.JWT.Issuer},
 		{"AUTH_JWT_AUDIENCE", cfg.JWT.Audience},
@@ -103,4 +107,12 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("__Host- cookies require AUTH_REFRESH_COOKIE_SECURE and path /")
 	}
 	return cfg, nil
+}
+
+func validateClientServiceURL(origin string) error {
+	clientURL, err := url.Parse(origin)
+	if err != nil || clientURL.Hostname() == "" || clientURL.User != nil || clientURL.RawQuery != "" || clientURL.Fragment != "" || (clientURL.Path != "" && clientURL.Path != "/") {
+		return fmt.Errorf("AUTH_CLIENT_SERVICE_URL must be a service origin without credentials or path")
+	}
+	return nil
 }

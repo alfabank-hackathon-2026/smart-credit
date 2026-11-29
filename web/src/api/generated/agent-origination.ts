@@ -851,6 +851,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/backoffice/agent-representations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Register signed authority after verification by a bank employee */
+        post: operations["registerAgentRepresentation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backoffice/agent-representations/{representation_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["revokeAgentRepresentation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/client/agent-representations/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resolveAgentRepresentation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/partner-cases/{case_id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit the sealed dossier under bank-verified documentary authority */
+        post: operations["submitAgentDossier"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/partner-cases/{case_id}/application": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAgentApplication"];
+        put?: never;
+        post: operations["commandAgentApplication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -859,6 +941,11 @@ export interface components {
             application_id: components["schemas"]["Id"];
             /** Format: int64 */
             dossier_version: number;
+            company_name?: string;
+            company_inn?: string;
+            product_name?: string;
+            /** Format: date-time */
+            received_at: string;
         };
         BankPartnerIntakePage: {
             items: components["schemas"]["BankPartnerIntakeItem"][];
@@ -1302,7 +1389,7 @@ export interface components {
             tasks: components["schemas"]["BankCollectionTask"][];
         };
         /** @enum {string} */
-        CounterofferStatus: "PENDING_AGENT" | "CHANGES_REQUESTED" | "APPROVED" | "SUPERSEDED" | "EXPIRED";
+        CounterofferStatus: "PENDING_AGENT" | "CHANGES_REQUESTED" | "APPROVED" | "SUPERSEDED" | "EXPIRED" | "DECLINED";
         /** @description Immutable original borrower request. No assessment, private documents or servicing data. No invented original interest rate. */
         CounterofferOriginalTerms: {
             product_id: components["schemas"]["Id"];
@@ -1385,7 +1472,7 @@ export interface components {
             final_offer_id?: components["schemas"]["Id"];
         };
         /** @enum {string} */
-        CounterofferAction: "APPROVE" | "REQUEST_CHANGES";
+        CounterofferAction: "APPROVE" | "REQUEST_CHANGES" | "DECLINE";
         /** @enum {string} */
         CounterofferDecisionResult: "PENDING" | "APPLIED" | "STALE_VERSION" | "EXPIRED" | "STATE_CONFLICT" | "TERMS_STALE";
         /** @description Durable receipt. PENDING means authorised and queued, not bank agreement. Final offer ID exists only after applied approval. Terminal conflicts are retained and acknowledged, not retried forever. */
@@ -1499,6 +1586,84 @@ export interface components {
             available: boolean;
             block_reason?: components["schemas"]["CounterofferBlockReason"];
             checked_at: components["schemas"]["Timestamp"];
+        };
+        AgentRepresentationInput: {
+            company?: components["schemas"]["CompanyProfile"];
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            org_id: string;
+            /** Format: uuid */
+            representative_user_id: string;
+            /** Format: uuid */
+            partner_id: string;
+            /** Format: uuid */
+            case_id?: string;
+            /**
+             * Format: byte
+             * @description Signed representation document verified by bank staff
+             */
+            evidence_pdf: string;
+            evidence_reference: string;
+            allowed_items: string[];
+            /** Format: date-time */
+            expires_at: string;
+        };
+        AgentRepresentation: {
+            /** Format: uuid */
+            id: string;
+            borrower: components["schemas"]["VerifiedBorrower"];
+            /** Format: uuid */
+            partner_id: string;
+            allowed_items: string[];
+            /** Format: date-time */
+            expires_at: string;
+        };
+        AgentRepresentationLookup: {
+            /** Format: uuid */
+            partner_id: string;
+            /** Format: uuid */
+            case_id: string;
+            inn: string;
+        };
+        /** @description Bank-issued final offer provenance. Agent approval is not borrower acceptance. */
+        CounterofferSource: {
+            negotiation_id: components["schemas"]["Id"];
+            /** Format: int64 */
+            proposal_version: number;
+            decision_id: components["schemas"]["Id"];
+        };
+        Offer: {
+            id: components["schemas"]["Id"];
+            /** @enum {string} */
+            kind: "OFFER" | "COUNTER_OFFER";
+            product_id: components["schemas"]["Id"];
+            /** Format: int64 */
+            product_version: number;
+            /** @description Снимок названия предложенного продукта. */
+            product_name: string;
+            amount: components["schemas"]["Money"];
+            term_months: number;
+            rate_bps: number;
+            expires_at: components["schemas"]["Timestamp"];
+            explanation: string;
+            source_counteroffer?: components["schemas"]["CounterofferSource"];
+            credit_terms?: components["schemas"]["CreditTerms"];
+        };
+        AgentApplicationState: {
+            /** Format: uuid */
+            application_id: string;
+            /** Format: int64 */
+            version: number;
+            status: string;
+            documents_url: string;
+            offer?: components["schemas"]["Offer"];
+        };
+        AgentApplicationCommand: {
+            /** @enum {string} */
+            action: "SUBMIT" | "ACCEPT_OFFER" | "DECLINE_OFFER";
+            /** Format: uuid */
+            offer_id?: string;
         };
     };
     responses: {
@@ -2818,6 +2983,160 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CounterofferAvailability"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    registerAgentRepresentation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentRepresentationInput"];
+            };
+        };
+        responses: {
+            /** @description Verified authority, excluding its private evidence. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRepresentation"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    revokeAgentRepresentation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                representation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authority revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    resolveAgentRepresentation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentRepresentationLookup"];
+            };
+        };
+        responses: {
+            /** @description Active documented authority for the agency and borrower. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRepresentation"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    submitAgentDossier: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUID действия. Повтор с другим телом возвращает 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description ETag из GET, равный версии ресурса в двойных кавычках. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Durable linking and submission intent. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invitation"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getAgentApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Minimal application state without private documents or answers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentApplicationState"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    commandAgentApplication: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUID действия. Повтор с другим телом возвращает 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description ETag из GET, равный версии ресурса в двойных кавычках. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentApplicationCommand"];
+            };
+        };
+        responses: {
+            /** @description Accepted command; the bank confirms its final result asynchronously. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentApplicationState"];
                 };
             };
             default: components["responses"]["Error"];

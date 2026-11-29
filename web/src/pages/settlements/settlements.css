@@ -9,6 +9,19 @@
 .settlement-filters { display: flex; align-items: end; gap: 16px; flex-wrap: wrap; }
 .settlement-filters .field { flex: 1; min-width: 180px; margin: 0; }
 .settlement-filters input { width: 100%; }
+.receipt-lookup { display: grid; gap: 8px; container-type: inline-size; }
+.receipt-lookup-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+  max-width: 42rem;
+  margin-top: 8px;
+}
+.receipt-lookup-form .field { min-width: 0; margin: 0; }
+@container (max-width: 32rem) {
+  .receipt-lookup-form { grid-template-columns: minmax(0, 1fr); }
+}
 .settlement-table-wrap { width: 100%; overflow-x: auto; }
 .settlement-table { border-collapse: collapse; width: 100%; font-size: 14px; text-align: left; }
 .settlement-table th, .settlement-table td { padding: 16px 12px; border-bottom: 1px solid var(--line, #e0e4e8); vertical-align: top; }

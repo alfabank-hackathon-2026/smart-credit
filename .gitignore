@@ -61,6 +61,7 @@ dist/
 !postman/fixtures/**
 !demo/jury-documents/**/*.txt
 !demo/jury-documents/**/*.pdf
+!demo/agent-test-data/*.pdf
 !web/public/demo-statement.pdf
 
 node_modules/

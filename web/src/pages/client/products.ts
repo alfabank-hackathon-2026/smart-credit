@@ -8,7 +8,7 @@ import { misfit } from "../../lib/productFit";
 
 import { decodeDraft, isRecord, positiveInteger, type DraftValues } from "./draftRecovery";
 
-import { demoCachePrefix } from "../../demo/scenarios";
+import { storagePrefix } from "../../lib/runtime";
 
 export { misfit };
 
@@ -70,7 +70,7 @@ export function prefillToParams(p: Prefill): Record<string, string> {
 }
 
 const DRAFT_TTL = 24 * 60 * 60 * 1000;
-const draftKey = (id: string) => `${demoCachePrefix}draft-v2:${id}`;
+const draftKey = (id: string) => `${storagePrefix}draft-v2:${id}`;
 
 export function rememberDraft(id: string, values: DraftValues) {
   try {
@@ -92,7 +92,7 @@ export function recallDraft(id: string): DraftValues {
   } catch { forgetDraft(id); return {}; }
 }
 
-const offerKey = (id: string) => `${demoCachePrefix}accepted-offer:${id}`;
+const offerKey = (id: string) => `${storagePrefix}accepted-offer:${id}`;
 
 export function rememberOffer(applicationId: string, offer: Offer) {
   if (!isMock) return;

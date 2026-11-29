@@ -79,7 +79,13 @@ partition "2. Оценка и решение аналитика" {
       :NEEDS_INFO → ждать InfoProvided; <<#FFF2CC>>
       stop
     else (подтверждена оферта)
-      :OFFER / COUNTER_OFFER\n→ bank.events; <<#E5F4E3>>
+      if (COUNTER по AGENT?) then (да)
+        :AGENT_NEGOTIATION → безопасная редакция; <<#FFF2CC>>
+        :Агент согласует или просит изменения\nновую редакцию утверждает аналитик; <<#DCEBFF>>
+        :При согласовании → единственная итоговая OFFER; <<#E5F4E3>>
+      else (прямой путь)
+        :OFFER / COUNTER_OFFER → bank.events; <<#E5F4E3>>
+      endif
     endif
   endif
 }

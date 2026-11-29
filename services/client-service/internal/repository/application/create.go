@@ -118,8 +118,8 @@ func (r *Repository) Create(ctx context.Context, params model.CreateApplicationP
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO timeline_entries (
 			id, application_id, status, action, actor_type, actor_id, message
-		) VALUES ($1, $2, 'DRAFT', 'CREATED', 'CLIENT', $3, 'Черновик создан')`,
-		uuid.New(), application.ID, params.UserID); err != nil {
+		) VALUES ($1, $2, 'DRAFT', 'CREATED', $4, $3, 'Черновик создан')`,
+		uuid.New(), application.ID, params.UserID, commandActorType(params.ActorType)); err != nil {
 		return model.Application{}, fmt.Errorf("create application timeline: %w", err)
 	}
 

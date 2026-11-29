@@ -86,3 +86,46 @@ func TestAutomaticDecisionPersistsOfferAuditAndEvent(t *testing.T) {
 		t.Fatalf("public event = %v", &event)
 	}
 }
+
+func TestAutomaticInfoRequestNormalizesNilArrays(t *testing.T) {
+	dsn := os.Getenv("BANK_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("BANK_DATABASE_URL is not set")
+	}
+	pool, err := pgxpool.New(t.Context(), dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	for _, tt := range []struct {
+		name         string
+		fields, docs []string
+	}{
+		{"documents", nil, []string{"BUSINESS_PLAN"}},
+		{"fields", []string{"COMPANY_REVENUE_12M"}, nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := t.Context()
+			tx, err := pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(context.Background()) }()
+			productID, caseID := uuid.New(), uuid.New()
+			if _, err = tx.Exec(ctx, testProductQuery, productID, "AUTO-INFO-"+productID.String()); err != nil {
+				t.Fatal(err)
+			}
+			if _, err = tx.Exec(ctx, testCaseQuery, caseID, uuid.New(), uuid.New(), productID, `{"inn":"7707083893","name":"Synthetic"}`, `[]`); err != nil {
+				t.Fatal(err)
+			}
+			result := decision.Result{Status: "NEEDS_INFO", Outcome: "REQUEST_INFO", PublicReason: "Добавьте данные", Rules: []string{"MISSING_DATA"}, RequiredFields: tt.fields, RequiredDocs: tt.docs}
+			if err = complete(ctx, tx, caseID, productID, 1, nil, decision.Input{Now: time.Now()}, result); err != nil {
+				t.Fatal(err)
+			}
+			var fields, docs []string
+			if err = tx.QueryRow(ctx, `SELECT required_fields,required_document_types FROM info_requests WHERE case_id=$1`, caseID).Scan(&fields, &docs); err != nil || fields == nil || docs == nil || len(fields) != len(tt.fields) || len(docs) != len(tt.docs) {
+				t.Fatalf("fields=%v docs=%v err=%v", fields, docs, err)
+			}
+		})
+	}
+}

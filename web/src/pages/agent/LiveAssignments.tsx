@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { ActiveFilters } from "../../components/ActiveFilters";
 import type { components, operations } from "../../api/generated/agent";
 import type { components as workflow } from "../../api/generated/assistance-workflow";
 import { agentAssignmentApi, workflowApi } from "../../api/http";
@@ -40,13 +41,15 @@ function caseReference(assignment: Assignment) {
 function portfolioSummary(workspace: Workspace) {
   const app = workspace.application;
   const summary = { company: workspace.profile.name, stage: app ? systemMessage(app.stage_label) : "Подбор кредита" };
-  if (app?.pending_action) return { ...summary, next: "Дождитесь обработки действия клиента." };
-  if (workspace.change_set?.status === "AWAITING_CLIENT") return { ...summary, next: "Клиент проверяет подготовленный пакет." };
-  if (workspace.recommendation?.status === "AWAITING_CLIENT") return { ...summary, next: "Клиент рассматривает рекомендацию." };
+  if (app?.pending_action) return { ...summary, next: "Дождитесь обработки отправленного действия." };
+  if (workspace.change_set?.status === "AWAITING_CLIENT") return { ...summary, next: "Проверьте пакет и отправьте его в банк." };
+  if (workspace.recommendation?.status === "AWAITING_CLIENT") return { ...summary, next: "Выберите продукт и продолжите подготовку заявки." };
   if (!app) return { ...summary, next: "Подберите продукт и подготовьте рекомендацию." };
-  if (app.status === "NEEDS_INFO") return { ...summary, next: "Подготовьте ответ на запрос банка для подтверждения клиентом." };
-  if (app.status === "DRAFT") return { ...summary, next: "Подготовьте пакет заявки для подтверждения клиентом." };
-  return { ...summary, next: `Следующий шаг клиента: ${systemMessage(app.next_action)}` };
+  if (app.status === "NEEDS_INFO") return { ...summary, next: "Ответьте на доступные позиции запроса. Приватные сведения клиент передаст банку напрямую." };
+  if (app.status === "DRAFT") return { ...summary, next: "Подготовьте пакет и отправьте заявку в банк." };
+  if (app.status === "OFFER_AVAILABLE") return { ...summary, next: "Примите или отклоните предложение банка." };
+  if (app.status === "FORMALIZING") return { ...summary, next: "Передайте клиенту ссылку на документы для подписи." };
+  return { ...summary, next: systemMessage(app.next_action) };
 }
 
 function ActiveCaseDetails({ assignment, title }: { assignment: Assignment; title: string }) {
@@ -182,22 +185,27 @@ export function LiveAssignments() {
   useTitle("Кабинет агента");
   const [params, setParams] = useSearchParams();
   const status = assignmentStatuses.find(value => value === params.get("status"));
+  function updateStatus(value: string) {
+    const next = new URLSearchParams(params);
+    if (value) next.set("status", value);
+    else next.delete("status");
+    setParams(next, { preventScrollReset: true });
+  }
   return <div className="agent-page">
     <header className="page-head agent-head"><h1>Кабинет агента</h1><Link className="btn btn-primary" to="/agent/portfolio">Дела агентства</Link></header>
     <section className="agent-section" aria-labelledby="assignments-title">
       <h2 id="assignments-title">Мои сопровождения</h2>
       <label className="field assignment-filter">
         Статус сопровождения
-        <Select value={status ?? ""} onChange={event => {
-          const next = new URLSearchParams(params);
-          if (event.target.value) next.set("status", event.target.value);
-          else next.delete("status");
-          setParams(next, { preventScrollReset: true });
-        }}>
+        <Select id="assignment-status" value={status ?? ""} onChange={event => updateStatus(event.target.value)}>
           <option value="">Все статусы</option>
           {assignmentStatuses.map(value => <option key={value} value={value}>{statusCopy[value].label}</option>)}
         </Select>
       </label>
+      <ActiveFilters
+        filters={[{ key: "status", label: "Статус сопровождения", value: status && statusCopy[status].label, controlId: "assignment-status", onRemove: () => updateStatus("") }]}
+        onReset={() => updateStatus("")} resetControlId="assignment-status"
+      />
       <AssignmentResults key={status ?? "all"} status={status} />
     </section>
   </div>;

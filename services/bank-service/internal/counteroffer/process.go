@@ -166,7 +166,7 @@ func applyAuthorized(ctx context.Context, q transaction.Queryer, app uuid.UUID, 
 	if err = Publish(ctx, q, app, v); err != nil {
 		return err
 	}
-	if err = audit(ctx, q, app, caseVersion, "COUNTEROFFER_DECISION", d.DecisionId, now); err != nil {
+	if err = auditAgentDecision(ctx, q, app, caseVersion, body, d, now); err != nil {
 		return err
 	}
 	return nil
@@ -190,6 +190,23 @@ func resolveAuthorized(ctx context.Context, q transaction.Queryer, app uuid.UUID
 		d.Result = pb.CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_TERMS_STALE
 	case body.ExpectedReviewVersion != v.Version:
 		d.Result = pb.CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_STALE_VERSION
+	case d.Action == pb.CounterofferAction_COUNTEROFFER_ACTION_DECLINE:
+		if _, err = q.Exec(ctx, `UPDATE offers SET status='DECLINED' WHERE case_id=$1 AND status='NEGOTIATION'`, app); err != nil {
+			return now, err
+		}
+		if _, err = q.Exec(ctx, `UPDATE cases SET status='CANCELLED',version=version+1,audit_version=audit_version+1,updated_at=$2 WHERE id=$1`, app, now); err != nil {
+			return now, err
+		}
+		eventID := uuid.New()
+		payload, encodeErr := publicstate.OfferResponse(eventID, app, caseVersion+1, now, "OfferDeclined")
+		if encodeErr != nil {
+			return now, encodeErr
+		}
+		if _, err = publicstate.Publish(ctx, q, eventID, app.String(), caseVersion+1, payload); err != nil {
+			return now, err
+		}
+		d.Result = pb.CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_APPLIED
+		setStatus(v, pb.CounterofferStatus_COUNTEROFFER_STATUS_DECLINED)
 	case d.Action == pb.CounterofferAction_COUNTEROFFER_ACTION_REQUEST_CHANGES:
 		d.Result = pb.CounterofferDecisionResult_COUNTEROFFER_DECISION_RESULT_APPLIED
 		setStatus(v, pb.CounterofferStatus_COUNTEROFFER_STATUS_CHANGES_REQUESTED)
@@ -250,7 +267,7 @@ func validRoute(r *pb.CounterofferRoute) bool {
 }
 
 func validCommand(v *pb.CounterofferReview, b *pb.CounterofferDecisionAuthorized) bool {
-	if b == nil || !identity(v, b.ApplicationId, b.CaseId, b.PartnerId) || !validID(b.AssignmentId) || !validID(b.GrantId) || b.GrantVersion < 1 || b.AccessRevision < 1 || b.ExpectedReviewVersion < 1 {
+	if b == nil || !identity(v, b.ApplicationId, b.CaseId, b.PartnerId) || !validID(b.AssignmentId) || !validID(b.GrantId) || b.GrantVersion < 1 || b.AccessRevision < 0 || b.ExpectedReviewVersion < 1 {
 		return false
 	}
 	d := b.Decision
@@ -260,7 +277,7 @@ func validCommand(v *pb.CounterofferReview, b *pb.CounterofferDecisionAuthorized
 	if strings.ContainsRune(d.GetComment(), '\x00') || utf8.RuneCountInString(d.GetComment()) > 1000 || d.Comment != nil && utf8.RuneCountInString(d.GetComment()) < 1 {
 		return false
 	}
-	return d.Action == pb.CounterofferAction_COUNTEROFFER_ACTION_APPROVE || (d.Action == pb.CounterofferAction_COUNTEROFFER_ACTION_REQUEST_CHANGES && strings.TrimSpace(d.GetComment()) != "")
+	return d.Action == pb.CounterofferAction_COUNTEROFFER_ACTION_APPROVE || d.Action == pb.CounterofferAction_COUNTEROFFER_ACTION_DECLINE || (d.Action == pb.CounterofferAction_COUNTEROFFER_ACTION_REQUEST_CHANGES && strings.TrimSpace(d.GetComment()) != "")
 }
 
 func proposalStale(v *pb.CounterofferReview) bool {
@@ -347,6 +364,22 @@ func release(ctx context.Context, q transaction.Queryer, app uuid.UUID, v *pb.Co
 	}
 	_, err = publicstate.Publish(ctx, q, eventID, app.String(), caseVersion+1, payload)
 	return final, err
+}
+
+// An authorized decision is an agent command, even when the bank records a
+// stale or conflicting result. Keep the command identity with the audit fact.
+func auditAgentDecision(ctx context.Context, q transaction.Queryer, app uuid.UUID, version int64, command *pb.CounterofferDecisionAuthorized, decision *pb.CounterofferDecision, now time.Time) error {
+	details, err := json.Marshal(map[string]any{
+		"decision_id": decision.DecisionId, "assignment_id": command.AssignmentId,
+		"grant_id": command.GrantId, "grant_version": command.GrantVersion,
+		"partner_id": command.PartnerId, "access_revision": command.AccessRevision,
+		"action": decision.Action.String(), "result": decision.Result.String(),
+	})
+	if err != nil {
+		return err
+	}
+	_, err = q.Exec(ctx, `INSERT INTO audit_log(id,case_id,case_version,action,actor_type,actor_id,details,occurred_at) VALUES($1,$2,$3,'COUNTEROFFER_DECISION','AGENT',$4,$5,$6)`, uuid.New(), app, version, decision.AgentId, details, now)
+	return err
 }
 
 func audit(ctx context.Context, q transaction.Queryer, app uuid.UUID, version int64, action, decision string, now time.Time) error {

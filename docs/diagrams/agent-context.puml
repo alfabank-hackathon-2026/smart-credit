@@ -10,7 +10,7 @@ title Smart Credit — C4 L1: контекст агентской подсист
 
 Person(agent_user, "Агент", "Ведёт портфель агентства, досье и сопровождение")
 Person(customer, "Клиент", "Подтверждает приглашение, подаёт заявку и подписывает")
-System(agent_system, "Агентская подсистема", "Портфель, приглашения, назначения, доступ и RUB-кошелёк")
+System(agent_system, "Агентская подсистема", "Портфель, назначения, согласование условий и RUB-кошелёк")
 System_Ext(auth, "Аутентификация Smart Credit", "Учётки, сессии и access JWT роли AGENT")
 System_Ext(client, "Клиентская подсистема Smart Credit", "Владеет согласием, grants, финансовыми данными и материалами сопровождения")
 
@@ -33,6 +33,9 @@ Rel(customer, client, "Читает приглашение, передаёт п�
 Rel(client, bank, "Подтверждённый intake, сбор и подача", "Kafka: partner.intake.* / client.events")
 Rel(bank, agent_system, "Квалификация, выдача, отмена, результат выплаты", "Kafka: partner.settlements.bank")
 Rel(agent_system, bank, "Запрос / сверка демо-выплаты", "Kafka: partner.settlements.agent")
+
+Rel(agent_system, client, "Заполняет заявку по проверенному полномочию; получает ссылку клиенту", "Internal HTTP")
+Rel(client, agent_system, "Разрешённая редакция условий", "Kafka: partner.counteroffer.client")
 
 SHOW_LEGEND()
 @enduml

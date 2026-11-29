@@ -2,7 +2,10 @@ package caserepository
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"log/slog"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -15,6 +18,11 @@ import (
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
 	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/generated"
+	decidehandler "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/case/decide"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/domainerror"
+	authmiddleware "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/middleware/auth"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/infra/transaction"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/case/decide"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/usecase/validation"
 )
@@ -100,6 +108,22 @@ func TestV2ManualRequestSelectsFreshRequirementsAndReplays(t *testing.T) {
 	in := bad
 	in.IdempotencyKey = uuid.New()
 	in.InfoRequest = &decide.InfoRequest{Message: "Добавьте документ", V2: true, RequirementIDs: []string{id}}
+	body, err := json.Marshal(map[string]any{"outcome": "REQUEST_INFO", "comment": in.Comment, "info_request": map[string]any{"message": in.InfoRequest.Message, "requirement_ids": []string{id}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := decidehandler.New(decide.New(repo, transaction.New(tx), nil), slog.New(slog.DiscardHandler))
+	server := generated.Handler(generated.NewStrictHandlerWithOptions(decisionHTTPServer{handler: handler}, nil, generated.StrictHTTPServerOptions{ResponseErrorHandlerFunc: domainerror.Write}))
+	request := httptest.NewRequest("POST", "/backoffice/applications/"+caseID.String()+"/decision", strings.NewReader(string(body)))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Idempotency-Key", in.IdempotencyKey.String())
+	request.Header.Set("If-Match", `"1"`)
+	request = request.WithContext(authmiddleware.WithAnalystID(ctx, analystID))
+	response := httptest.NewRecorder()
+	server.ServeHTTP(response, request)
+	if response.Code != 200 {
+		t.Fatalf("v2 HTTP status=%d body=%s", response.Code, response.Body.String())
+	}
 	result, err := repo.Decide(ctx, in)
 	if err != nil {
 		t.Fatal(err)

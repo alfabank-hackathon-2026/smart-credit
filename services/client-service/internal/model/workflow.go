@@ -8,6 +8,7 @@ import (
 )
 
 type WorkflowCommand struct {
+	PartnerID            uuid.UUID
 	AssignmentID         uuid.UUID
 	GrantID              uuid.UUID
 	Actor                Principal

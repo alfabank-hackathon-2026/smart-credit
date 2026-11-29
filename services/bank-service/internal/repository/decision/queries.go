@@ -12,7 +12,7 @@ VALUES ($1,$2,$3,'OFFER',$4,$5,$6,$7,$8,$9,$10,$11)`
 
 const insertInfoRequestQuery = `
 INSERT INTO info_requests (id,case_id,decision_id,message,required_fields,required_document_types)
-VALUES ($1,$2,$3,$4,$5,$6)`
+VALUES ($1,$2,$3,$4,COALESCE($5::text[], '{}'),COALESCE($6::text[], '{}'))`
 
 const insertV2InfoRequestQuery = `
 INSERT INTO info_requests (id,case_id,decision_id,message,requirements)

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { DocumentRequestDraft } from "../../assistant/documentReviewRequest";
+import { profileClarification } from "./profileClarification";
 import { assessmentApi } from "../../api/http";
 import { ApiError, call } from "../../api/problem";
 import type { AssessmentFactor, AssessmentResult, BankAssessment, BankCase, Candidate } from "../../api/types";
@@ -57,7 +59,7 @@ function Factors({ result, current }: { result: AssessmentResult; current: boole
           )}
         </div>
       </div>
-      <p className="field-hint">Баллы по экспертным правилам: выше — лучше показатели. 1000 не означает гарантированное одобрение. Посильность конкретного кредита проверяется отдельно.</p>
+      {r.score != null && <p className="field-hint">Баллы по экспертным правилам: выше — лучше показатели. 1000 не означает гарантированное одобрение. Посильность конкретного кредита проверяется отдельно.</p>}
       <ul className="v2-factors">
         {(r.factors ?? []).map((f) => (
           <li key={f.factor_id} id={current ? `help-target-${f.factor_id}` : undefined}>
@@ -84,16 +86,11 @@ function Checks({ result, current }: { result: AssessmentResult; current: boolea
   const c = result.checks;
   return (
     <div className="v2-checks">
-      <p>
-        Допуск: <strong className={`conclusion conclusion-${c.conclusion}`}>{conclusionLabel[c.conclusion] ?? "Требует проверки"}</strong>
-        {(c.codes ?? []).map((code) => (
-          <span key={code} className="rule">
-            {checkCodeLabel[code] ?? "Требуется дополнительная проверка"}
-          </span>
-        ))}
-      </p>
+      <h3>Проверки по источникам</h3>
+      <p>Допуск: <strong className={`conclusion conclusion-${c.conclusion}`}>{conclusionLabel[c.conclusion] ?? "Требует проверки"}</strong></p>
+      {!!c.codes?.length && <ul className="source-reasons">{[...new Set(c.codes.map(code => checkCodeLabel[code] ?? "Требуется дополнительная проверка"))].map(label => <li key={label}>{label}</li>)}</ul>}
       <div className="table-wrap">
-        <table className="cases sources">
+        <table className="cases sources" aria-label="Результаты проверок по источникам">
           <thead>
             <tr>
               <th>Источник</th>
@@ -105,10 +102,10 @@ function Checks({ result, current }: { result: AssessmentResult; current: boolea
           <tbody>
             {(c.sources ?? []).map((s, i) => (
               <tr key={s.id} id={current ? `help-target-source:${i}` : undefined}>
-                <td>{sourceKindLabel[s.kind] ?? "Внешний источник"}</td>
-                <td>{subjectRoleLabel[s.role] ?? "Связанное лицо"}</td>
-                <td>{sourceStatusLabel[s.status] ?? "Требует проверки"}</td>
-                <td className={`conclusion conclusion-${s.conclusion}`}>{conclusionLabel[s.conclusion] ?? "Требует проверки"}</td>
+                <td data-label="Источник">{sourceKindLabel[s.kind] ?? "Внешний источник"}</td>
+                <td data-label="Лицо">{subjectRoleLabel[s.role] ?? "Связанное лицо"}</td>
+                <td data-label="Ответ">{sourceStatusLabel[s.status] ?? "Требует проверки"}</td>
+                <td data-label="Вывод" className={`conclusion conclusion-${s.conclusion}`}>{conclusionLabel[s.conclusion] ?? "Требует проверки"}</td>
               </tr>
             ))}
           </tbody>
@@ -206,7 +203,7 @@ function AssessmentResultView({ result, requested, onUse, canUse }: {
       </ul>
     )}
     <AssessmentChanges changes={result.changes} />
-    <div className="v2-grid">
+    <div className="assessment-evidence">
       <Factors result={result} current={!!onUse} />
       <Checks result={result} current={!!onUse} />
     </div>
@@ -246,7 +243,7 @@ function HistoricalResult({ result }: { result: AssessmentResult }) {
   </details>;
 }
 
-export function BankAssessmentPanel({ kase, onUse, onChanged, onBasis }: { kase: BankCase; onUse: (c: Candidate) => void; onChanged: () => void; onBasis: (b: OfferBasis) => void }) {
+export function BankAssessmentPanel({ kase, onUse, onChanged, onBasis, onRequestInfo }: { onRequestInfo: (draft: DocumentRequestDraft) => void; kase: BankCase; onUse: (c: Candidate) => void; onChanged: () => void; onBasis: (b: OfferBasis) => void }) {
   const { user } = useSession();
   const [data, setData] = useState<BankAssessment | null>(null);
   const [missing, setMissing] = useState(false);
@@ -291,7 +288,12 @@ export function BankAssessmentPanel({ kase, onUse, onChanged, onBasis }: { kase:
   const stopped = freshness === "NOT_RUN" && kase.status === "MANUAL_REVIEW";
   const stopReason = (kase.triggered_rules ?? []).map((code) => planReasonLabel[code]).filter(Boolean).join(". ");
   const canUse = canDecide && fresh;
-  const canRecheck = !!user && kase.assignee_id === user.id && (kase.status === "MANUAL_REVIEW" || kase.status === "NEEDS_INFO");
+  const canRecheck = !!user && kase.assignee_id === user.id && ["MANUAL_REVIEW", "NEEDS_INFO", "AGENT_NEGOTIATION"].includes(kase.status);
+
+  const clarification = profileClarification(kase);
+  const needsCorrection = stopped && clarification.paths.size > 0;
+  const waitingForCorrection = kase.status === "NEEDS_INFO" && clarification.paths.size > 0;
+  const canRequest = canDecide && canRecheck && needsCorrection && clarification.draft;
 
   async function runRecheck() {
     await recheck.run(async () => {
@@ -323,12 +325,12 @@ export function BankAssessmentPanel({ kase, onUse, onChanged, onBasis }: { kase:
           {result && <p className="muted">Расчёт от {dateTime(result.as_of)}</p>}
         </div>
         <span className="v2-badges">
-          <Badge tone={fresh ? "success" : pending ? "progress" : "attention"}>{stopped ? "Расчёт остановлен" : freshnessLabel[freshness]}</Badge>
+          <Badge tone={fresh ? "success" : pending ? "progress" : "attention"}>{needsCorrection ? "Нужно уточнить данные" : stopped ? "Расчёт остановлен" : freshnessLabel[freshness]}</Badge>
           {result && <Badge tone={result.status === "REJECT" ? "danger" : result.status === "READY_FOR_CONFIRMATION" ? "success" : "attention"}>{assessmentStatusLabel[result.status] ?? "Оценка заявки"}</Badge>}
         </span>
       </div>
 
-      {!result &&
+      {!result && !needsCorrection && !waitingForCorrection &&
         (pending ? (
           <p className="pending">
             <span className="spinner" aria-hidden />
@@ -338,12 +340,18 @@ export function BankAssessmentPanel({ kase, onUse, onChanged, onBasis }: { kase:
           <p className="muted">{stopReason ? `${stopReason}.` : stopped ? "Заявка передана на ручной разбор до расчёта." : "Расчёт денежного потока не выполнен."}</p>
         ))}
 
+      {result && freshness === "STALE" && <p className="field-hint">Показаны результаты предыдущего расчёта. Для предложения клиенту нужна актуальная оценка.</p>}
+      {!needsCorrection && kase.status === "MANUAL_REVIEW" && canRecheck && kase.checks?.bureau_error && !pending && <p className="note note-attention">Проверьте ответ БКИ в разделе «Проверки». Когда источник станет доступен, нажмите «Пересчитать оценку».</p>}
+      {needsCorrection && <p>Проверка нашла расхождения в сведениях компании. Причины указаны в требованиях к заявке. После ответа клиента банк проверит обновлённые данные.</p>}
+      {waitingForCorrection && <p>Банк ожидает ответ клиента. После получения сведений проверка возобновится.</p>}
+
       {result && <AssessmentResultView key={result.assessment_id} result={result} requested={kase.application.amount.amount_kopecks} canUse={canUse} onUse={onUse} />}
 
-      {canRecheck && kase.status === "NEEDS_INFO" && <p className="field-hint">Пересчёт закроет текущий запрос данных клиенту и вернёт заявку на проверку.</p>}
+      {canRecheck && !waitingForCorrection && kase.status === "NEEDS_INFO" && <p className="field-hint">Пересчёт закроет текущий запрос данных клиенту и вернёт заявку на проверку.</p>}
       <ErrorNote error={recheck.error} />
       <div className="form-actions">
-        {canRecheck && (
+        {canRequest && <button type="button" className="btn btn-secondary btn-sm" onClick={() => onRequestInfo(canRequest)}>{clarification.label}</button>}
+        {canRecheck && !needsCorrection && !waitingForCorrection && (
           <button type="button" className="btn btn-secondary btn-sm" disabled={recheck.busy} onClick={() => void runRecheck()}>
             {recheck.busy ? "Запускаем…" : "Пересчитать оценку"}
           </button>

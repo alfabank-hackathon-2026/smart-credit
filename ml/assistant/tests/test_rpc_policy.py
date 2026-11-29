@@ -21,7 +21,10 @@ from help.service import HelpService
 from test_help import CATALOG, NOW, Context, request
 
 
-class ProviderPolicyTests(unittest.TestCase):
+from model_test_support import LocalInferenceTestCase
+
+
+class ProviderPolicyTests(LocalInferenceTestCase):
     def test_origins_and_model_are_pinned_before_any_dispatch(self):
         with patch.object(server, "ALLOWED_ORIGIN", "http://127.0.0.1:11434"), patch.object(server, "urlopen") as fetch:
             for origin in ("https://example.test", "http://localhost:11434", "http://127.0.0.1:11435"):
@@ -159,6 +162,8 @@ class DisabledServerTests(unittest.TestCase):
                     self.assertEqual(unavailable.exception.code(), grpc.StatusCode.UNAVAILABLE)
                     for call, message in (
                         (help_pb2_grpc.AssistantHelpServiceStub(analyst).ParseQuestion, parse),
+                        (assistant_pb2_grpc.AssistantServiceStub(analyst).ReadDocumentPage, assistant_pb2.DocumentPageRequest(image=b"image")),
+                        (assistant_pb2_grpc.AssistantServiceStub(analyst).ParseDocument, assistant_pb2.ParseDocumentRequest(lines=["line"])),
                         (assistant_pb2_grpc.AssistantServiceStub(customer).ExplainDecision, assistant_pb2.ExplainDecisionRequest(outcome="APPROVE")),
                         (help_pb2_grpc.AssistantHelpServiceStub(analyst).Help, example),
                         (guide.Guide, help_pb2.GuideRequest(options=help_pb2.GuideOptions())),

@@ -4,9 +4,32 @@
 package partner
 
 import (
+	"time"
+
 	externalRef0 "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
+
+// Defines values for AgentApplicationCommandAction.
+const (
+	ACCEPTOFFER  AgentApplicationCommandAction = "ACCEPT_OFFER"
+	DECLINEOFFER AgentApplicationCommandAction = "DECLINE_OFFER"
+	SUBMIT       AgentApplicationCommandAction = "SUBMIT"
+)
+
+// Valid indicates whether the value is a known member of the AgentApplicationCommandAction enum.
+func (e AgentApplicationCommandAction) Valid() bool {
+	switch e {
+	case ACCEPTOFFER:
+		return true
+	case DECLINEOFFER:
+		return true
+	case SUBMIT:
+		return true
+	default:
+		return false
+	}
+}
 
 // Defines values for AgentCollectionBankStatus.
 const (
@@ -272,6 +295,7 @@ func (e CollectionTaskStatus) Valid() bool {
 // Defines values for CounterofferAction.
 const (
 	CounterofferActionAPPROVE        CounterofferAction = "APPROVE"
+	CounterofferActionDECLINE        CounterofferAction = "DECLINE"
 	CounterofferActionREQUESTCHANGES CounterofferAction = "REQUEST_CHANGES"
 )
 
@@ -279,6 +303,8 @@ const (
 func (e CounterofferAction) Valid() bool {
 	switch e {
 	case CounterofferActionAPPROVE:
+		return true
+	case CounterofferActionDECLINE:
 		return true
 	case CounterofferActionREQUESTCHANGES:
 		return true
@@ -366,6 +392,7 @@ func (e CounterofferRouteRecipient) Valid() bool {
 const (
 	CounterofferStatusAPPROVED         CounterofferStatus = "APPROVED"
 	CounterofferStatusCHANGESREQUESTED CounterofferStatus = "CHANGES_REQUESTED"
+	CounterofferStatusDECLINED         CounterofferStatus = "DECLINED"
 	CounterofferStatusEXPIRED          CounterofferStatus = "EXPIRED"
 	CounterofferStatusPENDINGAGENT     CounterofferStatus = "PENDING_AGENT"
 	CounterofferStatusSUPERSEDED       CounterofferStatus = "SUPERSEDED"
@@ -377,6 +404,8 @@ func (e CounterofferStatus) Valid() bool {
 	case CounterofferStatusAPPROVED:
 		return true
 	case CounterofferStatusCHANGESREQUESTED:
+		return true
+	case CounterofferStatusDECLINED:
 		return true
 	case CounterofferStatusEXPIRED:
 		return true
@@ -620,6 +649,24 @@ type AcquisitionIncentive struct {
 	TierThreshold     int                `json:"tier_threshold"`
 }
 
+// AgentApplicationCommand defines model for AgentApplicationCommand.
+type AgentApplicationCommand struct {
+	Action  AgentApplicationCommandAction `json:"action"`
+	OfferId *openapi_types.UUID           `json:"offer_id,omitempty"`
+}
+
+// AgentApplicationCommandAction defines model for AgentApplicationCommand.Action.
+type AgentApplicationCommandAction string
+
+// AgentApplicationState defines model for AgentApplicationState.
+type AgentApplicationState struct {
+	ApplicationId openapi_types.UUID  `json:"application_id"`
+	DocumentsUrl  string              `json:"documents_url"`
+	Offer         *externalRef0.Offer `json:"offer,omitempty"`
+	Status        string              `json:"status"`
+	Version       int64               `json:"version"`
+}
+
 // AgentCollection Only explicitly delegated tasks of the currently authorised agent. Other items contribute at most to aggregate status. No private names, IDs, answers or files.
 type AgentCollection struct {
 	BankStatus AgentCollectionBankStatus `json:"bank_status"`
@@ -639,6 +686,42 @@ type AgentCollectionTask struct {
 
 // AgentCollectionTaskStatus defines model for AgentCollectionTask.Status.
 type AgentCollectionTaskStatus string
+
+// AgentRepresentation defines model for AgentRepresentation.
+type AgentRepresentation struct {
+	AllowedItems []string `json:"allowed_items"`
+
+	// Borrower Established by client-service from an authenticated representative and verified company profile.
+	Borrower  VerifiedBorrower   `json:"borrower"`
+	ExpiresAt time.Time          `json:"expires_at"`
+	Id        openapi_types.UUID `json:"id"`
+	PartnerId openapi_types.UUID `json:"partner_id"`
+}
+
+// AgentRepresentationInput defines model for AgentRepresentationInput.
+type AgentRepresentationInput struct {
+	AllowedItems []string            `json:"allowed_items"`
+	CaseId       *openapi_types.UUID `json:"case_id,omitempty"`
+
+	// Company Absent profile_schema_version means legacy v1. For v2 submit requirements are validated by sme-profile-v1. Missing money is unknown, not zero. All client-entered facts are declared, not registry-verified.
+	Company *externalRef0.CompanyProfile `json:"company,omitempty"`
+
+	// EvidencePdf Signed representation document verified by bank staff
+	EvidencePdf          []byte             `json:"evidence_pdf"`
+	EvidenceReference    string             `json:"evidence_reference"`
+	ExpiresAt            time.Time          `json:"expires_at"`
+	Id                   openapi_types.UUID `json:"id"`
+	OrgId                openapi_types.UUID `json:"org_id"`
+	PartnerId            openapi_types.UUID `json:"partner_id"`
+	RepresentativeUserId openapi_types.UUID `json:"representative_user_id"`
+}
+
+// AgentRepresentationLookup defines model for AgentRepresentationLookup.
+type AgentRepresentationLookup struct {
+	CaseId    openapi_types.UUID `json:"case_id"`
+	Inn       string             `json:"inn"`
+	PartnerId openapi_types.UUID `json:"partner_id"`
+}
 
 // AssignCase defines model for AssignCase.
 type AssignCase struct {

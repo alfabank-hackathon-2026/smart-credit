@@ -79,20 +79,22 @@ type ApplicationInfoRequest struct {
 }
 
 type ApplicationOffer struct {
-	ID             uuid.UUID           `json:"id"`
-	Kind           string              `json:"kind"`
-	ProductID      uuid.UUID           `json:"product_id"`
-	ProductVersion int64               `json:"product_version"`
-	ProductName    string              `json:"product_name"`
-	AmountKopecks  int64               `json:"amount_kopecks"`
-	TermMonths     int                 `json:"term_months"`
-	RateBps        int                 `json:"rate_bps"`
-	Explanation    string              `json:"explanation"`
-	ExpiresAt      time.Time           `json:"expires_at"`
-	CreditTerms    *common.CreditTerms `json:"credit_terms,omitempty"`
+	SourceCounteroffer *common.CounterofferSource `json:"source_counteroffer,omitempty"`
+	ID                 uuid.UUID                  `json:"id"`
+	Kind               string                     `json:"kind"`
+	ProductID          uuid.UUID                  `json:"product_id"`
+	ProductVersion     int64                      `json:"product_version"`
+	ProductName        string                     `json:"product_name"`
+	AmountKopecks      int64                      `json:"amount_kopecks"`
+	TermMonths         int                        `json:"term_months"`
+	RateBps            int                        `json:"rate_bps"`
+	Explanation        string                     `json:"explanation"`
+	ExpiresAt          time.Time                  `json:"expires_at"`
+	CreditTerms        *common.CreditTerms        `json:"credit_terms,omitempty"`
 }
 
 type CreateApplicationParams struct {
+	ActorType     string
 	OrgID         uuid.UUID
 	UserID        uuid.UUID
 	ProductID     uuid.UUID
@@ -136,6 +138,7 @@ type AddApplicationDocumentParams struct {
 }
 
 type SubmitApplicationParams struct {
+	ActorType            string
 	ConfirmedChangeSetID *uuid.UUID
 	OrgID                uuid.UUID
 	UserID               uuid.UUID
@@ -144,6 +147,7 @@ type SubmitApplicationParams struct {
 }
 
 type ProvideInfoParams struct {
+	ActorType            string
 	ConfirmedChangeSetID *uuid.UUID
 	OrgID                uuid.UUID
 	UserID               uuid.UUID
@@ -158,6 +162,7 @@ type ProvideInfoParams struct {
 }
 
 type AcceptOfferParams struct {
+	ActorType     string
 	OrgID         uuid.UUID
 	UserID        uuid.UUID
 	ApplicationID uuid.UUID
@@ -167,6 +172,7 @@ type AcceptOfferParams struct {
 }
 
 type DeclineOfferParams struct {
+	ActorType     string
 	OrgID         uuid.UUID
 	UserID        uuid.UUID
 	ApplicationID uuid.UUID

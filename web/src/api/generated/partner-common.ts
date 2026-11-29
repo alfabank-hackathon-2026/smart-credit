@@ -453,9 +453,9 @@ export interface components {
             reason: string;
         };
         /** @enum {string} */
-        CounterofferStatus: "PENDING_AGENT" | "CHANGES_REQUESTED" | "APPROVED" | "SUPERSEDED" | "EXPIRED";
+        CounterofferStatus: "PENDING_AGENT" | "CHANGES_REQUESTED" | "APPROVED" | "SUPERSEDED" | "EXPIRED" | "DECLINED";
         /** @enum {string} */
-        CounterofferAction: "APPROVE" | "REQUEST_CHANGES";
+        CounterofferAction: "APPROVE" | "REQUEST_CHANGES" | "DECLINE";
         /** @enum {string} */
         CounterofferDecisionResult: "PENDING" | "APPLIED" | "STALE_VERSION" | "EXPIRED" | "STATE_CONFLICT" | "TERMS_STALE";
         /** @enum {string} */
@@ -608,6 +608,60 @@ export interface components {
             available: boolean;
             block_reason?: components["schemas"]["CounterofferBlockReason"];
             checked_at: components["schemas"]["Timestamp"];
+        };
+        AgentRepresentationInput: {
+            company?: components["schemas"]["CompanyProfile"];
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            org_id: string;
+            /** Format: uuid */
+            representative_user_id: string;
+            /** Format: uuid */
+            partner_id: string;
+            /** Format: uuid */
+            case_id?: string;
+            /**
+             * Format: byte
+             * @description Signed representation document verified by bank staff
+             */
+            evidence_pdf: string;
+            evidence_reference: string;
+            allowed_items: string[];
+            /** Format: date-time */
+            expires_at: string;
+        };
+        AgentRepresentation: {
+            /** Format: uuid */
+            id: string;
+            borrower: components["schemas"]["VerifiedBorrower"];
+            /** Format: uuid */
+            partner_id: string;
+            allowed_items: string[];
+            /** Format: date-time */
+            expires_at: string;
+        };
+        AgentRepresentationLookup: {
+            /** Format: uuid */
+            partner_id: string;
+            /** Format: uuid */
+            case_id: string;
+            inn: string;
+        };
+        AgentApplicationCommand: {
+            /** @enum {string} */
+            action: "SUBMIT" | "ACCEPT_OFFER" | "DECLINE_OFFER";
+            /** Format: uuid */
+            offer_id?: string;
+        };
+        AgentApplicationState: {
+            /** Format: uuid */
+            application_id: string;
+            /** Format: int64 */
+            version: number;
+            status: string;
+            documents_url: string;
+            offer?: components["schemas"]["Offer"];
         };
         /** Format: uuid */
         Id: string;
@@ -780,6 +834,30 @@ export interface components {
             /** @enum {string} */
             interest_day_count: "ACT_365_FIXED";
             security_requirements: components["schemas"]["SecurityRequirement"][];
+        };
+        /** @description Bank-issued final offer provenance. Agent approval is not borrower acceptance. */
+        CounterofferSource: {
+            negotiation_id: components["schemas"]["Id"];
+            /** Format: int64 */
+            proposal_version: number;
+            decision_id: components["schemas"]["Id"];
+        };
+        Offer: {
+            id: components["schemas"]["Id"];
+            /** @enum {string} */
+            kind: "OFFER" | "COUNTER_OFFER";
+            product_id: components["schemas"]["Id"];
+            /** Format: int64 */
+            product_version: number;
+            /** @description Снимок названия предложенного продукта. */
+            product_name: string;
+            amount: components["schemas"]["Money"];
+            term_months: number;
+            rate_bps: number;
+            expires_at: components["schemas"]["Timestamp"];
+            explanation: string;
+            source_counteroffer?: components["schemas"]["CounterofferSource"];
+            credit_terms?: components["schemas"]["CreditTerms"];
         };
     };
     responses: never;

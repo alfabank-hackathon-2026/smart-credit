@@ -258,6 +258,11 @@ func TestV2InfoAccumulationExplicitFieldsAndProjectionOrder(t *testing.T) {
 		f.uploadV2(t, r)
 	}
 	params := f.infoParams(request)
+	params.DocumentsSpecified = false
+	if _, err := f.repo.ProvideInfo(t.Context(), params); !errors.Is(err, domain.ErrInvalidInfoResponse) {
+		t.Fatalf("v2 response with only a request ID: %v", err)
+	}
+	params.DocumentsSpecified = true
 	if _, err := f.repo.ProvideInfo(t.Context(), params); err != nil {
 		t.Fatal(err)
 	}
@@ -640,9 +645,11 @@ func TestCashFlowPartialUploadsCompleteDeclaredPeriod(t *testing.T) {
 		{"first.txt", from, firstEnd, commonpb.RequirementStatus_REQUIREMENT_STATUS_MISSING},
 		{"rest.txt", restStart, to, commonpb.RequirementStatus_REQUIREMENT_STATUS_PROVIDED},
 	} {
-		_, err := f.repo.AddDocument(t.Context(), model.AddApplicationDocumentParams{OrgID: f.params.OrgID, UserID: f.params.UserID,
+		_, err := f.repo.AddDocument(t.Context(), model.AddApplicationDocumentParams{
+			OrgID: f.params.OrgID, UserID: f.params.UserID,
 			ApplicationID: app.ID, IdempotencyKey: uuid.New(), DocumentType: "BANK_STATEMENT", FileName: part.name, Content: []byte(part.name),
-			RequirementID: profile.Ptr(cash.Id), CoverageFrom: &part.start, CoverageTo: &part.end})
+			RequirementID: profile.Ptr(cash.Id), CoverageFrom: &part.start, CoverageTo: &part.end,
+		})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -61,7 +61,7 @@ consumer переподключается.
 `request_id` и более новой `aggregate_version`. Банк сохраняет полные обновлённые
 снимки компании, формы и документов, закрывает запрос и снова ставит дело в
 `VALIDATION`. Одновременно сбрасывается актуальность прежнего scoring. Изменение
-дела, аудит и `processed_events` коммитятся вместе; повтор того же `event_id`
+дела, аудит и `processed_events` фиксируются одной транзакцией; повтор того же `event_id`
 не меняет дело второй раз. Ответ с неверным `request_id`, устаревшей версией или
 на дело в другом статусе пропускается: банк фиксирует его в `processed_events` и аудите как
 `CLIENT_EVENT_SKIPPED`, подтверждает offset и пишет предупреждение в лог.
@@ -334,33 +334,20 @@ Help ограничен 70 секундами по умолчанию; `BANK_ASS
 имеет кодовый default 5s, а поставляемый пример окружения задаёт 70s. Таймаут
 должен быть меньше `BANK_HTTP_WRITE_TIMEOUT` (в примере 90s); nginx ждёт 95s.
 
-## Counteroffer review — stage 2
+## Согласование условий с агентом
 
-`COUNTEROFFER_REVIEW_ENABLED=false` by default. With the flag enabled, an analyst's
-COUNTER for persisted AGENT attribution starts AGENT_NEGOTIATION and safe bank
-snapshots on `partner.counteroffer.bank`. The bank consumes route projections on
-`partner.counteroffer.client` and authorized commands on
-`partner.counteroffer.decisions`; client-service remains the access authority.
-The HTTP operations declared in the separate generated counteroffer package are
-registered. Replacement requires the bank assignee and review ETag; case version,
-proposal version and transport sequences are separate. An expired/stale version
-requires new bank-approved terms; an assigned analyst can run the existing recheck.
+`COUNTEROFFER_REVIEW_ENABLED=true` по умолчанию. Решение `COUNTER` по заявке с сохранённой атрибуцией `AGENT` запускает `AGENT_NEGOTIATION`: банк сохраняет утверждённую редакцию и публикует безопасный снимок в `partner.counteroffer.bank`. Для прямой заявки сохраняется обычное `COUNTER_OFFER` с ответом клиента.
 
-Apply migrations 19 and 20 first. Keep the flag disabled until Agent-service,
-Client-service, colleague's screens, and controlled data migration are ready.
-The bank always rejects acceptance/decline of AVAILABLE AGENT COUNTER offers,
-including legacy ones. Existing accepted/signed legacy offers retain their old
-signing path. Consequently this deployment is **not behavior-neutral** for active
-legacy counters: coordinate client protection/draining before exposing that flow.
-A flag-off bank deployment does not establish readiness of the end-to-end feature.
+`GET /backoffice/applications/{application_id}/counteroffer-review` показывает редакцию, историю и доступность маршрута. `POST .../revisions` требует назначенного аналитика, актуального ETag review и ключа идемпотентности. Версии дела, согласования, предложения и транспорта независимы. Неактуальная оценка или истёкшее предложение требуют новой проверки и утверждения условий.
 
-`counteroffer.BackfillOne` is a prepared, explicit single-application operation,
-not a startup task or migration hook. It requires a caller-owned SQL transaction,
-a locked case version, client-protection and command-drained readiness assertions.
-The operator must fence client writes until commit and resolve ACCEPT_PENDING /
-SIGN_PENDING first. No endpoint or background worker invokes it. Only unaccepted
-AGENT COUNTER sources are eligible; contracts and accepted/signed offers are
-rejected. Expired sources become EXPIRED review revisions without closing the
-application. Sources without a saved schedule/assessment need fresh bank review.
-Repeated transfer of an already reviewed application has no effect. No bulk
-transfer has been run in stage 2.
+Банк потребляет маршрут из `partner.counteroffer.client`, авторизованное решение — только из `partner.counteroffer.decisions`. При одобрении агентом одной транзакцией создаётся единственная итоговая `OFFER` с `source_counteroffer`, исходным сроком и графиком; публикуются обе проекции. Клиент самостоятельно принимает её и подписывает договор. Комиссия агентства не прибавляется к сумме или ставке кредита.
+
+Миграции `00019–00020` хранят согласование и защищают финансовые условия от перезаписи, `00021` сохраняет автора агентской команды. Промежуточные `AVAILABLE AGENT COUNTER` нельзя принять, отклонить или подписать обходным клиентским событием, в том числе при отключённом флаге. Принятые/подписанные старые предложения сохраняют прежний путь.
+
+`BackfillOne` — явная операция для одной заявки в транзакции оператора; автоматически не запускается. Требует блокировки версии дела, запрета затронутых клиентских записей и завершения pending-команд. Массовый перенос не подтверждён. [Полный контракт и порядок обновления](../../docs/agent-origination/COUNTEROFFER_REVIEW.md).
+
+## Папка агентства, полномочия и источники документов
+
+Папки до подачи доступны через `/backoffice/partner-intakes`. В очереди показываются заёмщик и продукт, после подачи рассматривается то же дело. Аналитик запрашивает конкретные документы/поля и периоды, выбирая допустимого исполнителя по согласию. Документальное полномочие агентства регистрируется и отзывается банковской ролью через клиентский сервис; подтверждённый автор действия сохраняется в аудите.
+
+Банк читает оригинал и сохранённый анализ через защищённый internal HTTP client-service, проверяет связь файла с делом и контрольную сумму. Анализ показывает поля, цитаты, период и результаты контролей; он не заменяет решение аналитика или вход расчёта автоматически. [Четыре PDF для примера](../../demo/agent-test-data/README.md).

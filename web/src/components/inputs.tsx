@@ -1,5 +1,6 @@
+import { AttachmentRow } from "./AttachmentRow";
 import { DocumentViewer } from "./DocumentViewer";
-import { useEffect, useRef, useState, type InputHTMLAttributes } from "react";
+import { useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { readApplicationDocument } from "../api/documentContent";
 import { clientApi, isMock } from "../api/http";
 import { ApiError, call } from "../api/problem";
@@ -141,7 +142,8 @@ export function MoneyInput({ id, value, onChange, allowNegative, disabled, inval
 }
 
 type UploadProps = {
- beforeUpload?: () => Promise<boolean>;
+  earlyUpload?: boolean;
+  beforeUpload?: () => Promise<boolean>;
   applicationId: string;
   type?: DocumentType;
   requirement?: Requirement;
@@ -152,6 +154,8 @@ type UploadProps = {
   enabled: boolean;
   onUploaded: (doc: DocumentMetadata) => void;
 };
+
+const shortDate = new Intl.DateTimeFormat("ru-RU", { timeZone: "UTC" });
 
 function periodText(period: { from: string; to: string } | undefined): string | null {
   if (!period) return null;
@@ -164,8 +168,9 @@ function requirementText(r: Requirement): string {
   return r.reason.includes("за указанный период") ? r.reason.replace("за указанный период", period) : `${r.reason}, ${period}`;
 }
 
-export function DocumentSlot({ applicationId, type, requirement, anchorId, responseDocuments, legalForm, documents, enabled, onUploaded, beforeUpload }: UploadProps) {
+export function DocumentSlot({ applicationId, type, requirement, anchorId, responseDocuments, legalForm, documents, enabled, onUploaded, beforeUpload, earlyUpload = false }: UploadProps) {
   const input = useRef<HTMLInputElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
   const upload = useAction();
   const types = requirement ? requirement.accepted_document_types : type ? [type] : [];
   const [chosen, setChosen] = useState<DocumentType>();
@@ -177,12 +182,16 @@ export function DocumentSlot({ applicationId, type, requirement, anchorId, respo
   const [periodFrom, setPeriodFrom] = useState("");
   const [periodTo, setPeriodTo] = useState("");
   const required = requirement?.period;
+  const [useRange, setUseRange] = useState(false);
+  const point = earlyUpload && required && required.from === required.to;
+  const singleDate = point && !useRange;
+  const coverageTo = singleDate ? periodFrom : periodTo;
   const cumulative = requirement?.code === "CASH_FLOW" && docType === "BANK_STATEMENT";
-  const periodValid = !required || uploadPeriodFits(required, periodFrom, periodTo, cumulative);
+  const periodValid = !required || uploadPeriodFits(required, periodFrom, coverageTo, cumulative);
   const source = docType ? documentSource(docType, legalForm) : null;
 
   const attempt = useRef<{ file: File; scope: string; intent: Intent } | null>(null);
-  const scope = JSON.stringify([applicationId, docType, requirement?.id, required, periodFrom, periodTo]);
+  const scope = JSON.stringify([applicationId, docType, requirement?.id, required, periodFrom, coverageTo]);
   async function send(file: File, retry = false) {
     if (!docType || upload.busy || !periodValid) return;
     if (!retry) attempt.current = null;
@@ -205,7 +214,7 @@ export function DocumentSlot({ applicationId, type, requirement, anchorId, respo
               form.append("requirement_id", requirement.id);
               if (requirement.period) {
                 form.append("coverage_from", periodFrom);
-                form.append("coverage_to", periodTo);
+                form.append("coverage_to", coverageTo);
               }
             }
             form.append("file", file, file.name);
@@ -214,13 +223,15 @@ export function DocumentSlot({ applicationId, type, requirement, anchorId, respo
         }),
       ));
     });
-    if (doc) { attempt.current = null; setPeriodFrom(""); setPeriodTo(""); onUploaded(doc); }
+    if (doc) { attempt.current = null; setPeriodFrom(""); setPeriodTo(""); setUseRange(false); dialog.current?.close(); onUploaded(doc); }
   }
 
-  return (
-    <div id={anchorId ?? (requirement && `help-target-requirement:${requirement.id}`)} className={`doc-slot${done ? " doc-slot-done" : ""}`}>
+  const targetId = anchorId ?? (requirement && `help-target-requirement:${requirement.id}`);
+  const name = requirement?.label ?? (type ? documentLabel[type] : "Документ");
+  const slot = (
+    <div id={earlyUpload ? undefined : targetId} className={`doc-slot${done ? " doc-slot-done" : ""}`}>
       <div className="doc-slot-text">
-        <strong>{requirement?.label ?? (type ? documentLabel[type] : "Документ")}</strong>
+        {earlyUpload ? <h3>{name}</h3> : <strong>{name}</strong>}
         <span>
           {requirement ? requirementText(requirement) : type ? documentHint[type] : null}
         </span>
@@ -238,10 +249,16 @@ export function DocumentSlot({ applicationId, type, requirement, anchorId, respo
         )}
         {types.length === 1 && requirement && documentLabel[types[0]] !== requirement.label && <span>Подойдёт: {documentLabel[types[0]]}</span>}
         {enabled && required && <fieldset disabled={upload.busy}>
-          <legend>Период в загружаемом файле</legend>
-          <label>С <input type="date" value={periodFrom} onChange={event => setPeriodFrom(event.target.value)} /></label>
-          <label>По <input type="date" min={periodFrom || undefined} value={periodTo} onChange={event => setPeriodTo(event.target.value)} /></label>
-          <p>{cumulative ? "Выписки за соседние периоды можно приложить отдельно." : "Документ должен охватывать весь запрошенный период."}</p>
+          <legend>{singleDate ? "Дата в документе" : "Период в загружаемом файле"}</legend>
+          <label>{singleDate ? "На дату" : "С"} <input type="date" value={periodFrom} onChange={event => setPeriodFrom(event.target.value)} /></label>
+          {!singleDate && <label>По <input type="date" min={periodFrom || undefined} value={periodTo} onChange={event => setPeriodTo(event.target.value)} /></label>}
+          {earlyUpload && <div className="early-period-shortcuts">
+            <button type="button" onClick={() => { setPeriodFrom(required.from); setPeriodTo(required.to); }}>
+              {singleDate ? "Указать " + date(required.from) : "Указать запрошенный период"}
+            </button>
+            {point && <button type="button" onClick={() => setUseRange(!useRange)}>{useRange ? "Указать одну дату" : "Указать диапазон"}</button>}
+          </div>}
+          <p>{cumulative ? "Выписки за соседние периоды можно приложить отдельно." : singleDate ? "Дата должна совпадать с запрошенной." : "Документ должен охватывать весь запрошенный период."}</p>
         </fieldset>}
         {source && !done && (
           <span className="doc-source">
@@ -259,10 +276,9 @@ export function DocumentSlot({ applicationId, type, requirement, anchorId, respo
         <div className="doc-files" role="status">
           {responseDocuments && requirement?.status === "PROVIDED" && !done && <span>Для ответа банку приложите исправленную версию.</span>}
           {attached.map((d) => (
-            <span key={d.id} className="doc-file">
-              <DownloadDocument applicationId={applicationId} document={d} /> · {dateTime(d.uploaded_at)}
-              {responseDocuments && (responseDocuments.some(doc => doc.id === d.id) ? " · для ответа банку" : " · ранее приложен")}
-            </span>
+            <DownloadDocument key={d.id} applicationId={applicationId} document={d} detail={<>
+              {dateTime(d.uploaded_at)}{responseDocuments && (responseDocuments.some(doc => doc.id === d.id) ? " · для ответа банку" : " · ранее приложен")}
+            </>} />
           ))}
         </div>
         {upload.error ? <ErrorNote error={upload.error} onRetry={attempt.current?.scope === scope ? () => { const current = attempt.current; if (current) void send(current.file, true); } : undefined} /> : null}
@@ -281,19 +297,43 @@ export function DocumentSlot({ applicationId, type, requirement, anchorId, respo
             }}
           />
           <button type="button" className="btn btn-secondary btn-sm" disabled={upload.busy || !periodValid} onClick={() => input.current?.click()}>
-            {upload.busy ? "Загружаем…" : attached.length && cumulative ? "Добавить выписку" : attached.length ? "Заменить файл" : "Приложить файл"}
+            {upload.busy ? "Загружаем…" : attached.length && cumulative ? "Добавить выписку" : attached.length ? "Заменить файл" : earlyUpload ? "Выбрать файл" : "Приложить файл"}
           </button>
         </>
       )}
     </div>
   );
+  if (!earlyUpload) return slot;
+  const action = attached.length || !enabled ? "Подробнее" : "Добавить";
+  let coverage = "Без указания периода";
+  if (required) {
+    const from = shortDate.format(new Date(required.from));
+    coverage = point ? `На ${from}` : `${from} — ${shortDate.format(new Date(required.to))}`;
+  }
+  return <>
+    <div className="early-row" id={targetId}>
+      <div><strong>{name}</strong>{!!attached.length && <small>Приложено файлов: {attached.length}</small>}</div>
+      <span className="early-coverage">{coverage}</span>
+      <button type="button" className="btn btn-secondary btn-sm" aria-label={action + " · " + name} aria-haspopup="dialog"
+        onClick={() => dialog.current?.showModal()}>
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+          <path d="m8 13 6-6a2 2 0 0 1 3 3l-8 8a4 4 0 0 1-6-6l9-9a5 5 0 0 1 7 7l-9 9" />
+        </svg>{action}
+      </button>
+    </div>
+    <dialog className="early-upload-dialog" ref={dialog} aria-label={name} onCancel={event => { if (upload.busy) event.preventDefault(); }}>
+      {slot}
+      <button type="button" className="btn btn-quiet btn-sm early-close" disabled={upload.busy} onClick={() => dialog.current?.close()}>Закрыть</button>
+    </dialog>
+  </>;
 }
 
-export function DownloadDocument({ applicationId, document: file, audience = "client" }: {
+export function DownloadDocument({ applicationId, document: file, audience = "client", detail }: {
   applicationId: string;
   document: DocumentMetadata;
   audience?: "bank" | "client";
+  detail?: ReactNode;
 }) {
-  if (isMock && !file.content_type) return <span>{file.file_name}</span>;
-  return <DocumentViewer name={file.file_name} load={download => readApplicationDocument(audience, applicationId, file.id, download)} />;
+  if (isMock && !file.content_type) return <AttachmentRow name={file.file_name} detail={detail} />;
+  return <DocumentViewer name={file.file_name} contentType={file.content_type} detail={detail} load={download => readApplicationDocument(audience, applicationId, file.id, download)} />;
 }

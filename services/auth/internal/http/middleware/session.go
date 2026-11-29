@@ -16,11 +16,12 @@ import (
 )
 
 const (
-	loginWindow    = time.Minute
-	loginAttempts  = 10
-	maxLoginPeers  = 4096
-	maxLoginBytes  = 64 << 10
-	loginQueueWait = time.Second
+	clientHandoffPath = "/auth/client-handoff"
+	loginWindow       = time.Minute
+	loginAttempts     = 10
+	maxLoginPeers     = 4096
+	maxLoginBytes     = 64 << 10
+	loginQueueWait    = time.Second
 )
 
 type attempts struct {
@@ -42,11 +43,11 @@ func NewSessions(cfg config.CookieConfig) *Sessions {
 func (s *Sessions) Wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/auth/login", "/auth/refresh", "/auth/logout", "/auth/me":
+		case clientHandoffPath, "/auth/login", "/auth/refresh", "/auth/logout", "/auth/me":
 			w.Header().Set("Cache-Control", "no-store")
 			w.Header().Set("Pragma", "no-cache")
 		}
-		if r.Method == http.MethodPost && r.URL.Path == "/auth/login" {
+		if r.Method == http.MethodPost && (r.URL.Path == "/auth/login" || r.URL.Path == clientHandoffPath) {
 			if !s.allow(loginPeer(r)) {
 				rateLimited(w, r)
 				return
@@ -61,7 +62,7 @@ func (s *Sessions) Wrap(next http.Handler) http.Handler {
 				rateLimited(w, r)
 				return
 			}
-			if !validLoginBody(w, r) {
+			if !validSessionBody(w, r) {
 				domainerror.Write(w, domainerror.Problem(r.Context(), http.StatusBadRequest, "BAD_REQUEST", "Некорректный запрос."))
 				return
 			}
@@ -116,7 +117,7 @@ func (s *Sessions) allow(remote string) bool {
 	return true
 }
 
-func validLoginBody(w http.ResponseWriter, r *http.Request) bool {
+func validSessionBody(w http.ResponseWriter, r *http.Request) bool {
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		return false
@@ -128,7 +129,14 @@ func validLoginBody(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	var fields map[string]json.RawMessage
-	if json.Unmarshal(data, &fields) != nil || len(fields) != 2 || fields["email"] == nil || fields["password"] == nil {
+	if json.Unmarshal(data, &fields) != nil {
+		return false
+	}
+	if r.URL.Path == clientHandoffPath {
+		if len(fields) != 1 || fields["token"] == nil {
+			return false
+		}
+	} else if len(fields) != 2 || fields["email"] == nil || fields["password"] == nil {
 		return false
 	}
 	r.Body = io.NopCloser(bytes.NewReader(data))

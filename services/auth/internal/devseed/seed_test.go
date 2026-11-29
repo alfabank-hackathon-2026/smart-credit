@@ -111,6 +111,44 @@ func TestRunIntegration(t *testing.T) {
 	}
 }
 
+func TestRunPreparedCreditIntegration(t *testing.T) {
+	db := isolatedDatabase(t)
+	secret := uuid.NewString()
+	profiles := demodata.PreparedCreditProfiles()
+	if len(profiles) != 4 {
+		t.Fatalf("prepared credit profiles = %d, want 4", len(profiles))
+	}
+	for range 2 {
+		accounts, err := RunPreparedCredit(t.Context(), db, secret)
+		if err != nil || len(accounts) != len(profiles) {
+			t.Fatalf("prepared credit seeding returned %d accounts: %v", len(accounts), err)
+		}
+	}
+	var users int
+	if err := db.QueryRow(t.Context(), countSeedUsersQuery).Scan(&users); err != nil || users != len(profiles) {
+		t.Fatalf("prepared credit mode wrote %d users: %v", users, err)
+	}
+	for _, profile := range profiles {
+		var id, orgID string
+		var inn, name, role, hash string
+		var canSubmit bool
+		err := db.QueryRow(t.Context(), `SELECT u.id::text, o.id::text, o.inn, o.name, u.role, u.can_submit, u.password_hash
+			FROM users u JOIN organizations o ON o.id = u.org_id WHERE u.email = $1 AND u.is_active`, profile.Email).
+			Scan(&id, &orgID, &inn, &name, &role, &canSubmit, &hash)
+		if err != nil || id != fmt.Sprintf("30000000-0000-4000-8000-%012d", profile.Number) ||
+			orgID != fmt.Sprintf("20000000-0000-4000-8000-%012d", profile.Number) ||
+			inn != profile.INN || name != profile.Name || role != "CLIENT" || !canSubmit {
+			t.Fatalf("invalid prepared client %s: %v", profile.Email, err)
+		}
+		if ok, err := password.New().Verify(hash, secret); !ok || err != nil {
+			t.Fatalf("invalid password for %s", profile.Email)
+		}
+	}
+	if _, err := RunPreparedCredit(t.Context(), db, uuid.NewString()); err == nil {
+		t.Fatal("prepared credit seeding accepted a different password for an existing client")
+	}
+}
+
 func TestRunServicingIntegration(t *testing.T) {
 	db := isolatedDatabase(t)
 	credentials := Credentials{

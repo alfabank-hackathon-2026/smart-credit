@@ -56,6 +56,29 @@ async function settlements(page: Page, role: "ADMIN" | "AGENT" = "AGENT") {
   return state;
 }
 
+test("settlement filter chips reflect applied values and restore the initial period", async ({ page }) => {
+  await settlements(page, "ADMIN");
+  await page.goto("/bank/partner-settlements");
+  const period = page.getByLabel("Расчётный период");
+  const status = page.getByLabel("Состояние реестра");
+  const initialPeriod = await period.inputValue();
+  const filters = page.getByRole("group", { name: "Выбранные фильтры" });
+  await period.fill("2022-01");
+  await status.selectOption("REVIEW");
+  await expect(filters).toHaveCount(0);
+  await page.getByRole("button", { name: "Найти / обновить" }).click();
+  await expect(filters.getByRole("button", { name: /Период — 2022-01/ })).toBeVisible();
+  await period.fill("2022-03");
+  await filters.getByRole("button", { name: /Состояние реестра — На согласовании/ }).click();
+  await expect(status).toBeFocused();
+  await expect(period).toHaveValue("2022-03");
+  await expect(filters.getByRole("button", { name: /Период — 2022-01/ })).toBeVisible();
+  await filters.getByRole("button", { name: "Сбросить фильтры" }).click();
+  await expect(period).toHaveValue(initialPeriod);
+  await expect(period).toBeFocused();
+  await expect(filters).toHaveCount(0);
+});
+
 test("admin closes real component rows, manager approves exact version, payout waits for bank confirmation", async ({ page }) => {
   const state = await settlements(page, "ADMIN");
   state.closed = false;
@@ -114,6 +137,24 @@ test("member has an independent receipt without agency wallet reads or borrower 
   await page.goto("/agent/wallet");
   await expect(page.getByText(/Полный кошелёк и согласование реестров доступны менеджеру/)).toBeVisible();
   expect(state.financialReads).toBe(0);
+  const receipt = page.locator("section").filter({ has: page.getByRole("heading", { name: "Квитанция по привлечённой сделке" }) });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const heading = await receipt.getByRole("heading").boundingBox();
+    const hint = await receipt.locator("p").boundingBox();
+    const form = await receipt.locator("form").boundingBox();
+    const input = await receipt.getByRole("textbox").boundingBox();
+    const button = await receipt.getByRole("button").boundingBox();
+    expect(hint!.y - heading!.y - heading!.height).toBeGreaterThanOrEqual(8);
+    expect(form!.y - hint!.y - hint!.height).toBeGreaterThanOrEqual(12);
+    if (width === 390) {
+      expect(button!.y - input!.y - input!.height).toBeGreaterThanOrEqual(8);
+      expect(button!.x + button!.width).toBeLessThanOrEqual(width);
+    } else {
+      expect(button!.x - input!.x - input!.width).toBeGreaterThanOrEqual(8);
+    }
+    await test.info().attach(`wallet-${width}`, { body: await page.screenshot(), contentType: "image/png" });
+  }
   await page.getByLabel("Идентификатор дела").fill(caseId);
   await page.getByRole("button", { name: "Открыть квитанцию" }).click();
   await expect(page.getByRole("heading", { name: "Квитанция по сделке" })).toBeVisible();
@@ -130,4 +171,19 @@ for (const failure of ["change", "cursor"] as const) test(`incomplete or changed
   await expect(page.getByRole("alert")).toBeVisible();
   await expect(page.getByRole("button", { name: "Согласовать реестр" })).toHaveCount(0);
   expect(state.commands).toHaveLength(0);
+});
+
+
+test("admin chat follows the selected settlement page", async ({ page }) => {
+  await settlements(page, "ADMIN");
+  for (const [path, question, answer] of [
+    ["/bank/partner-settlements", "Где посмотреть реестры за период?", "Выберите расчётный период"],
+    ["/bank/partner-settlements/statements/" + statementId, "Где посмотреть состав реестра?", "Точный состав реестра"],
+  ]) {
+    await page.goto(path);
+    await page.getByRole("button", { name: "Помощник", exact: true }).click();
+    const chat = page.getByRole("dialog", { name: "Помощник" });
+    await chat.getByRole("button", { name: question }).click();
+    await expect(chat.getByRole("log")).toContainText(answer);
+  }
 });

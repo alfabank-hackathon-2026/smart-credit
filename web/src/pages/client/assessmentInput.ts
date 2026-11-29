@@ -32,7 +32,7 @@ export function useAssessmentInput(id: string, enabled: boolean) {
 }
 
 // PUT serializes Go structs, while GET reads PostgreSQL JSONB with a different object key order.
-function canonicalFinancials(value: AssessmentSubmission["financials"]) {
+function canonicalInput(value: AssessmentSubmission["financials"] | AssessmentSubmission["preferences"]) {
   return JSON.stringify(value ?? null, (_key, node: unknown) => {
     if (!node || typeof node !== "object" || Array.isArray(node)) return node;
     return Object.fromEntries(Object.entries(node).sort(([a], [b]) => a.localeCompare(b)));
@@ -41,8 +41,18 @@ function canonicalFinancials(value: AssessmentSubmission["financials"]) {
 
 export async function saveFinancialInput(id: string, previous: AssessmentSubmission["financials"], financials: AssessmentSubmission["financials"]) {
   const latest = await readAssessmentInput(id);
-  if (canonicalFinancials(latest.assessment_input.financials) !== canonicalFinancials(previous)) {
+  if (canonicalInput(latest.assessment_input.financials) !== canonicalInput(previous)) {
     throw new ApiError(409, "Финансовые сведения изменились. Загрузите сохранённые данные и проверьте изменения.");
   }
   return writeAssessmentInput(id, latest.version, { ...latest.assessment_input, schema_version: 1, financials });
+}
+
+export async function savePreferences(id: string, previous: AssessmentSubmission["preferences"], preferences: AssessmentSubmission["preferences"]) {
+  const latest = await readAssessmentInput(id);
+  const stored = canonicalInput(latest.assessment_input.preferences ?? {});
+  if (stored === canonicalInput(preferences)) return latest;
+  if (stored !== canonicalInput(previous ?? {})) {
+    throw new ApiError(409, "Пожелания к кредиту изменились. Загрузите сохранённые данные и проверьте изменения.");
+  }
+  return writeAssessmentInput(id, latest.version, { ...latest.assessment_input, schema_version: 1, preferences });
 }

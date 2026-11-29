@@ -1,14 +1,16 @@
 import { lazy, type ReactNode } from "react";
-import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation, useMatch } from "react-router-dom";
 import { getSessionEpoch } from "./api/http";
 import { CabinetQuestionProvider } from "./assistant/cabinetQuestion";
 import { ApiError } from "./api/problem";
 import type { CurrentUser } from "./api/types";
 import { homeFor, useSession } from "./auth/session";
+import { PublicAssistant } from "./components/AssistantDock";
 import { Layout } from "./components/Layout";
 import { ErrorBoundary, ErrorNote, Loading } from "./components/ui";
 import { AgentLayout } from "./pages/agent/AgentLayout";
 import { LoginPage } from "./pages/Login";
+import { ClientAccessPage } from "./pages/ClientAccess";
 
 const Portfolio = lazy(() => import("./pages/partner/Portfolio").then(m => ({ default: m.Portfolio })));
 const PartnerCasePage = lazy(() => import("./pages/partner/Portfolio").then(m => ({ default: m.PartnerCasePage })));
@@ -22,10 +24,8 @@ const CatalogPage = lazy(() => import("./pages/client/Catalog").then((m) => ({ d
 const LoansPage = lazy(() => import("./pages/client/Loans").then((m) => ({ default: m.LoansPage })));
 const LoanPage = lazy(() => import("./pages/client/Loans").then((m) => ({ default: m.LoanPage })));
 const CompanyPage = lazy(() => import("./pages/client/Company").then((m) => ({ default: m.CompanyPage })));
-const ClientAssistancePage = lazy(() => import("./pages/client/ClientAssistance").then((m) => ({ default: m.ClientAssistancePage })));
 const PartnerWallet = lazy(() => import("./pages/agent/PartnerWallet").then((m) => ({ default: m.PartnerWalletPage })));
 const CaseCommission = lazy(() => import("./pages/agent/PartnerWallet").then((m) => ({ default: m.CaseCommissionPage })));
-const HistoricalCoins = lazy(() => import("./pages/agent/HistoricalCoins").then((m) => ({ default: m.HistoricalCoinsPage })));
 const PartnerStatement = lazy(() => import("./pages/settlements/StatementPage").then((m) => ({ default: m.PartnerStatementPage })));
 const BankPartnerSettlements = lazy(() => import("./pages/bank/PartnerSettlements").then((m) => ({ default: m.BankPartnerSettlementsPage })));
 
@@ -48,16 +48,19 @@ function Home() {
 
 export function App() {
   const { user, restoreError, retryRestore } = useSession();
-  const { pathname } = useLocation();
-  if (restoreError && pathname !== "/login") return (
-    <main className="page">
+  const onLoginPage = useMatch("/login");
+  const onClientAccessPage = useMatch("/client-access");
+  // Keep preparation state while authentication changes the cabinet context key.
+  if (onLoginPage) return <LoginPage />;
+  if (onClientAccessPage) return <ClientAccessPage />;
+  if (restoreError && !onLoginPage) return (
+    <PublicAssistant page="recovery"><main className="page">
       <h1>Вход в кабинет</h1>
       <ErrorNote error={new ApiError(503, restoreError)} onRetry={retryRestore} />
-    </main>
+    </main></PublicAssistant>
   );
   return (
     <CabinetQuestionProvider key={JSON.stringify([getSessionEpoch(), user?.id, user?.organization?.id, user?.role])}><Routes>
-      <Route path="/login" element={<LoginPage />} />
       <Route path="/" element={<Home />} />
       <Route
         element={
@@ -68,11 +71,11 @@ export function App() {
       >
         <Route path="/cabinet/partner-invitation/:id?" element={<Invitation />} />
         <Route path="/cabinet" element={<ApplicationsPage />} />
+        <Route path="/cabinet/assistance" element={<Navigate to="/cabinet" replace />} />
         <Route path="/cabinet/loans" element={<LoansPage />} />
         <Route path="/cabinet/loans/:id" element={<LoanPage />} />
         <Route path="/cabinet/products" element={<CatalogPage />} />
         <Route path="/cabinet/company" element={<CompanyPage />} />
-        <Route path="/cabinet/assistance" element={<ClientAssistancePage />} />
         <Route path="/cabinet/applications/:id" element={<ApplicationPage />} />
       </Route>
       <Route
@@ -92,7 +95,6 @@ export function App() {
         <Route path="/agent/wallet" element={<PartnerWallet />} />
         <Route path="/agent/wallet/cases/:id" element={<CaseCommission />} />
         <Route path="/agent/wallet/statements/:id" element={<PartnerStatement />} />
-        <Route path="/agent/coins" element={<HistoricalCoins />} />
         <Route path="/agent/portfolio" element={<Portfolio />} />
         <Route path="/agent/portfolio/:id" element={<PartnerCasePage />} />
         <Route path="/agent/*" element={<Navigate to="/agent/portfolio" replace />} />

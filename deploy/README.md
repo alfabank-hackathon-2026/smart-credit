@@ -61,3 +61,15 @@ make infra-logs
 Для проверки трёх Gateway nginx после изменения конфигурации — `make gateway-reload`; для остановки контейнеров с сохранением данных — `make infra-down`; `make demo-reset` останавливает стек и удаляет его тома (БД, ключ auth, документы). Исходники бизнес-сервисов и их самостоятельные команды описаны в README соответствующих каталогов.
 
 [Наблюдаемость](observability/README.md) описывает запуск метрик, трейсов, логов и проверку через Grafana.
+
+## Анализ документов и актуальные маршруты
+
+Compose запускает `document-extractor` (Apache Tika, внутренний `9998`) и передаёт его URL клиентскому сервису. `CLIENT_DOCUMENT_ANALYSIS_MODE` по умолчанию `on` в Compose; `DOCUMENT_PARSE_CONCURRENCY` задаёт 1–2 одновременно обрабатываемых текстовых фрагмента. PDF/сканы используют текстовую и визуальную модели по [README assistant](../ml/assistant/README.md). Оригиналы остаются приватными, отчёты не заменяют анкету автоматически.
+
+Assistant не публикует бизнес-gRPC в общую сеть: банк использует `unix:/run/smart-credit-assistant/bank/rpc.sock`, клиент — `unix:/run/smart-credit-assistant/client/rpc.sock`. Каждому владельцу монтируется только его каталог. Сам assistant подключён к сети inference для Ollama.
+
+`kafka-topics` создаёт 14 топиков, включая четыре `partner.counteroffer.*`, до старта зависимых workers. Базовый PostgreSQL имеет четыре БД; текущие миграции перечислены в README сервисов.
+
+Для `/client-access` нужен публичный `POST /api/auth/client-handoff`: текущий `client.conf` требует добавить его к auth allowlist при настройке стенда. Банковский `/api/backoffice/agent-representations` маршрутизируется в client-service. Агентские чтения/команды коллекции и связанной заявки также могут принадлежать клиентскому сервису, хотя входят через агентский gateway; сверяйте точные location в конфигурации.
+
+[Публичный стенд](https://212.113.117.16/login) · [Grafana](https://212.113.117.16/grafana/) · [Финальное развёртывание](server/README.final.md) · [Пример PDF-комплекта](../demo/agent-test-data/README.md).

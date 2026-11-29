@@ -787,11 +787,13 @@ components:
       - APPROVED
       - SUPERSEDED
       - EXPIRED
+      - DECLINED
     CounterofferAction:
       type: string
       enum:
       - APPROVE
       - REQUEST_CHANGES
+      - DECLINE
     CounterofferDecisionResult:
       type: string
       enum:
@@ -1236,3 +1238,54 @@ components:
           $ref: ./common.yaml#/components/schemas/Timestamp
       description: Agent-owned monotonic availability version. Unavailable requires block_reason.
         Late events cannot restore an obsolete assignment; client-service still owns grants.
+
+    AgentRepresentationInput:
+      type: object
+      additionalProperties: false
+      required: [id, org_id, representative_user_id, partner_id, evidence_pdf, evidence_reference, allowed_items, expires_at]
+      properties:
+        company: {$ref: ./common.yaml#/components/schemas/CompanyProfile}
+        id: {type: string, format: uuid}
+        org_id: {type: string, format: uuid}
+        representative_user_id: {type: string, format: uuid}
+        partner_id: {type: string, format: uuid}
+        case_id: {type: string, format: uuid}
+        evidence_pdf: {type: string, format: byte, description: Signed representation document verified by bank staff, base64 PDF.}
+        evidence_reference: {type: string, minLength: 1, maxLength: 1000}
+        allowed_items: {type: array, maxItems: 100, uniqueItems: true, items: {type: string, minLength: 1, maxLength: 512}}
+        expires_at: {type: string, format: date-time}
+    AgentRepresentation:
+      type: object
+      additionalProperties: false
+      required: [id, borrower, partner_id, allowed_items, expires_at]
+      properties:
+        id: {type: string, format: uuid}
+        borrower: {$ref: '#/components/schemas/VerifiedBorrower'}
+        partner_id: {type: string, format: uuid}
+        allowed_items: {type: array, items: {type: string}}
+        expires_at: {type: string, format: date-time}
+    AgentRepresentationLookup:
+      type: object
+      additionalProperties: false
+      required: [partner_id, case_id, inn]
+      properties:
+        partner_id: {type: string, format: uuid}
+        case_id: {type: string, format: uuid}
+        inn: {type: string, minLength: 10, maxLength: 12}
+    AgentApplicationCommand:
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        action: {type: string, enum: [SUBMIT, ACCEPT_OFFER, DECLINE_OFFER]}
+        offer_id: {type: string, format: uuid}
+    AgentApplicationState:
+      type: object
+      additionalProperties: false
+      required: [application_id, version, status, documents_url]
+      properties:
+        application_id: {type: string, format: uuid}
+        version: {type: integer, format: int64}
+        status: {type: string}
+        documents_url: {type: string}
+        offer: {$ref: ./common.yaml#/components/schemas/Offer}

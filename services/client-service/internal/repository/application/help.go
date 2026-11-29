@@ -11,6 +11,7 @@ import (
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	commonpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/counterofferroute"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 )
 
@@ -24,7 +25,7 @@ func (r *Repository) GetHelp(ctx context.Context, org, id uuid.UUID, needRequire
 	var term *int
 	var purpose *string
 	var signed bool
-	err := r.db.QueryRow(ctx, `SELECT a.id,a.product_id,a.product_version,a.version,a.status,a.pending_action,
+	err := r.db.QueryRow(ctx, `SELECT a.id,a.product_id,a.product_version,a.version,`+counterofferroute.StatusSQL+`,a.pending_action,
  CASE WHEN a.status='DRAFT' THEN company_snapshot END,
  CASE WHEN a.status='DRAFT' OR ($3 AND a.bank_requirements_plan IS NULL) THEN jsonb_build_object(
  'id',product_snapshot->'id','version',product_snapshot->'version','requirements_policy_version',product_snapshot->'requirements_policy_version',
@@ -41,6 +42,9 @@ func (r *Repository) GetHelp(ctx context.Context, org, id uuid.UUID, needRequire
 		return app, err
 	}
 	app.AllowedActions = allowedActions(app.Status, app.PendingAction, signed)
+	if app.Status == statusTermsNegotiation {
+		return app, nil
+	}
 	if !needRequirements && (!workflow || app.Status != statusDraft && app.Status != "NEEDS_INFO") {
 		return app, nil
 	}

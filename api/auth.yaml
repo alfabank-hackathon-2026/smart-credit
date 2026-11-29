@@ -56,6 +56,33 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: './common.yaml#/components/schemas/Problem' }
+  /auth/client-handoff:
+    post:
+      tags: [Session]
+      operationId: exchangeClientHandoff
+      summary: Start the verified client session bound to a protected application link
+      description: The opaque bearer secret is exchanged only after the client service verifies its application link and representative. Replaces the browser refresh session; does not sign or submit documents.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClientHandoffRequest' }
+      responses:
+        '200':
+          description: Client access JWT, replacement HttpOnly refresh cookie and an application path.
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientHandoffResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429':
+          description: Too many exchange attempts.
+        '503':
+          description: Link verification is temporarily unavailable.
   /auth/refresh:
     post:
       tags: [Session]
@@ -164,6 +191,21 @@ components:
       properties:
         email: { type: string, format: email, maxLength: 254, description: Не более 254 байт UTF-8 без крайних пробелов. }
         password: { type: string, minLength: 1, description: Весь JSON-запрос ограничен 64 КиБ. }
+    ClientHandoffRequest:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token: { type: string, minLength: 43, maxLength: 43, pattern: '^[A-Za-z0-9_-]{43}$', writeOnly: true }
+    ClientHandoffResponse:
+      type: object
+      additionalProperties: false
+      required: [access_token, token_type, expires_in, redirect_path]
+      properties:
+        access_token: { type: string }
+        token_type: { type: string, description: Always Bearer. }
+        expires_in: { type: integer, minimum: 1 }
+        redirect_path: { type: string, description: Same-origin application documents path derived by the server. }
     AccessTokenResponse:
       type: object
       additionalProperties: false

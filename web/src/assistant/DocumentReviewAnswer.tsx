@@ -1,8 +1,10 @@
+import { AttachmentRow } from "../components/AttachmentRow";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { ReviewSourceLinks } from "./ReviewSourceLinks";
+import { compactModelReport, reviewSources } from "./documentEvidence";
 import { openFormStep, type ReviewFormValues } from "./formGuidance";
 import { useDocumentAnalyses, type DocumentAnalyses } from "./DocumentAnalysisCard";
-import { analysisLabels, needsReviewOriginal, pendingAnalysis } from "./savedAnalysis";
+import { analysisLabels, completedReadLabel, needsReviewOriginal, pendingAnalysis } from "./savedAnalysis";
 import { bankApi, getSessionEpoch, isMock } from "../api/http";
 import { analysisAccessLost, fileUnavailable, readAnalysis, readReviewOriginal, type DocumentAccessNotice } from "./documentAnalysis";
 import { ApiError, call, errorMessage } from "../api/problem";
@@ -32,7 +34,7 @@ export function DocumentReviewAnswer(props: Props) {
   if (!isMock) return <LiveDocumentReview {...props} />;
   const documents = props.record.documents.filter(doc => props.selection.ids.includes(doc.id));
   if (!documents.length) return <p>В заявке пока нет прикреплённых файлов.</p>;
-  return <><ul>{documents.map(doc => <li key={doc.id}>{doc.file_name}</li>)}</ul>
+  return <><ul className="attachment-list" role="list">{documents.map(doc => <li key={doc.id}><AttachmentRow name={doc.file_name} /></li>)}</ul>
     <p>В демоверсии сохранены только сведения о файле. Содержимое проверить нельзя.</p></>;
 }
 
@@ -114,9 +116,9 @@ function LiveDocumentReview({ audience, record, version, selection, detailed, fo
   if (stale) return <p>Заявка изменилась. Укажите актуальный файл для проверки.</p>;
   if (error || analyses?.error) return <div role="status"><p>{error || analyses?.error}</p><button className="btn btn-secondary btn-sm" type="button" onClick={() => { setError(""); setReview(undefined); setAttempt(n => n + 1); }}>Повторить проверку</button></div>;
   if (pending && analyses) return <div role="status"><p>Проверка продолжается. Сравнение появится после обработки вложений.</p>
-    <ul>{source.documents.filter(doc => !analyses.unavailable.has(doc.id)).map(doc => {
+    <ul className="attachment-list" role="list">{source.documents.filter(doc => !analyses.unavailable.has(doc.id)).map(doc => {
       const report = analyses.reports.get(doc.id);
-      return <li key={doc.id}>{doc.file_name} · {analysisLabels[report?.state ?? "not_analyzed"]}
+      return <li key={doc.id}><AttachmentRow name={doc.file_name} detail={completedReadLabel(report) ?? analysisLabels[report?.state ?? "not_analyzed"]} />
         {report?.checks.filter(c => c.status !== "passed").map(c => <p key={c.code}>{c.message} {c.source}</p>)}
       </li>;
     })}</ul></div>;
@@ -129,6 +131,7 @@ function LiveDocumentReview({ audience, record, version, selection, detailed, fo
     ...(request?.required_document_types ?? []).map(type => documentLabel[type]),
   ];
   const single = result.documents.length === 1 ? result.documents[0] : undefined;
+  const singleReadLabel = single && !single.recognizedScan ? completedReadLabel(analyses.reports.get(single.id), single.status === "partial") : undefined;
   const findings = result.findings.filter(item => !incomplete || item.documentIds.length > 0);
   const outstanding = findings.filter(item => item.kind === "issue" || (item.kind === "comparison" && item.action));
   const observations = findings.filter(item => !outstanding.includes(item));
@@ -145,6 +148,12 @@ function LiveDocumentReview({ audience, record, version, selection, detailed, fo
     }}>{label}</a>;
   }
   const citation = { audience, applicationId: source.id, documents: source.documents };
+  function detailCitation(id: string, line: string) {
+    const report = analyses?.reports.get(id);
+    if (!report || !compactModelReport(report)) return null;
+    const check = report.checks.find(c => c.code.startsWith("model_conflict_") && line.startsWith(c.label + " · " + c.message));
+    return <ReviewSourceLinks {...citation} sources={reviewSources(id, line)} fieldKey={check?.code.slice("model_conflict_".length)} />;
+  }
   const moneyFocus = !["review", "period", "compare"].includes(selection.focus);
   function moneyLines(doc: DocumentReview["documents"][number]) {
     const items = (doc.money ?? []).filter(item => selection.focus === "money" || selection.focus === "compare" || item.field === selection.focus);
@@ -152,7 +161,7 @@ function LiveDocumentReview({ audience, record, version, selection, detailed, fo
     return <>
       {selection.focus === "money" && items.length > 1 && <p>В документе несколько денежных показателей. Какой из них вас интересует?</p>}
       <ul>{items.map(item => <li key={item.field}>{item.label} — {item.formatted} ({item.at}). {item.manual && "Сверьте распознанное значение в оригинале."}
-        <ReviewSourceLinks {...citation} sources={item.sources} /></li>)}</ul>
+        <ReviewSourceLinks {...citation} sources={item.sources} fieldKey={item.field} /></li>)}</ul>
     </>;
   }
   function findingList(items: DocumentReview["findings"]) {
@@ -198,8 +207,8 @@ function LiveDocumentReview({ audience, record, version, selection, detailed, fo
       <ReviewSourceLinks {...citation} sources={check.sources} groupAdjacent />
     </div>)}
     {!incomplete && result.documents.length > 0 && !unreadable.length && !findings.length && !headlineChecks.length &&
-      <p><strong>{single ? `Файл «${single.name}» прочитан.` : `Прочитано файлов: ${result.documents.length}.`}</strong> {
-        result.documents.some(doc => doc.status === "partial") ? "Часть сведений требует сверки с оригиналом." : "По проверенным полям расхождений не обнаружено."}</p>}
+      <p>{singleReadLabel ? <strong>{singleReadLabel}</strong> : <><strong>{single ? `Проверка файла «${single.name}».` : `Проверено файлов: ${result.documents.length}.`}</strong> {
+        result.documents.some(doc => doc.status === "partial") ? "Часть сведений требует сверки с оригиналом." : "По проверенным полям расхождений не обнаружено."}</>}</p>}
     {request && <div className="review-next-step">
       <p><strong>{audience === "analyst" ? "Ожидаем ответ клиента." : "Банк ждёт ваш ответ."}</strong>{" "}
         {requestLabels.length ? `В открытом запросе — ${requestLabels.map(label => `«${label}»`).join(", ")}.` : request.message}
@@ -252,11 +261,12 @@ function LiveDocumentReview({ audience, record, version, selection, detailed, fo
       locationLink(`help-target-document:${single.id}`, "Открыть файл в заявке")}
     {result.documents.filter(doc => doc.status !== "unreadable").map(doc => <details className="review-file" key={doc.id}>
       <summary>Данные из {doc.name}</summary>
-      <p>{doc.analysisState ? analysisLabels[doc.analysisState] : fileStatus[doc.status]}</p>
+      <p>{doc.recognizedScan ? "Скан распознан. Проверьте реквизиты по оригиналу."
+        : completedReadLabel(analyses.reports.get(doc.id), doc.status === "partial") ?? (doc.analysisState ? analysisLabels[doc.analysisState] : fileStatus[doc.status])}</p>
       {doc.checks.filter(check => !headlineChecks.includes(check)).map(check => <div key={check.kind}>
         <p>{check.text}</p><ReviewSourceLinks {...citation} sources={check.sources} groupAdjacent />
       </div>)}
-      {doc.details.length > 0 && <ul>{doc.details.map((line, index) => <li key={index}>{line}</li>)}</ul>}
+      {doc.details.length > 0 && <ul>{doc.details.map((line, index) => <li key={index}>{line}{detailCitation(doc.id, line)}</li>)}</ul>}
       {locationLink(`help-target-document:${doc.id}`, "К файлу в заявке")}
     </details>)}
   </div>;

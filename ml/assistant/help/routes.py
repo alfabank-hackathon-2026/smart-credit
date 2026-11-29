@@ -5,7 +5,7 @@ import os
 from proto.assistant import help_pb2
 
 
-GENERATION_ROUTES = frozenset({"compose", "selector", "finance-compose", "finance-selector", "guide", "summary", "style"})
+GENERATION_ROUTES = frozenset({"compose", "selector", "finance-compose", "finance-selector", "guide", "summary", "style", "document"})
 
 
 def configured_routes(value):

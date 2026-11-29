@@ -19,14 +19,18 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	AssistantService_SummarizeCase_FullMethodName   = "/smartcredit.assistant.AssistantService/SummarizeCase"
-	AssistantService_ExplainDecision_FullMethodName = "/smartcredit.assistant.AssistantService/ExplainDecision"
+	AssistantService_ReadDocumentPage_FullMethodName = "/smartcredit.assistant.AssistantService/ReadDocumentPage"
+	AssistantService_ParseDocument_FullMethodName    = "/smartcredit.assistant.AssistantService/ParseDocument"
+	AssistantService_SummarizeCase_FullMethodName    = "/smartcredit.assistant.AssistantService/SummarizeCase"
+	AssistantService_ExplainDecision_FullMethodName  = "/smartcredit.assistant.AssistantService/ExplainDecision"
 )
 
 // AssistantServiceClient is the client API for AssistantService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type AssistantServiceClient interface {
+	ReadDocumentPage(ctx context.Context, in *DocumentPageRequest, opts ...grpc.CallOption) (*DocumentPageResponse, error)
+	ParseDocument(ctx context.Context, in *ParseDocumentRequest, opts ...grpc.CallOption) (*ParseDocumentResponse, error)
 	SummarizeCase(ctx context.Context, in *SummarizeCaseRequest, opts ...grpc.CallOption) (*TextResponse, error)
 	ExplainDecision(ctx context.Context, in *ExplainDecisionRequest, opts ...grpc.CallOption) (*TextResponse, error)
 }
@@ -37,6 +41,26 @@ type assistantServiceClient struct {
 
 func NewAssistantServiceClient(cc grpc.ClientConnInterface) AssistantServiceClient {
 	return &assistantServiceClient{cc}
+}
+
+func (c *assistantServiceClient) ReadDocumentPage(ctx context.Context, in *DocumentPageRequest, opts ...grpc.CallOption) (*DocumentPageResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DocumentPageResponse)
+	err := c.cc.Invoke(ctx, AssistantService_ReadDocumentPage_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *assistantServiceClient) ParseDocument(ctx context.Context, in *ParseDocumentRequest, opts ...grpc.CallOption) (*ParseDocumentResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ParseDocumentResponse)
+	err := c.cc.Invoke(ctx, AssistantService_ParseDocument_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (c *assistantServiceClient) SummarizeCase(ctx context.Context, in *SummarizeCaseRequest, opts ...grpc.CallOption) (*TextResponse, error) {
@@ -63,6 +87,8 @@ func (c *assistantServiceClient) ExplainDecision(ctx context.Context, in *Explai
 // All implementations must embed UnimplementedAssistantServiceServer
 // for forward compatibility.
 type AssistantServiceServer interface {
+	ReadDocumentPage(context.Context, *DocumentPageRequest) (*DocumentPageResponse, error)
+	ParseDocument(context.Context, *ParseDocumentRequest) (*ParseDocumentResponse, error)
 	SummarizeCase(context.Context, *SummarizeCaseRequest) (*TextResponse, error)
 	ExplainDecision(context.Context, *ExplainDecisionRequest) (*TextResponse, error)
 	mustEmbedUnimplementedAssistantServiceServer()
@@ -75,6 +101,12 @@ type AssistantServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedAssistantServiceServer struct{}
 
+func (UnimplementedAssistantServiceServer) ReadDocumentPage(context.Context, *DocumentPageRequest) (*DocumentPageResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ReadDocumentPage not implemented")
+}
+func (UnimplementedAssistantServiceServer) ParseDocument(context.Context, *ParseDocumentRequest) (*ParseDocumentResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ParseDocument not implemented")
+}
 func (UnimplementedAssistantServiceServer) SummarizeCase(context.Context, *SummarizeCaseRequest) (*TextResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SummarizeCase not implemented")
 }
@@ -100,6 +132,42 @@ func RegisterAssistantServiceServer(s grpc.ServiceRegistrar, srv AssistantServic
 		t.testEmbeddedByValue()
 	}
 	s.RegisterService(&AssistantService_ServiceDesc, srv)
+}
+
+func _AssistantService_ReadDocumentPage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DocumentPageRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AssistantServiceServer).ReadDocumentPage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AssistantService_ReadDocumentPage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AssistantServiceServer).ReadDocumentPage(ctx, req.(*DocumentPageRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AssistantService_ParseDocument_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ParseDocumentRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AssistantServiceServer).ParseDocument(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AssistantService_ParseDocument_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AssistantServiceServer).ParseDocument(ctx, req.(*ParseDocumentRequest))
+	}
+	return interceptor(ctx, in, info, handler)
 }
 
 func _AssistantService_SummarizeCase_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
@@ -145,6 +213,14 @@ var AssistantService_ServiceDesc = grpc.ServiceDesc{
 	ServiceName: "smartcredit.assistant.AssistantService",
 	HandlerType: (*AssistantServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "ReadDocumentPage",
+			Handler:    _AssistantService_ReadDocumentPage_Handler,
+		},
+		{
+			MethodName: "ParseDocument",
+			Handler:    _AssistantService_ParseDocument_Handler,
+		},
 		{
 			MethodName: "SummarizeCase",
 			Handler:    _AssistantService_SummarizeCase_Handler,

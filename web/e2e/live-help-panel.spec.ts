@@ -5,6 +5,9 @@ for (const audience of ["client", "analyst"] as const) {
   test(`${audience}: help response keeps useful warnings and role-appropriate details`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.route(/\/api\/.*\/help(?:\?.*)?$/, async route => {
+      if (route.request().method() === "POST") {
+        expect(route.request().postDataJSON().detail).toBe(audience === "client" ? "CONCISE" : "DETAILED");
+      }
       const body = route.request().method() === "GET" ? {
         context_id: "context-test", source_revision: "r1", catalog_version: "smart-credit-help-v1", targets: [], statements: [], actions: [],
       } : {
@@ -21,14 +24,13 @@ for (const audience of ["client", "analyst"] as const) {
     await expect(page.getByText("Ожидайте решения банка.", { exact: true })).toBeVisible();
     await expect(page.getByText("Документ загружен, но ещё не проверен.", { exact: true })).toBeVisible();
     await expect(page.getByText(/База знаний/)).toHaveCount(0);
+    await expect(page.getByText("Ответ по шаблону банка", { exact: true })).toHaveCount(0);
     if (audience === "client") {
       await expect(page.getByText("На чём основан ответ", { exact: true })).toHaveCount(0);
-      await expect(page.getByText("Ответ по шаблону банка", { exact: true })).toHaveCount(0);
-      await expect(page.getByRole("combobox")).toHaveValue("CONCISE");
+      await expect(page.getByRole("combobox", { name: "Подробность ответа" })).toHaveCount(0);
       await page.screenshot({ path: "/tmp/smart-credit-client-help.png", fullPage: true });
     } else {
       await expect(page.getByText("На чём основан ответ", { exact: true })).toBeVisible();
-      await expect(page.getByText("Ответ по шаблону банка", { exact: true })).toBeVisible();
     }
     expect(await page.locator("body").evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(390);
   });

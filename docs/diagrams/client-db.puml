@@ -101,11 +101,35 @@ products .. applications : product snapshot, no FK
 applications .. client_loans : application_id, no FK
 client_loans |o--o{ outbox : loan_id
 
+entity borrower_mandates {
+ * org_id : UUID <<PK part>>
+ * user_id : UUID <<PK part>>
+ verified_inn / revoked_at
+}
+entity agent_representations {
+ * id : UUID <<PK>>
+ org_id / representative_user_id : UUID <<FK pair>>
+ partner_id / case_id
+ evidence_pdf / evidence_sha256
+ allowed_items / expires_at / revoked_at
+}
+entity client_session_links {
+ * id : UUID <<PK>>
+ application_id : UUID <<UNIQUE, FK>>
+ representation_id : UUID <<FK>>
+ token_hash : BYTEA <<UNIQUE>>
+ expires_at / revoked_at
+}
+borrower_mandates ||--o{ agent_representations : org_id + representative_user_id
+agent_representations ||--o{ client_session_links
+applications ||--o| client_session_links
+
 legend bottom
 Сплошная связь — FK внутри client_db; пунктир — логическая связь без FK.
 outbox публикует client.events; processed_events дедуплицирует bank.events.
 Служебные processed_events и idempotency_keys опущены для читаемости.
 Оригиналы — приватный S3; document_objects хранит реестр и очередь очистки.
+client_session_links также ссылается на client_assistances, grant и точный borrower_mandates.
 Кредиты и сопровождения показаны на отдельных схемах.
 Полный состав колонок — в миграциях client-service.
 endlegend

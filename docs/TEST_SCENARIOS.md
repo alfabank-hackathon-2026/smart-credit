@@ -7,7 +7,7 @@
 ## Проверки перед push
 
 Отдельные CI workflow проверяют auth, client, bank, agent, scoring, assistant
-и web. Деплой ждёт успешные проверки main. Доступные локальные команды
+и web. Деплой ждёт успешные проверки целевого релиза. Доступные локальные команды
 приведены ниже. Комплект подписанных договоров для ручной приёмки —
 [SERVICING_DEMO.md](SERVICING_DEMO.md).
 
@@ -73,7 +73,7 @@ go test -race ./services/bank-service/...
 | `make scoring-evaluate` (`scripts/evaluate_scoring.py`) | `make scoring-up` | Согласие с fixtures и латентность RPC. | JSON-отчёт в `/tmp/smart-credit-scoring-evaluation.json`. Это не валидация предсказательной силы. |
 | `make bureau-smoke` | `make bureau-up` | gRPC health, профиль, кредитная история, настроенная ошибка, неизвестный ИНН. | `bureau smoke passed: ...`. |
 | `make assistant-smoke` (`scripts/assistant_smoke.py`) | `make assistant-up` | Оба RPC `AssistantService` на снимке семи банковских сценариев `ml/assistant/scenarios.json`. | Тексты содержат продукт, грейд, цель, статус и причины; `model_version` равна `OLLAMA_MODEL` или `template`, если Ollama недоступен. |
-| `scripts/assistant_help_smoke.py --target 127.0.0.1:50052` | assistant запущен; `PYTHONPATH=proto/gen/python` | `AssistantHelpService/Help` на `ml/assistant/tests/fixtures/help-smoke.json`. | Ожидаемый source задаётся сценарием; fixture использует тестовый каталог, сервер должен быть запущен с ним. Основной режим полной генерации и smoke шаблонов проверяются отдельно — [README assistant](../ml/assistant/README.md). |
+| `scripts/assistant_help_smoke.py --target "unix:${ASSISTANT_CLIENT_SOCKET}"` | assistant запущен; `PYTHONPATH=proto/gen/python` | `AssistantHelpService/Help` на `ml/assistant/tests/fixtures/help-smoke.json`. | Ожидаемый source задаётся сценарием; fixture использует тестовый каталог, сервер должен быть запущен с ним. Основной режим полной генерации и smoke шаблонов проверяются отдельно — [README assistant](../ml/assistant/README.md). |
 
 ## 5. Сквозные Docker-сценарии
 
@@ -97,7 +97,7 @@ Compose-проекта, отправляет новую заявку через 
 
 ## 6. Коллекции Postman (`postman/`)
 
-Подготовка — `postman/README.md`: `make demo-up`, импорт пяти коллекций и окружения `Smart-Credit-Local.postman_environment.json`, пароли `client_password`/`analyst_password` из `AUTH_DEV_*` локального `.env`, working directory — папка `postman`. Файл загрузки — `postman/fixtures/bank-statement.txt`: синтетическая выписка в формате `SMART_CREDIT_DEMO_STATEMENT_TXT_V1`, которую принимает парсер `services/bank-service/internal/document/statement` (суммы операций сходятся с оборотами и остатками). client-service сохраняет файл как демовложение и не извлекает из него данные. Запуск — Collection Runner, 1 итерация, задержка 1000 мс, коллекции по одной (общие переменные окружения).
+Подготовка — `postman/README.md`: `make demo-up`, импорт пяти коллекций и окружения `Smart-Credit-Local.postman_environment.json`, пароли `client_password`/`analyst_password` из `AUTH_DEV_*` локального `.env`, working directory — папка `postman`. Файл загрузки — `postman/fixtures/bank-statement.txt`: синтетическая выписка в формате `SMART_CREDIT_DEMO_STATEMENT_TXT_V1`, которую принимает парсер `services/bank-service/internal/document/statement` (суммы операций сходятся с оборотами и остатками). client-service сохраняет оригинал и при включённом анализе формирует отдельный отчёт с полями и проверками. Запуск — Collection Runner, 1 итерация, задержка 1000 мс, коллекции по одной (общие переменные окружения).
 
 Все коллекции выполняют общие шаги 01–09: логин клиента, профиль ООО «Северная пекарня» (ИНН `7707083893`), каталог с продуктом `WORKING`, черновик, `PATCH` формы (3 000 000 ₽, в `Manual-Reject` — 5 000 000 ₽; 18 мес., `WORKING_CAPITAL`), загрузка выписки (201, `BANK_STATEMENT`), отправка.
 
@@ -127,7 +127,7 @@ Compose-проекта, отправляет новую заявку через 
 | 8 | Клиент `closing@` | Заявка ООО с ИНН `1111111117` (персона `LIQUIDATING` в `seed/personas.yaml`). | «Отказ» (`REJECTED`) без участия аналитика, примерно через 15 с. |
 | 9 | Клиент | В черновике «Удалить черновик» и подтвердить. | `DELETE /client/applications/{id}` → 204, черновик исчезает из списка. |
 
-Без backend тот же интерфейс проверяется в демо-режиме `make web-mock` (`http://localhost:5173`, учётки `*@demo.local` с паролем `demo`); правила мока упрощены и не являются источником правил банка, а эндпоинтов оценки и Help в нём нет, поэтому экраны оценки v2 там не показываются. Логика форм и подсказок без браузера — `npm --prefix web test`.
+Без backend тот же интерфейс проверяется в демо-режиме `make web-mock` (`http://localhost:5173`, учётки `*@demo.local` с паролем `demo`); правила мока упрощены и не являются источником правил банка, поведение оценки и Help в нём задаётся фикстурами и не подтверждает работу модели. Логика форм и подсказок без браузера — `npm --prefix web test`.
 
 
 ## 8. Агент: согласие, доступ и документы
@@ -202,3 +202,21 @@ plantuml -tsvg docs/diagrams/*.puml
 ```
 
 При JAR-установке используйте `java -jar /path/to/plantuml.jar` вместо `plantuml`. Каждый SVG обязан соответствовать одноимённому PlantUML-исходнику; проверьте UTF-8, ссылки, отсутствие error-диаграмм и читаемость схем. Для OpenAPI описательные правки не должны менять paths/schemas/security; проверяйте `$ref` и генерацию типов. `api/common.yaml` пока содержит устаревший enum политики требований без `sme-profile-v2` — [известный разрыв](SOURCE_FIRST_AUDIT.md), не подтверждение отсутствия v2 в runtime.
+
+## 12. Агентская заявка, защищённая ссылка и PDF-выплата
+
+| Проверка | Ожидаемый результат |
+|---|---|
+| Учебная компания на входе | Подготавливается черновик через API, выбор не записывает банковское решение |
+| Полномочие агентства | Действующий сотрудник заполняет/подаёт в разрешённых пределах; без полномочия или после отзыва команда отклоняется |
+| [Комплект четырёх PDF](../demo/agent-test-data/README.md) | Типы и реальные периоды совпадают с позицией; отчёт содержит поля/источники, анкета автоматически не изменяется |
+| Другая дата документа | Смена метаданных не устраняет расхождение с текстом PDF |
+| Контрпредложение | Возврат → новая редакция → согласование → одна итоговая оферта; повтор не создаёт дубликат |
+| Отзыв grant/смена сотрудника | Условия скрыты, обходное принятие промежуточной оферты запрещено |
+| Ссылка клиенту | Точный представитель, срок до 24 часов, сброс прежней браузерной сессии; подпись отдельным действием |
+| Публичный gateway handoff | `POST /api/auth/client-handoff` проходит разрешённый маршрут; текущая базовая allowlist без обновления возвращает 404 |
+| PDF-заявка на выплату | Снимок/номер стабильны, повтор генерации не создаёт выплату, чужой пользователь не скачивает документ |
+
+Проверки с PostgreSQL находятся в origination клиента, counteroffer банка/агента, handoff auth и settlement агента. Используйте отдельные тестовые БД. Для UI: `web/e2e/live-client-handoff.spec.ts`, `live-scenario-prefill.spec.ts`, `live-partner-origination.spec.ts`, `live-partner-settlements.spec.ts`. Контролируемые HTTP-ответы в браузерных тестах не доказывают работу Kafka, S3 или реальных моделей.
+
+При проверке документации дополнительно сверяйте локальные ссылки/якоря, наличие всех миграций, соответствие PlantUML и SVG, а для PDF-комплекта — байты, размеры и SHA-256 из manifest. Публичные адреса проверяйте без раскрытия паролей; перенаправление Grafana на авторизацию не подтверждает доступ к дашбордам.

@@ -90,11 +90,8 @@ func (r *Repository) ProvideInfo(ctx context.Context, params model.ProvideInfoPa
 	if err != nil {
 		return model.ActionAccepted{}, err
 	}
-	if snapshot.status != statusNeedsInfo || snapshot.pendingAction != nil || snapshot.requestID != params.RequestID {
-		if snapshot.product.RequirementsPolicyVersion != nil {
-			return model.ActionAccepted{}, domain.ErrStaleInfoRequest
-		}
-		return model.ActionAccepted{}, domain.ErrApplicationInfoConflict
+	if err := validateActiveInfoRequest(snapshot, params); err != nil {
+		return model.ActionAccepted{}, err
 	}
 
 	company, form, answered, err := prepareInfoResponse(ctx, tx, snapshot, params)
@@ -136,6 +133,11 @@ func (r *Repository) ProvideInfo(ctx context.Context, params model.ProvideInfoPa
 			Company:                companyProto(companySnapshot(company)),
 		}},
 	}
+	actor, _, err := commandIdentity(ctx, tx, params.ApplicationID, params.UserID, params.ActorType)
+	if err != nil {
+		return model.ActionAccepted{}, err
+	}
+	event.GetInfoProvided().Actor = actor
 	var assessmentInput []byte
 	if err := tx.QueryRow(ctx, `SELECT assessment_input FROM applications WHERE id=$1`, params.ApplicationID).Scan(&assessmentInput); err != nil {
 		return model.ActionAccepted{}, err
@@ -175,9 +177,9 @@ func (r *Repository) ProvideInfo(ctx context.Context, params model.ProvideInfoPa
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO timeline_entries (
 			id, application_id, status, action, actor_type, actor_id, message, event_id, occurred_at
-		) VALUES ($1, $2, 'NEEDS_INFO', 'INFO_SENT', 'CLIENT', $3,
+		) VALUES ($1, $2, 'NEEDS_INFO', 'INFO_SENT', $6, $3,
 		          'Дополнения отправлены в банк', $4, $5)`,
-		uuid.New(), params.ApplicationID, params.UserID, eventID, now); err != nil {
+		uuid.New(), params.ApplicationID, params.UserID, eventID, now, commandActorType(params.ActorType)); err != nil {
 		return model.ActionAccepted{}, fmt.Errorf("create info response timeline: %w", err)
 	}
 	traceparent, tracestate := telemetry.TraceHeaders(ctx)
@@ -210,6 +212,23 @@ func (r *Repository) ProvideInfo(ctx context.Context, params model.ProvideInfoPa
 		return model.ActionAccepted{}, fmt.Errorf("commit info response: %w", err)
 	}
 	return accepted, nil
+}
+
+func validateActiveInfoRequest(snapshot infoSnapshot, params model.ProvideInfoParams) error {
+	if snapshot.status != statusNeedsInfo || snapshot.pendingAction != nil || snapshot.requestID != params.RequestID {
+		if snapshot.product.RequirementsPolicyVersion != nil {
+			return domain.ErrStaleInfoRequest
+		}
+		return domain.ErrApplicationInfoConflict
+	}
+
+	// Legacy clients upload the requested files before confirming with only the request ID.
+	legacyDocumentsOnly := snapshot.product.RequirementsPolicyVersion == nil && len(snapshot.requirements) == 0 &&
+		len(snapshot.requiredFields) == 0 && len(snapshot.requiredDocuments) > 0
+	if params.Company == nil && params.Fields == nil && !params.DocumentsSpecified && !legacyDocumentsOnly {
+		return domain.ErrInvalidInfoResponse
+	}
+	return nil
 }
 
 func prepareInfoResponse(ctx context.Context, tx Tx, snapshot infoSnapshot, params model.ProvideInfoParams) (model.Company, model.ApplicationForm, []string, error) {

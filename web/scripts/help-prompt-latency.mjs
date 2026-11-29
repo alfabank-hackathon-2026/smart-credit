@@ -60,7 +60,7 @@ try {
         let visible = true;
         try {
           await expect(bubble).toBeVisible({ timeout: 12000 });
-          await expect(bubble).not.toContainText("Готовлю ответ…", { timeout: 12000 });
+          await expect(bubble.locator(".assistant-typing")).toBeHidden({ timeout: 12000 });
           if (response.ok()) await expect(bubble.locator(".helper-block p").first()).toBeVisible({ timeout: 12000 });
         } catch { visible = false; }
         const entry = { role, run: run + 1, question, elapsed_ms: Math.round(performance.now() - start),

@@ -65,7 +65,3 @@ export function recommendationChoice(productId: string, currentProductId: string
   if (!currentProductId || productId === currentProductId) return { productId };
   return confirmTransfer ? { productId, move: true } : undefined;
 }
-
-export function assistanceHref(params: { id: string } | { draft: string; new?: "1" }): string {
-  return `/cabinet/assistance?${new URLSearchParams(params)}`;
-}

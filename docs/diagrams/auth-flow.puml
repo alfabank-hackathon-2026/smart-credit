@@ -23,6 +23,17 @@ skinparam partition {
 
 start
 partition "1. Вход" {
+  if (Защищённая ссылка клиента?) then (да)
+    :POST /auth/client-handoff\nauth проверяет секрет в client-service; <<#DCEBFF>>
+    :Проверка точного представителя,
+полномочия, назначения и срока до 24 часов; <<#E5F4E3>>
+    note right
+      Публичный gateway должен разрешать новый маршрут.
+      Ссылка не выполняет подпись договора.
+    end note
+    :Новая сессия CLIENT → документы заявки; <<#E5F4E3>>
+    stop
+  endif
   :Клиент, агент или сотрудник вводит\nemail и пароль; <<#DCEBFF>>
   :POST /auth/login; <<#DCEBFF>>
   :auth проверяет учётку и хеш\nпароля в auth_db; <<#E5F4E3>>

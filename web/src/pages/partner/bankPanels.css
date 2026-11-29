@@ -1,0 +1,37 @@
+.agency-bank-panel,
+.agency-bank-answer,
+.agency-bank-answer-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.agency-bank-answer {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.agency-bank-answer-form > label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+:is(.agency-bank-panel, .agency-bank-answer, .agency-bank-answer-form) > .btn {
+  justify-self: start;
+}
+
+.agency-bank-panel > .form-actions {
+  margin-top: 0;
+}
+
+@media (max-width: 480px) {
+  :is(.agency-bank-panel, .agency-bank-answer, .agency-bank-answer-form) > .btn {
+    justify-self: stretch;
+  }
+
+  .agency-bank-panel > .form-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

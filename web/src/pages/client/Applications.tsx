@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { ActiveFilters } from "../../components/ActiveFilters";
 import { clientApi } from "../../api/http";
 import { assertPage, call } from "../../api/problem";
 import type { ApplicationListItem, ClientStatus } from "../../api/types";
@@ -17,7 +18,15 @@ export function ApplicationsPage() {
   const [params, setParams] = useSearchParams();
   const raw = params.get("status");
   const status = raw && Object.hasOwn(clientStatusLabel, raw) ? raw as ClientStatus : undefined;
+  const restoreStatusFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (restoreStatusFocus.current) {
+      document.getElementById("application-status")?.focus({ preventScroll: true });
+      restoreStatusFocus.current = false;
+    }
+  }, [status]);
   return <ApplicationList key={status ?? ""} status={status} onStatus={value => {
+    restoreStatusFocus.current = true;
     const next = new URLSearchParams(params);
     if (value) next.set("status", value);
     else next.delete("status");
@@ -108,11 +117,15 @@ function ApplicationList({ status, onStatus }: { status?: ClientStatus; onStatus
         </div>
       </div>
       <div className="filters"><label>Статус заявки
-        <Select value={status ?? ""} onChange={e => onStatus(e.target.value)}>
+        <Select id="application-status" value={status ?? ""} onChange={e => onStatus(e.target.value)}>
           <option value="">Все статусы</option>
           {Object.entries(clientStatusLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </Select>
       </label></div>
+      <ActiveFilters
+        filters={[{ key: "status", label: "Статус заявки", value: status && clientStatusLabel[status], controlId: "application-status", onRemove: () => onStatus("") }]}
+        onReset={() => onStatus("")} resetControlId="application-status"
+      />
       <ErrorNote error={error} onRetry={load} />
       <ErrorNote error={pager.error} onRetry={more} />
       {!items && !error && <Loading />}

@@ -3,7 +3,6 @@ import { createSessionTokens } from "./sessionTokens";
 import { ApiError } from "./problem";
 import type { paths as AuthPaths } from "./generated/auth";
 import type { paths as ClientPaths } from "./generated/client";
-import type { paths as ClientAssistancePaths } from "./generated/client-assistance";
 import type { paths as BankPaths } from "./generated/bank";
 import type { paths as AssessmentPaths } from "./generated/assessment";
 import type { paths as AgentAssignmentPaths } from "./generated/agent";
@@ -14,9 +13,7 @@ import type { paths as PartnerSettlementPaths } from "./generated/partner-settle
 import type { paths as PartnerOriginationPaths } from "./generated/agent-origination";
 import type { AccessToken } from "./types";
 
-import { activeScenario } from "../demo/scenarios";
-
-const MOCK = !!activeScenario || import.meta.env.VITE_API_MOCK === "true";
+const MOCK = import.meta.env.VITE_API_MOCK === "true";
 
 let mockFetch: Promise<(request: Request) => Promise<Response>> | null = null;
 
@@ -82,7 +79,6 @@ export const authApi = createClient<AuthPaths>(options);
 export const workflowApi = createClient<WorkflowPaths>(options);
 export const creditApi = createClient<ClientCreditPaths & BankCreditPaths>(options);
 export const clientApi = createClient<ClientPaths>(options);
-export const clientAssistanceApi = createClient<ClientAssistancePaths>(options);
 export const bankApi = createClient<BankPaths>(options);
 export const assessmentApi = createClient<AssessmentPaths>(options);
 export const agentAssignmentApi = createClient<AgentAssignmentPaths>(options);

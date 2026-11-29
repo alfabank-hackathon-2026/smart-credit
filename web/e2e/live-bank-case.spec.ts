@@ -32,7 +32,7 @@ test("a slow case opens its assistant only when the case context is available", 
   }
   await trigger.click();
   await expect(chat.getByPlaceholder("Вопрос по делу")).toBeVisible();
-  await expect(chat.getByRole("button", { name: /Проверить документы|Что делать дальше|Разобрать требование/ })).toHaveCount(0);
+  await expect(chat.getByRole("button", { name: "Что делать дальше?" })).toBeEnabled();
 });
 
 test("analyst carries document review and an independent product answer from the cabinet into the case", async ({ page }) => {
@@ -205,7 +205,7 @@ function documentPDF() {
   return Buffer.from(pdf);
 }
 
-async function dossier(page: Page, options: { documents?: DocumentMetadata[]; reviewText?: string; needsInfo?: boolean; infoRequest?: BankCase["info_request"]; companyName?: string; assigned?: boolean; planned?: boolean; submissionChannel?: "DIRECT" | "AGENT"; audit?: Record<string, unknown>[]; score?: ScoreResult } = {}) {
+async function dossier(page: Page, options: { documents?: DocumentMetadata[]; reviewText?: string; needsInfo?: boolean; infoRequest?: BankCase["info_request"]; companyName?: string; assigned?: boolean; planned?: boolean; bureauTimeout?: boolean; stalePeriod?: boolean; additionalProfileIssues?: boolean; submissionChannel?: "DIRECT" | "AGENT"; audit?: Record<string, unknown>[]; score?: ScoreResult } = {}) {
   if (page.url() !== "about:blank") {
     // Stop the previous case's background requests before replacing its API routes.
     await page.goto("about:blank");
@@ -215,6 +215,7 @@ async function dossier(page: Page, options: { documents?: DocumentMetadata[]; re
   const state = {
     status: options.needsInfo ? "NEEDS_INFO" : "MANUAL_REVIEW", version: 3,
     commands: [] as { path: string; version: string; key: string; body: string | null }[],
+    taken: false, bureauAvailable: !options.bureauTimeout,
     help: [] as Record<string, unknown>[], revision: 1, downloads: 0, documentQueries: [] as string[],
   };
   const application = {
@@ -228,6 +229,15 @@ async function dossier(page: Page, options: { documents?: DocumentMetadata[]; re
         { id: "collateral", kind: "DOCUMENT", label: "Подтверждение залога", status: "PROVIDED", required_at: "SUBMIT", document_ids: [document], accepted_document_types: ["COLLATERAL_DOCUMENT"] },
         { id: "profit", kind: "FIELD", label: "Уточнение прибыли", status: "PROVIDED", required_at: "ASSESSMENT", document_ids: [], accepted_document_types: [] },
       ] } } : {}),
+    ...(options.stalePeriod && {
+      triggered_rules: ["FINANCIAL_PERIOD_UNSUPPORTED"],
+      requirements_plan: { policy_version: "sme-profile-v1", reference_date: "2026-11-29", route: "MANUAL_REVIEW",
+        reason_codes: ["FINANCIAL_PERIOD_UNSUPPORTED", ...(options.additionalProfileIssues ? ["DEBT_DATE_STALE", "TAX_REGIME_REQUIRES_REVIEW"] : [])], items: [
+          ["financial_period", "Финансовый период"], ["revenue_12m", "Выручка"], ["profit_12m", "Прибыль"],
+          ...(options.additionalProfileIssues ? [["obligations_as_of", "Дата остатка"], ["obligations", "Остаток долгов"], ["tax_periods", "Налоговые режимы"], ["legal_form", "Организационная форма"]] : []),
+        ].map(([key, label]) => ({ id: "company_" + key, field_path: "company." + key, label, kind: "FIELD",
+          required_at: "SUBMIT", status: "PROVIDED", document_ids: [], accepted_document_types: [] })) },
+    }),
     documents: options.documents ?? [{ id: document, sha256: "a".repeat(64), file_name: options.reviewText ? "Залог.txt" : "Залог.pdf", requirement_id: options.planned ? "collateral" : undefined, document_type: "COLLATERAL_DOCUMENT", content_type: options.reviewText ? "text/plain" : "application/pdf", size_bytes: options.reviewText ? Buffer.byteLength(options.reviewText) : documentPDF().length, uploaded_at: date }],
     assignee_id: options.assigned === false ? product : employee, created_at: date, updated_at: date,
   };
@@ -244,7 +254,13 @@ async function dossier(page: Page, options: { documents?: DocumentMetadata[]; re
           base_coverage_bps: 20000, stress_coverage_bps: 15000 }],
       };
   const snapshot = () => ({ ...application, status: state.status, version: state.version, audit_version: state.version,
-    allowed_actions: state.status === "MANUAL_REVIEW" && options.assigned !== false ? ["VIEW", "DECIDE"] : ["VIEW"] });
+    ...(options.bureauTimeout && {
+      assignee_id: state.taken ? employee : undefined, recommendation: "MANUAL_REVIEW", triggered_rules: ["MANUAL_REVIEW"],
+      checks: { company_status: "ACTIVE", total_debt: rub(0), overdue_count_12m: 0, max_overdue_days: 0,
+        bureau_error: state.bureauAvailable ? null : "BUREAU_TIMEOUT" },
+    }),
+    allowed_actions: state.status === "MANUAL_REVIEW" && options.assigned !== false
+      ? ["VIEW", options.bureauTimeout && !state.taken ? "TAKE" : "DECIDE"] : ["VIEW"] });
   await page.route(url => url.pathname.startsWith("/api/"), async route => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
@@ -252,6 +268,12 @@ async function dossier(page: Page, options: { documents?: DocumentMetadata[]; re
     if (path === "/api/auth/me") return route.fulfill({ json: { id: employee, role: "ADMIN", full_name: "Администратор", email: "user@example.test", can_submit: false } });
     if (path === "/api/backoffice/products") return route.fulfill({ json: { items: [{ id: product, name: "Кредитная линия", financing_modes: ["SINGLE", "NON_REVOLVING_LINE"], security_kinds: ["COLLATERAL", "GUARANTEE"] }] } });
     if (path === base) return route.fulfill({ json: snapshot() });
+    if (options.bureauTimeout && path === base + "/take" && req.method() === "POST") {
+      expect(req.headers()["if-match"]).toBe('"' + state.version + '"');
+      state.taken = true;
+      state.version++;
+      return route.fulfill({ json: snapshot() });
+    }
     if (path === base + "/audit") return route.fulfill({ json: { items: options.audit ?? [] } });
     if (path === base + "/documents/" + document + "/content") {
       expect(req.headers().authorization).toBe("Bearer employee-session");
@@ -259,8 +281,15 @@ async function dossier(page: Page, options: { documents?: DocumentMetadata[]; re
       state.documentQueries.push(new URL(req.url()).searchParams.get("download") ?? "false");
       return route.fulfill(options.reviewText ? { body: options.reviewText, contentType: "text/plain; charset=utf-8" } : { body: documentPDF(), contentType: "application/pdf" });
     }
+    if (options.bureauTimeout && path === base + "/assessment" && !state.bureauAvailable) {
+      return route.fulfill({ json: { version: state.version, case_status: state.status, freshness: "STALE", assessment: {
+        ...assessment, status: "MANUAL_REVIEW", candidates: [], risk: { status: "NOT_RUN", factors: [] },
+        checks: { codes: ["SOURCE_UNAVAILABLE", "CREDIT_HISTORY_INCOMPLETE"], conclusion: "REVIEW",
+          sources: [...assessment.checks.sources, { ...assessment.checks.sources[0], id: "bureau", kind: "CREDIT_HISTORY", status: "UNAVAILABLE", conclusion: "REVIEW" }] },
+      } } });
+    }
     if (path === base + "/assessment") return route.fulfill({ json: {
-      version: state.version, case_status: state.status, freshness: "CURRENT", assessment,
+      version: state.version, case_status: state.status, ...(options.stalePeriod ? { freshness: "NOT_RUN" } : { freshness: "CURRENT", assessment }),
     } });
     if (path === base + "/assessments") return route.fulfill({ json: { limit: 20, items: [{ ...assessment, assessment_id: "archived-calculation" }] } });
     if (path === base + "/help") {
@@ -324,6 +353,64 @@ test("risk score shows the bank's category and discloses the inclusive ranges on
   await expect(toggle).toHaveCount(0);
 });
 
+test("the case history explains scoring outcomes and decisions while preserving analyst notes", async ({ page }) => {
+  const event = { occurred_at: date, actor_type: "SYSTEM", action: "SCORING_COMPLETED" };
+  await dossier(page, { audit: [
+    { ...event, id: "missing", reason: "BASELINE_INSUFFICIENT_DATA" },
+    { ...event, id: "score", reason: "" },
+    { ...event, id: "future", reason: "BASELINE_NEW_DIAGNOSTIC" },
+    { ...event, id: "request", actor_type: "ANALYST", action: "DECISION", from_status: "MANUAL_REVIEW", to_status: "NEEDS_INFO", reason: "REQUEST_INFO" },
+    { ...event, id: "note", actor_type: "ANALYST", action: "ANALYST_DECISION", reason: "COUNTER: Уточнили график по договору ABC_12" },
+  ] });
+  const history = page.getByRole("region", { name: "История дела" });
+  const missing = history.getByRole("listitem").filter({ hasText: "Недостаточно данных для расчёта балла" });
+  await expect(missing).toContainText("Скоринг завершён без балла");
+  await expect(history.getByText("Скоринг выполнен", { exact: true })).toHaveCount(1);
+  await expect(history.getByText("Запрошены данные", { exact: true })).toBeVisible();
+  await expect(history.getByText("Предложены другие условия: Уточнили график по договору ABC_12")).toBeVisible();
+  await expect(history).not.toContainText(/BASELINE_|REQUEST_INFO|COUNTER/);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const row of await history.getByRole("listitem").all()) {
+      const gap = await row.locator("small").evaluate(actor =>
+        actor.getBoundingClientRect().top - actor.previousElementSibling!.getBoundingClientRect().bottom);
+      expect(gap).toBeGreaterThanOrEqual(4);
+    }
+    const profile = page.locator("#case-company dl").first();
+    const cards = profile.locator(":scope > div");
+    await expect(cards).toHaveCount(2);
+    const last = await cards.last().boundingBox();
+    const grid = await profile.boundingBox();
+    expect(Math.abs(last!.x + last!.width - grid!.x - grid!.width)).toBeLessThan(1);
+    await test.info().attach(`case-history-${width}`, { body: await history.screenshot(), contentType: "image/png" });
+  }
+});
+
+test("cash flow outcomes describe the assessment separately from the final decision", async ({ page }) => {
+  const event = { occurred_at: date, actor_type: "SYSTEM", action: "ASSESSMENT_COMPLETED" };
+  const outcomes = [
+    ["REJECT", "Банк не сможет выдать кредит"],
+    ["MANUAL_REVIEW", "Нужна проверка специалиста"],
+    ["NEEDS_INFO", "Для оценки нужны данные"],
+    ["NO_AFFORDABLE_OPTION", "Подходящих условий не нашлось"],
+    ["READY_FOR_CONFIRMATION", "Банк рассчитал доступные условия"],
+  ];
+  await dossier(page, { audit: [
+    ...outcomes.map(([reason]) => ({ ...event, id: reason, reason })),
+    { ...event, id: "final", action: "DECISION_COMPLETED", reason: "REJECT" },
+    { ...event, id: "security", actor_type: "ANALYST", action: "SECURITY_REVIEWED", reason: "VERIFIED" },
+    { ...event, id: "unknown", action: "FUTURE_EVENT", reason: "Ошибка обработки: rpc error: UNAVAILABLE" },
+    { ...event, id: "new-outcome", reason: "RESULT_V3" },
+  ] });
+  const history = page.getByRole("region", { name: "История дела" });
+  for (const [, label] of outcomes) await expect(history.getByText(label, { exact: true })).toBeVisible();
+  await expect(history.getByText("По заявке отказано", { exact: true })).toBeVisible();
+  await expect(history.getByText("Обеспечение подтверждено", { exact: true })).toBeVisible();
+  await expect(history.getByText("Событие по заявке", { exact: true })).toBeVisible();
+  await expect(history.getByRole("listitem")).toHaveCount(9);
+  await expect(history).not.toContainText(/[A-Za-z]/);
+});
+
 test("the original channel and the agent's participation in individual responses are shown independently", async ({ page }) => {
   const response = { action: "INFO_PROVIDED", actor_type: "CLIENT", reason: "", occurred_at: date };
   await dossier(page, { submissionChannel: "DIRECT", audit: [
@@ -339,17 +426,35 @@ test("the original channel and the agent's participation in individual responses
   await expect(page.getByText("Не зафиксирован", { exact: true })).toBeVisible();
 });
 
+test("a long text attachment keeps its filename and download action on a narrow screen", async ({ page }) => {
+  const name = "Выписка_" + "операции".repeat(10) + ".txt";
+  const state = await dossier(page, { reviewText: "Выписка", documents: [{
+    id: document, sha256: "a".repeat(64), file_name: name, document_type: "BANK_STATEMENT",
+    content_type: "text/plain", uploaded_at: date, is_mock: false,
+  }] });
+  await page.setViewportSize({ width: 320, height: 812 });
+  const files = page.locator(".summary-documents").filter({ has: page.getByText("Файлы заявки", { exact: false }) });
+  await expect(files).toHaveJSProperty("open", true);
+  await expect(files.getByText(name, { exact: true })).toBeVisible();
+  await expect(files.getByRole("button", { name: /^Открыть/ })).toHaveCount(0);
+  expect(await files.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const downloaded = page.waitForEvent("download");
+  await files.getByRole("button", { name: `Скачать ${name}`, exact: true }).click();
+  expect((await downloaded).suggestedFilename()).toBe(name);
+  expect(state.documentQueries).toEqual(["true"]);
+});
+
 test("an employee can inspect a bank document and send a secured line offer with the same payload on retry", async ({ page }) => {
   const state = await dossier(page);
-  const files = page.locator(".case-files");
-  await files.getByText("Файлы заявки (1)").click();
+  const files = page.locator(".summary-documents").filter({ has: page.getByText("Файлы заявки", { exact: false }) });
+  await expect(files).toHaveJSProperty("open", true);
   const file = files.getByRole("listitem");
   await expect(file.locator("time")).toHaveAttribute("datetime", date);
   await expect(file.getByText(/Сведения о файле|SHA-256|application\/pdf/)).toHaveCount(0);
   await page.setViewportSize({ width: 320, height: 812 });
   expect(await files.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await file.getByRole("button", { name: "Залог.pdf", exact: true }).click();
+  await file.getByRole("button", { name: "Открыть Залог.pdf", exact: true }).click();
   const preview = page.getByRole("dialog", { name: "Просмотр Залог.pdf", exact: true });
   await expect(preview).toBeVisible();
   const frame = preview.getByTitle("PDF: Залог.pdf", { exact: true });
@@ -448,19 +553,19 @@ test("the case keeps even panel spacing and shows the client status above the ac
   }
 });
 
-test("case help keeps the selected requirement and detail level when its context expires", async ({ page }) => {
+test("case help keeps the selected requirement and analyst response detail when its context expires", async ({ page }) => {
   const state = await dossier(page);
   const trigger = page.getByRole("button", { name: "Помощник", exact: true });
   const dialog = page.getByRole("dialog", { name: "Помощник" });
   await expect(dialog).toBeHidden();
   await trigger.click();
-  await dialog.getByLabel("Подробность ответа").selectOption("CONCISE");
+  await expect(dialog.getByText("Подробность ответа", { exact: true })).toHaveCount(0);
   await askAssistant(dialog, "Объясните требование банка");
   await dialog.getByRole("checkbox", { name: "Прибыль" }).check();
   await dialog.getByRole("button", { name: "Получить объяснение" }).click();
   await expect(dialog.getByText("Ответ по выбранному полю.")).toBeVisible();
   expect(state.help).toHaveLength(2);
-  expect(state.help[1]).toMatchObject({ source_revision: "rev2", target_ids: ["field-2"], mode: "REQUIREMENT", detail: "CONCISE" });
+  expect(state.help[1]).toMatchObject({ source_revision: "rev2", target_ids: ["field-2"], mode: "REQUIREMENT", detail: "DETAILED" });
   await dialog.getByText("Ответ по выбранному полю.").click();
   await expect(dialog).toBeVisible();
   const box = (await dialog.boundingBox())!;
@@ -539,7 +644,7 @@ test("help keeps the conversation, the reader's scroll position and the question
   await expect(log.getByText("Пояснение 1, пункт 24.", { exact: true })).toBeInViewport();
   await input.fill("Какие сроки?");
   await input.press("Enter");
-  await expect(log.getByText("Готовлю ответ…")).toBeInViewport();
+  await expect(log.locator(".assistant-typing")).toBeInViewport();
   await expect(input).toBeEmpty();
   await input.fill("Мой черновик");
   await log.focus();
@@ -630,7 +735,6 @@ test("assistant guides the assigned analyst to the next missing decision field",
   await expect(page.locator("#d-msg")).toBeFocused();
   await page.locator("#d-msg").fill("Уточните период выписки.");
   await page.getByRole("button", { name: "Помощник", exact: true }).click();
-  await chat.getByLabel("Подробность ответа").selectOption("CONCISE");
   await askAssistant(chat, "Какой следующий шаг?");
   await chat.getByRole("link", { name: "Отметьте хотя бы одно поле или документ." }).last().click();
   await expect(page.locator("#d-requirements")).toBeFocused();
@@ -662,8 +766,8 @@ test("partner case keeps the collection and compares two saved statements before
     } });
   });
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Папка заёмщика · версия 3" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Проверка документов" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Папка заёмщика", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Проверка документов" })).toHaveCount(0);
   await page.getByRole("button", { name: "Помощник", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Помощник" });
   await askAssistant(dialog, "Проверь документы");
@@ -680,4 +784,101 @@ test("partner case keeps the collection and compares two saved statements before
   await expect(page.locator("#d-msg")).toBeEditable();
   expect(contentReads).toBe(0);
   expect(state.commands).toHaveLength(0);
+});
+
+test("a stopped cash flow assessment opens a correction request for the frozen reporting year", async ({ page }, testInfo) => {
+  const state = await dossier(page, { stalePeriod: true, documents: [] });
+  const panel = page.getByRole("region", { name: "Оценка денежного потока" });
+  const decision = page.locator("#d-outcome");
+  await expect(decision.getByRole("radio")).toHaveCount(2);
+  await expect(decision.getByRole("radio", { name: /Запросить данные/ })).toBeEnabled();
+  await expect(decision.getByRole("radio", { name: /Отказать/ })).toBeEnabled();
+  await decision.screenshot({ path: testInfo.outputPath("reporting-period-decision.png") });
+  await expect(panel.getByRole("button", { name: "Пересчитать оценку" })).toHaveCount(0);
+  await panel.getByRole("button", { name: "Запросить уточнение периода" }).click();
+  await expect(page.getByLabel("Сообщение клиенту")).toHaveValue(/01\.11\.2025.*31\.10\.2026/);
+  await expect(page.getByRole("checkbox", { checked: true })).toHaveCount(3);
+  expect(state.commands).toHaveLength(0);
+  await page.getByLabel("Внутренний комментарий").fill("Период заявки требует уточнения.");
+  await page.getByRole("button", { name: "Зафиксировать решение" }).click();
+  await expect.poll(() => state.commands.length).toBe(1);
+  expect(JSON.parse(state.commands[0].body!)).toMatchObject({
+    outcome: "REQUEST_INFO",
+    info_request: { requirement_ids: ["company_financial_period", "company_revenue_12m", "company_profit_12m"] },
+  });
+});
+
+test("the analyst sees all profile issues and can prepare one request from the requirements or decision", async ({ page }) => {
+  const state = await dossier(page, { stalePeriod: true, additionalProfileIssues: true, audit: [
+    { id: "check", occurred_at: date, action: "VALIDATION_COMPLETED", actor_type: "SYSTEM", reason: "FINANCIAL_PERIOD_UNSUPPORTED" },
+  ] });
+  const history = page.getByRole("region", { name: "История дела" });
+  await expect(history).toContainText("Финансовый период не подходит для автоматической оценки");
+  await expect(history).not.toContainText("FINANCIAL_PERIOD_UNSUPPORTED");
+  const requirements = page.locator(".case-request details").filter({ has: page.locator("summary", { hasText: "Требования к заявке" }) });
+  await expect(requirements).toContainText("01.11.2025 — 31.10.2026");
+  await expect(requirements.getByText("Организационная форма", { exact: true })).toBeHidden();
+  await requirements.getByRole("button", { name: "Запросить уточнения у клиента" }).click();
+  await expect(page.getByRole("checkbox", { checked: true })).toHaveCount(6);
+  await expect(page.getByLabel("Сообщение клиенту")).toHaveValue(/остаток кредитных обязательств[\s\S]*налоговые режимы/);
+  await page.reload();
+  await page.getByRole("radio", { name: /Запросить данные/ }).check();
+  await expect(page.getByRole("checkbox", { checked: true })).toHaveCount(6);
+  expect(state.commands).toHaveLength(0);
+  await dossier(page, { stalePeriod: true, additionalProfileIssues: true, needsInfo: true });
+  const assessment = page.getByRole("region", { name: "Оценка денежного потока" });
+  await expect(assessment).toContainText("Банк ожидает ответ клиента");
+  await expect(assessment.getByRole("button", { name: "Пересчитать оценку" })).toHaveCount(0);
+});
+
+for (const width of [1440, 390]) {
+  test(`a bureau timeout distinguishes missing data from zero and permits an assigned recheck at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const state = await dossier(page, { bureauTimeout: true, audit: [
+      { id: "scoring", occurred_at: date, action: "SCORING_COMPLETED", actor_type: "SYSTEM", reason: "SCORING_INPUT_NOT_READY" },
+    ] });
+    const risk = page.locator("#bank-risk");
+    const assessment = page.getByRole("region", { name: "Оценка денежного потока" });
+    const debt = page.getByText("Долг по БКИ", { exact: true }).locator("..").locator("dd");
+    await expect(debt).toHaveText("Нет данных");
+    await expect(risk).toContainText("Банк не получил кредитную историю из БКИ");
+    await expect(page.locator("#timeline")).toContainText("Скоринг завершён без балла");
+    await expect(page.locator("#timeline")).not.toContainText("SCORING_INPUT_NOT_READY");
+    const row = assessment.getByText("Бюро кредитных историй", { exact: true }).locator("..");
+    await expect(row).toContainText("Источник недоступен");
+    expect(await row.evaluate(el => el.getBoundingClientRect().right <= document.documentElement.clientWidth)).toBe(true);
+    const recheck = assessment.getByRole("button", { name: "Пересчитать оценку" });
+    await expect(recheck).toHaveCount(0);
+    await page.getByRole("button", { name: "Взять в работу" }).click();
+    await expect(assessment).toContainText("Когда источник станет доступен");
+    await recheck.click();
+    await expect.poll(() => state.commands.length).toBe(1);
+    expect(state.commands[0].path).toMatch(/\/recheck$/);
+    await expect(recheck).toHaveCount(0);
+    state.bureauAvailable = true;
+    await page.reload();
+    await expect(debt).toHaveText(/0\s*₽/);
+    await expect(risk).not.toContainText("Банк не получил кредитную историю из БКИ");
+  });
+}
+
+test("the case lists files and reads their reports only when the analyst asks the assistant", async ({ page }) => {
+  const file = paymentDocuments[0];
+  const analysisRequests: string[] = [];
+  page.on("request", request => {
+    if (request.url().endsWith("/analysis")) analysisRequests.push(request.url());
+  });
+  await dossier(page, { documents: [file] });
+  await servePayments(page, `/api/backoffice/applications/${id}/documents`, "385000000001", "employee-session");
+  const files = page.getByRole("list", { name: "Файлы заявки" });
+  await expect(files).toContainText(file.file_name);
+  await expect(files.getByRole("button", { name: /Скачать/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Проверка документов", exact: true })).toHaveCount(0);
+  expect(analysisRequests).toHaveLength(0);
+
+  await page.getByRole("button", { name: "Помощник", exact: true }).click();
+  const chat = page.getByRole("dialog", { name: "Помощник" });
+  await askAssistant(chat, "Проверь документы");
+  await expect(chat.getByText(`Данные из ${file.file_name}`, { exact: true })).toBeVisible();
+  expect(analysisRequests.some(url => url.endsWith(`/${file.id}/analysis`))).toBe(true);
 });

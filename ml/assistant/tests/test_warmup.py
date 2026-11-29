@@ -1,12 +1,53 @@
 import json
 import sys
-import unittest
+import threading
+from io import BytesIO
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, Mock, patch
+from urllib.error import HTTPError
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import server
 
-class WarmupTests(unittest.TestCase):
+from model_test_support import LocalInferenceTestCase
+
+
+class WarmupTests(LocalInferenceTestCase):
+    def test_vision_installer_only_downloads_missing_model(self):
+        origin = "http://ollama:11434"
+        missing = HTTPError(origin + "/api/show", 404, "missing", {}, BytesIO())
+        with patch.multiple(server, LLM_BASE_URL=origin, ALLOWED_ORIGIN=origin), patch.object(
+                server, "urlopen", side_effect=[missing, BytesIO(b'{"status":"success"}')]) as fetch:
+            server.provision_vision_model(threading.Event())
+        requests = [call.args[0] for call in fetch.call_args_list]
+        self.assertEqual([req.full_url for req in requests], [origin + "/api/show", origin + "/api/pull"])
+        self.assertEqual(json.loads(requests[1].data), {"model": "qwen2.5vl:3b", "stream": False})
+
+        with patch.multiple(server, LLM_BASE_URL=origin, ALLOWED_ORIGIN=origin), patch.object(
+                server, "urlopen", return_value=BytesIO()) as fetch:
+            server.provision_vision_model(threading.Event())
+        fetch.assert_called_once()
+        self.assertEqual(fetch.call_args.args[0].full_url, origin + "/api/show")
+
+    def test_vision_installer_rechecks_after_transient_failure(self):
+        origin = "http://ollama:11434"
+        stopping = Mock()
+        stopping.is_set.return_value = False
+        stopping.wait.return_value = False
+        with patch.multiple(server, LLM_BASE_URL=origin, ALLOWED_ORIGIN=origin), patch.object(
+                server, "urlopen", side_effect=[OSError("service unavailable"), BytesIO()]) as fetch:
+            server.provision_vision_model(stopping)
+        stopping.wait.assert_called_once_with(30)
+        self.assertEqual([call.args[0].full_url for call in fetch.call_args_list], [origin + "/api/show"] * 2)
+
+    def test_vision_installer_respects_deployment_and_route(self):
+        origin = "http://ollama:11434"
+        for settings in ({"LLM_BASE_URL": "http://host.docker.internal:11434"},
+                         {"LLM_PROVIDER": "openai"}, {"ENABLED_ROUTES": {"guide"}}, {"GENERATION_ENABLED": False}):
+            with self.subTest(settings=settings), patch.multiple(server, LLM_BASE_URL=origin, ALLOWED_ORIGIN=origin), \
+                    patch.multiple(server, **settings), patch.object(server, "urlopen") as fetch:
+                server.provision_vision_model(threading.Event())
+                fetch.assert_not_called()
+
     def test_warmup_is_independent_of_user_deadline_and_keeps_model_loaded(self):
         response = MagicMock()
         response.__enter__.return_value.read.return_value = b'{"done": true}'

@@ -36,8 +36,5 @@ func (u *UseCase) Execute(ctx context.Context, params model.ProvideInfoParams) (
 			return model.ActionAccepted{}, domain.ErrInvalidInfoResponse
 		}
 	}
-	if params.Company == nil && params.Fields == nil && !params.DocumentsSpecified {
-		return model.ActionAccepted{}, domain.ErrInvalidInfoResponse
-	}
 	return u.repository.ProvideInfo(ctx, params)
 }

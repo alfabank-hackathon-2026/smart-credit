@@ -1262,14 +1262,101 @@ paths:
                 $ref: ./partner-common.yaml#/components/schemas/CounterofferAvailability
         default:
           $ref: '#/components/responses/Error'
+  /backoffice/agent-representations:
+    post:
+      tags: [RepresentationBank]
+      operationId: registerAgentRepresentation
+      summary: Register signed authority after verification by a bank employee
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/AgentRepresentationInput}}
+      responses:
+        '200':
+          description: Verified authority, excluding its private evidence.
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/AgentRepresentation}}
+        default: {$ref: '#/components/responses/Error'}
+  /backoffice/agent-representations/{representation_id}/revoke:
+    post:
+      tags: [RepresentationBank]
+      operationId: revokeAgentRepresentation
+      parameters:
+        - {name: representation_id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Authority revoked.}
+        default: {$ref: '#/components/responses/Error'}
+  /internal/client/agent-representations/resolve:
+    post:
+      tags: [RepresentationInternal]
+      operationId: resolveAgentRepresentation
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/AgentRepresentationLookup}}
+      responses:
+        '200':
+          description: Active documented authority for the agency and borrower.
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/AgentRepresentation}}
+        default: {$ref: '#/components/responses/Error'}
+  /agent/partner-cases/{case_id}/submit:
+    post:
+      tags: [DelegatedAgent]
+      operationId: submitAgentDossier
+      summary: Submit the sealed dossier under bank-verified documentary authority
+      parameters:
+        - {name: case_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: ./common.yaml#/components/parameters/IdempotencyKey}
+        - {$ref: ./common.yaml#/components/parameters/IfMatch}
+      responses:
+        '202':
+          description: Durable linking and submission intent.
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/Invitation}}
+        default: {$ref: '#/components/responses/Error'}
+  /agent/partner-cases/{case_id}/application:
+    get:
+      tags: [DelegatedAgent]
+      operationId: getAgentApplication
+      parameters:
+        - {name: case_id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Minimal application state without private documents or answers.
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/AgentApplicationState}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      tags: [DelegatedAgent]
+      operationId: commandAgentApplication
+      parameters:
+        - {name: case_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: ./common.yaml#/components/parameters/IdempotencyKey}
+        - {$ref: ./common.yaml#/components/parameters/IfMatch}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/AgentApplicationCommand}}
+      responses:
+        '200':
+          description: Accepted command; the bank confirms its final result asynchronously.
+          content:
+            application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/AgentApplicationState}}
+        default: {$ref: '#/components/responses/Error'}
+
 components:
   schemas:
     BankPartnerIntakeItem:
       type: object
-      required: [application_id, dossier_version]
+      required: [application_id, dossier_version, received_at]
       properties:
         application_id: {$ref: './common.yaml#/components/schemas/Id'}
         dossier_version: {type: integer, format: int64, minimum: 1}
+        company_name: {type: string}
+        company_inn: {type: string}
+        product_name: {type: string}
+        received_at: {type: string, format: date-time}
     BankPartnerIntakePage:
       type: object
       required: [items]

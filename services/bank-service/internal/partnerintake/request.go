@@ -34,14 +34,23 @@ func (r *Repository) List(ctx context.Context, limit int, cursor string) (origin
 			return p, ErrInvalid
 		}
 	}
-	rows, err := r.db.Query(ctx, `SELECT p.application_id,p.dossier_version FROM partner_intakes p WHERE p.application_id>$1 AND NOT EXISTS(SELECT 1 FROM cases c WHERE c.id=p.application_id) ORDER BY p.application_id LIMIT $2`, after, limit+1)
+	rows, err := r.db.Query(ctx, `
+		SELECT p.application_id, p.dossier_version, p.received_at,
+		       NULLIF(p.collection #>> '{supplied_fields,company,name}', ''),
+		       NULLIF(p.collection #>> '{supplied_fields,company,inn}', ''),
+		       product.name
+		FROM partner_intakes p
+		LEFT JOIN products product ON product.id = p.product_id AND product.version = p.product_version
+		WHERE p.application_id > $1 AND NOT EXISTS (SELECT 1 FROM cases c WHERE c.id = p.application_id)
+		ORDER BY p.application_id LIMIT $2`, after, limit+1)
 	if err != nil {
 		return p, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var item origination.BankPartnerIntakeItem
-		if err = rows.Scan(&item.ApplicationId, &item.DossierVersion); err != nil {
+		if err = rows.Scan(&item.ApplicationId, &item.DossierVersion, &item.ReceivedAt,
+			&item.CompanyName, &item.CompanyInn, &item.ProductName); err != nil {
 			return p, err
 		}
 		if len(p.Items) == limit {

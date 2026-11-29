@@ -137,7 +137,7 @@ func (w *Worker) Run(ctx context.Context, logger *slog.Logger) {
 			if errors.Is(err, pgx.ErrNoRows) {
 				delay(ctx, 300*time.Millisecond)
 			} else if err != nil && ctx.Err() == nil {
-				logger.Warn("partner outbox delivery pending")
+				logger.Warn("partner outbox delivery pending", "operation", "partner.stream.publish", "error", err)
 				delay(ctx, time.Second)
 			}
 		}
@@ -153,16 +153,40 @@ func (w *Worker) Run(ctx context.Context, logger *slog.Logger) {
 			continue
 		}
 		for _, record := range fetch.Records() {
-			var e partnerpb.PartnerEvent
-			valid := proto.Unmarshal(record.Value, &e) == nil && topicFor(&e) == record.Topic && e.AggregateId == string(record.Key) && e.EventId != "" && e.AggregateVersion > 0
-			for ctx.Err() == nil {
-				if valid && w.handle(ctx, &e) == nil && w.client.CommitRecords(ctx, record) == nil {
-					break
-				}
-				logger.Warn("partner event pending", "topic", record.Topic, "partition", record.Partition, "offset", record.Offset)
-				delay(ctx, time.Second)
-			}
+			w.processRecord(ctx, logger, record)
 		}
 		w.client.AllowRebalance()
+	}
+}
+
+func (w *Worker) processRecord(ctx context.Context, logger *slog.Logger, record *kgo.Record) {
+	var e partnerpb.PartnerEvent
+	valid := proto.Unmarshal(record.Value, &e) == nil && topicFor(&e) == record.Topic && e.AggregateId == string(record.Key) && e.EventId != "" && e.AggregateVersion > 0
+	var nextWarning time.Time
+	var lastOperation string
+	for attempt := 1; ctx.Err() == nil; attempt++ {
+		operation := "partner.stream.validate"
+		err := errors.New("invalid partner envelope")
+		if valid {
+			operation = "partner.stream.apply"
+			err = w.handle(ctx, &e)
+			if err == nil {
+				operation = "partner.stream.commit"
+				err = w.client.CommitRecords(ctx, record)
+			}
+		}
+		if err == nil || ctx.Err() != nil {
+			return
+		}
+		if now := time.Now(); operation != lastOperation || !now.Before(nextWarning) {
+			log := logger
+			if errors.Is(err, pgx.ErrNoRows) {
+				log = log.With("code", "ROW_NOT_FOUND")
+			}
+			log.WarnContext(ctx, "partner event pending", "operation", operation, "event_id", e.EventId, "topic", record.Topic, "partition", record.Partition, "offset", record.Offset, "attempt", attempt, "error", err)
+			lastOperation = operation
+			nextWarning = now.Add(time.Minute)
+		}
+		delay(ctx, time.Second)
 	}
 }

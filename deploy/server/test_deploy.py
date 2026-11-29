@@ -2,7 +2,9 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import stat
+import subprocess
 import tarfile
 import tempfile
 from types import SimpleNamespace
@@ -13,6 +15,38 @@ import deploy
 
 
 class ArchiveTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("docker"), "requires Docker Compose CLI")
+    def test_release_compose_provisions_all_event_topics(self):
+        repo = Path(__file__).resolve().parents[2]
+        command = ["docker", "compose", "--env-file", ".env.example", "-f", "deploy/docker-compose.yml",
+                   "-f", "deploy/compose.observability.yml", "-f", "deploy/server/compose.server.yml",
+                   "-f", "deploy/server/compose.final.yml",
+                   "config", "--format", "json"]
+        environment = {**os.environ, "DEPLOY_ROOT": "/opt/smart-credit-final", "RELEASE_DIR": str(repo),
+                       "RELEASE_TAG": "test", "AGENT_DATABASE_URL": "postgres://fixture.test/agent"}
+        services = json.loads(subprocess.check_output(command, cwd=repo, env=environment))["services"]
+        client, agent = services["client-service"], services["agent-service"]
+        self.assertEqual(client["environment"]["CLIENT_PARTNER_AGENT_URL"], "http://agent-service:8084")
+        self.assertTrue(client["environment"]["CLIENT_PARTNER_JWT_KEY_ID"])
+        self.assertEqual(client["environment"]["CLIENT_PARTNER_JWT_KEY_ID"],
+                         agent["environment"]["AGENT_PARTNER_CLIENT_KEY_ID"])
+        for service, key, filename in ((client, "CLIENT_PARTNER_JWT_PRIVATE_KEY_PATH", "private.pem"),
+                                       (agent, "AGENT_PARTNER_CLIENT_PUBLIC_KEY_PATH", "public.pem")):
+            mount, = [v for v in service["volumes"] if v["target"] == service["environment"][key]]
+            self.assertEqual(mount["source"], f"/opt/smart-credit-final/shared/client-partner-identity/{filename}")
+            self.assertTrue(mount["read_only"])
+        initializer = services["kafka-topics"]
+        self.assertEqual(initializer["depends_on"]["kafka"]["condition"], "service_healthy")
+        for name in ("bank-service", "client-service", "agent-service"):
+            self.assertEqual(services[name]["depends_on"]["kafka-topics"]["condition"],
+                             "service_completed_successfully")
+        self.assertCountEqual(initializer["command"], [
+            "client.events", "bank.events", "client.assistance.events", "agent.events",
+            "partner.origination.agent", "partner.origination.client", "partner.intake.bank", "partner.intake.client",
+            "partner.settlements.bank", "partner.settlements.agent", "partner.counteroffer.bank",
+            "partner.counteroffer.client", "partner.counteroffer.agent", "partner.counteroffer.decisions",
+        ])
+
     def test_default_model_rpc_and_delivery_budgets_are_nested(self):
         repo = Path(__file__).resolve().parents[2]
         defaults = deploy.read_env(repo / ".env.example")

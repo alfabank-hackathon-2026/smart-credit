@@ -3,6 +3,7 @@ import type { ProductMatch, AssistanceCase, Recommendation } from "../../assista
 import type { PurposeTag } from "../../api/types";
 import { demoAssistance } from "../../assistance/useDemo";
 import { Badge, Dl, ErrorNote, Field, Loading, Select, useAction } from "../../components/ui";
+import { ActiveFilters } from "../../components/ActiveFilters";
 import { isBoundedText, limitCodePoints } from "../../lib/applicationValidation";
 import { money, months, rate } from "../../lib/format";
 import { documentLabel, purposeLabel, purposeOrder } from "../../lib/labels";
@@ -129,7 +130,7 @@ export function RecommendationEditor({ item, refresh }: { item: AssistanceCase; 
           <div className="filters">
             <label>
               Цель кредита
-              <Select value={purpose} onChange={(event) => setPurpose(event.target.value as PurposeTag | "")}>
+              <Select id="catalog-purpose-filter" value={purpose} onChange={(event) => setPurpose(event.target.value as PurposeTag | "")}>
                 <option value="">Все цели</option>
                 {purposeOrder.map((code) => <option key={code} value={code}>{purposeLabel[code]}</option>)}
               </Select>
@@ -137,7 +138,7 @@ export function RecommendationEditor({ item, refresh }: { item: AssistanceCase; 
             {gaps.length === 0 && (
               <label>
                 Соответствие запросу
-                <Select value={matchFilter} onChange={(event) => setMatchFilter(event.target.value)}>
+                <Select id="catalog-match-filter" value={matchFilter} onChange={(event) => setMatchFilter(event.target.value)}>
                   <option value="">Все кредиты</option>
                   <option value="fit">Подходят по цели, сумме и сроку</option>
                   <option value="unfit">Есть ограничения</option>
@@ -145,6 +146,13 @@ export function RecommendationEditor({ item, refresh }: { item: AssistanceCase; 
               </label>
             )}
           </div>
+          <ActiveFilters
+            filters={[
+              { key: "purpose", label: "Цель кредита", value: purpose && purposeLabel[purpose], controlId: "catalog-purpose-filter", onRemove: () => setPurpose("") },
+              { key: "match", label: "Соответствие запросу", value: !gaps.length && matchFilter && (matchFilter === "fit" ? "Подходят по цели, сумме и сроку" : "Есть ограничения"), controlId: "catalog-match-filter", onRemove: () => setMatchFilter("") },
+            ]}
+            onReset={() => { setPurpose(""); setMatchFilter(""); }} resetControlId="catalog-purpose-filter"
+          />
           {rows.length === 0 && <p className="muted">По этим условиям кредитов в каталоге нет.</p>}
           {rows.length > 0 && (
             <fieldset className="agent-catalog">

@@ -1,7 +1,9 @@
-import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState,
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState,
   type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { matchPath, useLocation } from "react-router-dom";
 import { ErrorNote } from "./ui";
+import type { PublicHelpPage } from "../assistant/pageHelp";
 import { CabinetHelp } from "./CabinetHelp";
 import "./assistantDock.css";
 import { useCabinetQuestion } from "../assistant/cabinetQuestion";
@@ -40,11 +42,25 @@ export function PageHelpError({ error, onRetry }: { error: unknown; onRetry: () 
   </div>}</PageHelp>;
 }
 
-export function AssistantDock({ children, navigation, expectsPageHelp }: { children: ReactNode; expectsPageHelp: boolean; navigation: readonly { to: string; label: string }[] }) {
+export function PublicAssistant({ page, children }: { page: PublicHelpPage; children: ReactNode }) {
+  return <div className="app"><AssistantDock publicPage={page} navigation={[]} expectsPageHelp={false}>{children}</AssistantDock></div>;
+}
+
+export function AssistantDock({ children, navigation, expectsPageHelp, publicPage }: {
+  children: ReactNode; expectsPageHelp: boolean; navigation: readonly { to: string; label: string }[]; publicPage?: PublicHelpPage;
+}) {
+  const { pathname } = useLocation();
   const dialog = useRef<HTMLDialogElement>(null);
   const [target, setTarget] = useState<HTMLDivElement | null>(null);
   const [hasPagePanel, setPagePanel] = useState(false);
   const [open, setOpen] = useState(false);
+  const [pointerFocus, setPointerFocus] = useState(false);
+  useEffect(() => {
+    if (!pointerFocus) return;
+    const restoreKeyboardRing = () => setPointerFocus(false);
+    window.addEventListener("keydown", restoreKeyboardRing, true);
+    return () => window.removeEventListener("keydown", restoreKeyboardRing, true);
+  }, [pointerFocus]);
   const [size, setSize] = useState<{ width: number; height: number }>();
   const drag = useRef<{ pointerId: number; x: number; y: number; width: number; height: number } | null>(null);
   const pressedBackdrop = useRef(false);
@@ -90,19 +106,29 @@ export function AssistantDock({ children, navigation, expectsPageHelp }: { child
     event.preventDefault();
   }
 
+  const loanDetails = !!matchPath("/cabinet/loans/:id", pathname);
+  const trigger = (
+    <button type="button" className="btn btn-secondary case-help-trigger" data-loan-details={loanDetails || undefined}
+      disabled={loading} aria-busy={loading || undefined} aria-haspopup="dialog" aria-expanded={open}
+      aria-controls="workspace-assistant" data-pointer-focus={pointerFocus || undefined}
+      onClick={event => {
+        setPointerFocus(event.detail > 0);
+        event.currentTarget.focus({ preventScroll: true });
+        dialog.current?.showModal();
+        setOpen(true);
+      }}>
+      Помощник
+    </button>
+  );
   return (
     <Host.Provider value={host}>
+      {loanDetails && trigger}
       {children}
-      <button type="button" className="btn btn-secondary case-help-trigger" disabled={loading} aria-busy={loading || undefined} aria-haspopup="dialog" aria-expanded={open} aria-controls="workspace-assistant"
-        onClick={event => {
-          event.currentTarget.focus({ preventScroll: true });
-          dialog.current?.showModal();
-          setOpen(true);
-        }}>
-        Помощник
-      </button>
+      {!loanDetails && trigger}
       <dialog ref={dialog} id="workspace-assistant" className="case-help-dialog" aria-label="Помощник" data-resized={size ? "" : undefined}
         style={size ? { "--case-help-width": `${size.width}px`, "--case-help-height": `${size.height}px` } as CSSProperties : undefined}
+        data-pointer-focus={pointerFocus || undefined}
+        onPointerDownCapture={() => setPointerFocus(true)}
         onPointerDown={event => { pressedBackdrop.current = event.isPrimary && event.button === 0 && isHelpBackdrop(event); }}
         onClick={event => {
           if (pressedBackdrop.current && isHelpBackdrop(event)) close();
@@ -112,7 +138,7 @@ export function AssistantDock({ children, navigation, expectsPageHelp }: { child
         <div className="case-help-content">
           <div className="case-help-slot" ref={setTarget} />
           {loading && <p className="case-help-demo" role="status">Загружаем данные заявки…</p>}
-          {!expectsPageHelp && !hasPagePanel && <CabinetHelp open={open} onClose={close} navigation={navigation} />}
+          {!expectsPageHelp && !hasPagePanel && <CabinetHelp key={pathname} open={open} onClose={close} navigation={navigation} publicPage={publicPage} />}
         </div>
         <button type="button" className="case-help-resize" aria-label="Изменить размер окна" aria-describedby="case-help-resize-hint"
           title="Изменить размер окна" onPointerDown={startResize} onPointerMove={resize}

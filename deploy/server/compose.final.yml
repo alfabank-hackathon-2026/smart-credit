@@ -1,4 +1,9 @@
 services:
+  web:
+    build:
+      args:
+        VITE_AGENT_SCENARIO_CASES: ${AGENT_SCENARIO_CASES:-}
+
   postgres:
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "postgres"]
@@ -10,7 +15,12 @@ services:
       - kafka_data:/var/lib/kafka/data
 
   client-service:
+    environment:
+      CLIENT_PARTNER_AGENT_URL: http://agent-service:8084
+      CLIENT_PARTNER_JWT_PRIVATE_KEY_PATH: /run/client-partner-private.pem
+      CLIENT_PARTNER_JWT_KEY_ID: client-partner-final
     volumes:
+      - ${DEPLOY_ROOT}/shared/client-partner-identity/private.pem:/run/client-partner-private.pem:ro
       - ${DEPLOY_ROOT}/shared/agent-identity/public.pem:/run/agent-delegation-public.pem:ro
 
   agent-service:
@@ -30,6 +40,8 @@ services:
       AGENT_DATABASE_URL: ${AGENT_DATABASE_URL:?Set AGENT_DATABASE_URL}
       AGENT_KAFKA_BROKERS: kafka:19092
       AGENT_CLIENT_SERVICE_URL: http://client-service:8080
+      AGENT_PARTNER_CLIENT_PUBLIC_KEY_PATH: /run/client-partner-public.pem
+      AGENT_PARTNER_CLIENT_KEY_ID: client-partner-final
       AGENT_JWKS_URL: http://auth:8080/.well-known/jwks.json
       AGENT_JWT_ISSUER: ${AUTH_JWT_ISSUER:-smart-credit-auth}
       AGENT_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-smart-credit}
@@ -39,9 +51,10 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      kafka:
-        condition: service_healthy
+      kafka-topics:
+        condition: service_completed_successfully
     volumes:
+      - ${DEPLOY_ROOT}/shared/client-partner-identity/public.pem:/run/client-partner-public.pem:ro
       - ${DEPLOY_ROOT}/shared/agent-identity/private.pem:/run/agent-delegation-private.pem:ro
       - ${RELEASE_DIR}/.data/agent-service/private:/etc/smart-credit/agent-service:ro
     healthcheck:

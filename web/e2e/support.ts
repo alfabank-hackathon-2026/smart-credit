@@ -7,7 +7,6 @@ export const DEMO = {
   viewer: "Мария Бухгалтер",
   analyst: "Анна Аналитик",
   agent: "Елена Агент",
-  agent2: "Иван Агент",
 } as const;
 
 export type Problems = string[];

@@ -58,8 +58,10 @@ func TestCompositionBindsCoordinatedClaimsRublesAndDates(t *testing.T) {
 	fact := func(id, text string) *pb.Statement {
 		return &pb.Statement{Id: id, TargetId: "subject", Variants: []*pb.StatementVariant{{Id: variantConcise, Text: text}}}
 	}
-	facts := []*pb.Statement{fact("doc", "Нужна выписка за октябрь."), fact("warning", "Документ загружен, но ещё не проверен."),
-		fact("offer", "Сумма предложения — 3 000 000,01 руб. на 2026-11-28."), fact("payment", "Платёж — 100,00 руб.")}
+	facts := []*pb.Statement{
+		fact("doc", "Нужна выписка за октябрь."), fact("warning", "Документ загружен, но ещё не проверен."),
+		fact("offer", "Сумма предложения — 3 000 000,01 руб. на 2026-11-28."), fact("payment", "Платёж — 100,00 руб."),
+	}
 	for text, proven := range map[string]bool{
 		"За октябрь требуется выписка, а документ загружен, но ещё не проверен.": true,
 		"За октябрь требуется выписка, а документ загружен и проверен.":          false,

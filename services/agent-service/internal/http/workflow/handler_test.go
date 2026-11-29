@@ -22,7 +22,7 @@ func TestWorkspaceRouteAllowlist(t *testing.T) {
 		{http.MethodPost, "/documents/document-id", false},
 		{http.MethodGet, "/document-requests", false},
 		{http.MethodDelete, "/documents/document-id", false},
-		{http.MethodPost, "/package-review", false},
+		{http.MethodPost, "/package-review", true},
 	} {
 		t.Run(tc.method+tc.suffix, func(t *testing.T) {
 			parts := strings.Split("agent/assignments/assignment-id/workspace"+tc.suffix, "/")

@@ -4,6 +4,7 @@ package partnercheck
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	types "github.com/oapi-codegen/runtime/types"
@@ -109,4 +110,12 @@ func FromProto(s *partnerpb.CollectionSelector) (partner.CollectionItemSpec, err
 		item.Period = &common.DatePeriod{From: types.Date{Time: from}, To: types.Date{Time: to}}
 	}
 	return item, Validate(item)
+}
+
+// Allowed accepts the exact checklist key or a documented field/document scope.
+// Explicit client privacy choices must be checked by the caller first.
+func Allowed(scope []string, item partner.CollectionItemSpec) bool {
+	return slices.Contains(scope, item.RequirementId) ||
+		item.DocumentType != nil && slices.Contains(scope, string(*item.DocumentType)) ||
+		item.FieldPath != nil && slices.Contains(scope, *item.FieldPath)
 }

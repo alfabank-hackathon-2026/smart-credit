@@ -1,6 +1,9 @@
+import { AttachmentRegister } from "../../components/AttachmentRegister";
+import { CompanySnapshot } from "../../components/CompanySnapshot";
+import { CabinetIcon } from "../../components/CabinetIcon";
 import { DocumentAnalysisCard } from "../../assistant/DocumentAnalysisCard";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { clientApi, getSessionEpoch, isMock } from "../../api/http";
 import { ApiError, call } from "../../api/problem";
 import type { AssessmentPreferences, ApplicationFormPatch, DocumentMetadata, Requirement, ClientApplication, CompanyProfile, InfoField, Offer, Product, PurposeTag, TimelineEntry } from "../../api/types";
@@ -12,9 +15,10 @@ import { HelpPanel } from "../../components/HelpPanel";
 import { ClientPipeline } from "../../components/Pipeline";
 import { Select, Badge, Dl, ErrorNote, Field, Loading, useAction, useNow, useTitle } from "../../components/ui";
 import { date, dateTime, money, moneyShort, months, rate, rub, timeLeft, moneyInputIssueMessage, type MoneyInputIssue } from "../../lib/format";
-import { financialBasisLabel, vatStatusLabel, clientStatusLabel, clientStatusTone, documentLabel, infoFieldLabel, legalFormLabel, purposeLabel, purposeOrder, taxRegimeLabel } from "../../lib/labels";
+import { clientStatusLabel, clientStatusTone, documentLabel, infoFieldLabel, purposeLabel, purposeOrder } from "../../lib/labels";
 import { CANCEL_REASON_MAX, PURPOSE_DESCRIPTION_MAX, isBoundedText, latestDocuments, replyDocuments, limitCodePoints, validateInfoValue, validatePurposeDescription } from "../../lib/applicationValidation";
 import { usePolling, useIntent } from "../../lib/util";
+import { lastFullYear, obligationsDateRange, reportingPeriodLabel } from "../../lib/companyDates";
 import { hasDraftConflict } from "./draftRecovery";
 import { forgetDraft, loadProducts, recallDraft, recallOffer, rememberDraft, rememberOffer } from "./products";
 import { HintsPanel, PreferencesSection, RequirementsSection } from "./DraftExtras";
@@ -29,10 +33,7 @@ import { productName, systemMessage } from "../../lib/presentation";
 import { CreditRequestEditor, securitySubmitHint } from "./CreditRequest";
 import { FormGuidance, FormGuidanceScope, type FormStep } from "../../assistant/formGuidance";
 import { CreditTermsView, SecuritiesView } from "./CreditTerms";
-import { ApplicationAssistanceLink } from "./ApplicationAssistanceLink";
 import { BorrowerCollection } from "../partner/Collection";
-import { usePartnerRead, type Schema } from "../partner/api";
-import { assistanceHref } from "./clientAssistanceState";
 import { isCompanyReplyField, mergeRequestedProfile } from "./clientInfoReply";
 
 const settled = new Set(["DRAFT", "DISBURSED", "REJECTED", "CLOSED"]);
@@ -44,6 +45,12 @@ function checkApplication(value: ClientApplication, id: string): ClientApplicati
       (value.form != null && (typeof value.form !== "object" || (value.form.amount != null && typeof value.form.amount.amount_kopecks !== "number")))) {
     throw new ApiError(502, "Сервер вернул некорректную карточку заявки. Повторите позже.");
   }
+  if (value.status === "TERMS_NEGOTIATION") {
+    return { ...value, stage_label: clientStatusLabel.TERMS_NEGOTIATION, next_action: "Итоговое предложение банка появится здесь после согласования.",
+      offer: undefined, info_request: undefined, public_reason: undefined, securities: undefined,
+      requirements_plan: undefined, allowed_actions: value.allowed_actions.filter(action => action === "CANCEL"),
+      pending_action: value.pending_action === "CANCEL_PENDING" ? value.pending_action : undefined };
+  }
   return value;
 }
 
@@ -54,6 +61,7 @@ export function ApplicationPage() {
 }
 
 function ApplicationDetails({ id }: { id: string }) {
+  const { hash } = useLocation();
   const navigate = useNavigate();
   const [app, setApp] = useState<ClientApplication | null>(null);
   const [catalogProduct, setCatalogProduct] = useState<Product | null>(null);
@@ -110,6 +118,13 @@ function ApplicationDetails({ id }: { id: string }) {
   }, [productId, productVersion, snapshot]);
   useEffect(() => { loadProduct(); return () => { productRequest.current++; }; }, [loadProduct]);
 
+  // The authenticated application loads after navigation, so a native hash
+  // jump alone runs before the signing section exists.
+  useEffect(() => {
+    if (hash !== "#documents" || !app) return;
+    document.getElementById("documents")?.scrollIntoView({ block: "start" });
+  }, [hash, app?.id, app?.status, app?.allowed_actions.join(",")]);
+
   const waiting = !!app && (!settled.has(app.status) || !!app.pending_action || app.status === "DISBURSED" && !app.loan_id);
   useTitle(app ? `Заявка: ${clientStatusLabel[app.status].toLowerCase()}` : "Заявка");
   usePolling(load, 3000, waiting);
@@ -118,8 +133,12 @@ function ApplicationDetails({ id }: { id: string }) {
   if (!app) return <Loading />;
 
   const isDraft = app.status === "DRAFT";
+  const negotiating = app.status === "TERMS_NEGOTIATION";
   const amount = app.form?.amount;
+  const availableOffer = app.status === "OFFER_AVAILABLE" ? app.offer : undefined;
   const issued = app.status === "FORMALIZING" || app.status === "DISBURSED" ? (app.offer ?? recallOffer(app.id)) : null;
+  const headlineOffer = availableOffer ?? issued;
+  const headlineAmount = headlineOffer?.amount ?? amount;
   const hasCreditLine = (app.offer ?? issued)?.credit_terms?.financing_mode === "NON_REVOLVING_LINE";
   const lineOpened = hasCreditLine && !!app.loan_id;
   return (
@@ -129,15 +148,19 @@ function ApplicationDetails({ id }: { id: string }) {
       </Link>
       <header className="app-head">
         <div>
-          <p className="app-head-product">{productName(issued?.product_name ?? product?.name ?? "Кредит для бизнеса")}</p>
-          <h1 className={isDraft ? undefined : "amount"}>{isDraft ? "Заявка на кредит" : issued ? money(issued.amount) : amount ? money(amount) : "Заявка на кредит"}</h1>
+          <p className="app-head-product">{productName(headlineOffer?.product_name ?? product?.name ?? "Кредит для бизнеса")}</p>
+          <h1 className={isDraft ? undefined : "amount"}>{!isDraft && headlineAmount ? money(headlineAmount) : "Заявка на кредит"}</h1>
           {!isDraft && (
             <p className="app-head-meta">
-              {issued
-                ? `${months(issued.term_months)} под ${rate(issued.rate_bps)}`
+              {headlineOffer
+                ? `${months(headlineOffer.term_months)} под ${rate(headlineOffer.rate_bps)}`
                 : app.form && `${months(app.form.term_months)} · ${purposeLabel[app.form.purpose]}`}
             </p>
           )}
+          {availableOffer && app.form && amount &&
+            (availableOffer.amount.amount_kopecks !== amount.amount_kopecks || availableOffer.term_months !== app.form.term_months) && (
+              <p className="muted">Вы запрашивали {money(amount)} на {months(app.form.term_months)}</p>
+            )}
         </div>
         <Badge tone={clientStatusTone[app.status]}>{lineOpened ? "Линия открыта" : clientStatusLabel[app.status]}</Badge>
       </header>
@@ -145,12 +168,11 @@ function ApplicationDetails({ id }: { id: string }) {
       {!isDraft && <ClientPipeline status={app.status} waiting={waiting} creditLine={hasCreditLine} lineOpened={lineOpened} />}
       <ErrorNote error={error} onRetry={load} />
       {app.status === "DISBURSED" && !app.loan_id && <p role="status">Ожидаем синхронизацию данных обслуживания кредита.</p>}
+      <BorrowerCollection id={app.id} company={app.company} onAnswered={load} />
       {!!app.securities?.length && <section className="panel"><h2>Проверка обеспечения</h2><SecuritiesView securities={app.securities} /></section>}
       {isDraft ? (
         <>
           <ErrorNote error={!snapshot && productError} onRetry={() => loadProduct(true)} />
-          <BorrowerCollection id={app.id} onAnswered={load} />
-          {!isMock && <ApplicationAssistanceLink applicationId={app.id} />}
           <DraftEditor key={app.id} app={app} product={product} onChange={apply} fetchApp={fetchApp} />
         </>
       ) : (
@@ -166,8 +188,7 @@ function ApplicationDetails({ id }: { id: string }) {
             </Link></p>}
             <NextStep app={app} product={product} reload={load} onChange={apply} />
           </section>
-          <ApplicationAssistanceLink applicationId={app.id} />
-          <AssessmentView app={app} />
+          {!negotiating && <AssessmentView app={app} />}
           <Summary app={app} />
           <Timeline id={app.id} version={app.version} />
         </>
@@ -235,7 +256,6 @@ function Pending({ action }: { action: string }) {
 type FormState = { amount: number | null | undefined; term: number | undefined; purpose: PurposeTag | undefined; description: string | undefined };
 
 function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "reload">) {
-  const partnerLink = usePartnerRead<Schema["CollectionTaskList"]>(isMock ? undefined : "/client/applications/" + app.id + "/partner-collection", true);
   const { user } = useSession();
   const [recovered] = useState(() => recallDraft(app.id));
   const hasRecovered = !!(recovered.pendingPrefill || recovered.pendingPrefs);
@@ -257,7 +277,6 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
   const [conflict, setConflict] = useState(recoveredConflict);
   const conflictRef = useRef(recoveredConflict);
   const submit = useAction();
-  const help = useAction();
   const companyUpdate = useAction();
   const [companyUpdated, setCompanyUpdated] = useState(false);
   const submitIntent = useIntent();
@@ -549,14 +568,6 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
     if (result) { forgetDraft(app.id); onChange(result); }
   }
 
-  function openAssistance() {
-    if (help.busy) return;
-    void help.run(async () => {
-      if (!(await flush())) throw new ApiError(0, "Черновик не сохранился. Повторите сохранение, чтобы агент увидел актуальные данные.");
-      navigate(assistanceHref({ draft: app.id }));
-    });
-  }
-
   async function updateCompany() {
     setCompanyUpdated(false);
     const updated = await companyUpdate.run(async () => {
@@ -647,7 +658,6 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
         : app.allowed_actions.includes("EDIT_DRAFT") ? steps : []}
         formValues={{ amountKopecks: amountError ? undefined : form.amount ?? undefined, termMonths: termError ? undefined : form.term, purpose: purposeError ? undefined : form.purpose }} />
       <DraftToolbar
-        allowAssistance={isMock || !!partnerLink.data}
         canDelete={app.allowed_actions.includes("DELETE_DRAFT")}
         saveState={saveState}
         savedAt={savedAt}
@@ -655,9 +665,6 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
         onRetry={conflict ? undefined : retry}
         onDiscardConflict={conflict ? discardConflict : undefined}
         onDelete={remove}
-        onAssistance={openAssistance}
-        assistanceBusy={help.busy}
-        assistanceError={help.error}
       />
       <CreditRequestEditor product={product} request={app.form?.credit_request ?? app.draft_fields?.credit_request} documents={app.documents} applicationId={app.id} beforeUpload={flush} onUploaded={onUploaded} onChange={(credit_request, valid) => {
         setCreditHint(securitySubmitHint(credit_request, valid));
@@ -741,14 +748,14 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
       <details className="draft-disclosure" open={companyInitiallyOpen}>
         <summary>Данные компании</summary>
         <div className="draft-company">
-          <CompanySnapshot company={app.company} layout="cards" />
+          <CompanySnapshot company={app.company} />
           <div className="draft-company-footer">
             <p className="field-hint">
               Если вы изменили <Link id="draft-company-profile" to="/cabinet/company">профиль компании</Link>, обновите данные в черновике.
             </p>
             {app.allowed_actions.includes("EDIT_DRAFT") && (
               <button type="button" className="btn draft-company-refresh" disabled={companyUpdate.busy || submit.busy} onClick={() => void updateCompany()}>
-                <CompanySnapshotIcon icon="refresh" />
+                <CabinetIcon icon="refresh" />
                 {companyUpdate.busy ? "Обновляем…" : "Обновить данные из профиля"}
               </button>
             )}
@@ -760,8 +767,8 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
         </div>
       </details>
 
-      <fieldset className="draft-step">
-        <legend>Документы</legend>
+      <section className="draft-documents" aria-labelledby="draft-documents-title">
+        <h2 id="draft-documents-title">Документы</h2>
         {plan ? (
           <RequirementsSection
             applicationId={app.id}
@@ -773,7 +780,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
           />
         ) : (
           <>
-            {product && required.length === 0 && <p className="field-hint">Для этого продукта документы не нужны.</p>}
+            {product && required.length === 0 && <p className="field-hint">{product.requirements_policy_version ? "Банк определит список документов по сведениям о компании." : "Для этого продукта документы не нужны."}</p>}
             {required.map((type) => (
               <DocumentSlot
                 key={type}
@@ -788,7 +795,7 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
             ))}
           </>
         )}
-      </fieldset>
+      </section>
 
       <div className="draft-submit">
         {missingFields.length > 0 ? (
@@ -813,7 +820,6 @@ function DraftEditor({ app, product, onChange, fetchApp }: Omit<StepProps, "relo
 }
 
 type ToolbarProps = {
-  allowAssistance: boolean;
   canDelete: boolean;
   saveState: "idle" | "dirty" | "saving" | "saved" | "error";
   savedAt: Date | null;
@@ -821,12 +827,9 @@ type ToolbarProps = {
   onRetry?: () => void;
   onDiscardConflict?: () => void;
   onDelete: () => Promise<string | null>;
-  onAssistance: () => void;
-  assistanceBusy: boolean;
-  assistanceError: unknown;
 };
 
-function DraftToolbar({ allowAssistance, canDelete, saveState, savedAt, saveError, onRetry, onDiscardConflict, onDelete, onAssistance, assistanceBusy, assistanceError }: ToolbarProps) {
+function DraftToolbar({ canDelete, saveState, savedAt, saveError, onRetry, onDiscardConflict, onDelete }: ToolbarProps) {
   const [confirming, setConfirming] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const del = useAction();
@@ -863,11 +866,6 @@ function DraftToolbar({ allowAssistance, canDelete, saveState, savedAt, saveErro
           {status}
         </p>
         <div className="draft-toolbar-actions">
-          {!confirming && allowAssistance && (
-            <button type="button" className="btn btn-quiet btn-sm" disabled={assistanceBusy} onClick={onAssistance}>
-              {assistanceBusy ? "Открываем…" : "Помогите подобрать кредит"}
-            </button>
-          )}
           {canDelete && !confirming && (
             <button type="button" ref={trigger} className="btn btn-quiet btn-sm" onClick={() => setConfirming(true)}>
               Удалить черновик
@@ -877,7 +875,6 @@ function DraftToolbar({ allowAssistance, canDelete, saveState, savedAt, saveErro
       </div>
       {saveState === "error" && <ErrorNote error={saveError} onRetry={onRetry} />}
       {onDiscardConflict && <button type="button" className="btn btn-secondary btn-sm" onClick={onDiscardConflict}>Загрузить серверную версию</button>}
-      <ErrorNote error={assistanceError} onRetry={onAssistance} />
       {confirming && (
         <div className="note note-danger" role="group" aria-labelledby="delete-draft-title">
           <p id="delete-draft-title">
@@ -903,85 +900,6 @@ function DraftToolbar({ allowAssistance, canDelete, saveState, savedAt, saveErro
   );
 }
 
-type CompanySnapshotField = [label: string, value: string | undefined];
-
-function CompanySnapshot({ company, layout }: { company: CompanyProfile; layout?: "cards" }) {
-  const fields = {
-    name: ["Компания", company.name],
-    legalForm: company.legal_form ? ["Форма", legalFormLabel[company.legal_form]] : undefined,
-    inn: ["ИНН", company.inn],
-    taxes: company.tax_periods?.length ? ["Налоговые периоды", company.tax_periods.map(period =>
-      `${date(period.from)} — ${period.to ? date(period.to) : "по настоящее время"} · ${period.regimes.map(r => taxRegimeLabel[r]).join(", ")} · НДС: ${vatStatusLabel[period.vat_status]}`).join(" / ")] : undefined,
-    financialPeriod: company.financial_period ? ["Отчётный период", `${date(company.financial_period.from)} — ${date(company.financial_period.to)}`] : undefined,
-    financialBasis: company.financial_basis ? ["Основание финансовых данных", financialBasisLabel[company.financial_basis]] : undefined,
-    obligationsDate: company.obligations_as_of ? ["Обязательства на дату", date(company.obligations_as_of)] : undefined,
-    okved: ["Код деятельности (ОКВЭД)", company.okved],
-    registered: ["Зарегистрирована", date(company.registered_at)],
-    revenue: ["Выручка за 12 мес.", money(company.revenue_12m)],
-    profit: ["Прибыль за 12 мес.", money(company.profit_12m)],
-    obligations: ["Кредиты и займы", money(company.obligations)],
-  } satisfies Record<string, CompanySnapshotField | undefined>;
-
-  if (layout === "cards") {
-    return (
-      <div className="company-snapshot-cards">
-        <dl className="draft-company-grid">
-          <CompanySnapshotCard field={fields.name} detail={fields.legalForm} icon="company" />
-          <CompanySnapshotCard field={fields.inn} detail={fields.okved} icon="document" />
-          {fields.taxes && <CompanySnapshotCard field={fields.taxes} icon="calendar" compact />}
-          {fields.financialPeriod && <CompanySnapshotCard field={fields.financialPeriod} icon="calendar" />}
-          {fields.financialBasis && <CompanySnapshotCard field={fields.financialBasis} icon="database" />}
-          {fields.obligationsDate && <CompanySnapshotCard field={fields.obligationsDate} icon="calendarCheck" />}
-        </dl>
-        <dl className="draft-company-grid draft-company-metrics">
-          <CompanySnapshotCard field={fields.registered} icon="flag" />
-          <CompanySnapshotCard field={fields.revenue} icon="chart" />
-          <CompanySnapshotCard field={fields.profit} icon="database" />
-          <CompanySnapshotCard field={fields.obligations} icon="bank" />
-        </dl>
-      </div>
-    );
-  }
-
-  return <Dl items={Object.values(fields).filter(field => field !== undefined)} />;
-}
-
-const companySnapshotIconPaths = {
-  company: "M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 12h7m4 0h7M5 7h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Zm5 4h4v2a2 2 0 0 1-4 0v-2Z",
-  document: "M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6Zm0 0v6h6M8 13h8m-8 4h5",
-  calendar: "M7 2v5m10-5v5M3 10h18M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z",
-  calendarCheck: "M7 2v5m10-5v5M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm4 9 2 2 4-4",
-  database: "M21 5c0 1.7-4 3-9 3S3 6.7 3 5s4-3 9-3 9 1.3 9 3ZM3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5M3 12c0 1.7 4 3 9 3s9-1.3 9-3",
-  flag: "M5 21V3m0 1c7-4 7 4 14 0v10c-7 4-7-4-14 0",
-  chart: "M3 20h3v-6H3Zm7 0h3V9h-3Zm7 0h3V4h-3Z",
-  bank: "M3 9h18L12 3 3 9Zm2 12V9m5 12V9m4 12V9m5 12V9M3 21h18",
-  refresh: "M20 4v5h-5M4 20v-5h5M4.5 9A8 8 0 0 1 18 6l2 3M4 15l2 3a8 8 0 0 0 13.5-3",
-};
-
-function CompanySnapshotIcon({ icon }: { icon: keyof typeof companySnapshotIconPaths }) {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"
-      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <path d={companySnapshotIconPaths[icon]} />
-    </svg>
-  );
-}
-
-function CompanySnapshotCard({ field: [label, value], detail, icon, compact }: {
-  field: CompanySnapshotField;
-  detail?: CompanySnapshotField;
-  icon: keyof typeof companySnapshotIconPaths;
-  compact?: boolean;
-}) {
-  return (
-    <div className="draft-company-card">
-      <dt><span className="draft-company-icon"><CompanySnapshotIcon icon={icon} /></span>{label}</dt>
-      <dd className={compact ? "draft-company-value-compact" : undefined}>{value}</dd>
-      {detail && <dd className="draft-company-detail">{detail[0]} <strong>{detail[1]}</strong></dd>}
-    </div>
-  );
-}
-
 const fieldByPath: Record<string, InfoField> = {
   "company.revenue_12m": "COMPANY_REVENUE_12M",
   "company.profit_12m": "COMPANY_PROFIT_12M",
@@ -999,18 +917,20 @@ const companyFields: Partial<Record<InfoField, "revenue_12m" | "profit_12m" | "o
 
 function InfoResponse({ app, product, onChange, reload }: Pick<StepProps, "app" | "product" | "onChange" | "reload">) {
   const request = app.info_request!;
+  const asksReportingPeriod = request.requirements?.some(item => item.kind === "FIELD" && item.field_path === "company.financial_period");
+  const asksDebtDate = request.requirements?.some(item => item.kind === "FIELD" && item.field_path === "company.obligations_as_of");
   const [creditFieldsValid, setCreditFieldsValid] = useState(true);
   const [credit, setCredit] = useState<ApplicationFormPatch["credit_request"]>(app.form?.credit_request ?? app.draft_fields?.credit_request);
   const [values, setValues] = useState<Partial<Record<InfoField, number | null | string>>>(() => ({
-    COMPANY_REVENUE_12M: app.company.revenue_12m?.amount_kopecks,
-    COMPANY_PROFIT_12M: app.company.profit_12m?.amount_kopecks,
-    COMPANY_OBLIGATIONS: app.company.obligations?.amount_kopecks,
+    COMPANY_REVENUE_12M: asksReportingPeriod ? undefined : app.company.revenue_12m?.amount_kopecks,
+    COMPANY_PROFIT_12M: asksReportingPeriod ? undefined : app.company.profit_12m?.amount_kopecks,
+    COMPANY_OBLIGATIONS: asksDebtDate ? undefined : app.company.obligations?.amount_kopecks,
     APPLICATION_AMOUNT: app.form?.amount?.amount_kopecks,
     APPLICATION_TERM_MONTHS: app.form?.term_months,
     APPLICATION_PURPOSE: app.form?.purpose,
   }));
   const [description, setDescription] = useState(app.form?.purpose_description ?? app.draft_fields?.purpose_description ?? app.purpose_description ?? "");
-  const documents = latestDocuments(app.documents);
+  const documents = latestDocuments(app.documents.filter(doc => !isMock || Date.parse(doc.uploaded_at) >= Date.parse(request.created_at)));
   const send = useAction();
   const intent = useIntent();
   const requirements = request.requirements ?? [];
@@ -1037,19 +957,41 @@ function InfoResponse({ app, product, onChange, reload }: Pick<StepProps, "app" 
   const [preferencesDirty, setPreferencesDirty] = useState(false);
   const financials = assessmentInput.envelope?.assessment_input.financials;
   const financialsReady = !financialsDirty && financialReplyReady(financials, historyPeriods(new Date()));
+  const profileRead = useRef(0);
   const fetchProfile = useCallback(async () => {
-    setProfileError(null);
+    const read = ++profileRead.current;
     try {
       const result = await call(clientApi.GET("/client/company"));
+      if (read !== profileRead.current) return;
       setCurrentProfile(result.profile);
+      setProfileError(null);
     } catch (error) {
+      if (read !== profileRead.current) return;
       setCurrentProfile(null);
       setProfileError(error);
     }
   }, []);
   useEffect(() => {
-    if (needsProfile) void fetchProfile();
+    if (!needsProfile) return;
+    void fetchProfile();
+    window.addEventListener("focus", fetchProfile);
+    return () => {
+      profileRead.current++;
+      window.removeEventListener("focus", fetchProfile);
+    };
   }, [fetchProfile, needsProfile]);
+  usePolling(fetchProfile, 5000, needsProfile);
+  const plan = app.requirements_plan;
+  const expectedPeriod = asksReportingPeriod && plan?.reason_codes.includes("FINANCIAL_PERIOD_UNSUPPORTED") && Number.isFinite(Date.parse(plan.reference_date))
+    ? lastFullYear(new Date(plan.reference_date)) : null;
+  const wrongProfilePeriod = !!currentProfile && !!expectedPeriod && (currentProfile.financial_period?.from !== expectedPeriod.from || currentProfile.financial_period?.to !== expectedPeriod.to);
+  const debtRange = asksDebtDate && plan?.reason_codes.includes("DEBT_DATE_STALE") ? obligationsDateRange(plan.reference_date) : null;
+  const debtDate = currentProfile?.obligations_as_of;
+  const profileCorrections: string[] = [];
+  if (wrongProfilePeriod) profileCorrections.push(`В разделе «Компания» укажите период ${reportingPeriodLabel(plan?.reference_date)} и сохраните изменения.`);
+  if (currentProfile && debtRange && (!debtDate || debtDate < debtRange.from || debtDate > debtRange.to)) {
+    profileCorrections.push(`Обновите в профиле дату остатка долга. Подойдёт дата с ${date(debtRange.from)} по ${date(debtRange.to)}.`);
+  }
   const profileReply = currentProfile && needsProfile ? mergeRequestedProfile(app.company, currentProfile, profileFields) : undefined;
   const attachedFor = (r: Requirement) => replyDocuments(r, app.documents);
 
@@ -1078,14 +1020,15 @@ function InfoResponse({ app, product, onChange, reload }: Pick<StepProps, "app" 
     ? docRequirements.filter((r) => attachedFor(r).length === 0).map((r) => r.label)
     : request.required_document_types.filter((type) => !documents.some((document) => document.document_type === type)).map((t) => documentLabel[t]);
   const creditHint = securitySubmitHint(credit, creditFieldsValid);
-  const canSend = !creditHint && !invalidFields.length && !descriptionError && !missingDocuments.length &&
+  const canSend = !profileCorrections.length && !creditHint && !invalidFields.length && !descriptionError && !missingDocuments.length &&
     !preferencesDirty && (!needsProfile || (profileReply && !profileReply.missing.length)) &&
     (!needsFinancials || (!!financials && !financialsDirty && questions.every(path => hasFinancialAnswer(financials, path)))) &&
     !unsupported.length;
 
   const steps: FormStep[] = invalidFields.map(f => ({ text: `${infoFieldLabel[f]}. ${fieldErrors[f]}`, target: `info-${f}` }));
   if (descriptionError) steps.push({ text: descriptionError, target: "info-purpose-description" });
-  if (needsProfile && (!profileReply || profileReply.missing.length)) steps.push({ text: "Дополните запрошенные сведения о компании в профиле.", target: "info-company-profile" });
+  if (profileCorrections.length) steps.push(...profileCorrections.map(text => ({ text, target: "info-company-profile" })));
+  else if (needsProfile && (!profileReply || profileReply.missing.length)) steps.push({ text: "Дополните запрошенные сведения о компании в профиле.", target: "info-company-profile" });
   if (needsFinancials) {
     const preview = financialsDirty && typeof financialPreview === "object" ? financialPreview : financials;
     const missing = otherFields.filter(r => r.id.startsWith("assessment_input:") && (!preview || !hasFinancialAnswer(preview, r.id.slice("assessment_input:".length))));
@@ -1182,8 +1125,9 @@ function InfoResponse({ app, product, onChange, reload }: Pick<StepProps, "app" 
       )}
       {needsProfile && (
         <div className="note note-attention">
-          <p>{profileReply && !profileReply.missing.length ? "Ответ будет включать запрошенные сведения из профиля компании." : "Банк просит уточнить сведения о компании. Заполните их в профиле и вернитесь к ответу."}{" "}
-            <Link id="info-company-profile" to="/cabinet/company">Открыть сведения о бизнесе</Link></p>
+          <p>{profileCorrections.length ? profileCorrections.join(" ") : profileReply && !profileReply.missing.length ? "Ответ будет включать запрошенные сведения из профиля компании." : "Банк просит уточнить сведения о компании. Заполните их в профиле и вернитесь к ответу."}{" "}
+            <Link id="info-company-profile" to="/cabinet/company" target="_blank" rel="noopener">Открыть сведения о бизнесе в новой вкладке</Link></p>
+          {asksReportingPeriod && currentProfile?.financial_period && <p>Отчётный период в ответе банку: {date(currentProfile.financial_period.from)} — {date(currentProfile.financial_period.to)}.</p>}
           <ErrorNote error={profileError} onRetry={fetchProfile} />
         </div>
       )}
@@ -1355,7 +1299,7 @@ function OfferView({ app, offer, reload }: { app: ClientApplication; offer: Offe
         </div>
       )}
       {canSign && (
-        <div className="sign" id="help-target-signature">
+        <div id="documents" tabIndex={-1}><div className="sign" id="help-target-signature">
           <h3>Подписание договора</h3>
           <p>
             {offer.credit_terms?.financing_mode === "NON_REVOLVING_LINE"
@@ -1369,7 +1313,7 @@ function OfferView({ app, offer, reload }: { app: ClientApplication; offer: Offe
           <button type="button" className="btn btn-primary" disabled={!simulated || act.busy} onClick={() => void post("sign")}>
             Подписать договор
           </button>
-        </div>
+        </div></div>
       )}
     </div>
   );
@@ -1435,11 +1379,17 @@ function Summary({ app }: { app: ClientApplication }) {
           ["Цель", app.form?.purpose ? purposeLabel[app.form.purpose] : "—"],
           ["На что потратить", app.form?.purpose_description || app.purpose_description || "—"],
           ...(app.form?.credit_request ? [["Запрошенный режим финансирования", app.form.credit_request.financing_mode === "SINGLE" ? "Разовый кредит" : "Невозобновляемая кредитная линия"]] as [string, string][] : []),
-          ["Документы", app.documents.length ? <ul>{app.documents.map(d => <li key={d.id} id={`help-target-document:${d.id}`}><DownloadDocument applicationId={app.id} document={d} /></li>)}</ul> : "нет"],
           ["Создана", dateTime(app.created_at)],
         ]}
       />
-      <CompanySnapshot company={app.company} layout={app.status === "UNDER_REVIEW" ? "cards" : undefined} />
+      {app.documents.length > 0
+        ? <AttachmentRegister>{app.documents.map(doc => (
+            <li key={doc.id} id={`help-target-document:${doc.id}`}>
+              <DownloadDocument applicationId={app.id} document={doc} />
+            </li>
+          ))}</AttachmentRegister>
+        : <p className="summary-documents-empty">Документы не приложены</p>}
+      <CompanySnapshot company={app.company} />
     </details>
   );
 }
