@@ -128,7 +128,7 @@ test("the linked agent case spaces bank actions and shows the client signing lin
   await page.route(path, route => route.fulfill({ json: item }));
   let status = "DRAFT";
   await page.route(path + "/application", route => route.fulfill({ json: {
-    status, documents_url: documents, ...(status === "OFFER_AVAILABLE" && {
+    application_id: applicationId, status, documents_url: "/client-access#legacy-link", ...(status === "OFFER_AVAILABLE" && {
       offer: { amount: { currency: "RUB", amount_kopecks: 100000000 }, term_months: 12, rate_bps: 1450 },
     }),
   } }));
@@ -163,7 +163,12 @@ test("the linked agent case spaces bank actions and shows the client signing lin
   }
   status = "FORMALIZING";
   await page.reload();
-  await expect(page.getByLabel("Ссылка клиенту на документы")).toHaveValue(new URL(documents, baseURL).href);
+  const signingLink = page.getByRole("link", { name: new URL(documents, baseURL).href });
+  await expect(signingLink).toHaveAttribute("href", new URL(documents, baseURL).href);
+  await expect(signingLink).toHaveAttribute("target", "_blank");
+  await page.goto(documents);
+  await expect(page.getByRole("button", { name: "Войти как клиент" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Подписать договор" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /сопровожден/i })).toHaveCount(0);
 });
 

@@ -263,9 +263,10 @@ test("agent accepts the prepared offer, then the director follows the document l
       bankApplication.getByRole("button", { name: "Принять предложение", exact: true }).click(),
     ]);
     expect(accepted.ok()).toBe(true);
-    const documents = bankApplication.getByLabel("Ссылка клиенту на документы");
+    const documents = bankApplication.getByRole("link", { name: /#documents$/ });
     await expect(documents).toBeVisible({ timeout: 45_000 });
-    const documentsURL = new URL(await documents.inputValue());
+    const documentsURL = new URL(await documents.innerText());
+    await expect(documents).toHaveAttribute("href", documentsURL.href);
     expect(documentsURL.origin).toBe(new URL(agent.url()).origin);
     expect(documentsURL.pathname).toBe(path);
     expect(documentsURL.hash).toBe("#documents");

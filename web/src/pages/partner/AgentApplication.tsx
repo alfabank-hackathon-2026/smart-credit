@@ -30,6 +30,9 @@ export function AgentApplication({ caseId, base, showProgress }: { caseId: strin
   const action = useAction();
   const write = usePartnerWrite();
   const data = state.data;
+  const signingUrl = data?.status === "FORMALIZING"
+    ? new URL(`/cabinet/applications/${encodeURIComponent(data.application_id)}#documents`, window.location.origin).href
+    : null;
   async function command(kind: Schema["AgentApplicationCommand"]["action"]) {
     if (!data) return;
     await write(path, { action: kind, ...(data.offer ? { offer_id: data.offer.id } : {}) }, data.version);
@@ -51,7 +54,11 @@ export function AgentApplication({ caseId, base, showProgress }: { caseId: strin
             <button className="btn btn-secondary" disabled={action.busy} onClick={() => void action.run(() => command("DECLINE_OFFER"))}>Отклонить предложение</button>
           </div>
         </>}
-        {data.status === "FORMALIZING" && <label className="field">Ссылка клиенту на документы<input readOnly value={window.location.origin + data.documents_url} onFocus={event => event.target.select()} /></label>}
+        {signingUrl && <div className="field">
+          <strong>Ссылка клиенту на документы</strong>
+          <a className="client-signing-url" href={signingUrl} target="_blank" rel="noopener noreferrer">{signingUrl}</a>
+          <small className="field-hint">Отправьте ссылку клиенту. Документы откроются в его кабинете.</small>
+        </div>}
         {data.status === "DISBURSED" && <p>Банк подтвердил выдачу денег.</p>}
       </>}
     </section>
