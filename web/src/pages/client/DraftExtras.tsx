@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { AssessmentPreferences, DocumentMetadata, LegalForm, Requirement, RequirementsPlan } from "../../api/types";
 import { DocumentSlot, MoneyInput, BoundedInput } from "../../components/inputs";
 import { Choices, Field } from "../../components/ui";
+import { reportingPeriodLabel } from "../../lib/companyDates";
 import type { Hint } from "../../lib/hints";
 import { planReasonLabel, priorityLabel, requiredAtLabel } from "../../lib/labels";
 import { MAX_PREFERENCE_TERM, maximumTerm, preferenceAmountError } from "./clientPreferences";
@@ -163,12 +164,15 @@ export function RequirementsSection({
           Заявку проверит специалист банка. {plan.reason_codes.map((code) => planReasonLabel[code]).filter(Boolean).join(". ")}
         </p>
       )}
+      {plan.reason_codes.includes("FINANCIAL_PERIOD_UNSUPPORTED") && <p>
+        Для автоматической проверки нужны выручка и прибыль за {reportingPeriodLabel(plan.reference_date)}. Уточните их и отчётный период в профиле компании, затем нажмите «Обновить данные из профиля» в черновике.
+      </p>}
       {missingFields.length > 0 && (
         <p className="field-hint" role="status">
           Не заполнено: {missingFields.map((r) => r.label.toLowerCase()).join(", ")}.
         </p>
       )}
-      {documentsNeeded.length === 0 && <p className="field-hint">Пока документы не нужны.</p>}
+      {documentsNeeded.length === 0 && <p className="field-hint">{plan.route === "MANUAL_REVIEW" ? "Банк уточнит список документов после проверки сведений о компании." : "Для отправки заявки сейчас не нужно прикладывать документы."}</p>}
       {!!submitDocs.length && <div className="req-group"><h4>{requiredAtLabel.SUBMIT}</h4>{submitDocs.map(r => slot(r))}</div>}
       {documentsNeeded.some(r => r.required_at !== "SUBMIT") && <section className="early-register" aria-label="Приложить заранее">
         <h3>Приложить заранее</h3>

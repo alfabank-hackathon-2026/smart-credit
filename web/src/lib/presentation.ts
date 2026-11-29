@@ -1,4 +1,4 @@
-import { auditActionLabel, bankStatusLabel, checkCodeLabel, companyStatusLabel, purposeLabel, reasonLabel, ruleLabel } from "./labels";
+import { auditActionLabel, bankStatusLabel, checkCodeLabel, companyStatusLabel, planReasonLabel, purposeLabel, reasonLabel, ruleLabel } from "./labels";
 
 const productNames: Record<string, string> = {
   "Демо: денежный поток": "Кредит по денежному потоку",
@@ -17,7 +17,7 @@ export function productDescription(code: string, description: string): string {
 }
 
 const systemLabels: Record<string, string> = {
-  ...bankStatusLabel, ...auditActionLabel, ...reasonLabel, ...ruleLabel, ...checkCodeLabel, ...purposeLabel, ...companyStatusLabel,
+  ...bankStatusLabel, ...auditActionLabel, ...reasonLabel, ...ruleLabel, ...planReasonLabel, ...checkCodeLabel, ...purposeLabel, ...companyStatusLabel,
   SME_CASHFLOW_V2: "Кредит по денежному потоку",
   SME_PROFILE_V2: "Кредит для ИП и ООО",
 };

@@ -1,3 +1,4 @@
+import { AttachmentRegister } from "../../components/AttachmentRegister";
 import { AttachmentRow } from "../../components/AttachmentRow";
 import { useState } from "react";
 import type { DocumentType, InfoField, PurposeTag } from "../../api/types";
@@ -37,9 +38,9 @@ function applicationValues(application: AssistanceApplication): PackagePatch {
 
 function PackageFiles({ files }: { files: ChangeSet["documents"] }) {
   return files.length > 0 && (
-    <ul className="attachment-list" role="list">
+    <AttachmentRegister label="Файлы пакета">
       {files.map((document) => <li key={document.id}><AttachmentRow name={document.file_name} detail={documentLabel[document.document_type]} /></li>)}
-    </ul>
+    </AttachmentRegister>
   );
 }
 

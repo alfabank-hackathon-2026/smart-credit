@@ -7,7 +7,7 @@ import { useSession } from "../../auth/session";
 import { MoneyInput, BoundedInput } from "../../components/inputs";
 import { Select, Choices, ErrorNote, Field, Loading, useAction, useTitle } from "../../components/ui";
 import { limitCodePoints } from "../../lib/applicationValidation";
-import { COMPANY_DATE_MIN, companyDateErrors, companyProfileFieldErrors } from "../../lib/companyDates";
+import { COMPANY_DATE_MIN, companyDateErrors, companyProfileFieldErrors, lastFullYear } from "../../lib/companyDates";
 import { demoCompany, demoProfile } from "../../lib/demoCompanies";
 import { rub } from "../../lib/format";
 import { registryLinks } from "../../lib/external";
@@ -44,13 +44,6 @@ const COMPANY_NAME_MAX_LENGTH = 256;
 const OKVED_MAX_LENGTH = 16;
 
 const today = () => new Date().toISOString().slice(0, 10);
-
-function lastFullYear(): { from: string; to: string } {
-  const now = new Date();
-  const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 0));
-  const start = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() - 11, 1));
-  return { from: start.toISOString().slice(0, 10), to: end.toISOString().slice(0, 10) };
-}
 
 export function formForInn(inn: string): LegalForm | undefined {
   return inn.length === 10 ? "LLC" : inn.length === 12 ? "IP" : undefined;

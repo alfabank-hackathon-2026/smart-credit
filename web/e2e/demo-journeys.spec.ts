@@ -140,7 +140,11 @@ for (const id of ["apply", "dossier", "line"]) {
     }
     await page.reload();
     await expect(page.getByRole("cell", { name: "Погашение", exact: true })).toHaveCount(id === "line" ? 1 : 2);
-    await expect(page.locator("p").filter({ has: page.getByRole("link", { name: "Открыть заявку" }) })).toContainText(id === "line" ? "Задолженность погашена" : "Закрыт");
+    await expect(page.locator(".loan-heading").getByText(id === "line" ? "Задолженность погашена" : "Закрыт", { exact: true })).toBeVisible();
+    if (id !== "line") {
+      await expect(page.getByRole("heading", { name: "Кредит закрыт" })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Погашение кредита" })).toHaveCount(0);
+    }
   });
 }
 

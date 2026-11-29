@@ -31,8 +31,9 @@ function dataIssueMessage({ code, field_path }: ScoreResult["data_issues"][numbe
   }
 }
 
-export function ScorePanel({ score }: { score: ScoreResult | undefined }) {
+export function ScorePanel({ score, bureauUnavailable }: { score: ScoreResult | undefined; bureauUnavailable?: boolean }) {
   if (!score) {
+    if (bureauUnavailable) return <p className="note note-attention">Балл риска не рассчитан. Банк не получил кредитную историю из БКИ.</p>;
     return <p className="muted">Оценки нет: скоринг ещё не выполнен или источник был недоступен (причина — в истории дела).</p>;
   }
   if (score.assessment_status !== "ASSESSED" || score.score === undefined) {

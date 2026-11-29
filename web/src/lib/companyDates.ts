@@ -7,6 +7,25 @@ type CompanyDates = {
   obligations_as_of: string;
 };
 
+export function lastFullYear(now = new Date()): { from: string; to: string } {
+  const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 0));
+  const start = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() - 11, 1));
+  return { from: start.toISOString().slice(0, 10), to: end.toISOString().slice(0, 10) };
+}
+
+export function reportingPeriodLabel(referenceDate: string | undefined): string {
+  if (!referenceDate || !Number.isFinite(Date.parse(referenceDate))) return "12 полных месяцев перед месяцем подачи заявки";
+  const { from, to } = lastFullYear(new Date(referenceDate));
+  return [from, to].map(value => value.split("-").reverse().join(".")).join(" — ");
+}
+
+export function obligationsDateRange(referenceDate?: string) {
+  if (!referenceDate || !Number.isFinite(Date.parse(referenceDate))) return null;
+  const earliest = new Date(referenceDate);
+  earliest.setUTCDate(earliest.getUTCDate() - 31);
+  return { from: earliest.toISOString().slice(0, 10), to: referenceDate };
+}
+
 export const COMPANY_DATE_MIN = "1900-01-01";
 
 export function calendarDateError(value: string, today: string, emptyMessage: string): string | undefined {

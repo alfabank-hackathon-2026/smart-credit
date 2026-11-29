@@ -1,3 +1,5 @@
+import { AttachmentRegister } from "../../components/AttachmentRegister";
+import { CompanySnapshot } from "../../components/CompanySnapshot";
 import { AgentApplication } from "../partner/AgentApplication";
 import { AgentCollection } from "../partner/Collection";
 import { AttachmentRow } from "../../components/AttachmentRow";
@@ -113,7 +115,7 @@ function WorkspaceContents({ id, agent }: { id: string; agent: boolean }) {
     {workspace.change_set && <PackageReview key={workspace.change_set.id} workspace={workspace} agent={agent} busy={busy} mutate={mutate} />}
     {workspace.recommendation?.status !== "AWAITING_CLIENT" && recommendation}
     <section className="panel"><h2>{workspace.profile.name}</h2><NeedSummary need={workspace.need} />
-      {agent && <details><summary>Сведения о компании</summary><Dl items={Object.entries(companyFields(workspace.profile))} /></details>}
+      {agent && <details><summary>Сведения о компании</summary><CompanySnapshot company={workspace.profile} /></details>}
       {workspace.application && <p>{agent ? "Заявка" : <Link to={`/cabinet/applications/${workspace.application.id}`}>Открыть заявку</Link>} · {workspace.application.stage_label}</p>}
       {!agent && active && <details><summary>Уточнить потребность</summary><AssistanceNeedForm key={workspace.need.need_version} initial={workspace.need} busy={busy} button="Сохранить потребность" onSubmit={(need) => void mutate("need", workspace.need.need_version, need)} /></details>}
       {!agent && active && !workspace.application && <button className="btn btn-quiet" disabled={busy} onClick={() => void mutate("complete", workspace.assistance.request_version)}>Завершить подбор без заявки</button>}
@@ -123,9 +125,9 @@ function WorkspaceContents({ id, agent }: { id: string; agent: boolean }) {
     {agent && editable && <PackageEditor key={app.id} workspace={workspace} busy={busy} mutate={mutate} />}
     {!!workspace.history?.length && <details className="panel"><summary>История сопровождения</summary>{workspace.history.map((entry)=><p key={entry.stage+":"+entry.resource_id}>{dateTime(entry.occurred_at)} · {assistanceHistoryLabel[entry.stage]}</p>)}</details>}
     {(app?.documents.length || workspace.prepared_documents.length || (agent && editable)) ? <section className="panel"><h2>Документы</h2>
-      {[...(workspace.application?.documents ?? []), ...workspace.prepared_documents].map((document) => <DocumentViewer key={document.id}
+      <AttachmentRegister label="Файлы заявки">{[...(workspace.application?.documents ?? []), ...workspace.prepared_documents].map((document) => <li key={document.id}><DocumentViewer
         name={document.file_name} contentType={document.content_type} disabled={busy} load={download => loadDocument(document, download)}
-        detail={<>{documentLabel[document.document_type]}{workspace.prepared_documents.some((d) => d.id === document.id) && " · Ещё не применён к заявке"}</>} />)}
+        detail={<>{documentLabel[document.document_type]}{workspace.prepared_documents.some((d) => d.id === document.id) && " · Ещё не применён к заявке"}</>} /></li>)}</AttachmentRegister>
       {agent && editable && <AssistanceDocumentUpload key={`${app.id}:${app.info_request?.id ?? ""}`} disabled={busy} id={id} workspace={workspace} reload={load} />}
     </section> : null}
   </div>;
@@ -503,9 +505,9 @@ function PackageReview({ workspace: w, agent, busy, mutate }: { workspace: Works
     </table>}
     {patch.credit_request && <div className="form-grid"><section><h3>Обеспечение и условия до изменений</h3><PackageCredit value={before?.credit_request} documents={p.before.documents} /></section>
       <section><h3>Предлагаемые условия</h3><PackageCredit value={patch.credit_request} documents={[...p.before.documents, ...p.documents]} /></section></div>}
-    {p.documents.length > 0 && <section><h3>Приложенные документы</h3><ul className="attachment-list" role="list">
+    {p.documents.length > 0 && <AttachmentRegister label="Приложенные документы">
       {p.documents.map(d => <li key={d.id}><AttachmentRow name={d.file_name} detail={documentLabel[d.document_type]} /></li>)}
-    </ul></section>}
+    </AttachmentRegister>}
     {!rows.length && !patch.credit_request && !p.documents.length && <p>Агент предлагает оставить текущие данные заявки.</p>}
     {actionable && <>
       <p className="field-hint">{saved ? (response ? "Пакет ответа подтверждён. Можно отправить его в банк." : "Изменения сохранены в заявке.") : "Можно сохранить изменения для проверки или сразу отправить их в банк."}
@@ -537,7 +539,7 @@ function companyFields(p: S["CompanyProfile"]): Record<string, string> {
 }
 
 function PackageCredit({ value, documents }: { value?: S["CreditRequest"]; documents: S["DocumentMetadata"][] }) {
-  return <><p>{value?.financing_mode === "NON_REVOLVING_LINE" ? "Невозобновляемая кредитная линия" : "Разовый кредит"}</p>{value?.securities.map((s, i) => <article key={i}><h4>{s.kind === "GUARANTEE" ? "Поручительство" : "Залог"}</h4><p>{s.provider_name}{s.provider_inn && ` · ИНН ${s.provider_inn}`}</p><p>{s.description}</p><p>Покрытие: {money(s.coverage_amount, true)}</p>{s.document_ids.length ? <ul className="attachment-list" role="list" aria-label="Документы обеспечения">
+  return <><p>{value?.financing_mode === "NON_REVOLVING_LINE" ? "Невозобновляемая кредитная линия" : "Разовый кредит"}</p>{value?.securities.map((s, i) => <article key={i}><h4>{s.kind === "GUARANTEE" ? "Поручительство" : "Залог"}</h4><p>{s.provider_name}{s.provider_inn && ` · ИНН ${s.provider_inn}`}</p><p>{s.description}</p><p>Покрытие: {money(s.coverage_amount, true)}</p>{s.document_ids.length ? <AttachmentRegister label="Документы обеспечения">
     {s.document_ids.map(id => <li key={id}><AttachmentRow name={documents.find(doc => doc.id === id)?.file_name ?? "Файл обеспечения"} /></li>)}
-  </ul> : <p>Документы не приложены</p>}</article>)}</>;
+  </AttachmentRegister> : <p>Документы не приложены</p>}</article>)}</>;
 }

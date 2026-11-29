@@ -6,6 +6,8 @@ import { ApiError, assertPage, call, toApiError } from "../../api/problem";
 import { Archive, Badge, Dl, ErrorNote, Field, Loading, Select, useTitle } from "../../components/ui";
 import { date, dateTime, money, rate } from "../../lib/format";
 import { BankLoanDecision } from "../bank/LoanDecision";
+import { CabinetIcon } from "../../components/CabinetIcon";
+import { ClientLoanOverview, ClientLoanEvents } from "./ClientLoanOverview";
 import { LoanOperations, repaymentKinds } from "./LoanOperations";
 import { usePolling } from "../../lib/util";
 import { useCursorPage } from "../../lib/useCursorPage";
@@ -146,6 +148,10 @@ async function historyPage<K extends HistoryKey>(path: LoanPath, id: string, eta
   return { items: page.data.items as Histories[K], page: { cursor, seen } };
 }
 
+function needsServicingSchedule(loan: Loan, path: LoanPath) {
+  return path === "/backoffice/loans/{loan_id}" || !loan.terms.payment_schedule?.length;
+}
+
 async function loadCard(id: string, path: LoanPath, signal: AbortSignal, cached: Card | null): Promise<Card> {
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
@@ -156,7 +162,8 @@ async function loadCard(id: string, path: LoanPath, signal: AbortSignal, cached:
       if (!etag) throw new ApiError(503, "Сервер не вернул версию кредита. Повторите обновление.");
       if (cached && cached.etag === etag) return cached;
       const [schedule, tranches, repayments, transactions] = await Promise.all([
-        historyPage(path, id, etag, "schedule", signal), historyPage(path, id, etag, "tranches", signal),
+        needsServicingSchedule(loan, path) ? historyPage(path, id, etag, "schedule", signal) : { items: [], page: { seen: [] } },
+        historyPage(path, id, etag, "tranches", signal),
         historyPage(path, id, etag, "repayments", signal), historyPage(path, id, etag, "transactions", signal),
       ]);
       return { loan, etag, schedule: schedule.items, tranches: tranches.items, repayments: repayments.items, transactions: transactions.items,
@@ -242,25 +249,46 @@ function LoanDetails({ id, bank }: { id: string; bank: boolean }) {
   if (!card) return <div>{back}<h1>Обслуживание кредита</h1>{error ? <ErrorNote error={error} onRetry={() => void load()} /> : <Loading />}</div>;
   const { loan } = card;
   const postedPayments = new Map(card.transactions.filter(row => row.kind === "REPAYMENT" && row.request_id).map(row => [row.request_id, row]));
-  return <div className="application-page loan-details">
-    {back}
-    <h1>{loanTitle(loan)}</h1>
-    <p>{bank && <>{loan.borrower_name} · </>}{loanStatus[loan.status]} · <Link to={bank ? `/bank/cases/${loan.application_id}` : `/cabinet/applications/${loan.application_id}`}>Открыть заявку</Link></p>
+  const applicationLink = <Link to={bank ? `/bank/cases/${loan.application_id}` : `/cabinet/applications/${loan.application_id}`}>Открыть заявку</Link>;
+  const refresh = <button className="btn btn-secondary" aria-label="Обновить данные" title="Обновить данные" onClick={() => void load()}>
+    {!bank && <CabinetIcon icon="refresh" />}<span>Обновить данные</span>
+  </button>;
+  const terms = <><CreditTermsView terms={loan.terms} /><SecuritiesView securities={loan.securities} /></>;
+  const single = loan.terms.financing_mode === "SINGLE";
+  return <div className={bank ? "application-page loan-details" : "application-page loan-details client-loan"}>
+    {bank ? <>
+      {back}
+      <h1>{loanTitle(loan)}</h1>
+      <p>{loan.borrower_name} · {loanStatus[loan.status]} · {applicationLink}</p>
+    </> : <header className="loan-heading">
+      {back}
+      <h1>{loanTitle(loan)}</h1>
+      <div className="loan-heading-links"><Badge tone={loanStatusTone[loan.status]}>{loanStatus[loan.status]}</Badge>{applicationLink}</div>
+      {refresh}
+    </header>}
     <ErrorNote error={error} onRetry={() => void load()} />
-    <button className="btn btn-secondary" onClick={() => void load()}>Обновить данные</button>
-    <LoanOperations loan={loan} etag={card.etag} tranches={card.tranches} bank={bank} reload={load} more={more("tranches", "Ещё транши")} />
-    <section className="panel"><h2>Состояние на {date(loan.as_of_date)}</h2>
+    {bank && refresh}
+    <LoanOperations loan={loan} etag={card.etag} tranches={card.tranches} bank={bank} reload={load} more={more("tranches", "Ещё транши")}
+      renderOverview={form => <ClientLoanOverview loan={loan} form={form}
+        events={<ClientLoanEvents repayments={card.repayments} issues={single ? card.tranches : []}
+          more={<>{more("repayments", "Ещё погашения")}{single && more("tranches", "Ещё выдачи")}</>} />} />}
+    />
+    {!bank && <details className="panel loan-terms">
+      <summary><span><strong>Условия и обеспечение</strong><small>{single ? "Разовый кредит" : "Кредитная линия"} · Дифференцированные платежи</small></span></summary>
+      <div className="loan-terms-body">{terms}</div>
+    </details>}
+    {bank && <section className="panel"><h2>Состояние на {date(loan.as_of_date)}</h2>
       <Dl items={[["Совокупный лимит выдач", money(loan.limit_amount, true)], ["Выдано за всё время", money(loan.total_disbursed, true)], ["Доступный лимит по данным банка", money(loan.available_limit, true)], ["Основной долг, включая просроченную часть", money(loan.principal_outstanding, true)], ["Начисленные неоплаченные проценты, включая просроченные", money(loan.accrued_interest, true)], ["Из основного долга просрочено", money(loan.overdue_principal, true)], ["Из процентов просрочено", money(loan.overdue_interest, true)], ["Ставка годовых", rate(loan.rate_bps)], ["Погашение до", date(loan.maturity_date)]]} />
       {loan.next_payment && <p>Ближайший платёж: {date(loan.next_payment.due_date)}. Основной долг {money(loan.next_payment.principal_due, true)}, проценты {money(loan.next_payment.interest_due, true)}.</p>}
-    </section>
-    <section className="panel"><h2>Условия и обеспечение</h2><CreditTermsView terms={loan.terms} /><SecuritiesView securities={loan.securities} /></section>
-    <section className="panel"><h2>График платежей</h2>
+    </section>}
+    {bank && <section className="panel"><h2>Условия и обеспечение</h2>{terms}</section>}
+    {needsServicingSchedule(loan, path) && <section className="panel"><h2>График платежей</h2>
       <p>Проценты будущих строк — прогноз. Фактически начисленные неоплаченные проценты указаны в состоянии кредита на дату расчёта.</p>
       <div className="table-wrap"><table><thead><tr><th>Дата</th><th>Основной долг</th><th>Проценты</th><th>Оплачено долга</th><th>Оплачено процентов</th><th>Статус</th></tr></thead><tbody>
         {card.schedule.map((row) => <tr key={row.id}><td>{date(row.due_date)}</td><td>{money(row.principal_due, true)}</td><td>{money(row.interest_due, true)}</td><td>{money(row.principal_paid, true)}</td><td>{money(row.interest_paid, true)}</td><td>{scheduleStatus[row.status]}</td></tr>)}
       </tbody></table></div>{!card.schedule.length && <p>График пока пуст.</p>}{more("schedule", "Ещё строки графика")}
-    </section>
-    <section className="panel"><h2>Погашения</h2>{!card.repayments.length && <p>Запросов погашения нет.</p>}
+    </section>}
+    {bank && <section className="panel"><h2>Погашения</h2>{!card.repayments.length && <p>Запросов погашения нет.</p>}
       {bank && card.repayments.some(row => row.status === "PENDING") && <Dl items={[
         ["Остаток долга", money(loan.principal_outstanding, true)], ["Начисленные проценты", money(loan.accrued_interest, true)],
         ["Просроченный основной долг", money(loan.overdue_principal, true)], ["Просроченные проценты", money(loan.overdue_interest, true)],
@@ -282,7 +310,7 @@ function LoanDetails({ id, bank }: { id: string; bank: boolean }) {
         </article>;
       })}
       {more("repayments", "Ещё погашения")}
-    </section>
+    </section>}
     <section className="panel" id="loan-transactions"><h2>Проводки</h2><div className="table-wrap"><table><thead><tr><th>Бизнес-дата</th><th>Время проведения</th><th>Операция</th><th>Сумма</th><th>Основной долг</th><th>Проценты</th></tr></thead><tbody>
       {card.transactions.map((row) => <tr key={row.id}><td>{date(row.business_date)}</td><td>{dateTime(row.posted_at)}</td><td>{transactionKinds[row.kind]}</td><td>{money(row.amount, true)}</td><td>{money(row.principal_component, true)}</td><td>{money(row.interest_component, true)}</td></tr>)}
     </tbody></table></div>{!card.transactions.length && <p>Проводок пока нет.</p>}{more("transactions", "Ещё проводки")}</section>

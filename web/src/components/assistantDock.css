@@ -21,6 +21,12 @@
 }
 
 @media (max-width: 720px) {
+  .case-help-trigger[data-loan-details] {
+    position: static;
+    display: flex;
+    width: fit-content;
+    margin: 12px var(--case-help-right) 0 auto;
+  }
   .app {
     --case-help-inset: 16px;
   }

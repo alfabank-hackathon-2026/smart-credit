@@ -338,7 +338,7 @@ h1 + .assistance-workspace {
   cursor: pointer;
 }
 
-.assistance-workspace details:where(:not(.comparison-product))[open] > :not(summary) {
+.assistance-workspace details:where(:not(.comparison-product, .summary-documents))[open] > :not(summary) {
   margin-top: 12px;
 }
 

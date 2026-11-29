@@ -95,3 +95,50 @@ func TestEvaluateV2MissingMoneyAndManualExceptions(t *testing.T) {
 		t.Fatalf("manual regime=%+v", got)
 	}
 }
+
+func TestProfileV1AssessmentResumesAfterReportingPeriodCorrection(t *testing.T) {
+	snapshot, product, company := v2ValidationInput(t)
+	snapshot.AmountKopecks = 400_000_000
+	snapshot.TermMonths = 11
+	product.PolicyVersion = "sme-profile-v1"
+	ref := time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC)
+	snapshot.ReferenceDate = &ref
+	company.ObligationsAsOf = "2026-11-29"
+	check := func() Outcome {
+		t.Helper()
+		data, err := protojson.Marshal(company)
+		if err != nil {
+			t.Fatal(err)
+		}
+		snapshot.CompanyJSON = data
+		return Evaluate(snapshot, product)
+	}
+	stopped := check()
+	if stopped.Status != model.CaseStatusManualReview || stopped.Reason != "FINANCIAL_PERIOD_UNSUPPORTED" {
+		t.Fatalf("unexpected initial validation: %+v", stopped)
+	}
+
+	company.FinancialPeriod = &commonpb.DatePeriod{From: "2025-11-01", To: "2026-10-31"}
+	request := check()
+	if request.Status != model.CaseStatusNeedsInfo || len(request.RequestedRequirements) != 2 {
+		t.Fatalf("unexpected requirements after correction: %+v", request)
+	}
+	expected := map[string]string{"CASH_FLOW": "BANK_STATEMENT", "BUSINESS_RESULT": "MANAGEMENT_REPORT"}
+	documents := make([]receive.DocumentSnapshot, 0, len(request.RequestedRequirements))
+	for _, item := range request.RequestedRequirements {
+		docType, ok := expected[item.Code]
+		if !ok || item.GetPeriod().GetFrom() != company.FinancialPeriod.From || item.GetPeriod().GetTo() != company.FinancialPeriod.To {
+			t.Fatalf("unexpected document or period: %v", item)
+		}
+		delete(expected, item.Code)
+		documents = append(documents, receive.DocumentSnapshot{DocumentID: item.Id, RequirementID: item.Id, DocumentType: docType, CoveragePeriod: item.Period, UploadedAt: ref})
+	}
+	data, err := json.Marshal(documents)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot.DocumentsJSON = data
+	if resumed := check(); resumed.Status != model.CaseStatusEnrichment {
+		t.Fatalf("validation did not resume: %+v", resumed)
+	}
+}

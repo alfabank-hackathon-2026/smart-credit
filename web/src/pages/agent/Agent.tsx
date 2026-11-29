@@ -1,3 +1,4 @@
+import { AttachmentRegister } from "../../components/AttachmentRegister";
 import { AttachmentRow } from "../../components/AttachmentRow";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -289,12 +290,9 @@ export function AgentCasePage() {
                     ["Срок", app.form?.term_months === undefined ? "Не указан" : months(app.form.term_months)],
                   ]} />
                   {app.documents.length > 0 && (
-                    <details className="agent-disclosure">
-                      <summary>Файлы в заявке · {app.documents.length}</summary>
-                      <ul className="attachment-list" role="list">
+                    <AttachmentRegister label="Файлы заявки">
                         {app.documents.map((doc) => <li key={doc.id}><AttachmentRow name={doc.file_name} detail={documentLabel[doc.document_type]} /></li>)}
-                      </ul>
-                    </details>
+                    </AttachmentRegister>
                   )}
                 </section>
               )}

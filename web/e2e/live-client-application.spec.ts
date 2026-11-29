@@ -1,7 +1,7 @@
 import { askAssistant } from "./support";
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { paymentDocuments, servePayments } from "./fixtures/payment-review";
+import { agreeingPaymentDocument, paymentDocuments, servePayments } from "./fixtures/payment-review";
 import type { AssessmentSubmission, ClientApplication } from "../src/api/types";
 
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`../../seed/profile-requirements/${name}.json`, import.meta.url), "utf8"));
@@ -106,7 +106,7 @@ test("client opens an excerpt from the end of a compact PDF report and can inspe
   expect(downloads).toBe(0);
 });
 
-async function serveApplication(page: Page, app: ClientApplication, initial: AssessmentSubmission) {
+async function serveApplication(page: Page, app: ClientApplication, initial: AssessmentSubmission, profile?: ClientApplication["company"]) {
   const path = "/api/client/applications/" + app.id;
   const writes: AssessmentSubmission[] = [];
   let submission = initial;
@@ -117,6 +117,7 @@ async function serveApplication(page: Page, app: ClientApplication, initial: Ass
     if (pathname.endsWith("/refresh")) return route.fulfill({ json: { access_token: "test" } });
     if (pathname.endsWith("/me")) return route.fulfill({ json: user });
     if (pathname.endsWith("/products")) return route.fulfill({ json: { items: [product] } });
+    if (pathname === "/api/client/company" && profile) return route.fulfill({ json: { profile, version: 1 } });
     if (pathname === path) return route.fulfill({ json: app });
     if (pathname.endsWith("/assessment-input")) {
       if (request.method() === "PUT") {
@@ -822,6 +823,65 @@ test("financial evidence opens the matching offer and confirmed amounts and dete
   await expect(chat.getByRole("status").filter({ hasText: "Первый этап" })).toHaveCount(0);
 });
 
+test("a client replies with the corrected reporting period and its confirmed figures", async ({ page }) => {
+  const app = fixture("application-needs-info") as ClientApplication;
+  const period = { from: "2025-11-01", to: "2026-10-31" };
+  const paths = ["company.financial_period", "company.revenue_12m", "company.profit_12m", "company.obligations_as_of", "company.obligations", "company.tax_periods"];
+  app.info_request!.requirements = app.requirements_plan!.items.filter(item => paths.includes(item.field_path ?? ""));
+  expect(app.info_request!.requirements).toHaveLength(6);
+  app.requirements_plan!.reference_date = "2026-11-29";
+  app.requirements_plan!.reason_codes = ["FINANCIAL_PERIOD_UNSUPPORTED", "DEBT_DATE_STALE", "TAX_REGIME_REQUIRES_REVIEW"];
+  const profile = { ...app.company, obligations_as_of: "2026-10-20", financial_period: { from: "2025-10-01", to: "2026-09-30" } };
+  const { answer } = await serveApplication(page, app, { schema_version: 1, preferences: {} }, profile);
+  const submit = page.locator("#info-submit");
+  await page.locator("#info-COMPANY_REVENUE_12M").fill("1500000");
+  await page.locator("#info-COMPANY_PROFIT_12M").fill("0");
+  await page.locator("#info-COMPANY_OBLIGATIONS").fill("0");
+  await expect(page.getByText(/В разделе «Компания» укажите период/).first()).toContainText("01.11.2025 — 31.10.2026");
+  await expect(submit).toBeDisabled();
+  await expect(page.getByText(/Обновите в профиле дату остатка долга/).first()).toContainText("29 октября 2026");
+  profile.obligations_as_of = "2026-10-29";
+  profile.financial_period = period;
+  await page.reload();
+  await expect(page.getByText(/Отчётный период в ответе банку/)).toContainText("31 октября 2026");
+  await expect(submit).toBeDisabled();
+  await page.locator("#info-COMPANY_REVENUE_12M").fill("1500000");
+  await page.locator("#info-COMPANY_PROFIT_12M").fill("0");
+  await page.locator("#info-COMPANY_OBLIGATIONS").fill("0");
+  await submit.click();
+  await expect.poll(answer).toMatchObject({ company: { financial_period: period, obligations_as_of: "2026-10-29", obligations: { amount_kopecks: 0 },
+    revenue_12m: { amount_kopecks: 150000000 }, profit_12m: { amount_kopecks: 0 } } });
+});
+
+test("a manual reporting period in the draft explains when documents will be determined", async ({ page }) => {
+  const app = fixture("application-draft-ip-psn") as ClientApplication;
+  app.requirements_plan = { ...app.requirements_plan!, route: "MANUAL_REVIEW", reference_date: "2026-11-29",
+    reason_codes: ["FINANCIAL_PERIOD_UNSUPPORTED"], items: app.requirements_plan!.items.filter(item => item.kind === "FIELD") };
+  await serveApplication(page, app, { schema_version: 1, preferences: {} });
+  const docs = page.getByRole("region", { name: "Документы", exact: true });
+  await expect(docs).toContainText("01.11.2025 — 31.10.2026");
+  await expect(docs).toContainText("Банк уточнит список документов");
+});
+
+for (const width of [1440, 390]) {
+  test(`company facts keep their cards after the application leaves review at ${width}px`, async ({ page }, testInfo) => {
+    const app = fixture("application-needs-info") as ClientApplication;
+    app.documents = [...paymentDocuments, agreeingPaymentDocument];
+    await page.setViewportSize({ width, height: 900 });
+    await serveApplication(page, app, { schema_version: 1, preferences: {} });
+    const summary = page.locator("details.summary");
+    await summary.locator(":scope > summary").click();
+    await expect(summary.locator(".summary-documents > summary")).toHaveText("Документы 3");
+    await expect(summary.getByRole("list", { name: "Документы" })).toBeHidden();
+    const cards = summary.locator(".company-snapshot-cards");
+    for (const label of ["Компания", "ИНН", "Налоговые периоды", "Отчётный период", "Выручка за 12 мес.", "Прибыль за 12 мес.", "Кредиты и займы"]) {
+      await expect(cards.getByText(label, { exact: true })).toBeVisible();
+    }
+    expect(await cards.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await page.evaluate(() => document.fonts.ready);
+    await summary.screenshot({ path: testInfo.outputPath(`application-${width}.png`), animations: "disabled" });
+  });
+}
 test("the client document link opens signing without another submission or offer decision", async ({ page }) => {
   const app = fixture("application-needs-info") as ClientApplication;
   app.status = "FORMALIZING";

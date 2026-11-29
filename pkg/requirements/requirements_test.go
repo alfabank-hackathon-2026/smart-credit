@@ -249,6 +249,7 @@ func TestAccountingCutoffAndStableIDs(t *testing.T) {
 		ref, from, to, reportID string
 		reportType              commonpb.DocumentType
 	}{
+		{"2024-03-01", "2023-03-01", "2024-02-29", "business_result:2023-03-01:2024-02-29:all", commonpb.DocumentType_DOCUMENT_TYPE_MANAGEMENT_REPORT},
 		{"2026-05-31", "2025-05-01", "2026-04-30", "business_result:2025-05-01:2026-04-30:all", commonpb.DocumentType_DOCUMENT_TYPE_MANAGEMENT_REPORT},
 		{"2026-06-01", "2025-06-01", "2026-05-31", "business_result:2025-01-01:2025-12-31:all", commonpb.DocumentType_DOCUMENT_TYPE_ACCOUNTING_REPORT},
 	} {
