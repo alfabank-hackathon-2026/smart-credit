@@ -205,12 +205,15 @@ test("the agent assessment scenario shows only current terms and clears them on 
   await page.route(path + "/collection", route => route.fulfill({ json: { bank_status: "COMPLETE", tasks: [] } }));
   await page.route(path + "/counteroffer-review", route => route.fulfill({ status: 404, json: {} }));
   const validUntil = new Date(Date.now() + 60_000).toISOString();
+  await page.route("**/api/agent/partner-cases/*/application", route => route.fulfill({ status: 404, json: {} }));
+  let ready = false;
   let freshness = "CURRENT", status = "UNDER_REVIEW", denied = false;
   await page.route(path + "/application", route => denied ? route.fulfill({ status: 403, json: {} }) : route.fulfill({ json: {
-    status, assessment_summary: { freshness, status: "READY_FOR_CONFIRMATION", valid_until: validUntil, options: [{
+    status: ready ? status : "NEEDS_INFO",
+    assessment_summary: { freshness, status: ready ? "READY_FOR_CONFIRMATION" : "NEEDS_INFO", valid_until: validUntil, options: ready ? [{
       product_name: "Оборотный кредит", amount_kopecks: 100_000_000, term_months: 12, rate_bps: 1800,
       payment_kopecks: 9_840_057, valid_until: validUntil,
-    }] },
+    }] : [] },
   } }));
   await page.goto("/login");
   const catalog = page.getByRole("region", { name: "Попробовать сценарий" });
@@ -218,6 +221,10 @@ test("the agent assessment scenario shows only current terms and clears them on 
   await catalog.getByRole("button", { name: /Результат оценки банка/ }).click();
   await page.locator("#password").fill("test");
   await page.getByRole("button", { name: "Войти", exact: true }).click();
+  await expect(page.getByText(/пока нет заявки с действующими предварительными условиями/)).toBeVisible();
+  await expect(page).toHaveURL(/\/login$/);
+  ready = true;
+  await page.getByRole("button", { name: "Повторить подготовку" }).click();
   await expect(page).toHaveURL(new RegExp(caseId + "#agent-assessment$"));
   const card = page.getByRole("region", { name: "Оценка банка" });
   await expect(card).toContainText("Банк рассчитал доступные условия");
