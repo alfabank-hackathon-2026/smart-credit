@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"mime"
 	"strings"
 	"time"
@@ -15,9 +16,11 @@ import (
 )
 
 const (
-	ProfileVersion   = "statement-checks-v2"
+	ProfileVersion   = "document-fields-qwen-v3"
 	maxLines         = 65000
+	statePartial     = "partial"
 	stateNeedsReview = "needs_review"
+	statusUnknown    = "unknown"
 	accountKey       = "account"
 )
 
@@ -40,7 +43,7 @@ const (
 )
 
 type (
-	Input struct{ DocumentType, ContentType, CompanyINN, PeriodFrom, PeriodTo string }
+	Input struct{ DocumentType, ContentType, CompanyINN, PeriodFrom, PeriodTo, ScratchDir string }
 	Field struct {
 		Key    string `json:"key"`
 		Label  string `json:"label"`
@@ -58,12 +61,14 @@ type Check struct {
 	Source  string `json:"source,omitempty"`
 }
 type Report struct {
-	PaymentEvidence *PaymentEvidence `json:"payment_evidence,omitempty"`
-	ExtractedText   string           `json:"extracted_text,omitempty"`
-	State           string           `json:"state"`
-	Format          string           `json:"format,omitempty"`
-	Fields          []Field          `json:"fields"`
-	Checks          []Check          `json:"checks"`
+	// OpenText opens the complete temporary transcript during the current analysis job.
+	OpenText        func() (io.ReadCloser, error) `json:"-"`
+	PaymentEvidence *PaymentEvidence              `json:"payment_evidence,omitempty"`
+	ExtractedText   string                        `json:"extracted_text,omitempty"`
+	State           string                        `json:"state"`
+	Format          string                        `json:"format,omitempty"`
+	Fields          []Field                       `json:"fields"`
+	Checks          []Check                       `json:"checks"`
 }
 
 func Analyze(content []byte, in Input) Report {
@@ -133,7 +138,7 @@ func (r *Report) add(code, label, status, message, source string) {
 }
 
 func (r *Report) unknown(code, label, msg string) {
-	r.add(code, label, "unknown", msg, "")
+	r.add(code, label, statusUnknown, msg, "")
 	r.State = stateNeedsReview
 }
 

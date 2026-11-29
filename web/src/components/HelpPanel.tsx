@@ -153,7 +153,7 @@ function Answer({ response, prompt, busy, onClarify, onOpenProfile, onNavigate, 
             source={item.source_ref} label={item.label ?? "Данные заявки"} onAccessLost={onAccessLost} />
         : item.label ?? item.source_ref}{item.period_from && ` · ${item.period_from} — ${item.period_to ?? ""}`}</li>)}</ul>
     </details>}
-    {audience === "analyst" && <p className="helper-source">{response.source === "RESPONSE_SOURCE_MODEL" ? "Ответ помощника" : "Ответ по шаблону банка"}</p>}
+    {audience === "analyst" && response.source === "RESPONSE_SOURCE_MODEL" && <p className="helper-source">Ответ помощника</p>}
   </>;
 }
 

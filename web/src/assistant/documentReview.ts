@@ -2,6 +2,8 @@ import { failureReason, needsReviewOriginal, savedFacts, type SavedAnalysis } fr
 import { formatAmount, parseDocumentMoney, readFacts, statementBalance } from "./documentFacts.ts";
 import type { DocumentFacts, Period } from "./documentFacts.ts";
 import { extractDocumentText } from "./documentText.ts";
+import { compactModelReport, reviewSources } from "./documentEvidence.ts";
+export { reviewSources } from "./documentEvidence.ts";
 import { documentLabel } from "../lib/labels.ts";
 import { INFO_REQUEST_MESSAGE_MAX, isBoundedText } from "../lib/applicationValidation.ts";
 
@@ -46,7 +48,7 @@ const moneyLabels: Record<MoneyField, string> = {
   revenue: "Выручка", profit: "Прибыль",
 };
 export interface DocumentReview {
-  documents: { id: string; name: string; status: "parsed" | "partial" | "unreadable"; analysisState?: SavedAnalysis["state"]; period?: { value: Period; at: string; sources: ReviewSource[]; manual: boolean }; money?: DocumentMoney[]; details: string[]; checks: ReviewCheck[] }[];
+  documents: { id: string; name: string; status: "parsed" | "partial" | "unreadable"; recognizedScan?: boolean; analysisState?: SavedAnalysis["state"]; period?: { value: Period; at: string; sources: ReviewSource[]; manual: boolean }; money?: DocumentMoney[]; details: string[]; checks: ReviewCheck[] }[];
   findings: Finding[];
   suggestedRequest: string;
   requestSources: ReviewSource[];
@@ -86,22 +88,11 @@ function gaps(need: Period, periods: Period[]): Period[] {
   return absent;
 }
 
-export function reviewSources(documentId: string, ...locations: (string | undefined)[]): ReviewSource[] {
-  const numbers = new Set<number>();
-  for (const location of locations) {
-    for (const match of (location ?? "").matchAll(/строка\s+(\d+)/giu)) {
-      const line = Number(match[1]);
-      if (Number.isSafeInteger(line) && line > 0) numbers.add(line);
-    }
-  }
-  return [...numbers].map(line => ({ documentId, line }));
-}
-
 function statementChecks(entry: Entry, facts: DocumentFacts, inn?: string): ReviewCheck[] {
   const { doc, saved, manualCheck } = entry;
   if (doc.document_type !== "BANK_STATEMENT" || (facts.type && facts.type.value !== doc.document_type)) return [];
   if (saved && !["ready", "partial", "needs_review"].includes(saved.state)) return [];
-  const lineAddressable = entry.textReport?.extracted_text || saved?.extracted_text || /\.(?:txt|csv)$/iu.test(doc.file_name);
+  const lineAddressable = entry.textReport?.extracted_text || compactModelReport(entry.textReport) || saved?.extracted_text || /\.(?:txt|csv)$/iu.test(doc.file_name);
   const sources = (...locations: (string | undefined)[]) => lineAddressable ? reviewSources(doc.id, ...locations) : [];
   type Check = SavedAnalysis["checks"][number];
   const fromReport = (kind: ReviewCheck["kind"], check: Check): ReviewCheck => ({
@@ -496,15 +487,16 @@ export async function reviewDocuments(inputs: readonly ReviewInput[], context: D
     const requirement = requirements.find(r => r.id === doc.requirement_id) ??
       requirements.find(r => r.document_ids?.includes(doc.id) || r.excluded_document_ids?.includes(doc.id));
     const report = input.analysis;
-    const entry: Entry = { doc, requirement, invalidOwner: false, manualCheck: report?.checks.some(c => c.code === "ocr") ?? false };
+    const entry: Entry = { doc, requirement, invalidOwner: false, manualCheck: report?.checks.some(c => c.code === "ocr" || c.code === "qwen_vision") ?? false };
     entries.push(entry);
     if (report?.state === "failed") {
       entry.readError = failureReason(report.error_code);
       continue;
     }
     const extractedText = (!report?.format || report.format === "Apache Tika" || report.format === "document-text") && report?.extracted_text;
+    const compact = compactModelReport(report);
     const readOriginal = needsReviewOriginal(report, doc.file_name);
-    if (report && !extractedText && !readOriginal) {
+    if (report && !extractedText && !readOriginal && !compact) {
       entry.saved = report;
       entry.facts = savedFacts(report);
       entry.invalidOwner = report.checks.some(c => c.code === "owner" && c.status === "issue");
@@ -514,14 +506,15 @@ export async function reviewDocuments(inputs: readonly ReviewInput[], context: D
     const blob = readOriginal ? input.blob ?? await input.load?.(signal) : undefined;
     signal?.throwIfAborted();
     try {
-      if (!blob && !extractedText) throw new Error("Оригинал недоступен для чтения. Повторите проверку после загрузки файла.");
-      const extraction = extractedText ? { pages: [{ place: "файл", text: extractedText }], warnings: [] } :
+      if (!blob && !extractedText && !compact) throw new Error("Оригинал недоступен для чтения. Повторите проверку после загрузки файла.");
+      const extraction = (extractedText || compact) ? { pages: extractedText ? [{ place: "файл", text: extractedText }] : [], warnings: [] } :
         await extractDocumentText(doc.file_name, blob!, signal);
       signal?.throwIfAborted();
       entry.manualCheck ||= extraction.requiresManualVerification === true;
-      entry.facts = readFacts(extraction, doc.document_type);
+      const hasModelFields = report?.checks.some(check => check.code === "qwen_fields");
+      entry.facts = readFacts(extraction, doc.document_type, extractedText || compact ? report : undefined);
       if (report && report.state !== "not_analyzed") {
-        const notes = savedFacts(report);
+        const notes = savedFacts(hasModelFields ? { ...report, fields: [], checks: report.checks.filter(c => c.code !== "qwen_fields" || c.status !== "passed") } : report);
         entry.facts.limits.push(...notes.limits, ...notes.issues);
         entry.facts.details.push(...notes.details);
       }
@@ -541,7 +534,7 @@ export async function reviewDocuments(inputs: readonly ReviewInput[], context: D
       continue;
     }
     const req = entry.requirement;
-    const lineSources = (at: string) => entry.textReport?.extracted_text || /\.(?:txt|csv)$/iu.test(doc.file_name) ? reviewSources(doc.id, at) : [];
+    const lineSources = (at: string) => entry.textReport?.extracted_text || compactModelReport(entry.textReport) || /\.(?:txt|csv)$/iu.test(doc.file_name) ? reviewSources(doc.id, at) : [];
     const issue = (text: string, request: string, sources: ReviewSource[] = [], corrected?: (facts: DocumentFacts) => boolean) => {
       if (entry.manualCheck) {
         result.findings.push({ kind: "limitation", message: `Возможное расхождение в «${doc.file_name}» по распознанному тексту: ${text}`, action: "Сверьте распознанную строку с оригиналом.", documentIds: [doc.id], requirementId: req?.id, sources });
@@ -619,8 +612,8 @@ export async function reviewDocuments(inputs: readonly ReviewInput[], context: D
     if (!entry.saved && p && doc.coverage_period && (p.from !== doc.coverage_period.from || p.to !== doc.coverage_period.to)) {
       issue(`в тексте указан период ${rangeText(p)} (${f.period!.at}), в карточке файла — ${rangeText(doc.coverage_period)}.`, `Уточните, за какой период представлен «${doc.file_name}», и проверьте даты в карточке.`, lineSources(f.period!.at), next => next.period?.value.from === doc.coverage_period?.from && next.period?.value.to === doc.coverage_period?.to);
     }
-    if (f.amount && f.currency?.value === "RUB" && context.amountKopecks != null && f.amount.value !== context.amountKopecks) {
-      issue(`запрошенная сумма в файле — ${formatAmount(f.amount.value, "RUB")} (${f.amount.at}), в заявке — ${formatAmount(context.amountKopecks, "RUB")}.`, `Уточните сумму кредита в заявке и в документе «${doc.file_name}».`, lineSources(f.amount.at), next => next.currency?.value === "RUB" && next.amount?.value === context.amountKopecks);
+    if (f.amount && f.amountCurrency?.value === "RUB" && context.amountKopecks != null && f.amount.value !== context.amountKopecks) {
+      issue(`запрошенная сумма в файле — ${formatAmount(f.amount.value, "RUB")} (${f.amount.at}), в заявке — ${formatAmount(context.amountKopecks, "RUB")}.`, `Уточните сумму кредита в заявке и в документе «${doc.file_name}».`, lineSources(f.amount.at), next => next.amountCurrency?.value === "RUB" && next.amount?.value === context.amountKopecks);
     }
     if (f.term && context.termMonths != null && f.term.value !== context.termMonths) {
       issue(`срок в файле — ${f.term.value} мес. (${f.term.at}), в заявке — ${context.termMonths} мес.`, `Уточните срок кредита в заявке и в документе «${doc.file_name}».`, lineSources(f.term.at), next => next.term?.value === context.termMonths);
@@ -642,10 +635,12 @@ export async function reviewDocuments(inputs: readonly ReviewInput[], context: D
     const period = f.period && { ...f.period, sources: lineSources(f.period.at), manual: entry.manualCheck };
     const money = (Object.keys(moneyLabels) as MoneyField[]).flatMap(field => {
       const fact = f[field];
-      return fact ? [{ field, label: moneyLabels[field], formatted: formatAmount(fact.value, f.currency?.value), at: fact.at,
+      const currency = field === "amount" ? f.amountCurrency : f.currency;
+      return fact ? [{ field, label: moneyLabels[field], formatted: formatAmount(fact.value, currency?.value), at: fact.at,
         sources: lineSources(fact.at), manual: entry.manualCheck }] : [];
     });
-    result.documents.push({ id: doc.id, name: doc.file_name, status: partial ? "partial" : "parsed", analysisState: entry.saved?.state, period, money, details: [...f.details, ...f.limits], checks });
+    result.documents.push({ id: doc.id, name: doc.file_name, status: partial ? "partial" : "parsed", recognizedScan: entry.manualCheck,
+      analysisState: entry.saved?.state, period, money, details: [...f.details, ...f.limits], checks });
   }
 
   const historical = new Set([...earlierVersions, ...replaced]);

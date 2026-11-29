@@ -209,7 +209,7 @@ func (h statementTableHeader) report(r *Report, payments *tablePayments, in Inpu
 // analyzeTable checks a single account statement in already extracted, line-addressable text.
 func analyzeTable(text string, in Input) (Report, bool) {
 	if strings.TrimPrefix(in.DocumentType, "DOCUMENT_TYPE_") != "BANK_STATEMENT" ||
-		len(text) > maxExtractedBytes || !utf8.ValidString(text) || strings.ContainsRune(text, 0) {
+		!utf8.ValidString(text) || strings.ContainsRune(text, 0) {
 		return Report{}, false
 	}
 	lines := strings.Split(text, "\n")

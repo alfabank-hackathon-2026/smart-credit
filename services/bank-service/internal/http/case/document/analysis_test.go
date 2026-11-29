@@ -42,6 +42,7 @@ func TestAnalysisRequiresMembershipAndCurrentSource(t *testing.T) {
 	}{
 		{"ready", 200, 200},
 		{"extracted text", 200, 200},
+		{"trailing JSON", 200, 502},
 		{"intake analyst", 200, 200},
 		{"intake admin", 200, 403},
 		{"case without document", 200, 404},
@@ -64,7 +65,7 @@ func TestAnalysisRequiresMembershipAndCurrentSource(t *testing.T) {
 				switch tc.name {
 				case "extracted text":
 					// The default JSON encoder needs six bytes for each of these characters.
-					extracted := strings.Repeat("&", 100000)
+					extracted := strings.Repeat("&", 250000) + "\nСрок: 33 месяца"
 					report.ExtractedText = &extracted
 				case "disabled":
 					_ = json.NewEncoder(w).Encode(map[string]string{"code": "DOCUMENT_ANALYSIS_DISABLED"})
@@ -75,6 +76,9 @@ func TestAnalysisRequiresMembershipAndCurrentSource(t *testing.T) {
 					report.Sha256 = strings.Repeat("b", 64)
 				}
 				_ = json.NewEncoder(w).Encode(report)
+				if tc.name == "trailing JSON" {
+					_ = json.NewEncoder(w).Encode(report)
+				}
 			}))
 			defer origin.Close()
 			reader := caseReaderFunc(func(context.Context, getcase.Input) (getcase.Output, error) {
@@ -120,7 +124,7 @@ func TestAnalysisRequiresMembershipAndCurrentSource(t *testing.T) {
 			}
 			if tc.name == "extracted text" {
 				var got common.DocumentAnalysis
-				if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.ExtractedText == nil || *got.ExtractedText != strings.Repeat("&", 100000) {
+				if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.ExtractedText == nil || *got.ExtractedText != strings.Repeat("&", 250000)+"\nСрок: 33 месяца" {
 					t.Fatal("authorized response truncated extracted text")
 				}
 			}

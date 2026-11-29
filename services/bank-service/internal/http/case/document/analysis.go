@@ -12,9 +12,6 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/domainerror"
 )
 
-// Extracted text can contain up to 100,000 JSON-escaped characters.
-const maxAnalysisBytes = 1024 * 1024
-
 func (h *Handler) HandleAnalysis(ctx context.Context, req generated.GetCaseDocumentAnalysisRequestObject) (generated.GetCaseDocumentAnalysisResponseObject, error) {
 	document, token, err := h.authorizedDocument(ctx, req.ApplicationId, req.DocumentId)
 	if err != nil {
@@ -41,9 +38,12 @@ func (h *Handler) HandleAnalysis(ctx context.Context, req generated.GetCaseDocum
 	default:
 		return nil, analysisUnavailable(http.StatusBadGateway)
 	}
-	body, err := io.ReadAll(io.LimitReader(res.Body, maxAnalysisBytes+1))
 	var report common.DocumentAnalysis
-	if err != nil || len(body) > maxAnalysisBytes || json.Unmarshal(body, &report) != nil || report.DocumentId != document.ID || report.Sha256 != document.SHA256 || !report.State.Valid() || report.Fields == nil || report.Checks == nil || report.ProfileVersion == "" || report.Revision < 0 {
+	decoder := json.NewDecoder(res.Body)
+	if decoder.Decode(&report) != nil || report.DocumentId != document.ID || report.Sha256 != document.SHA256 || !report.State.Valid() || report.Fields == nil || report.Checks == nil || report.ProfileVersion == "" || report.Revision < 0 {
+		return nil, analysisUnavailable(http.StatusBadGateway)
+	}
+	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
 		return nil, analysisUnavailable(http.StatusBadGateway)
 	}
 	current, _, err := h.authorizedDocument(ctx, req.ApplicationId, req.DocumentId)

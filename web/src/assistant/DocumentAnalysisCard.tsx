@@ -3,7 +3,9 @@ import type { DocumentMetadata } from "../api/types";
 import { DownloadDocument } from "../components/inputs";
 import { errorMessage } from "../api/problem";
 import { analysisAccessLost, fileUnavailable, readAnalysis, type DocumentAccessNotice } from "./documentAnalysis";
-import { analysisLabels, checkLabels, displayField, failureReason, pendingAnalysis, type SavedAnalysis } from "./savedAnalysis";
+import { analysisLabels, checkLabels, completedReadLabel, displayField, failureReason, pendingAnalysis, type SavedAnalysis } from "./savedAnalysis";
+import { compactModelReport, fieldExcerpt, reviewSources } from "./documentEvidence";
+import { ReviewSourceLinks } from "./ReviewSourceLinks";
 
 export type DocumentAnalyses = { reports: Map<string, SavedAnalysis | null>; unavailable: ReadonlySet<string>; error?: string };
 type Scope = { id: string; version: number; documents: DocumentMetadata[] };
@@ -38,8 +40,8 @@ export function useDocumentAnalyses(record: Scope, audience: "client" | "analyst
         if (!controller.signal.aborted) {
           setState({ key, value: snapshot() });
           if ([...reports.values()].some(r => r && pendingAnalysis(r.state))) {
-            if (Date.now() - started < 90_000) timeout = setTimeout(refresh, 1500);
-            else setState({ key, value: { ...snapshot(), error: "Проверка ещё выполняется. Обновите результат позднее." } });
+            const delay = Date.now() - started < 90_000 ? 1500 : 15_000;
+            timeout = setTimeout(refresh, delay);
           }
         }
       } catch (error) {
@@ -81,11 +83,14 @@ export function DocumentAnalysisCard({ record, audience }: { record: Scope; audi
     {!!result.unavailable.size && <p role="status">Недоступно вложений: {result.unavailable.size}. <button type="button" className="btn btn-quiet btn-sm" onClick={() => setAttempt(a => a + 1)}>Обновить результаты проверки</button></p>}
     {items.map(doc => {
       const report = result.reports.get(doc.id)!;
-      return <div key={doc.id} id={"help-analysis-" + doc.id}><p role="status"><DownloadDocument applicationId={record.id} document={doc} audience={audience === "analyst" ? "bank" : "client"} /> · {report.state === "not_analyzed" ? "Доступна проверка в помощнике" : analysisLabels[report.state]}</p>
-        {report.checks.filter(c => c.status !== "passed").map(c => <p key={c.code}>{checkLabels[c.status]} · {c.message} {c.source}</p>)}
+      const compact = compactModelReport(report);
+      const fields = compact ? report.fields.filter(field => fieldExcerpt(report, field)) : report.fields;
+      const citation = (source?: string, fieldKey?: string) => compact && <ReviewSourceLinks applicationId={record.id} audience={audience} documents={[doc]} fieldKey={fieldKey} sources={reviewSources(doc.id, source)} />;
+      return <div key={doc.id} id={"help-analysis-" + doc.id}><p role="status"><DownloadDocument applicationId={record.id} document={doc} audience={audience === "analyst" ? "bank" : "client"} /> · {report.state === "not_analyzed" ? "Доступна проверка в помощнике" : completedReadLabel(report) ?? analysisLabels[report.state]}</p>
+        {report.checks.filter(c => c.status !== "passed").map(c => <div key={c.code}><p>{checkLabels[c.status]} · {c.message} {c.source}</p>{citation(c.source, c.code.replace(/^model_conflict_/u, ""))}</div>)}
         {report.state === "failed" && <p>{failureReason(report.error_code)}</p>}
-        {!!(report.fields.length || report.checks.some(c => c.status === "passed")) && <details><summary>Поля и выполненные проверки</summary>
-          <ul>{report.fields.map(f => <li key={f.key}>{f.label} · {displayField(report, f)} ({f.source})</li>)}
+        {!!(fields.length || report.checks.some(c => c.status === "passed")) && <details><summary>Поля и выполненные проверки</summary>
+          <ul>{fields.map(f => <li key={f.key}>{f.label} · {displayField(report, f)} ({f.source}){citation(f.source, f.key)}</li>)}
             {report.checks.filter(c => c.status === "passed").map(c => <li key={c.code}>{c.message} {c.source}</li>)}</ul>
         </details>}
       </div>;

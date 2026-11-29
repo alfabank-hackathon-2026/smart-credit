@@ -147,7 +147,10 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 	}
 	var analysisWorker *documentanalysis.Worker
 	if documentjobs.Enabled(cfg.DocumentAnalysisMode) {
-		analysisWorker = documentanalysis.New(db, documentStorage).WithExtractor(cfg.DocumentExtractorURL)
+		analysisWorker = documentanalysis.New(db, documentStorage).
+			WithExtractor(cfg.DocumentExtractorURL).
+			WithAssistant(cfg.AssistantTarget).
+			WithDocumentChunkConcurrency(cfg.DocumentParseSlots)
 	}
 	var partnerRoutes httpapi.PartnerRoutes
 	var partnerWorker *partnerstream.Worker

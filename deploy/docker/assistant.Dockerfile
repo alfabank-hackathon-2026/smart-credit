@@ -11,7 +11,7 @@ WORKDIR /app/ml/assistant
 COPY ml/assistant/pyproject.toml ml/assistant/uv.lock ml/assistant/.python-version ./
 COPY ml/telemetry /app/ml/telemetry
 RUN uv sync --locked --no-dev --no-editable --no-cache
-COPY ml/assistant/server.py ml/assistant/readiness.py ./
+COPY ml/assistant/server.py ml/assistant/readiness.py ml/assistant/document_parser.py ./
 COPY ml/assistant/help ./help
 COPY pkg/assistanthelp/catalog.json pkg/assistanthelp/composition-policy.json pkg/assistanthelp/question-policy.json /app/pkg/assistanthelp/
 COPY ml/assistant/scenarios.json ./scenarios.json
