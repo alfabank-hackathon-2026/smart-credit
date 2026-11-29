@@ -1,3 +1,7 @@
+import { command, type CommandHistory } from "./command";
+import { renderPage } from "./payoutDocument";
+import type { DemoSettlement } from "./settlements";
+import { openLoan, loanCommand, type DemoLoan } from "./servicing";
 import { demoHelp } from "./help";
 import type {
   AnalystDecisionRequest,
@@ -28,7 +32,7 @@ import { submitProblems } from "../assistance/rules";
 import { documentFileName, documentUploadError } from "../assistance/documentUpload";
 import { createAssistanceCommands, type StoredAssistance } from "./assistance";
 
-import { activeScenario, isPartnerScenario, type Scenario, type Participant } from "../demo/scenarios";
+import { activeScenario, demoCachePrefix, isPartnerScenario, scenarioAccount, type Scenario, type Participant } from "../demo/scenarios";
 import { openCase, prospect, invite, setOptions, linkCase, partnerRequest, type PartnerDemoCase } from "./partner";
 import type { components as PartnerComponents } from "../api/generated/partner-common";
 import { addDemoRevision, advanceDemoReview, bankReview, demoCounterofferAssessment, demoCreditTerms, demoReviewRequest, routeReview,
@@ -38,7 +42,7 @@ const STEP_MS = 1500;
 const KEY = activeScenario ? "scenario-state:" + activeScenario.id : "smart-credit-mock-v1";
 const storage = () => activeScenario ? sessionStorage : localStorage;
 
-type Loan = import("../api/generated/client-credit").components["schemas"]["Loan"];
+
 
 type User = CurrentUser & { password: string; orgId?: string };
 
@@ -61,6 +65,7 @@ const users: User[] = [
   client("30000000-0000-4000-8000-0000000000a4", "workshop@demo.local", "Павел Тестовый", ORG.workshop, "6671160003", "ООО «Уральская мастерская»"),
   client("30000000-0000-4000-8000-0000000000a5", "closing@demo.local", "Олег Тестовый", ORG.closing, "1111111117", "ООО «Закрытие»"),
   { ...client("30000000-0000-4000-8000-0000000000a6", "viewer@demo.local", "Мария Бухгалтер", ORG.service, "5401010012", "ООО «Сибирский сервис»"), can_submit: false },
+  { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaad", email: "admin@demo.local", full_name: "Администратор банка", role: "ADMIN", can_submit: false, password: "demo", organization: null },
   { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", email: "analyst@demo.local", full_name: "Анна Аналитик", role: "ANALYST", can_submit: false, password: "demo", organization: null },
   { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab", email: "agent@demo.local", full_name: "Елена Агент", role: "AGENT", can_submit: false, password: "demo", organization: null },
   { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaac", email: "agent2@demo.local", full_name: "Иван Агент", role: "AGENT", can_submit: false, password: "demo", organization: null },
@@ -72,6 +77,7 @@ const PRODUCTS: (Product & { maxShareBps: number; minAgeMonths: number; rates: R
   {
     id: "11111111-1111-4111-8111-111111111111",
     code: "EXPRESS",
+    ...(activeScenario?.id === "line" ? { financing_modes: ["SINGLE", "NON_REVOLVING_LINE"] as Product["financing_modes"] } : {}),
     name: "Экспресс-оборотный",
     description: "Небольшая сумма на текущие расходы: закупки, зарплаты, кассовые разрывы. Решение обычно в день обращения.",
     purpose_tags: ["WORKING_CAPITAL"],
@@ -205,6 +211,9 @@ type MockApp = {
   shownStatus?: ClientStatus;
   timeline: TimelineEntry[];
   postingId?: string;
+  servicing?: DemoLoan;
+  files?: Record<string, string>;
+  uploads?: CommandHistory;
   assistancePreferences?: Pick<NeedFields, "max_payment_kopecks" | "minimum_useful_amount_kopecks">;
   counteroffer?: DemoCounteroffer;
 };
@@ -214,6 +223,7 @@ type State = {
   partnerCases: PartnerDemoCase[];
   prospects: PartnerComponents["schemas"]["Prospect"][];
   focusId?: string;
+  settlement?: DemoSettlement;
   companies: Record<string, { version: number; profile: CompanyProfile }>;
   apps: MockApp[];
   assistances: StoredAssistance[];
@@ -419,14 +429,19 @@ function decide(m: MockApp, persona: Persona, product: (typeof PRODUCTS)[number]
   if (rules.length) {
     b.triggered_rules = rules;
     b.recommendation = "COUNTER";
-    if (activeScenario?.id === "counter-apply" && m.app.id === state.focusId && rules.includes("LARGE_REQUEST")) {
-      m.app.offer = offer("COUNTER_OFFER", product, rub(4000000), 24, product.rates[persona.grade], "Банк предлагает уменьшить сумму и увеличить срок.");
+    if (["counter", "counter-apply"].includes(activeScenario?.id ?? "") && m.app.id === state.focusId && rules.length === 1 && rules[0] === "LARGE_REQUEST" &&
+        form.amount.amount_kopecks > rub(4000000).amount_kopecks && rub(4000000).amount_kopecks * 10000 <= m.app.company.revenue_12m.amount_kopecks * product.maxShareBps) {
+      m.app.offer = offer("COUNTER_OFFER", product, rub(4000000), 24, product.rates[persona.grade], "Запрошенная сумма превышает половину годовой выручки. Предложение на 4 млн ₽ укладывается в лимит продукта.");
       return move(m, "COUNTER_OFFER", "Предложены изменённые условия");
     }
     return move(m, "MANUAL_REVIEW", `Правила продукта не выполнены: ${rules.join(", ")}`);
   }
   b.recommendation = "APPROVE";
   m.app.offer = offer("OFFER", product, form.amount, form.term_months, product.rates[persona.grade], "Банк одобрил заявку на запрошенных условиях: у компании стабильная выручка и нет просрочек.");
+  if (form.credit_request?.financing_mode === "NON_REVOLVING_LINE" && product.financing_modes?.includes("NON_REVOLVING_LINE")) {
+    m.app.offer.credit_terms = { financing_mode: "NON_REVOLVING_LINE", drawdown_deadline: new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10),
+      repayment_method: "DIFFERENTIATED", interest_day_count: "ACT_365_FIXED", security_requirements: [] };
+  }
   move(m, "OFFER", "Автооферта: правила продукта выполнены");
 }
 
@@ -471,8 +486,7 @@ function deliver(m: MockApp, now: number) {
   } else touch(m);
 }
 
-function tick() {
-  const now = Date.now();
+function tick(now = Date.now()) {
   let changed = false;
   for (const m of state.apps) {
     if (m.event && m.event.at <= now) {
@@ -492,7 +506,12 @@ function tick() {
       }
     }
     if (m.bank?.status && (m.bank.status === "OFFER" || m.bank.status === "COUNTER_OFFER") && m.app.offer && new Date(m.app.offer.expires_at).getTime() < now) {
-      move(m, "EXPIRED", "Срок оферты истёк");
+      m.bank.public_reason = "Срок оферты истёк.";
+      move(m, "EXPIRED", m.bank.public_reason);
+      const expiry = new Date(now).toISOString();
+      m.bank.audit[m.bank.audit.length - 1].occurred_at = expiry;
+      m.app.updated_at = expiry;
+      recordTimeline(m, expiry);
       changed = true;
     }
     changed = recordTimeline(m) || changed;
@@ -578,12 +597,12 @@ function view(m: MockApp): ClientApplication {
   };
 }
 
-function recordTimeline(m: MockApp): boolean {
+function recordTimeline(m: MockApp, occurredAt = new Date().toISOString()): boolean {
   const status = clientStatus(m);
   if (m.shownStatus === status) return false;
   m.shownStatus = status;
   const text = status === "REJECTED" || status === "CLOSED" ? (m.bank?.public_reason ?? nextAction[status]) : status === "NEEDS_INFO" ? (m.app.info_request?.message ?? nextAction[status]) : nextAction[status];
-  m.timeline.push({ id: uuid(), status, message: text, occurred_at: new Date().toISOString() });
+  m.timeline.push({ id: uuid(), status, message: text, occurred_at: occurredAt });
   return true;
 }
 
@@ -604,7 +623,7 @@ function caseView(m: MockApp, me: User): BankCase {
     product_version: m.app.product_version,
     company: m.app.company,
     documents: m.app.documents,
-    application: { amount: form.amount, term_months: form.term_months, purpose: form.purpose, purpose_description: form.purpose_description, document_types: [...new Set(m.app.documents.map((d) => d.document_type))] },
+    application: { credit_request: form.credit_request, amount: form.amount, term_months: form.term_months, purpose: form.purpose, purpose_description: form.purpose_description, document_types: [...new Set(m.app.documents.map((d) => d.document_type))] },
     checks: b.checks,
     score: b.score,
     triggered_rules: b.triggered_rules,
@@ -836,22 +855,12 @@ async function help(request: Request, id: string, analyst: boolean) {
   return json(200, { ...binding, ...demoHelp(record, selection) });
 }
 
-function issuedLoans(request: Request, bank: boolean): Loan[] {
+function issuedLoans(request: Request, bank: boolean): DemoLoan[] {
   const viewer = bank ? requireAnalyst(request) : requireClient(request);
-  const org = viewer.orgId;
-  return state.apps.flatMap(({ app, orgId, bank: decision }) => {
-    if (decision?.status !== "DISBURSED" || !app.loan_id || !app.offer || (org && org !== orgId)) return [];
-    const amount = app.offer.amount;
-    const maturity = new Date(app.updated_at);
-    maturity.setUTCMonth(maturity.getUTCMonth() + app.offer.term_months);
-    return [{
-      id: app.loan_id, application_id: app.id, org_id: orgId, borrower_name: app.company.name,
-      status: "ACTIVE", rate_bps: app.offer.rate_bps, opened_at: app.updated_at, as_of_date: app.updated_at.slice(0, 10),
-      maturity_date: maturity.toISOString().slice(0, 10), version: 1, limit_amount: amount, total_disbursed: amount,
-      principal_outstanding: amount, available_limit: rub(0), accrued_interest: rub(0), overdue_principal: rub(0),
-      overdue_interest: rub(0), securities: [], terms: { financing_mode: "SINGLE", repayment_method: "DIFFERENTIATED",
-        interest_day_count: "ACT_365_FIXED", security_requirements: [] },
-    }];
+  return state.apps.flatMap(m => {
+    const { app } = m;
+    if (m.bank?.status !== "DISBURSED" || !app.loan_id || !app.offer || (!bank && viewer.orgId !== m.orgId)) return [];
+    return [m.servicing ??= openLoan(app, app.loan_id, m.orgId, app.offer, m.postingId ?? app.id)];
   });
 }
 
@@ -863,14 +872,18 @@ const routes: [string, RegExp, Handler][] = [
   ["GET", /^\/api\/(client|backoffice)\/loans(?:\/([0-9a-f-]{36})(?:\/(transactions|schedule|repayments|tranche-requests))?)?$/, (r, [role, id, section]) => {
     const loans = issuedLoans(r, role === "backoffice");
     const status = new URL(r.url).searchParams.get("status");
-    if (!id) return json(200, { items: loans.filter(l => !status || l.status === status) });
-    const loan = loans.find(l => l.id === id);
-    if (!loan) return problem(404, "NOT_FOUND", "Кредит не найден.");
-    const posting = state.apps.find(m => m.app.loan_id === loan.id)?.postingId ?? loan.application_id;
-    const items = section === "transactions" ? [{ id: posting, loan_id: loan.id, kind: "DISBURSEMENT",
-      amount: loan.total_disbursed, principal_component: loan.total_disbursed, interest_component: rub(0),
-      business_date: loan.as_of_date, posted_at: loan.opened_at }] : [];
-    return json(200, section ? { items } : loan, { ETag: '"1"' });
+    if (!id) return json(200, { items: loans.map(s => s.loan).filter(l => !status || l.status === status) });
+    const s = loans.find(s => s.loan.id === id);
+    if (!s) return problem(404, "NOT_FOUND", "Кредит не найден.");
+    const items = s[section as "transactions" | "schedule" | "repayments" | "tranche-requests"];
+    return json(200, section ? { items } : s.loan, { ETag: '"' + s.loan.version + '"' });
+  }],
+  ["POST", /^\/api\/(client|backoffice)\/loans\/([0-9a-f-]{36})\/(repayments|tranche-requests)(?:\/([0-9a-f-]{36})\/decision)?$/, (r, [role, id, section, requestId]) => {
+    const bank = role === "backoffice";
+    if (bank !== Boolean(requestId)) return problem(404, "NOT_FOUND", "Операция недоступна.");
+    const s = issuedLoans(r, bank).find(s => s.loan.id === id);
+    if (!s) return problem(404, "NOT_FOUND", "Кредит не найден.");
+    return loanCommand(s, r, principal(r).id, section as "repayments" | "tranche-requests", requestId);
   }],
   [
     "POST",
@@ -1031,15 +1044,36 @@ const routes: [string, RegExp, Handler][] = [
       const type = form.get("document_type") as DocumentType;
       const file = form.get("file");
       if (!(file instanceof File)) return problem(400, "FILE_REQUIRED", "Файл не передан.");
-      const allowed = m.draft ? productOf(m).required_document_types : m.bank?.status === "NEEDS_INFO" ? (m.app.info_request?.required_document_types ?? []) : [];
-      if (!allowed.includes(type)) return problem(422, "DOCUMENT_TYPE_NOT_ALLOWED", "Этот документ сейчас не требуется.");
       const error = await documentUploadError(file);
       if (error) return problem(422, "INVALID_DOCUMENT", error);
       const doc: DocumentMetadata = { id: uuid(), document_type: type, file_name: documentFileName(file.name), sha256: await sha256(file), uploaded_at: new Date().toISOString(), is_mock: true };
-      if (m.draft) m.app.documents = m.app.documents.filter((d) => d.document_type !== type);
-      m.app.documents.push(doc);
-      touch(m);
-      return json(201, doc);
+      let bytes: string | undefined;
+      if (activeScenario) {
+        bytes = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result).split(",")[1]);
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+        doc.content_type = file.type || "application/octet-stream";
+        doc.size_bytes = file.size;
+      }
+      const attach = () => {
+        const allowed = m.draft ? productOf(m).required_document_types : m.bank?.status === "NEEDS_INFO" ? m.app.info_request?.required_document_types : [];
+        if (!allowed?.includes(type)) throw new ApiError(422, "Этот документ сейчас не требуется.", "DOCUMENT_TYPE_NOT_ALLOWED");
+        if (m.draft) {
+          for (const old of m.app.documents.filter(d => d.document_type === type)) if (m.files) delete m.files[old.id];
+          m.app.documents = m.app.documents.filter(d => d.document_type !== type);
+        }
+        if (bytes) (m.files ??= {})[doc.id] = bytes;
+        m.app.documents.push(doc);
+        touch(m);
+        return { result: doc, version: m.app.version };
+      };
+      const fingerprint = { type, name: doc.file_name, digest: doc.sha256, size: file.size };
+      const write = r.headers.has("Idempotency-Key")
+        ? command(m.uploads ??= {}, r, principal(r).id, fingerprint, attach) : attach();
+      return json(201, write.result);
     },
   ],
   [
@@ -1071,6 +1105,11 @@ const routes: [string, RegExp, Handler][] = [
       const m = ownApp(requireClient(r), id);
       const body = (await r.json()) as { request_id: string; company?: CompanyProfile; fields?: Partial<NonNullable<ClientApplication["form"]>> };
       if (m.bank?.status !== "NEEDS_INFO" || m.app.info_request?.id !== body.request_id) return problem(409, "INFO_REQUEST_MISMATCH", "Запрос банка уже закрыт или изменился.");
+      if (m.event) return problem(409, "INFO_REQUEST_MISMATCH", "Ответ уже отправлен.");
+      const info = m.app.info_request;
+      if (info.required_document_types.some(type => !m.app.documents.some(d => d.document_type === type && d.uploaded_at >= info.created_at))) {
+        return problem(422, "DOCUMENTS_MISSING", "Приложите запрошенные документы к ответу.");
+      }
       if (body.company && hasProfileV2Fields(body.company)) return problem(422, "PROFILE_V2_NOT_ENABLED", "Этап 1 ещё не подключён.");
       if (body.company && !hasLegacyFinancials(body.company)) return problem(422, "INVALID_COMPANY_PROFILE", "Укажите финансовые показатели.");
       if (body.fields?.purpose_description !== undefined && !isBoundedText(body.fields.purpose_description, PURPOSE_DESCRIPTION_MAX)) {
@@ -1342,6 +1381,7 @@ function partnerApplication(c: PartnerDemoCase, user: CurrentUser) {
 
 function partnerContext() {
   return {
+    settlement: state.settlement, failDocument: activeScenario?.id === "commission-retry",
     cases: state.partnerCases, prospects: state.prospects, products: PRODUCTS.map(publicProduct),
     members: users.filter(u => u.role === "AGENT").map((u, i) => ({
       agent_id: u.id, display_name: u.full_name, role: i === 0 ? "MANAGER" as const : "MEMBER" as const, active: true,
@@ -1371,34 +1411,52 @@ function partnerContext() {
   };
 }
 
-function processUntilDecision(m: MockApp) {
-  while (m.bank && autoStatuses.includes(m.bank.status)) {
-    m.bank.nextAt = 0;
-    step(m, Date.now());
-    recordTimeline(m);
-  }
+function statementLines(company: FinancialCompany, asOf: Date, old = false) {
+  const end = new Date(Date.UTC(asOf.getUTCFullYear(), asOf.getUTCMonth() - (old ? 2 : 0), 0));
+  const first = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() - 11, 1));
+  const revenue = company.revenue_12m.amount_kopecks / 100;
+  const profit = company.profit_12m.amount_kopecks / 100;
+  const opening = 500000;
+  return [company.name + ", ИНН " + company.inn, "Период " + first.toISOString().slice(0, 10) + " — " + end.toISOString().slice(0, 10),
+    "Начальный остаток " + opening + " ₽", "Поступления " + revenue + " ₽", "Списания " + (revenue - profit) + " ₽",
+    "Конечный остаток " + (opening + profit) + " ₽", "Обязательства " + company.obligations.amount_kopecks / 100 + " ₽"];
 }
 
-function seedFunding(m: MockApp) {
-  for (const type of ["ACCEPT", "SIGN"] as const) {
-    m.event = { type, at: 0 };
-    deliver(m, Date.now());
-    recordTimeline(m);
-  }
-  processUntilDecision(m);
+export function downloadScenarioStatement(scenario: Scenario) {
+  const company = state.companies[ORG[scenario.company]].profile;
+  if (!hasLegacyFinancials(company)) return;
+  const link = document.createElement("a");
+  link.download = "demo-statement.pdf";
+  link.href = "data:application/pdf;base64," + renderPage("Учебная банковская выписка", statementLines(company, new Date()));
+  link.click();
 }
 
-function scenarioBorrower(id: string) {
-  const org = ({ counter: ORG.workshop, "counter-apply": ORG.workshop, review: ORG.warehouse, info: ORG.service, rejected: ORG.closing })[id] ?? ORG.bakery;
-  return users.find(u => u.orgId === org)!;
+async function scenarioDocuments(company: CompanyProfile, product: Product, at: string, files: Record<string, string>) {
+  if (!hasLegacyFinancials(company)) throw new Error("Требуются исходные финансовые данные.");
+  return Promise.all(product.required_document_types.map(async type => {
+    const lines = type === "BANK_STATEMENT" ? ["Учебная банковская выписка", ...statementLines(company, new Date(at), company.inn === "5401010012")]
+      : ["Учебный бизнес-план", company.name, "Финансирование закупки материалов. Запрос 7 000 000 ₽ на 12 месяцев.",
+        "Выручка за год " + company.revenue_12m.amount_kopecks / 100 + " ₽."];
+    const file = new File([lines.join("\n")], type.toLowerCase() + ".txt", { type: "text/plain" });
+    const doc = demoDoc(type, file.name, at);
+    doc.content_type = file.type;
+    doc.size_bytes = file.size;
+    doc.sha256 = await sha256(file);
+    files[doc.id] = btoa(String.fromCharCode(...new Uint8Array(await file.arrayBuffer())));
+    return doc;
+  }));
 }
 
-function prepareScenario(scenario: Scenario, withCounteroffer = false) {
+async function prepareScenario(scenario: Scenario) {
   state = seed();
   state.apps = [];
+  if (scenario.id.startsWith("commission")) state.settlement = { commands: {} };
   state.companies[ORG.bakery] = { version: 1, profile: profile("7707083893", "ООО «Северная пекарня»", "2019-04-15", "10.71", 12000000, 1500000, 1200000) };
-  const borrower = scenarioBorrower(scenario.id);
+  const borrower = users.find(u => u.email === scenarioAccount(scenario, "client"))!;
   const org = borrower.orgId!;
+  if (scenario.id === "agent-counteroffer") {
+    state.companies[org].profile = profile("6671160003", borrower.organization!.name, "2018-11-05", "25.62", 3_600_000, 400_000, 2_100_000);
+  }
   const counter = ["counter", "counter-apply"].includes(scenario.id);
   const product = PRODUCTS[counter ? 1 : 0];
   const fields = { amount: rub(counter ? 7000000 : 1000000), term_months: 12, purpose: "WORKING_CAPITAL" as const };
@@ -1412,77 +1470,57 @@ function prepareScenario(scenario: Scenario, withCounteroffer = false) {
     c.item.status = "IN_PROGRESS";
     c.dossier.draft = { product_id: product.id, product_version: product.version, fields, request_from_client: [] };
     if (!["private", "delegated"].includes(scenario.id)) {
-      const doc = demoDoc("BANK_STATEMENT", "demo-statement.txt", c.item.created_at);
-      doc.content_type = "text/plain";
-      c.dossier.documents.push(doc);
-      c.files[doc.id] = btoa("Demo account statement. RUB. Opening balance 500000, receipts 1000000, expenses 750000, closing balance 750000.");
+      c.dossier.documents = await scenarioDocuments(state.companies[org].profile, product, c.item.created_at, c.files);
     }
     setOptions(c.dossier, product);
     if (scenario.id === "private") c.dossier.draft.request_from_client = c.dossier.collection_options.map(o => o.item);
-    if (["private", "delegated", "commission", "agent-counteroffer"].includes(scenario.id)) {
+    if (["private", "delegated"].includes(scenario.id)) {
       invite(c);
       const id = partnerApplication(c, borrower);
       linkCase(c, org, id, scenario.id === "delegated" ? ["BANK_STATEMENT"] : []);
-      if (scenario.id === "commission") {
-        const m = ownApp(borrower, id);
-        submitToBank(m, borrower);
-        processUntilDecision(m);
-        seedFunding(m);
-      }
-      if (scenario.id === "agent-counteroffer") {
-        const m = ownApp(borrower, id);
-        submitToBank(m, borrower);
-        move(m, "MANUAL_REVIEW", "Аналитик проверяет условия агентской заявки");
-        m.bank!.assignee = users.find(user => user.role === "ANALYST")!.id;
-        if (withCounteroffer) startDemoCounteroffer(m, c, product, {
-          product_id: product.id, amount: rub(800_000), term_months: 9, rate_bps: product.indicative_rate_bps ?? 1900,
-        }, "Банк предлагает снизить сумму до 800 000 ₽ и сократить срок до 9 месяцев.");
-      }
     }
     state.focusId = c.item.id;
     return;
   }
 
-  const m = newApp(state, org, product);
-  state.focusId = m.app.id;
-  m.app.documents = product.required_document_types.map(t => demoDoc(t, t.toLowerCase() + ".txt", m.app.created_at));
-  recordTimeline(m);
-  if (scenario.id === "apply") return;
-  m.app.form = fields;
-  if (scenario.id === "counter-apply") return;
-  submitToBank(m, borrower);
-  processUntilDecision(m);
-  if (scenario.id === "counter") {
-    m.app.offer = offer("COUNTER_OFFER", product, rub(4000000), 24, product.rates.B, "Банк предлагает уменьшить сумму и увеличить срок.");
-    move(m, "COUNTER_OFFER", "Аналитик согласовал изменённые условия", "ANALYST", users.find(u => u.role === "ANALYST")!.id);
-  } else if (scenario.id === "cancelled") {
-    m.event = { type: "CANCEL", at: 0, reason: "Компания отложила закупку" };
-    deliver(m, Date.now());
-  } else if (scenario.id === "expired") {
-    m.app.offer!.expires_at = new Date(Date.now() - 1000).toISOString();
-    move(m, "EXPIRED", "Срок оферты истёк");
-    m.bank!.public_reason = "Срок предложения истёк.";
-  } else if (scenario.id === "sign") {
-    m.event = { type: "ACCEPT", at: 0 };
-    deliver(m, Date.now());
-  } else if (scenario.id === "funded") seedFunding(m);
-  recordTimeline(m);
+  const amounts = scenario.id === "multiple" ? [fields.amount, rub(500000)] : [fields.amount];
+  for (const amount of amounts) {
+    const m = newApp(state, org, product);
+    state.focusId ??= m.app.id;
+    m.app.form = { ...fields, amount };
+    if (scenario.id === "line") m.app.form.credit_request = { financing_mode: "NON_REVOLVING_LINE", securities: [] };
+    if (scenario.id !== "correct") {
+      m.app.documents = await scenarioDocuments(m.app.company, product, m.app.created_at, m.files = {});
+    }
+    recordTimeline(m);
+  }
 }
 
 // Entry links are full navigations so no reads or auth state survive a role switch.
-export function enterScenario(scenario: Scenario, path: string) {
-  const start = path === "/start";
-  const startWithAgent = scenario.id === "agent-counteroffer" && path === "/start/agent";
-  const role = startWithAgent ? "agent" : start ? scenario.start : path.match(/^\/as\/(\w+)$/)?.[1] as Participant | undefined;
+export async function enterScenario(scenario: Scenario, path: string) {
+  const start = path === "/start" || path === "/start/agent";
+  const expire = scenario.id === "expired" && path === "/end-of-term";
+  const role = expire ? "client" : start ? scenario.start : path.match(/^\/as\/(\w+)$/)?.[1] as Participant | undefined;
   if (!role || !scenario.participants.includes(role)) return;
-  if (start || startWithAgent || !state.focusId) prepareScenario(scenario, startWithAgent);
-  const borrower = scenarioBorrower(scenario.id);
-  const agents = users.filter(u => u.role === "AGENT");
-  const user = { client: borrower, analyst: users.find(u => u.role === "ANALYST")!, agent: agents[0], colleague: agents[1] }[role];
+  if (start) {
+    for (const key of Object.keys(sessionStorage)) {
+      if (key.startsWith(demoCachePrefix)) sessionStorage.removeItem(key);
+    }
+  }
+  if (start || !state.focusId) await prepareScenario(scenario);
+  if (expire) {
+    const m = state.apps.find(item => item.app.id === state.focusId);
+    if (m?.bank?.status === "OFFER" && m.app.offer) {
+      tick(Date.parse(m.app.offer.expires_at) + 1);
+    }
+  }
+  const user = users.find(u => u.email === scenarioAccount(scenario, role))!;
   state.session = user.id;
   save();
   if (isPartnerScenario(scenario)) {
     const c = state.partnerCases.find(c => c.item.id === state.focusId)!;
+    if (role === "admin") return state.settlement?.statement ? "/bank/partner-settlements/statements/" + state.settlement.statement.id : "/bank/partner-settlements";
+    if (role === "agent" && state.settlement?.statement) return "/agent/wallet/statements/" + state.settlement.statement.id;
     if (role === "analyst") {
       const application = state.apps.find(m => m.app.id === c.item.link?.application_id);
       return application ? (application.draft ? "/bank/intakes/" : "/bank/cases/") + application.app.id : "/bank";
@@ -1495,6 +1533,8 @@ export function enterScenario(scenario: Scenario, path: string) {
     if (role === "colleague" && c.item.assigned_agent_id !== user.id) return "/agent/portfolio";
     return "/agent/portfolio/" + c.item.id;
   }
+  if (role === "client" && scenario.id === "multiple") return "/cabinet";
+  if (role === "analyst" && state.apps.find(m => m.app.id === state.focusId)?.draft) return "/bank";
   return (role === "client" ? "/cabinet/applications/" : "/bank/cases/") + state.focusId;
 }
 
@@ -1522,11 +1562,22 @@ export async function mockFetch(request: Request): Promise<Response> {
   const path = new URL(request.url).pathname;
   await new Promise((r) => setTimeout(r, 120));
   tick();
-  if (/^\/api\/(agent\/(partner(?:-products|-cases)?|prospects|wallet)|client\/partner-invitations|backoffice\/partner-intakes)(?:\/|$)/.test(path) ||
+  if (/^\/api\/(agent\/(partner(?:-products|-cases)?|prospects|wallet)|client\/partner-invitations|backoffice\/partner-(?:intakes|settlements))(?:\/|$)/.test(path) ||
       /^\/api\/(?:client|backoffice)\/applications\/[^/]+\/(?:partner-collection(?:\/|$)|documents\/[^/]+\/content$)/.test(path)) {
     try {
+      const file = /^\/api\/(client|backoffice)\/applications\/([^/]+)\/documents\/([^/]+)\/content$/.exec(path);
+      if (file && request.method === "GET") {
+        const [, role, id, docId] = file;
+        const m = state.apps.find(a => a.app.id === id);
+        if (m?.files?.[docId]) {
+          if (role === "client") ownApp(requireClient(request), id);
+          else { requireAnalyst(request); bankCase(id); }
+          const doc = m.app.documents.find(d => d.id === docId)!;
+          return new Response(Uint8Array.from(atob(m.files[docId]), c => c.charCodeAt(0)), { headers: { "Content-Type": doc.content_type! } });
+        }
+      }
       const result = await partnerRequest(partnerContext(), principal(request), request);
-      if (request.method !== "GET") save();
+      if (request.method !== "GET" || path.endsWith("/content")) save();
       return result instanceof Response ? result : json(200, result);
     } catch (err) {
       if (err instanceof Fail) return err.response;

@@ -995,7 +995,7 @@ function InfoResponse({ app, product, onChange, reload }: Pick<StepProps, "app" 
     APPLICATION_PURPOSE: app.form?.purpose,
   }));
   const [description, setDescription] = useState(app.form?.purpose_description ?? app.draft_fields?.purpose_description ?? app.purpose_description ?? "");
-  const documents = latestDocuments(app.documents);
+  const documents = latestDocuments(app.documents.filter(doc => !isMock || Date.parse(doc.uploaded_at) >= Date.parse(request.created_at)));
   const send = useAction();
   const intent = useIntent();
   const requirements = request.requirements ?? [];

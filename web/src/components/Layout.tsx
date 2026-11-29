@@ -5,7 +5,7 @@ import { getSessionEpoch } from "../api/http";
 import { AssistantDock } from "./AssistantDock";
 import { Loading } from "./ui";
 
-import { activeScenario, demoBase, participantNames } from "../demo/scenarios";
+import { activeScenario, demoBase, participantNames, pendingScenarioActions } from "../demo/scenarios";
 
 const clientNav = [
   { to: "/cabinet", label: "Мои заявки", end: true },
@@ -88,10 +88,20 @@ export function Layout({ accountAction }: { accountAction?: ReactNode }) {
         <main ref={main} className="page" id="main" tabIndex={-1}>
           {activeScenario && <aside className="panel scenario-guide" aria-label="Учебный сценарий">
             <strong>{activeScenario.title}</strong><p>{activeScenario.action}</p>
-            {["private", "delegated", "info"].includes(activeScenario.id) &&
-              <p><a href="/demo-statement.pdf" download>Скачать учебную выписку (PDF)</a></p>}
-            <nav aria-label="Участники сценария">{activeScenario.participants.map(role =>
+            {["private", "delegated", "info", "correct", "agent-info"].includes(activeScenario.id) &&
+              <p><button className="btn btn-secondary btn-sm" onClick={() => void import("../mock/server").then(m => m.downloadScenarioStatement(activeScenario!))}>Скачать учебную выписку (PDF)</button></p>}
+            <nav aria-label="Участники сценария" onClick={event => {
+              const link = event.target instanceof Element && event.target.closest("a");
+              if (!link || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+              const pending = pendingScenarioActions();
+              if (pending) {
+                event.preventDefault();
+                void pending.then(() => window.location.assign(link.href));
+              }
+            }}>{activeScenario.participants.map(role =>
               <a className="btn btn-secondary btn-sm" key={role} href={demoBase + "/as/" + role}>{participantNames[role]}</a>)}
+              {activeScenario.id === "expired" && <a className="btn btn-secondary btn-sm" href={demoBase + "/end-of-term"}>Перейти к окончанию срока оферты</a>}
+              <a className="btn btn-quiet btn-sm" href={demoBase + "/start"}>Начать заново</a>
               <a className="btn btn-quiet btn-sm" href="/login">К выбору сценария</a>
             </nav>
           </aside>}

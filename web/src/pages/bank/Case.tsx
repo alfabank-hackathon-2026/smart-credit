@@ -150,7 +150,7 @@ function CaseWorkspace({ id }: { id: string }) {
             <BankCounteroffer kase={kase} basis={basis} assigned={!!user && kase.assignee_id === user.id} reloadCase={load} />}
           <BankAssessmentPanel kase={kase} onUse={(c) => setPrefill({ candidate: c, nonce: Date.now() })} onChanged={() => void load()} onBasis={setBasis} />
 
-          {!isMock && <BankCaseServicing kase={kase} reload={load} />}
+          <BankCaseServicing kase={kase} reload={load} />
           {!isMock && ((user && kase.assignee_id === user.id) || kase.status === "NEEDS_INFO") && (
             <CreditRecommendation
               key={kase.id + ":" + kase.version}
