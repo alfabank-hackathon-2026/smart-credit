@@ -1,0 +1,106 @@
+.counteroffer {
+  min-width: 0;
+}
+
+.counteroffer > * + *,
+.counteroffer-form > * + * {
+  margin-top: 1rem;
+}
+
+.case-main .counteroffer h2 {
+  margin-bottom: 0;
+}
+
+.counteroffer-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  flex-wrap: wrap;
+  gap: .65rem 1rem;
+}
+
+.counteroffer-head .muted {
+  margin-top: .25rem;
+}
+
+.counteroffer [aria-live]:empty {
+  margin: 0;
+}
+
+.counteroffer dd {
+  overflow-wrap: anywhere;
+}
+
+.counteroffer-agent-id {
+  display: block;
+  font-weight: 400;
+}
+
+.counteroffer-terms {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+  font-size: .9rem;
+}
+
+.counteroffer-terms :is(th, td) {
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+  padding: .5rem;
+  overflow-wrap: anywhere;
+}
+
+.counteroffer-terms thead {
+  background: var(--bg);
+}
+
+.counteroffer-terms tr > :first-child {
+  width: 28%;
+  color: var(--muted);
+}
+
+.counteroffer-change {
+  color: var(--info);
+  font-weight: 650;
+}
+
+.counteroffer-comment {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.counteroffer-history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.counteroffer-history > li {
+  border-top: 1px solid var(--line);
+  padding: .65rem 0;
+}
+
+.counteroffer-form {
+  border-top: 1px solid var(--line);
+  padding-top: 1rem;
+}
+
+.counteroffer-form > fieldset {
+  min-width: 0;
+}
+
+@media (max-width: 560px) {
+  .counteroffer-terms {
+    font-size: .8125rem;
+  }
+
+  .counteroffer-terms :is(th, td) {
+    padding-inline: .35rem;
+  }
+
+  .counteroffer-terms tr > :first-child {
+    width: 34%;
+  }
+}

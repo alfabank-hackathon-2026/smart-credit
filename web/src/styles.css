@@ -24,6 +24,9 @@
   --r-md: 10px;
   --r-sm: 6px;
   --page: 1120px;
+  --application-width: 960px;
+  --application-form-section-size: 1.15rem;
+  --field-label-size: 0.92rem;
   color-scheme: light;
 }
 
@@ -536,7 +539,7 @@ input[type="checkbox"],
 
 .field > label {
   font-weight: 600;
-  font-size: 0.92rem;
+  font-size: var(--field-label-size);
 }
 
 .field-hint,
@@ -1177,7 +1180,7 @@ legend {
 }
 
 .application-page {
-  max-width: 960px;
+  max-width: var(--application-width);
   margin-inline: auto;
 }
 
@@ -1371,7 +1374,7 @@ legend {
 .draft-step > legend {
   float: left;
   width: 100%;
-  font-size: 1.15rem;
+  font-size: var(--application-form-section-size);
   padding: 0;
   margin: 0 0 4px;
 }
@@ -1664,6 +1667,7 @@ legend {
 .offer {
   margin-top: 20px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 
@@ -2697,12 +2701,6 @@ fieldset.group > legend {
 
 .calc .form-grid {
   grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr));
-}
-
-.catalog-help {
-  display: inline-block;
-  margin-top: 10px;
-  padding-block: 4px;
 }
 
 .calc-result {

@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { DEMO, loginAs, trackProblems } from "./support";
 
-test.describe("запрос сопровождения", () => {
+// The old client assistance route is hidden from the client cabinet.
+test.describe.skip("запрос сопровождения", () => {
   test("клиент отправляет запрос", async ({ page }) => {
     test.setTimeout(120_000);
     const problems = trackProblems(page);

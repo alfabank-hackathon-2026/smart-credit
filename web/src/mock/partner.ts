@@ -88,6 +88,7 @@ type Context = {
   createApplication: (c: PartnerDemoCase, user: CurrentUser) => string;
   attach: (id: string, doc: Doc) => void;
   draft: (id: string) => boolean;
+  counteroffer: (c: PartnerDemoCase, me: CurrentUser, req: Request, decision: boolean) => Promise<Response>;
   funding: (id: string) => { amount: number; at: string; loan: string; posting: string } | undefined;
 };
 
@@ -274,6 +275,8 @@ export async function partnerRequest(ctx: Context, me: CurrentUser, req: Request
   if (!p[3] && get) return c.item;
   if (c.item.status === "CLOSED") return denied();
   const assigned = me.id === c.item.assigned_agent_id;
+  if (p[3] === "counteroffer-review" && member.active && assigned && c.item.status === "LINKED" && c.item.link &&
+    ((get && !p[4]) || (req.method === "POST" && p[4] === "decisions"))) return ctx.counteroffer(c, me, req, !get);
   if (p[3] === "collection" && assigned && c.item.status === "LINKED") return collect(ctx, req, c, p.slice(4), true);
   if (p[3] === "dossier" && get && (assigned || member.role === "MANAGER")) {
     return p[4] === "documents" ? documentResponse(c, p[5]) : c.dossier;

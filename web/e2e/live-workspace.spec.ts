@@ -41,7 +41,8 @@ test("old agent bookmarks open the agency portfolio", async ({ page }) => {
   }
 });
 
-test("a fresh client can page through server requests, open a closed case and return to the list", async ({ page }) => {
+// Client assistance screens are hidden; retain the scenarios for when they are restored.
+test.skip("a fresh client can page through server requests, open a closed case and return to the list", async ({ page }) => {
   await session(page, "CLIENT");
   let nextAttempts = 0;
   await page.route("**/api/client/assistances?*", (route) => {
@@ -71,7 +72,7 @@ test("a fresh client can page through server requests, open a closed case and re
   await expect(request).toBeVisible();
 });
 
-test("a client with no requests can start a new assistance from their list", async ({ page }) => {
+test.skip("a client with no requests can start a new assistance from their list", async ({ page }) => {
   await session(page, "CLIENT");
   await page.route("**/api/client/assistances?*", (route) => route.fulfill({ json: { items: [] } }));
   await page.route("**/api/client/products**", (route) => route.fulfill({ json: { items: [] } }));
@@ -83,7 +84,7 @@ test("a client with no requests can start a new assistance from their list", asy
   await expect(page.getByRole("button", { name: "Запросить помощь" })).toBeDisabled();
 });
 
-test("a draft resolves its saved assistance from the server on a fresh device", async ({ page }) => {
+test.skip("a draft resolves its saved assistance from the server on a fresh device", async ({ page }) => {
   await session(page, "CLIENT");
   await page.route("**/api/client/assistances?*", (route) => {
     const query = new URL(route.request().url()).searchParams;
@@ -147,7 +148,7 @@ test("the ledger distinguishes a temporary error from an empty balance", async (
   await expect(coins).toHaveText("0");
 });
 
-test("a client sees only changed draft fields and can save without sending or return them to the agent", async ({ page }, testInfo) => {
+test.skip("a client sees only changed draft fields and can save without sending or return them to the agent", async ({ page }, testInfo) => {
   await session(page, "CLIENT");
   const item = { ...completed, lifecycle: "OPEN", assignment: { status: "ACTIVE" } };
   const application = { id: applicationId, version: 3, stage_label: "Черновик", status: "DRAFT", product_id: product.id, company: profile, draft_fields: form, documents: [] };
@@ -190,7 +191,7 @@ test("a client sees only changed draft fields and can save without sending or re
   await expect.poll(() => actions).toEqual(["APPLY", "REJECT"]);
 });
 
-test("confirming the same product with a newer version requires explicit draft transfer", async ({ page }) => {
+test.skip("confirming the same product with a newer version requires explicit draft transfer", async ({ page }) => {
   await session(page, "CLIENT");
   const item = { ...completed, lifecycle: "OPEN", assignment: { status: "ACTIVE" } };
   const url = `**/api/client/assistances/${assistanceId}`;
@@ -212,7 +213,7 @@ test("confirming the same product with a newer version requires explicit draft t
   expect((await request).postDataJSON()).toMatchObject({ product_id: product.id, recommendation_version: 1, need_version: 2, move_assistance: true });
 });
 
-test("client sees no-match reasons, then can read closed history without opening documents or mutating the workspace", async ({ page }) => {
+test.skip("client sees no-match reasons, then can read closed history without opening documents or mutating the workspace", async ({ page }) => {
   await session(page, "CLIENT");
   const item = { ...completed, lifecycle: "OPEN", scope: {}, assignment: { status: "ACTIVE" } };
   const url = `**/api/client/assistances/${assistanceId}`;

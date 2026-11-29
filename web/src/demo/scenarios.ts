@@ -27,10 +27,14 @@ export const scenarios: Scenario[] = [
   { id: "private", title: "Выписка только для банка", action: "Клиент передаёт выписку напрямую банку. Агент видит ход сбора. После загрузки отправьте заявку и подпишите договор.", start: "client", participants: ["client", "agent", "analyst"] },
   { id: "handoff", title: "Передача дела коллеге", action: "Назначьте коллегу ответственным за папку. Перейдите к коллеге для приглашения, затем к клиенту для подачи и подписи.", start: "agent", participants: ["agent", "colleague", "client"] },
   { id: "delegated", title: "Агент отвечает на запрос", action: "Директор разрешил передать выписку. Загрузите PDF, затем откройте заявку клиента для отправки и подписи.", start: "agent", participants: ["agent", "client", "analyst"] },
+  { id: "agent-counteroffer", title: "Встречные условия через агента", action: "Аналитик предлагает условия, агент согласовывает их или возвращает на доработку. После согласования клиент может принять оферту и подписать договор.", start: "analyst", participants: ["analyst", "agent", "client"] },
   { id: "commission", title: "Выдача и комиссия агентства", action: "Откройте квитанцию и кошелёк агентства. В кабинете клиента виден выданный кредит.", start: "agent", participants: ["agent", "client"] },
 ];
 
 export const isPartnerScenario = (scenario: Scenario) => scenario.participants.includes("agent");
+export const localDemoAccounts = import.meta.env?.VITE_LOCAL_DEMO_LOGIN === "true" &&
+  typeof window !== "undefined" && ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
+export const agentCounterofferDemoPath = "/demo/agent-counteroffer/start/agent";
 const path = typeof window === "undefined" ? [] : window.location?.pathname?.split("/") ?? [];
 export const activeScenario = path[1] === "demo" ? scenarios.find(s => s.id === path[2]) : undefined;
 export const demoBase = activeScenario ? "/demo/" + activeScenario.id : "";
