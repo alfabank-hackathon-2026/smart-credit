@@ -34,6 +34,16 @@ class AssistantServiceStub(object):
         Args:
             channel: A grpc.Channel.
         """
+        self.ReadDocumentPage = channel.unary_unary(
+                '/smartcredit.assistant.AssistantService/ReadDocumentPage',
+                request_serializer=proto_dot_assistant_dot_assistant__pb2.DocumentPageRequest.SerializeToString,
+                response_deserializer=proto_dot_assistant_dot_assistant__pb2.DocumentPageResponse.FromString,
+                _registered_method=True)
+        self.ParseDocument = channel.unary_unary(
+                '/smartcredit.assistant.AssistantService/ParseDocument',
+                request_serializer=proto_dot_assistant_dot_assistant__pb2.ParseDocumentRequest.SerializeToString,
+                response_deserializer=proto_dot_assistant_dot_assistant__pb2.ParseDocumentResponse.FromString,
+                _registered_method=True)
         self.SummarizeCase = channel.unary_unary(
                 '/smartcredit.assistant.AssistantService/SummarizeCase',
                 request_serializer=proto_dot_assistant_dot_assistant__pb2.SummarizeCaseRequest.SerializeToString,
@@ -48,6 +58,18 @@ class AssistantServiceStub(object):
 
 class AssistantServiceServicer(object):
     """Missing associated documentation comment in .proto file."""
+
+    def ReadDocumentPage(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ParseDocument(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
 
     def SummarizeCase(self, request, context):
         """Missing associated documentation comment in .proto file."""
@@ -64,6 +86,16 @@ class AssistantServiceServicer(object):
 
 def add_AssistantServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
+            'ReadDocumentPage': grpc.unary_unary_rpc_method_handler(
+                    servicer.ReadDocumentPage,
+                    request_deserializer=proto_dot_assistant_dot_assistant__pb2.DocumentPageRequest.FromString,
+                    response_serializer=proto_dot_assistant_dot_assistant__pb2.DocumentPageResponse.SerializeToString,
+            ),
+            'ParseDocument': grpc.unary_unary_rpc_method_handler(
+                    servicer.ParseDocument,
+                    request_deserializer=proto_dot_assistant_dot_assistant__pb2.ParseDocumentRequest.FromString,
+                    response_serializer=proto_dot_assistant_dot_assistant__pb2.ParseDocumentResponse.SerializeToString,
+            ),
             'SummarizeCase': grpc.unary_unary_rpc_method_handler(
                     servicer.SummarizeCase,
                     request_deserializer=proto_dot_assistant_dot_assistant__pb2.SummarizeCaseRequest.FromString,
@@ -84,6 +116,60 @@ def add_AssistantServiceServicer_to_server(servicer, server):
  # This class is part of an EXPERIMENTAL API.
 class AssistantService(object):
     """Missing associated documentation comment in .proto file."""
+
+    @staticmethod
+    def ReadDocumentPage(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/smartcredit.assistant.AssistantService/ReadDocumentPage',
+            proto_dot_assistant_dot_assistant__pb2.DocumentPageRequest.SerializeToString,
+            proto_dot_assistant_dot_assistant__pb2.DocumentPageResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ParseDocument(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/smartcredit.assistant.AssistantService/ParseDocument',
+            proto_dot_assistant_dot_assistant__pb2.ParseDocumentRequest.SerializeToString,
+            proto_dot_assistant_dot_assistant__pb2.ParseDocumentResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
 
     @staticmethod
     def SummarizeCase(request,

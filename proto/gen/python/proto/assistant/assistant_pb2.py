@@ -24,7 +24,7 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x1fproto/assistant/assistant.proto\x12\x15smartcredit.assistant\"\xf7\x02\n\x14SummarizeCaseRequest\x12\x16\n\x0e\x61pplication_id\x18\x01 \x01(\t\x12\x14\n\x0cproduct_name\x18\x02 \x01(\t\x12\x0f\n\x07purpose\x18\x03 \x01(\t\x12\r\n\x05grade\x18\x04 \x01(\t\x12\x14\n\x0creason_codes\x18\x05 \x03(\t\x12\x1c\n\x14triggered_rule_codes\x18\x06 \x03(\t\x12\x0e\n\x06status\x18\x07 \x01(\t\x12\x1a\n\x12status_description\x18\x08 \x01(\t\x12\x1b\n\x13purpose_description\x18\t \x01(\t\x12\x38\n\x0creason_facts\x18\n \x03(\x0b\x32\".smartcredit.assistant.SummaryFact\x12@\n\x14triggered_rule_facts\x18\x0b \x03(\x0b\x32\".smartcredit.assistant.SummaryFact\x12\x18\n\x10\x66ocus_candidates\x18\x0c \x03(\t\"0\n\x0bSummaryFact\x12\x0c\n\x04\x63ode\x18\x01 \x01(\t\x12\x13\n\x0b\x64\x65scription\x18\x02 \x01(\t\"\xd1\x01\n\x16\x45xplainDecisionRequest\x12\x16\n\x0e\x61pplication_id\x18\x01 \x01(\t\x12\x0f\n\x07outcome\x18\x02 \x01(\t\x12\x14\n\x0cproduct_name\x18\x03 \x01(\t\x12\x1b\n\x13public_reason_codes\x18\x04 \x03(\t\x12\x1d\n\x15\x61nalyst_public_reason\x18\x05 \x01(\t\x12<\n\x0eselected_offer\x18\x06 \x01(\x0b\x32$.smartcredit.assistant.DecisionOffer\"d\n\rDecisionOffer\x12\x14\n\x0cproduct_name\x18\x01 \x01(\t\x12\x16\n\x0e\x61mount_kopecks\x18\x02 \x01(\x03\x12\x13\n\x0bterm_months\x18\x03 \x01(\x05\x12\x10\n\x08rate_bps\x18\x04 \x01(\x05\"\x8e\x01\n\x0cTextResponse\x12\x0c\n\x04text\x18\x01 \x01(\t\x12\x15\n\rmodel_version\x18\x02 \x01(\t\x12\x15\n\x0b\x66ocus_index\x18\x03 \x01(\rH\x00\x12\x35\n\x05style\x18\x04 \x01(\x0e\x32$.smartcredit.assistant.DecisionStyleH\x00\x42\x0b\n\tselection*j\n\rDecisionStyle\x12\x1e\n\x1a\x44\x45\x43ISION_STYLE_UNSPECIFIED\x10\x00\x12\x1a\n\x16\x44\x45\x43ISION_STYLE_NEUTRAL\x10\x01\x12\x1d\n\x19\x44\x45\x43ISION_STYLE_EMPATHETIC\x10\x02\x32\xdc\x01\n\x10\x41ssistantService\x12\x61\n\rSummarizeCase\x12+.smartcredit.assistant.SummarizeCaseRequest\x1a#.smartcredit.assistant.TextResponse\x12\x65\n\x0f\x45xplainDecision\x12-.smartcredit.assistant.ExplainDecisionRequest\x1a#.smartcredit.assistant.TextResponseBTZRgithub.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistant;assistantpbb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x1fproto/assistant/assistant.proto\x12\x15smartcredit.assistant\"\xf7\x02\n\x14SummarizeCaseRequest\x12\x16\n\x0e\x61pplication_id\x18\x01 \x01(\t\x12\x14\n\x0cproduct_name\x18\x02 \x01(\t\x12\x0f\n\x07purpose\x18\x03 \x01(\t\x12\r\n\x05grade\x18\x04 \x01(\t\x12\x14\n\x0creason_codes\x18\x05 \x03(\t\x12\x1c\n\x14triggered_rule_codes\x18\x06 \x03(\t\x12\x0e\n\x06status\x18\x07 \x01(\t\x12\x1a\n\x12status_description\x18\x08 \x01(\t\x12\x1b\n\x13purpose_description\x18\t \x01(\t\x12\x38\n\x0creason_facts\x18\n \x03(\x0b\x32\".smartcredit.assistant.SummaryFact\x12@\n\x14triggered_rule_facts\x18\x0b \x03(\x0b\x32\".smartcredit.assistant.SummaryFact\x12\x18\n\x10\x66ocus_candidates\x18\x0c \x03(\t\"0\n\x0bSummaryFact\x12\x0c\n\x04\x63ode\x18\x01 \x01(\t\x12\x13\n\x0b\x64\x65scription\x18\x02 \x01(\t\"\xd1\x01\n\x16\x45xplainDecisionRequest\x12\x16\n\x0e\x61pplication_id\x18\x01 \x01(\t\x12\x0f\n\x07outcome\x18\x02 \x01(\t\x12\x14\n\x0cproduct_name\x18\x03 \x01(\t\x12\x1b\n\x13public_reason_codes\x18\x04 \x03(\t\x12\x1d\n\x15\x61nalyst_public_reason\x18\x05 \x01(\t\x12<\n\x0eselected_offer\x18\x06 \x01(\x0b\x32$.smartcredit.assistant.DecisionOffer\"d\n\rDecisionOffer\x12\x14\n\x0cproduct_name\x18\x01 \x01(\t\x12\x16\n\x0e\x61mount_kopecks\x18\x02 \x01(\x03\x12\x13\n\x0bterm_months\x18\x03 \x01(\x05\x12\x10\n\x08rate_bps\x18\x04 \x01(\x05\"\x8e\x01\n\x0cTextResponse\x12\x0c\n\x04text\x18\x01 \x01(\t\x12\x15\n\rmodel_version\x18\x02 \x01(\t\x12\x15\n\x0b\x66ocus_index\x18\x03 \x01(\rH\x00\x12\x35\n\x05style\x18\x04 \x01(\x0e\x32$.smartcredit.assistant.DecisionStyleH\x00\x42\x0b\n\tselection\"%\n\x14ParseDocumentRequest\x12\r\n\x05lines\x18\x01 \x03(\t\"9\n\rDocumentField\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\x0c\n\x04line\x18\x02 \x01(\r\x12\r\n\x05value\x18\x03 \x01(\t\"|\n\x15ParseDocumentResponse\x12\x34\n\x06\x66ields\x18\x01 \x03(\x0b\x32$.smartcredit.assistant.DocumentField\x12\x15\n\rmodel_version\x18\x02 \x01(\t\x12\x16\n\x0e\x61mbiguous_keys\x18\x03 \x03(\t\"$\n\x13\x44ocumentPageRequest\x12\r\n\x05image\x18\x01 \x01(\x0c\";\n\x14\x44ocumentPageResponse\x12\x0c\n\x04text\x18\x01 \x01(\t\x12\x15\n\rmodel_version\x18\x02 \x01(\t*j\n\rDecisionStyle\x12\x1e\n\x1a\x44\x45\x43ISION_STYLE_UNSPECIFIED\x10\x00\x12\x1a\n\x16\x44\x45\x43ISION_STYLE_NEUTRAL\x10\x01\x12\x1d\n\x19\x44\x45\x43ISION_STYLE_EMPATHETIC\x10\x02\x32\xb5\x03\n\x10\x41ssistantService\x12k\n\x10ReadDocumentPage\x12*.smartcredit.assistant.DocumentPageRequest\x1a+.smartcredit.assistant.DocumentPageResponse\x12j\n\rParseDocument\x12+.smartcredit.assistant.ParseDocumentRequest\x1a,.smartcredit.assistant.ParseDocumentResponse\x12\x61\n\rSummarizeCase\x12+.smartcredit.assistant.SummarizeCaseRequest\x1a#.smartcredit.assistant.TextResponse\x12\x65\n\x0f\x45xplainDecision\x12-.smartcredit.assistant.ExplainDecisionRequest\x1a#.smartcredit.assistant.TextResponseBTZRgithub.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistant;assistantpbb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -32,8 +32,8 @@ _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'proto.assistant.assistant_p
 if not _descriptor._USE_C_DESCRIPTORS:
   _globals['DESCRIPTOR']._loaded_options = None
   _globals['DESCRIPTOR']._serialized_options = b'ZRgithub.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/assistant;assistantpb'
-  _globals['_DECISIONSTYLE']._serialized_start=945
-  _globals['_DECISIONSTYLE']._serialized_end=1051
+  _globals['_DECISIONSTYLE']._serialized_start=1268
+  _globals['_DECISIONSTYLE']._serialized_end=1374
   _globals['_SUMMARIZECASEREQUEST']._serialized_start=59
   _globals['_SUMMARIZECASEREQUEST']._serialized_end=434
   _globals['_SUMMARYFACT']._serialized_start=436
@@ -44,6 +44,16 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_DECISIONOFFER']._serialized_end=798
   _globals['_TEXTRESPONSE']._serialized_start=801
   _globals['_TEXTRESPONSE']._serialized_end=943
-  _globals['_ASSISTANTSERVICE']._serialized_start=1054
-  _globals['_ASSISTANTSERVICE']._serialized_end=1274
+  _globals['_PARSEDOCUMENTREQUEST']._serialized_start=945
+  _globals['_PARSEDOCUMENTREQUEST']._serialized_end=982
+  _globals['_DOCUMENTFIELD']._serialized_start=984
+  _globals['_DOCUMENTFIELD']._serialized_end=1041
+  _globals['_PARSEDOCUMENTRESPONSE']._serialized_start=1043
+  _globals['_PARSEDOCUMENTRESPONSE']._serialized_end=1167
+  _globals['_DOCUMENTPAGEREQUEST']._serialized_start=1169
+  _globals['_DOCUMENTPAGEREQUEST']._serialized_end=1205
+  _globals['_DOCUMENTPAGERESPONSE']._serialized_start=1207
+  _globals['_DOCUMENTPAGERESPONSE']._serialized_end=1266
+  _globals['_ASSISTANTSERVICE']._serialized_start=1377
+  _globals['_ASSISTANTSERVICE']._serialized_end=1814
 # @@protoc_insertion_point(module_scope)

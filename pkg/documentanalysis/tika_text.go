@@ -2,17 +2,24 @@ package documentanalysis
 
 import (
 	"encoding/xml"
+	"errors"
 	"io"
 	"strings"
 )
 
+const bodyElement = "body"
+
 // Use Tika's XHTML body, excluding descriptive metadata. Keep one table row per source
 // line, including empty cells so a debit cannot shift into the credit column.
 func tikaBody(source string) (string, bool, error) {
-	d := xml.NewDecoder(strings.NewReader(source))
+	return decodeTikaBody(strings.NewReader(source))
+}
+
+func decodeTikaBody(source io.Reader) (string, bool, error) {
+	d := xml.NewDecoder(source)
 	var content, cell strings.Builder
 	var cells []string
-	var inBody, inCell, ocr bool
+	var inBody, sawBody, inCell, ocr bool
 	for {
 		token, err := d.Token()
 		if err == io.EOF {
@@ -24,8 +31,12 @@ func tikaBody(source string) (string, bool, error) {
 		switch t := token.(type) {
 		case xml.StartElement:
 			name := t.Name.Local
-			if name == "body" {
+			if !inBody && name == "meta" && strings.HasPrefix(xmlAttribute(t, "name"), "X-TIKA:EXCEPTION:") {
+				return "", false, errors.New("incomplete extractor content")
+			}
+			if name == bodyElement {
 				inBody = true
+				sawBody = true
 			}
 			if !inBody {
 				continue
@@ -67,7 +78,7 @@ func tikaBody(source string) (string, bool, error) {
 			}
 		case xml.EndElement:
 			switch t.Name.Local {
-			case "body":
+			case bodyElement:
 				inBody = false
 			case "td", "th":
 				cells = append(cells, strings.Join(strings.Fields(cell.String()), " "))
@@ -80,6 +91,9 @@ func tikaBody(source string) (string, bool, error) {
 			}
 		}
 	}
+	if !sawBody {
+		return "", false, errors.New("missing extractor body")
+	}
 	var lines []string
 	for line := range strings.SplitSeq(content.String(), "\n") {
 		if line = strings.TrimSpace(line); line != "" {
@@ -87,4 +101,13 @@ func tikaBody(source string) (string, bool, error) {
 		}
 	}
 	return strings.Join(lines, "\n"), ocr, nil
+}
+
+func xmlAttribute(t xml.StartElement, name string) string {
+	for _, attr := range t.Attr {
+		if attr.Name.Local == name {
+			return attr.Value
+		}
+	}
+	return ""
 }

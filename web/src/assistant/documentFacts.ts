@@ -1,4 +1,6 @@
+import type { SavedAnalysis } from "./savedAnalysis";
 import type { Extraction } from "./documentText";
+import { fieldExcerpt } from "./documentEvidence.ts";
 
 export interface Fact<T> { value: T; at: string }
 export interface Period { from: string; to: string }
@@ -11,6 +13,7 @@ export interface DocumentFacts {
   currency?: Fact<string>;
   period?: Fact<Period>;
   amount?: Fact<number>;
+  amountCurrency?: Fact<string>;
   term?: Fact<number>;
   purpose?: Fact<string>;
   credits?: Fact<number>;
@@ -27,6 +30,16 @@ export interface DocumentFacts {
 
 const DATE = "(?:\\d{4}-\\d{2}-\\d{2}|\\d{2}\\.\\d{2}\\.\\d{4})";
 const datePair = new RegExp(`^.*?(${DATE})\\s*(?:-|–|—|по)\\s*(${DATE})[. ]*$`, "iu");
+const loanAmountLabel = /^(?:Запрашиваемая сумма|Сумма (?:заявки|кредита))\s*[:=|;]\s*([^;|]+)(?:[;|]|$)/iu;
+const currencyToken = "RUB|RUR|USD|EUR|CNY|₽|руб(?:ль|ля|ли|лей|\\.)?";
+const currencySuffix = new RegExp(`(${currencyToken})$`, "iu");
+const currencyAfterNumber = new RegExp(`^\\s*(${currencyToken})(?![\\p{L}\\d])`, "iu");
+const currencyHeader = new RegExp(`^Валюта(?: сч[её]та)?\\s*[:=|;]\\s*(${currencyToken}|643|810)(?=\\s|[.,]|$)`, "iu");
+
+function currencyCode(raw: string) {
+  if (/^(?:RUB|RUR|643|810|₽|руб(?:ль|ля|ли|лей|\.)?)$/iu.test(raw)) return "RUB";
+  if (/^(?:USD|EUR|CNY)$/iu.test(raw)) return raw.toUpperCase();
+}
 
 function date(value: string): string | undefined {
   value = value.trim();
@@ -36,12 +49,16 @@ function date(value: string): string | undefined {
   if (Number.isFinite(stamp.getTime()) && stamp.toISOString().slice(0, 10) === value) return value;
 }
 
-export function parseDocumentMoney(value: string): number | undefined {
-  const match = /^(-?)(\d{1,15}|\d{1,3}(?:[ \u00a0\u202f]\d{3})+)(?:[.,](\d{1,2}))?(?:\s*(?:руб\.?|₽|RUB))?\s*$/iu.exec(value.trim());
+function parseMoneyNumber(value: string): number | undefined {
+  const match = /^(-?)(\d{1,15}|\d{1,3}(?:[ \u00a0\u202f]\d{3})+)(?:[.,](\d{1,2}))?$/u.exec(value.trim());
   if (!match) return;
   const whole = match[2].replace(/\s/gu, "");
   const amount = Number(whole + (match[3] ?? "").padEnd(2, "0")) * (match[1] ? -1 : 1);
   return Number.isSafeInteger(amount) ? amount : undefined;
+}
+
+export function parseDocumentMoney(value: string): number | undefined {
+  return parseMoneyNumber(value.trim().replace(/(?:руб\.?|₽|RUB)$/iu, ""));
 }
 
 export function formatAmount(value: number, currency?: string) {
@@ -59,7 +76,11 @@ export function statementBalance({ opening, credits, debits, closing }: Document
   return { opening, credits, debits, closing, matches };
 }
 
-export function readFacts(extracted: Extraction, declaredType?: string): DocumentFacts {
+export function readFacts(extracted: Extraction, declaredType?: string, report?: Pick<SavedAnalysis, "fields" | "checks">): DocumentFacts {
+  const modelFields = report?.checks.some(check => check.code === "qwen_fields") ? report.fields : [];
+  const excerptsOnly = !!report && extracted.pages.length === 0;
+  const conflictPrefix = "model_conflict_";
+  const conflicted = new Set(report?.checks.filter(c => c.code.startsWith(conflictPrefix)).map(c => c.code.slice(conflictPrefix.length)));
   const result: DocumentFacts = { details: [], issues: [], limits: [...extracted.warnings] };
   const lines: { text: string; at: string }[] = [];
   let rowCount = 0;
@@ -67,7 +88,7 @@ export function readFacts(extracted: Extraction, declaredType?: string): Documen
     let index = 0;
     for (const row of page.text.matchAll(/([^\r\n]*)(?:\r\n?|\n|$)/gu)) {
       index++;
-      if (++rowCount > 50_000) {
+      if (!report && ++rowCount > 50_000) {
         result.limits.push("В документе больше 50 000 строк. Для проверки нужен оригинал.");
         return result;
       }
@@ -94,9 +115,11 @@ export function readFacts(extracted: Extraction, declaredType?: string): Documen
     result.type = { value: "BANK_STATEMENT", at: lines[0].at };
   } else {
     const start = lines.findIndex(line => /^(?:ОПЕРАЦИИ|Операция:|СекцияДокумент=|Движение средств по сч[её]ту)/iu.test(line.text));
-    header = lines.slice(0, start >= 0 ? start : 150);
+    if (start >= 0) header = lines.slice(0, start);
+    else if (declaredType === "BANK_STATEMENT") header = lines.slice(0, 150);
   }
-  const field = <T>(pattern: RegExp, convert: (input: string) => T | undefined, label?: string): Fact<T> | undefined => {
+  const field = <T>(pattern: RegExp, convert: (input: string) => T | undefined, label?: string, modelKey?: string): Fact<T> | undefined => {
+    if (modelKey && conflicted.has(modelKey)) return undefined;
     let first: Fact<T> | undefined;
     let firstRaw = "";
     for (const line of header) {
@@ -105,23 +128,41 @@ export function readFacts(extracted: Extraction, declaredType?: string): Documen
       const value = convert(raw);
       if (value == null) continue;
       if (first && first.value !== value) {
+        if (modelKey) conflicted.add(modelKey);
         if (label) (result.conflicts ??= []).push({ label, first: { value: firstRaw, at: first.at }, second: { value: raw, at: line.at } });
         return undefined;
       }
       if (!first) { first = { value, at: line.at }; firstRaw = raw; }
     }
+    for (const selected of modelFields) {
+      if (selected.key !== modelKey) continue;
+      const number = /^Строка (\d+)$/u.exec(selected.source)?.[1];
+      if (!number) continue;
+      const at = `файл, строка ${number}`;
+      const source = excerptsOnly ? fieldExcerpt(report, selected) : lines.find(line => line.at === at);
+      const raw = selected.value.replace(/[\t\u00a0\u202f]+/gu, " ");
+      if (!raw || !source || !source.text.replace(/[\t\u00a0\u202f]+/gu, " ").includes(raw)) continue;
+      const value = convert(raw);
+      if (value == null) continue;
+      if (first && first.value !== value) {
+        conflicted.add(selected.key);
+        (result.conflicts ??= []).push({ label: label ?? selected.label, first: { value: firstRaw, at: first.at }, second: { value: raw, at } });
+        return undefined;
+      }
+      first = { value, at };
+      firstRaw = raw;
+    }
     return first;
   };
   const short = (v: string) => v.trim().length <= 180 ? v.trim() : undefined;
-  result.owner = field(/^(?:владелец(?: сч[её]та)?|наименование (?:клиента|организации)|клиент)\s*[:=|;]\s*(.+)$/iu, short);
-  result.inn = field(/^ИНН (?:владельца(?: сч[её]та)?|клиента|организации|из демо-каталога)\s*[:=|;]\s*(\d{10}|\d{12})\s*$/iu, short);
+  result.owner = field(/^(?:владелец(?: сч[её]та)?|наименование (?:клиента|организации|за[её]мщика)|клиент|за[её]мщик)\s*[:=|;]\s*(.+)$/iu, short, undefined, "owner");
+  result.inn = field(/^ИНН (?:владельца(?: сч[её]та)?|клиента|организации|за[её]мщика|из демо-каталога)\s*[:=|;]\s*(\d{10}|\d{12})\s*$/iu, short, undefined, "inn");
   const multipleParties = header.some(line => /^(?:банк(?: получателя| плательщика)?|реквизиты банка|плательщик|получатель|контрагент)(?:[:=|;\s]|$)/iu.test(line.text));
-  if (!result.inn && !multipleParties) result.inn = field(/^ИНН\s*[:=|;]\s*(\d{10}|\d{12})\s*$/iu, short);
+  if (!result.inn && !conflicted.has("inn") && !multipleParties) result.inn = field(/^ИНН\s*[:=|;]\s*(\d{10}|\d{12})\s*$/iu, short);
   result.type ??= field(/^Тип документа\s*[:=|;]\s*([A-Z][A-Z_]{2,60})$/, short);
   result.account = field(/^(?:Идентификатор сч[её]та|РасчСчет|Расч[её]тный сч[её]т|Номер сч[её]та|Сч[её]т)\s*[:=|;№]\s*(\d{20}|DEMO-[A-Z0-9-]+)$/iu, short);
-  result.currency = field(/^Валюта(?: сч[её]та)?\s*[:=|;]\s*(RUB|RUR|USD|EUR|CNY|643|810|руб(?:ли|лей|\.))(?=\s|[.,]|$)/iu,
-    v => /^(?:RUB|RUR|643|810|руб)/iu.test(v) ? "RUB" : v.toUpperCase());
-  if (oneC && !result.currency && result.account && /^(?:\d{5})(?:810|643)\d{12}$/.test(result.account.value)) {
+  result.currency = field(currencyHeader, currencyCode, "Валюта", "currency");
+  if (oneC && !result.currency && !conflicted.has("currency") && result.account && /^(?:\d{5})(?:810|643)\d{12}$/.test(result.account.value)) {
     result.currency = { value: "RUB", at: result.account.at };
   }
   const first = field(/^(?:Начало периода|ДатаНачала|Период с)\s*[:=|;]\s*(.+)$/iu, date);
@@ -140,11 +181,44 @@ export function readFacts(extracted: Extraction, declaredType?: string): Documen
   result.debits = field(/^(?:Всего списаний|Оборот по дебету|ВсегоСписано)\s*[:=|;]\s*(.+)$/iu, parseDocumentMoney, "Списания");
   result.opening = field(/^(?:Входящий остаток|НачальныйОстаток|Начальный остаток)\s*[:=|;]\s*(.+)$/iu, parseDocumentMoney, "Входящий остаток");
   result.closing = field(/^(?:Исходящий остаток|КонечныйОстаток|Конечный остаток)\s*[:=|;]\s*(.+)$/iu, parseDocumentMoney, "Конечный остаток");
-  result.amount = field(/^(?:Запрашиваемая сумма|Сумма (?:заявки|кредита))\s*[:=|;]\s*([^;|]+)(?:[;|]|$)/iu, parseDocumentMoney, "Запрошенная сумма");
-  result.term = field(/^(?:(?:Запрашиваемая сумма|Сумма (?:заявки|кредита))\s*[:=|;][^;|]+[;|]\s*)?(?:Срок кредита|Срок)\s*[:=|;]\s*(\d{1,3})\s*(?:мес|месяц)/iu, Number);
-  result.purpose = field(/^Цель(?: кредита)?\s*[:=|;]\s*([^;|]{1,160})$/iu, short);
-  result.revenue = field(/^Выручка(?: за (?:12 месяцев|календарный год|отч[её]тный период))?\s*[:=|;]\s*([^;|]+?)(?:[;|]|\.?$)/iu, parseDocumentMoney, "Выручка");
-  result.profit = field(/^(?:Выручка[^;|]*[;|]\s*)?(?:Управленческая прибыль|Чистая прибыль(?:\s*\/\s*убыток)?)(?: за (?:12 месяцев|календарный год|отч[её]тный период))?\s*[:=|;]\s*(.+?)\.?$/iu, parseDocumentMoney, "Прибыль");
+  const parseLoanAmount = (raw: string) => parseMoneyNumber(raw.trim().replace(currencySuffix, ""));
+  result.amount = field(loanAmountLabel, parseLoanAmount, "Запрошенная сумма", "amount");
+  result.amountCurrency = result.currency;
+  if (result.amount && !conflicted.has("currency")) {
+    const amountLines = excerptsOnly ? modelFields.filter(f => f.key === "amount").flatMap(f => {
+      const excerpt = fieldExcerpt(report, f);
+      return excerpt ? [{ text: excerpt.text, at: `файл, строка ${excerpt.number}` }] : [];
+    }) : header;
+    for (const line of amountLines) {
+      let raw = loanAmountLabel.exec(line.text)?.[1].trim();
+      if (!raw && line.at === result.amount.at) {
+        // In prose only accept an unambiguous money expression on the model-cited line.
+        const numbers = [...line.text.matchAll(/-?\d+(?:[ \u00a0\u202f]\d{3})*(?:[.,]\d{1,2})?/gu)];
+        if (numbers.length === 1) {
+          const number = numbers[0];
+          const rest = line.text.slice(number.index! + number[0].length);
+          const unit = currencyAfterNumber.exec(rest);
+          if (unit && !currencyAfterNumber.test(rest.slice(unit[0].length))) raw = number[0] + unit[1];
+        }
+      }
+      if (!raw || parseLoanAmount(raw) !== result.amount.value) continue;
+      const suffix = currencySuffix.exec(raw)?.[1];
+      const value = suffix && currencyCode(suffix);
+      if (!value) continue;
+      const unit = { value, at: line.at };
+      if (result.amountCurrency && result.amountCurrency.value !== value) {
+        (result.conflicts ??= []).push({ label: "Валюта суммы кредита", first: result.amountCurrency, second: unit });
+        delete result.amountCurrency;
+        break;
+      }
+      result.amountCurrency ??= unit;
+    }
+  }
+  result.term = field(/^(?:(?:Запрашиваемая сумма|Сумма (?:заявки|кредита))\s*[:=|;][^;|]+[;|]\s*)?(?:Срок кредита|Срок)\s*[:=|;]\s*(\d{1,3})\s*(?:мес|месяц)/iu,
+    v => /^\d{1,3}$/u.test(v) ? Number(v) : undefined, undefined, "term");
+  result.purpose = field(/^Цель(?: кредита)?\s*[:=|;]\s*([^;|]{1,160})$/iu, short, undefined, "purpose");
+  result.revenue = field(/^Выручка(?: за (?:12 месяцев|календарный год|отч[её]тный период))?\s*[:=|;]\s*([^;|]+?)(?:[;|]|\.?$)/iu, parseDocumentMoney, "Выручка", "revenue");
+  result.profit = field(/^(?:Выручка[^;|]*[;|]\s*)?(?:Управленческая прибыль|Чистая прибыль(?:\s*\/\s*убыток)?)(?: за (?:12 месяцев|календарный год|отч[её]тный период))?\s*[:=|;]\s*(.+?)\.?$/iu, parseDocumentMoney, "Прибыль", "profit");
   if (header.some(line => /(?:тыс(?:\.|яч[аи]?)?|млн\.?|миллион[а-я]*)\s*(?:руб|₽|RUB)/iu.test(line.text))) {
     result.limits.push("В документе встречаются суммы в тысячах или миллионах рублей. Сверьте суммы и единицы измерения вручную.");
     for (const key of ["revenue", "profit", "amount", "credits", "debits", "opening", "closing"] as const) delete result[key];
@@ -159,8 +233,10 @@ export function readFacts(extracted: Extraction, declaredType?: string): Documen
   }
   if (result.account) result.details.push(`Счёт …${result.account.value.slice(-4)} (${result.account.at}).`);
   if (result.period) result.details.push(`Период ${from} — ${to} (${at}).`);
+  if (result.amount && result.amountCurrency && !result.currency) result.details.push(`Валюта суммы кредита: ${result.amountCurrency.value} (${result.amountCurrency.at}).`);
   for (const [label, value] of [["Поступления", result.credits], ["Списания", result.debits], ["Входящий остаток", result.opening], ["Исходящий остаток", result.closing], ["Запрошенная сумма", result.amount], ["Выручка", result.revenue], ["Прибыль", result.profit]] as const) {
-    if (value) result.details.push(`${label}: ${formatAmount(value.value, result.currency?.value)} (${value.at}).`);
+    const unit = value === result.amount ? result.amountCurrency : result.currency;
+    if (value) result.details.push(`${label}: ${formatAmount(value.value, unit?.value)} (${value.at}).`);
   }
   if (result.term) result.details.push(`Срок: ${result.term.value} мес. (${result.term.at}).`);
   const balance = statementBalance(result);

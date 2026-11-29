@@ -53,6 +53,8 @@ ENTRYPOINT ["/usr/local/bin/service"]
 
 FROM runtime-base AS client
 
+RUN apk add --no-cache poppler-utils
+
 COPY --from=builder /out/service /usr/local/bin/service
 
 USER app

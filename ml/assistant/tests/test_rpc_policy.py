@@ -159,6 +159,8 @@ class DisabledServerTests(unittest.TestCase):
                     self.assertEqual(unavailable.exception.code(), grpc.StatusCode.UNAVAILABLE)
                     for call, message in (
                         (help_pb2_grpc.AssistantHelpServiceStub(analyst).ParseQuestion, parse),
+                        (assistant_pb2_grpc.AssistantServiceStub(analyst).ReadDocumentPage, assistant_pb2.DocumentPageRequest(image=b"image")),
+                        (assistant_pb2_grpc.AssistantServiceStub(analyst).ParseDocument, assistant_pb2.ParseDocumentRequest(lines=["line"])),
                         (assistant_pb2_grpc.AssistantServiceStub(customer).ExplainDecision, assistant_pb2.ExplainDecisionRequest(outcome="APPROVE")),
                         (help_pb2_grpc.AssistantHelpServiceStub(analyst).Help, example),
                         (guide.Guide, help_pb2.GuideRequest(options=help_pb2.GuideOptions())),
