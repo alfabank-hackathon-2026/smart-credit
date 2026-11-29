@@ -22,7 +22,19 @@ func Publish(ctx context.Context, q transaction.Queryer, eventID, caseID any, ve
 	if err := proto.Unmarshal(payload, event); err != nil {
 		return pgconn.CommandTag{}, err
 	}
-	if state := event.GetApplicationPublicStatePublished(); state != nil {
+	if state := event.GetApplicationPublicStatePublished(); state != nil && state.Status == eventspb.ClientStatus_CLIENT_STATUS_TERMS_NEGOTIATION {
+		// Waiting remains neutral even if a caller attached an old snapshot.
+		// Do not read assessment, loan or security enrichment for this state.
+		event.Payload = &eventspb.Event_ApplicationPublicStatePublished{ApplicationPublicStatePublished: &eventspb.ApplicationPublicStatePublished{
+			Status:     eventspb.ClientStatus_CLIENT_STATUS_TERMS_NEGOTIATION,
+			StageLabel: "Условия согласовываются",
+		}}
+		var err error
+		payload, err = proto.Marshal(event)
+		if err != nil {
+			return pgconn.CommandTag{}, err
+		}
+	} else if state != nil {
 		var data []byte
 		err := q.QueryRow(ctx, `SELECT a.public_result FROM assessments a JOIN cases c ON c.id=a.case_id WHERE c.id=$1 AND a.input_revision=c.scoring_input_revision AND a.assessment_generation=c.assessment_generation`, caseID).Scan(&data)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {

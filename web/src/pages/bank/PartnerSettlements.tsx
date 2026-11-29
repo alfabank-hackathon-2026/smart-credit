@@ -1,3 +1,4 @@
+import { activeScenario } from "../../demo/scenarios";
 import { useCallback, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { components } from "../../api/generated/partner-common";
@@ -18,7 +19,7 @@ const partnerKey = (item: Schemas["UnsettledPartner"]) => item.partner_id;
 
 export function BankPartnerSettlementsPage() {
   useTitle("Расчёты с партнёрами");
-  return isMock ? <section className="panel"><h1>Расчёты с партнёрами</h1><p>Закрытие периода и банковские выплаты доступны при подключении к серверу. Автономное демо не проводит рублёвые расчёты.</p></section> : <BankSettlements />;
+  return isMock && !activeScenario?.id.startsWith("commission") ? <section className="panel"><h1>Расчёты с партнёрами</h1><p>Закрытие периода и банковские выплаты доступны при подключении к серверу. Автономное демо не проводит рублёвые расчёты.</p></section> : <BankSettlements />;
 }
 
 function BankSettlements() {

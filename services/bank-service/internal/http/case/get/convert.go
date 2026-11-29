@@ -211,18 +211,23 @@ func toInfoRequest(infoRequest model.InfoRequest) *common.InfoRequest {
 }
 
 func toOffer(offer model.Offer) *common.Offer {
+	var source *common.CounterofferSource
+	if offer.SourceNegotiationID != nil && offer.SourceProposalVersion != nil && offer.SourceDecisionID != nil {
+		source = &common.CounterofferSource{NegotiationId: *offer.SourceNegotiationID, ProposalVersion: *offer.SourceProposalVersion, DecisionId: *offer.SourceDecisionID}
+	}
 	return &common.Offer{
-		Id:             offer.ID,
-		CreditTerms:    toCreditTerms(offer.CreditTerms),
-		Kind:           common.OfferKind(offer.Kind),
-		ProductId:      offer.ProductID,
-		ProductVersion: offer.ProductVersion,
-		ProductName:    offer.ProductName,
-		Amount:         rub(offer.AmountKopecks),
-		TermMonths:     offer.TermMonths,
-		RateBps:        offer.RateBPS,
-		ExpiresAt:      offer.ExpiresAt,
-		Explanation:    offer.Explanation,
+		SourceCounteroffer: source,
+		Id:                 offer.ID,
+		CreditTerms:        toCreditTerms(offer.CreditTerms),
+		Kind:               common.OfferKind(offer.Kind),
+		ProductId:          offer.ProductID,
+		ProductVersion:     offer.ProductVersion,
+		ProductName:        offer.ProductName,
+		Amount:             rub(offer.AmountKopecks),
+		TermMonths:         offer.TermMonths,
+		RateBps:            offer.RateBPS,
+		ExpiresAt:          offer.ExpiresAt,
+		Explanation:        offer.Explanation,
 	}
 }
 

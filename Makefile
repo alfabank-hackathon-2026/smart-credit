@@ -246,7 +246,7 @@ bank-outbox-test: require-env
 	@BANK_DATABASE_URL="$(BANK_DATABASE_URL)" go test ./services/bank-service/internal/repository/outbox -run '^TestRelayClaimsInAggregateOrderAndRecoversLease$$' -count=1 -v
 
 bank-decision-test: require-env
-	@BANK_DATABASE_URL="$(BANK_DATABASE_URL)" go test ./services/bank-service/internal/repository/case ./services/bank-service/internal/repository/decision -run '^(TestDecidePersistsOfferAuditOutboxAndReplay|TestAutomaticDecisionPersistsOfferAuditAndEvent)$$' -count=1 -v
+	@BANK_DATABASE_URL="$(BANK_DATABASE_URL)" go test ./services/bank-service/internal/repository/case ./services/bank-service/internal/repository/decision -run '^(TestDecidePersistsOfferAuditOutboxAndReplay|TestAutomaticDecisionPersistsOfferAuditAndEvent|TestInfoRequestHTTPPostgres|TestV2ManualRequestSelectsFreshRequirementsAndReplays|TestAutomaticInfoRequestNormalizesNilArrays|TestV2WorkerPublishesRequirementsOnce)$$' -count=1 -v
 
 bank-audit-test: require-env
 	@BANK_DATABASE_URL="$(BANK_DATABASE_URL)" go test ./services/bank-service/internal/repository/case -run '^TestListAuditOrdersTiesAndKeepsInternalDetailsPrivate$$' -count=1 -v
@@ -465,13 +465,7 @@ demo-servicing-verify: require-env
 
 infra-up: require-env
 	$(COMPOSE) up -d --wait postgres kafka
-	$(COMPOSE) exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic client.events --partitions 1 --replication-factor 1
-	$(COMPOSE) exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic bank.events --partitions 1 --replication-factor 1
-	$(COMPOSE) exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic client.assistance.events --partitions 1 --replication-factor 1
-	$(COMPOSE) exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic agent.events --partitions 1 --replication-factor 1
-	@for topic in partner.origination.agent partner.origination.client partner.intake.bank partner.intake.client partner.settlements.bank partner.settlements.agent; do \
-		$(COMPOSE) exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic $$topic --partitions 1 --replication-factor 1 || exit 1; \
-	done
+	$(COMPOSE) run --rm --no-deps kafka-topics
 
 infra-down: require-env
 	$(COMPOSE) down

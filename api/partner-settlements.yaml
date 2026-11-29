@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Smart Credit partner settlements
-  version: 1.1.0
+  version: 1.2.0
   description: >-
     RUB commission statements, disputes and simulated bank payouts. Agency finance data requires an active
     manager of the contracting partner. Backoffice finance operations require ADMIN. Idempotent mutations
@@ -365,7 +365,9 @@ paths:
       summary: Schedule one simulated transfer for the approved positive statement
       description: >-
         Schedule one simulated transfer for the approved positive statement. If-Match is the statement
-        version; the returned ETag versions the payout.
+        version; the returned ETag versions the payout. Atomically freezes one demo payout request document
+        with number PR-<payout_id>. File generation failure does not require another payout command;
+        find the document through GET documents?payout_id and retry only its content endpoint.
       x-required-role: ADMIN
       parameters:
         - $ref: ./common.yaml#/components/parameters/IdempotencyKey
@@ -483,7 +485,138 @@ paths:
             application/json: {schema: {$ref: ./partner-common.yaml#/components/schemas/WalletEntry}}
         default:
           $ref: '#/components/responses/Error'
+  /agent/wallet/documents:
+    get:
+      tags: [PartnerFinance]
+      operationId: listPartnerPayoutDocuments
+      summary: List immutable demo payout request documents
+      description: Active partner MANAGER or backoffice ADMIN. No historical backfill. Ordered by document UUID with cursor pagination.
+      parameters:
+        - name: payout_id
+          in: query
+          schema: {$ref: ./common.yaml#/components/schemas/Id}
+        - $ref: ./common.yaml#/components/parameters/Cursor
+        - $ref: ./common.yaml#/components/parameters/Limit
+      responses:
+        '200':
+          description: PENDING, FAILED or READY documents. FAILED can be retried through the content endpoint without a payout command.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PayoutDocumentPage'}
+        default:
+          $ref: '#/components/responses/Error'
+  /agent/wallet/documents/{document_id}/content:
+    get:
+      tags: [PartnerFinance]
+      operationId: downloadPartnerPayoutDocument
+      summary: Download the stored payout request PDF
+      description: >-
+        Rechecks active membership and MANAGER role or ADMIN. Unknown and foreign IDs return 404.
+        Retries file generation from the original immutable snapshot if necessary; never starts or retries a transfer.
+        Returns 503 DOCUMENT_GENERATION_FAILED if generation still fails. READY bytes never change.
+        This demo request is not proof of payment, regardless of the current payout status.
+      parameters:
+        - name: document_id
+          in: path
+          required: true
+          schema: {$ref: ./common.yaml#/components/schemas/Id}
+      responses:
+        '200':
+          description: Private PDF attachment, no-store, stable SHA-256 digest in ETag.
+          content:
+            application/pdf:
+              schema: {type: string, format: binary}
+        default:
+          $ref: '#/components/responses/Error'
+  /backoffice/partner-settlements/documents:
+    get:
+      tags: [SettlementAdmin]
+      operationId: listSettlementPayoutDocuments
+      summary: List immutable demo payout request documents
+      description: Active partner MANAGER or backoffice ADMIN. No historical backfill. Ordered by document UUID with cursor pagination.
+      parameters:
+        - name: payout_id
+          in: query
+          schema: {$ref: ./common.yaml#/components/schemas/Id}
+        - $ref: ./common.yaml#/components/parameters/Cursor
+        - $ref: ./common.yaml#/components/parameters/Limit
+      responses:
+        '200':
+          description: PENDING, FAILED or READY documents. FAILED can be retried through the content endpoint without a payout command.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PayoutDocumentPage'}
+        default:
+          $ref: '#/components/responses/Error'
+  /backoffice/partner-settlements/documents/{document_id}/content:
+    get:
+      tags: [SettlementAdmin]
+      operationId: downloadSettlementPayoutDocument
+      summary: Download the stored payout request PDF
+      description: >-
+        Rechecks active membership and MANAGER role or ADMIN. Unknown and foreign IDs return 404.
+        Retries file generation from the original immutable snapshot if necessary; never starts or retries a transfer.
+        Returns 503 DOCUMENT_GENERATION_FAILED if generation still fails. READY bytes never change.
+        This demo request is not proof of payment, regardless of the current payout status.
+      parameters:
+        - name: document_id
+          in: path
+          required: true
+          schema: {$ref: ./common.yaml#/components/schemas/Id}
+      responses:
+        '200':
+          description: Private PDF attachment, no-store, stable SHA-256 digest in ETag.
+          content:
+            application/pdf:
+              schema: {type: string, format: binary}
+        default:
+          $ref: '#/components/responses/Error'
 components:
+  schemas:
+    PayoutDocument:
+      type: object
+      required: [id, payout_id, partner_id, number, created_at, status, snapshot]
+      properties:
+        id: {$ref: ./common.yaml#/components/schemas/Id}
+        payout_id: {$ref: ./common.yaml#/components/schemas/Id}
+        partner_id: {$ref: ./common.yaml#/components/schemas/Id}
+        number: {type: string}
+        created_at: {type: string, format: date-time}
+        status: {type: string, enum: [PENDING, READY, FAILED]}
+        sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+        snapshot: {$ref: '#/components/schemas/PayoutDocumentSnapshot'}
+    PayoutDocumentSnapshot:
+      type: object
+      required: [bank_name, recipient_legal_name, recipient_partner_id, amount, requested_at, basis, requisites_note, statements]
+      properties:
+        bank_name: {type: string}
+        recipient_legal_name: {type: string}
+        recipient_partner_id: {$ref: ./common.yaml#/components/schemas/Id}
+        amount: {$ref: ./common.yaml#/components/schemas/Money}
+        requested_at: {type: string, format: date-time}
+        basis: {type: string}
+        requisites_note: {type: string, description: Only recipient identity available in agent-service is frozen; this document does not attest bank account requisites.}
+        statements:
+          type: array
+          items: {$ref: '#/components/schemas/PayoutDocumentStatement'}
+    PayoutDocumentStatement:
+      type: object
+      required: [id, period, total, opening_carry, entry_count, entry_net]
+      properties:
+        id: {$ref: ./common.yaml#/components/schemas/Id}
+        period: {type: string}
+        total: {$ref: ./common.yaml#/components/schemas/SignedMoney}
+        opening_carry: {$ref: ./common.yaml#/components/schemas/SignedMoney}
+        entry_count: {type: integer}
+        entry_net: {$ref: ./common.yaml#/components/schemas/SignedMoney}
+    PayoutDocumentPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/PayoutDocument'}
+        next_cursor: {type: string}
   securitySchemes:
     BearerAuth:
       $ref: ./common.yaml#/components/securitySchemes/BearerAuth

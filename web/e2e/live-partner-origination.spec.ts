@@ -48,6 +48,7 @@ test("agent hands the plan to the bank and the director supplies a private state
     ]);
 
     await expect(agent.getByRole("heading", { name: "Дела агентства" })).toBeVisible();
+    await agent.getByRole("button", { name: "Новое дело" }).click();
     const inn = process.env.E2E_PARTNER_INN ?? "7707083893";
     const search = agent.waitForResponse(r => r.url().includes("/api/agent/prospects?search=") && r.ok());
     await agent.getByLabel("ИНН компании").fill(inn);

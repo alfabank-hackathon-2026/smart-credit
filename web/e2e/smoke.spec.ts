@@ -63,7 +63,6 @@ test.describe("кабинеты: страницы и изоляция ролей
       ["/cabinet/company", "Где проверить реквизиты компании?", "Налоги"],
       ["/cabinet/products", "Как сравнить условия кредитов?", "Подробнее"],
       ["/cabinet/partner-invitation", "Как открыть приглашение?", "Проверить приглашение"],
-      ["/cabinet/assistance", "Что указать для подбора кредита?", "желаемую сумму"],
       ["/cabinet/loans", "Где посмотреть выданный кредит?", "карточка обслуживания"],
     ]],
     [DEMO.agent, [
@@ -127,13 +126,31 @@ test.describe("кабинеты: страницы и изоляция ролей
       ["/cabinet", "Мои заявки"],
       ["/cabinet/products", "Подобрать кредит"],
       ["/cabinet/company", "Сведения о бизнесе"],
-      ["/cabinet/assistance", "Помогите подобрать кредит"],
+      ["/cabinet/loans", "Мои кредиты"],
     ] as const) {
       await page.goto(route);
       await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
     }
 
     expect(problems, problems.join("\n")).toEqual([]);
+  });
+
+  test("в клиентском кабинете нет входов в сопровождение", async ({ page }) => {
+    await loginAs(page, DEMO.clientWarehouse);
+    const nav = page.getByRole("navigation", { name: "Разделы" });
+    await expect(nav.getByRole("link")).toHaveText(["Мои заявки", "Мои кредиты", "Подобрать кредит", "Компания"]);
+    await page.goto("/cabinet/assistance?new=1");
+    await expect(page).toHaveURL(/\/cabinet$/);
+    const main = page.getByRole("main");
+    await main.getByRole("link", { name: /На рассмотрении/ }).first().click();
+    await expect(main.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(main.getByText(/сопровождени/iu)).toHaveCount(0);
+
+    await nav.getByRole("link", { name: "Подобрать кредит" }).click();
+    await expect(main.getByRole("link", { name: "Помогите подобрать кредит" })).toHaveCount(0);
+    await main.getByRole("button", { name: "Оформить заявку" }).first().click();
+    await expect(main.getByRole("heading", { name: "Заявка на кредит" })).toBeVisible();
+    await expect(main.getByRole("button", { name: "Помогите подобрать кредит" })).toHaveCount(0);
   });
 
   test("аналитик видит очередь и открывает дело", async ({ page }) => {

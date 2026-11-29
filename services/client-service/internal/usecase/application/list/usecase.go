@@ -61,7 +61,7 @@ func resolveLimit(value *int) (int, error) {
 
 func validStatus(status string) bool {
 	switch status {
-	case "DRAFT", "SUBMITTED", "UNDER_REVIEW", "NEEDS_INFO", "OFFER_AVAILABLE", "FORMALIZING", "DISBURSED", "REJECTED", "CLOSED":
+	case "DRAFT", "SUBMITTED", "UNDER_REVIEW", "NEEDS_INFO", "OFFER_AVAILABLE", "FORMALIZING", "DISBURSED", "REJECTED", "CLOSED", "TERMS_NEGOTIATION":
 		return true
 	default:
 		return false

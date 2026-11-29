@@ -171,6 +171,10 @@ const selectCurrentOfferQuery = `
 SELECT id, expires_at, clock_timestamp()
 FROM offers
 WHERE case_id = $1 AND status = 'AVAILABLE'
+  AND NOT (kind = 'COUNTER_OFFER' AND (
+    EXISTS (SELECT 1 FROM cases c WHERE c.id = offers.case_id AND c.partner_attribution->>'channel' = 'AGENT')
+    OR EXISTS (SELECT 1 FROM bank_partner_attributions a WHERE a.application_id = offers.case_id AND a.attribution->>'channel' = 'AGENT')
+  ))
 FOR UPDATE`
 
 const updateOfferResponseQuery = `

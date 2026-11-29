@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 
 	assistanceapi "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/assistance"
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
@@ -140,6 +141,19 @@ func reserveEvent(ctx context.Context, tx Tx, event *eventspb.Event) (bool, erro
 
 func applyApplicationState(ctx context.Context, tx Tx, event *eventspb.Event) error {
 	state := event.GetApplicationPublicStatePublished()
+	// Neutralize waiting projections before parsing optional payloads. Intermediate
+	// terms and historical private enrichment never enter the client projection.
+	if state.GetStatus() == eventspb.ClientStatus_CLIENT_STATUS_TERMS_NEGOTIATION {
+		state = proto.Clone(state).(*eventspb.ApplicationPublicStatePublished)
+		state.ActiveOffer = nil
+		state.ActiveInfoRequest = nil
+		state.AssessmentJson = nil
+		state.Securities = nil
+		state.RequirementsPlan = nil
+		state.PublicReason = ""
+		state.NextAction = ""
+		state.StageLabel = "Условия согласовываются"
+	}
 	status, err := clientStatus(state.GetStatus())
 	if err != nil {
 		return err
@@ -398,26 +412,44 @@ func insertOffer(ctx context.Context, tx Tx, applicationID uuid.UUID, offer *com
 	if err != nil {
 		return err
 	}
+	var source any
+	if p := offer.GetSourceCounteroffer(); p != nil {
+		if kind != "OFFER" {
+			return errors.New("counteroffer source on intermediate offer")
+		}
+		for _, v := range []string{p.NegotiationId, p.DecisionId} {
+			id, e := uuid.Parse(v)
+			if e != nil || id == uuid.Nil {
+				return errors.New("invalid counteroffer source")
+			}
+		}
+		if p.ProposalVersion < 1 {
+			return errors.New("invalid counteroffer source version")
+		}
+		source = map[string]any{"negotiation_id": p.NegotiationId, "proposal_version": p.ProposalVersion, "decision_id": p.DecisionId}
+	}
 	result, err := tx.Exec(ctx, `
-		INSERT INTO offers (
+  INSERT INTO offers (
 			id, application_id, kind, product_id, product_version, product_name,
-			amount_kopecks, term_months, rate_bps, explanation, expires_at, credit_terms
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+			amount_kopecks, term_months, rate_bps, explanation, expires_at, credit_terms,source_counteroffer
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,$13)
 		ON CONFLICT (id) DO UPDATE
 		SET kind = EXCLUDED.kind, product_id = EXCLUDED.product_id,
 		    product_version = EXCLUDED.product_version, product_name = EXCLUDED.product_name,
 		    amount_kopecks = EXCLUDED.amount_kopecks, term_months = EXCLUDED.term_months,
 		    rate_bps = EXCLUDED.rate_bps, explanation = EXCLUDED.explanation,
 		    expires_at = EXCLUDED.expires_at, is_active = true,
-		    credit_terms = COALESCE(EXCLUDED.credit_terms, offers.credit_terms)
+		    credit_terms = COALESCE(EXCLUDED.credit_terms, offers.credit_terms),
+ source_counteroffer=COALESCE(EXCLUDED.source_counteroffer,offers.source_counteroffer)
 		WHERE offers.application_id = EXCLUDED.application_id
+ AND (offers.source_counteroffer IS NULL OR offers.source_counteroffer IS NOT DISTINCT FROM EXCLUDED.source_counteroffer)
 		  AND (offers.credit_terms IS NULL OR (
 		    (offers.kind, offers.product_id, offers.product_version, offers.product_name, offers.amount_kopecks, offers.term_months, offers.rate_bps, offers.expires_at) =
 		    (EXCLUDED.kind, EXCLUDED.product_id, EXCLUDED.product_version, EXCLUDED.product_name, EXCLUDED.amount_kopecks, EXCLUDED.term_months, EXCLUDED.rate_bps, EXCLUDED.expires_at)
 		    AND (EXCLUDED.credit_terms IS NULL OR offers.credit_terms = EXCLUDED.credit_terms)
 		  ))`,
 		offerID, applicationID, kind, productID, offer.GetProductVersion(), offer.GetProductName(),
-		offer.GetAmount().GetAmountKopecks(), offer.GetTermMonths(), offer.GetRateBps(), offer.GetExplanation(), offer.GetExpiresAt().AsTime(), terms)
+		offer.GetAmount().GetAmountKopecks(), offer.GetTermMonths(), offer.GetRateBps(), offer.GetExplanation(), offer.GetExpiresAt().AsTime(), terms, source)
 	if err != nil {
 		return fmt.Errorf("save bank offer: %w", err)
 	}
@@ -448,6 +480,8 @@ func validateMoney(value *commonpb.Money) error {
 
 func clientStatus(value eventspb.ClientStatus) (string, error) {
 	switch value {
+	case eventspb.ClientStatus_CLIENT_STATUS_TERMS_NEGOTIATION:
+		return "TERMS_NEGOTIATION", nil
 	case eventspb.ClientStatus_CLIENT_STATUS_SUBMITTED:
 		return "SUBMITTED", nil
 	case eventspb.ClientStatus_CLIENT_STATUS_UNDER_REVIEW:

@@ -191,9 +191,16 @@ func (r *Repository) GetCase(
 
 	q := transaction.QueryerFromContext(ctx, r.db)
 	var request, terms []byte
-	err = q.QueryRow(ctx, `SELECT loan_id,application_snapshot->'credit_request',
-      (SELECT credit_terms FROM offers WHERE case_id=cases.id AND status='AVAILABLE' AND expires_at>now() ORDER BY created_at DESC,id DESC LIMIT 1)
-      FROM cases WHERE id=$1`, caseID).Scan(&caseItem.LoanID, &request, &terms)
+	var sourceNegotiation, sourceDecision *uuid.UUID
+	var sourceProposal *int64
+	var offerID *uuid.UUID
+	if caseItem.Offer != nil {
+		offerID = &caseItem.Offer.ID
+	}
+	err = q.QueryRow(ctx, `SELECT c.loan_id,c.application_snapshot->'credit_request',
+      o.credit_terms,o.source_negotiation_id,o.source_proposal_version,o.source_decision_id
+      FROM cases c LEFT JOIN offers o ON o.case_id=c.id AND o.id=$2
+      WHERE c.id=$1`, caseID, offerID).Scan(&caseItem.LoanID, &request, &terms, &sourceNegotiation, &sourceProposal, &sourceDecision)
 	if err != nil {
 		return model.Case{}, false, err
 	}
@@ -202,6 +209,11 @@ func (r *Repository) GetCase(
 		if err = protojson.Unmarshal(request, caseItem.CreditRequest); err != nil {
 			return model.Case{}, false, err
 		}
+	}
+	if caseItem.Offer != nil {
+		caseItem.Offer.SourceNegotiationID = sourceNegotiation
+		caseItem.Offer.SourceProposalVersion = sourceProposal
+		caseItem.Offer.SourceDecisionID = sourceDecision
 	}
 	if caseItem.Offer != nil && len(terms) > 0 {
 		caseItem.Offer.CreditTerms = new(domain.Terms)

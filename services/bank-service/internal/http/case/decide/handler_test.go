@@ -1,14 +1,19 @@
 package decidehandler
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/requirements"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/telemetry"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/generated"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/domainerror"
 	authmiddleware "github.com/alfabank-hackathon-2026/smart-credit/services/bank-service/internal/http/middleware/auth"
@@ -75,5 +80,27 @@ func TestV2RequirementIDsAndRuleErrorMapping(t *testing.T) {
 	if !errors.As(err, &de) || de.Status != 422 || de.Code != requirements.UnknownRequirement ||
 		stub.input.InfoRequest == nil || !stub.input.InfoRequest.V2 || len(stub.input.InfoRequest.RequirementIDs) != 1 {
 		t.Fatalf("error=%v input=%+v", err, stub.input)
+	}
+}
+
+func TestUnexpectedDecisionErrorLogsSafeRequestShape(t *testing.T) {
+	var output bytes.Buffer
+	logger := slog.New(telemetry.NewLogHandler(slog.NewJSONHandler(&output, nil)))
+	stub := &useCaseStub{err: fmt.Errorf("secret request: %w", &pgconn.PgError{Code: "23502", Detail: "secret financials"})}
+	req := request()
+	req.Body.Outcome = "REQUEST_INFO"
+	req.Body.InfoRequest = &generated.InfoRequestDraft{Message: "secret message"}
+	_, err := New(stub, logger).Handle(authmiddleware.WithAnalystID(t.Context(), uuid.New()), req)
+	if err == nil {
+		t.Fatal("expected repository error")
+	}
+	text := output.String()
+	for _, want := range []string{req.ApplicationId.String(), `"request_format":"legacy"`, `"required_field_count":0`, `"required_document_count":0`, `"sqlstate":"23502"`} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("missing %s: %s", want, text)
+		}
+	}
+	if strings.Contains(text, "secret") {
+		t.Fatalf("sensitive request/error leaked: %s", text)
 	}
 }

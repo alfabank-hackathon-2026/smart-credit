@@ -168,7 +168,7 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error) 
 		httpjson.Problem(w, 409, "CONFLICT")
 	default:
 		// Database errors can carry submitted values. Log only their class.
-		slog.ErrorContext(r.Context(), "partner request failed", "method", r.Method, "route", r.Pattern, "error_type", fmt.Sprintf("%T", err))
+		slog.ErrorContext(r.Context(), "partner request failed", "method", r.Method, "route", r.Pattern, "error", err)
 		httpjson.Problem(w, 500, "INTERNAL_ERROR")
 	}
 }

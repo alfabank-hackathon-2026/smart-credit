@@ -11,11 +11,9 @@ import (
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 )
 
-func TestExecuteRejectsEmptyResponse(t *testing.T) {
+func TestExecuteRejectsEmptyFields(t *testing.T) {
 	params := validParams()
-	params.Company = nil
-	params.Fields = nil
-	params.DocumentsSpecified = false
+	params.Fields = &model.ApplicationPatch{}
 	_, err := New(repositoryMock{}).Execute(context.Background(), params)
 	if !errors.Is(err, domain.ErrInvalidInfoResponse) {
 		t.Fatalf("err = %v", err)

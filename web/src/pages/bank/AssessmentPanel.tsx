@@ -291,7 +291,7 @@ export function BankAssessmentPanel({ kase, onUse, onChanged, onBasis }: { kase:
   const stopped = freshness === "NOT_RUN" && kase.status === "MANUAL_REVIEW";
   const stopReason = (kase.triggered_rules ?? []).map((code) => planReasonLabel[code]).filter(Boolean).join(". ");
   const canUse = canDecide && fresh;
-  const canRecheck = !!user && kase.assignee_id === user.id && (kase.status === "MANUAL_REVIEW" || kase.status === "NEEDS_INFO");
+  const canRecheck = !!user && kase.assignee_id === user.id && ["MANUAL_REVIEW", "NEEDS_INFO", "AGENT_NEGOTIATION"].includes(kase.status);
 
   async function runRecheck() {
     await recheck.run(async () => {

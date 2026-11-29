@@ -1,3 +1,5 @@
+import { command, type CommandHistory } from "./command";
+import { settlementRequest, type DemoSettlement } from "./settlements";
 import type { components } from "../api/generated/partner-common";
 import type { CurrentUser, Product } from "../api/types";
 import { ApiError } from "../api/problem";
@@ -14,6 +16,7 @@ export type PartnerDemoCase = {
   dossier: S["Dossier"];
   invitation?: S["IssuedInvitation"];
   confirmedAt?: string;
+  invitations?: CommandHistory;
   tasks: Task[];
   files: Record<string, string>;
 };
@@ -81,6 +84,8 @@ export function linkCase(c: PartnerDemoCase, orgId: string, applicationId: strin
 }
 
 type Context = {
+  settlement?: DemoSettlement;
+  failDocument: boolean;
   cases: PartnerDemoCase[];
   prospects: S["Prospect"][];
   members: S["PartnerMember"][];
@@ -88,6 +93,7 @@ type Context = {
   createApplication: (c: PartnerDemoCase, user: CurrentUser) => string;
   attach: (id: string, doc: Doc) => void;
   draft: (id: string) => boolean;
+  counteroffer: (c: PartnerDemoCase, me: CurrentUser, req: Request, decision: boolean) => Promise<Response>;
   funding: (id: string) => { amount: number; at: string; loan: string; posting: string } | undefined;
 };
 
@@ -128,7 +134,7 @@ function review(c: PartnerDemoCase, ctx: Context): S["BorrowerReview"] {
     consent_version: 1, consent_text: "Разрешаю передать эту версию папки банку для оформления заявки.", dossier: c.dossier };
 }
 
-function wallet(ctx: Context, me: CurrentUser, path: string[]) {
+function wallet(ctx: Context, me: CurrentUser, path: string[], req: Request) {
   const entries: S["WalletEntry"][] = [];
   const receipts: S["CaseCommission"][] = [];
   for (const c of ctx.cases) {
@@ -144,14 +150,27 @@ function wallet(ctx: Context, me: CurrentUser, path: string[]) {
       loan_id: funded.loan, posting_id: funded.posting, recorded_at: funded.at, posted_on: funded.at.slice(0,10),
       kind: "ACCRUAL", amount: earned, basis_amount: money(funded.amount), tariff });
   }
-  const manager = ctx.members.some(m => m.agent_id === me.id && m.role === "MANAGER");
+  const manager = ctx.members.some(m => m.agent_id === me.id && m.active && m.role === "MANAGER");
+  const bank = path[0] === "backoffice";
+  if (bank ? me.role !== "ADMIN" : me.role !== "AGENT") throw new ApiError(403, "Нет доступа к расчётам.");
   if (path[2] === "cases") return receipts.find(r => r.case_id === path[3] && (manager || r.attribution?.originating_agent_id === me.id)) ?? denied();
-  if (!manager) return denied();
+  if (!bank && !manager) throw new ApiError(403, "Требуется менеджер агентства.");
+  const settlement = ctx.settlement;
+  if (settlement && ["unsettled-partners", "statements", "payouts", "documents"].includes(path[2])) {
+    return settlementRequest(settlement, req, me.id, bank, agency, entries, ctx.failDocument);
+  }
+  if (req.method !== "GET") return denied();
+  if (settlement?.statement && path[2] === "entries") {
+    const filter = new URL(req.url).searchParams.get("statement_id");
+    return { items: !filter || filter === settlement.statement.id ? settlement.entries : [] };
+  }
+  if (path[2] === "documents") return { items: [] };
+
   if (path[2] === "entries") return { items: entries };
   if (path[2] === "statements") return { items: [] };
   return { partner_id: agency, forecast: money(receipts.reduce((sum,r) => sum + r.forecast.amount_kopecks, 0)),
-    unsettled: money(entries.reduce((sum,e) => sum + e.amount.amount_kopecks, 0)), paid: money(0),
-    payable: money(0), in_transfer: money(0), as_of: now() };
+    unsettled: money(settlement?.statement ? 0 : entries.reduce((sum,e) => sum + e.amount.amount_kopecks, 0)), paid: money(0),
+    payable: settlement?.statement?.status === "APPROVED" ? settlement.statement.total : money(0), in_transfer: settlement?.payout?.amount ?? money(0), as_of: now() };
 }
 
 async function collect(ctx: Context, req: Request, c: PartnerDemoCase, parts: string[], agent: boolean) {
@@ -245,13 +264,14 @@ export async function partnerRequest(ctx: Context, me: CurrentUser, req: Request
   const url = new URL(req.url);
   const p = url.pathname.slice(5).split("/");
   const get = req.method === "GET";
+  if (p[0] === "backoffice" && p[1] === "partner-settlements") return wallet(ctx, me, p, req);
   if (p[0] === "backoffice") return bankRequest(ctx, me, req, p);
   if (p[0] === "client") return borrowerRequest(ctx, me, req, p);
   const member = ctx.members.find(m => m.agent_id === me.id);
   if (me.role !== "AGENT" || !member) return denied();
   if (p[1] === "partner" && get) return p[2] === "members" ? { items: ctx.members } : { partner_id: agency, legal_name: "Демо-агентство", membership: member };
   if (p[1] === "partner-products" && get) return { items: ctx.products, catalog_version: 1 };
-  if (p[1] === "wallet" && get) return wallet(ctx, me, p);
+  if (p[1] === "wallet") return wallet(ctx, me, p, req);
   if (p[1] === "prospects") {
     if (get) return { items: ctx.prospects.filter(v => v.details.inn.includes(url.searchParams.get("search") ?? "")) };
     const next = prospect(await req.json());
@@ -274,6 +294,8 @@ export async function partnerRequest(ctx: Context, me: CurrentUser, req: Request
   if (!p[3] && get) return c.item;
   if (c.item.status === "CLOSED") return denied();
   const assigned = me.id === c.item.assigned_agent_id;
+  if (p[3] === "counteroffer-review" && member.active && assigned && c.item.status === "LINKED" && c.item.link &&
+    ((get && !p[4]) || (req.method === "POST" && p[4] === "decisions"))) return ctx.counteroffer(c, me, req, !get);
   if (p[3] === "collection" && assigned && c.item.status === "LINKED") return collect(ctx, req, c, p.slice(4), true);
   if (p[3] === "dossier" && get && (assigned || member.role === "MANAGER")) {
     return p[4] === "documents" ? documentResponse(c, p[5]) : c.dossier;
@@ -304,8 +326,13 @@ export async function partnerRequest(ctx: Context, me: CurrentUser, req: Request
     return c.item;
   }
   if ((!assigned && member.role !== "MANAGER") || !["IN_PROGRESS", "AWAITING_CLIENT"].includes(c.item.status)) return denied();
+  if (p[3] === "invitations" && req.method === "POST") {
+    return command(c.invitations ??= {}, req, me.id, {}, () => {
+      version(req, c.dossier.version);
+      return { result: invite(c), version: c.dossier.version };
+    }).result;
+  }
   version(req, c.dossier.version);
-  if (p[3] === "invitations" && req.method === "POST") return invite(c);
   if (p[3] !== "dossier") return denied();
   if (req.method === "PUT") {
     const draft = await req.json() as S["DossierDraft"];

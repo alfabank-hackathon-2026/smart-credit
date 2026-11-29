@@ -88,9 +88,12 @@ func TestDraftWritesWithDatabaseClockBehindIntegration(t *testing.T) {
 	}
 }
 
-func (f applicationFixture) submit(t *testing.T) model.Application {
+func (f applicationFixture) submit(t *testing.T, documentTypes ...string) model.Application {
 	t.Helper()
-	for _, documentType := range []string{"BANK_STATEMENT", "BUSINESS_PLAN"} {
+	if len(documentTypes) == 0 {
+		documentTypes = []string{"BANK_STATEMENT", "BUSINESS_PLAN"}
+	}
+	for _, documentType := range documentTypes {
 		if _, err := f.repo.AddDocument(t.Context(), model.AddApplicationDocumentParams{
 			OrgID: f.params.OrgID, UserID: f.params.UserID, ApplicationID: f.draft.ID,
 			IdempotencyKey: uuid.New(), DocumentType: documentType, FileName: "demo.txt", Content: []byte("demo"),

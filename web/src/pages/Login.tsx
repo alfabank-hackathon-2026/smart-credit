@@ -5,14 +5,13 @@ import { ApiError, errorMessage } from "../api/problem";
 import { homeFor, useSession } from "../auth/session";
 import { Field, Loading, useTitle } from "../components/ui";
 
-import { isPartnerScenario, scenarios, participantNames, activeScenario } from "../demo/scenarios";
+import { isPartnerScenario, scenarios, scenarioAccount, participantNames, activeScenario, localDemoAccounts } from "../demo/scenarios";
 import { demoCompanies } from "../lib/demoCompanies";
 import servicingProfiles from "../../../pkg/demodata/servicing.json";
 
 const EMAIL_MAX_LENGTH = 254;
 const LOGIN_REQUEST_MAX_BYTES = 64 * 1024;
-const showLocalDemo = !isMock && import.meta.env.VITE_LOCAL_DEMO_LOGIN === "true" &&
-  ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
+const showLocalDemo = !isMock && localDemoAccounts;
 
 const heroStations = ["Заявка", "Проверка", "Решение", "Деньги"];
 
@@ -227,12 +226,13 @@ export function LoginPage() {
         </form>
         <section className="demo-accounts" aria-labelledby="scenario-title">
           <h2 id="scenario-title">Попробовать сценарий</h2>
-          <p>Учебные данные. Каждый запуск открывает новый пример в этой вкладке.</p>
+          <p>Ожидаемые результаты демо-сценариев. При повторном запуске вы получите исходные данные в этой вкладке.</p>
           {[false, true].map(partner => <details key={String(partner)} className="archive">
             <summary>{partner ? "Кредит через агентство" : "Клиент и банк"}</summary>
             <ul className="scenario-list">{scenarios.filter(s => isPartnerScenario(s) === partner).map(s =>
               <li key={s.id}><a href={`/demo/${s.id}/start`}><strong>{s.title}</strong>
-                <span>{participantNames[s.start]} · {s.action}</span></a></li>)}</ul>
+                <span>Старт — {participantNames[s.start]}, {scenarioAccount(s, s.start)}.</span>
+                <span>{s.action}</span><span>{s.participants.map(role => participantNames[role] + " · " + scenarioAccount(s, role)).join(" / ")}</span></a></li>)}</ul>
           </details>)}
         </section>
         {showLocalDemo && (

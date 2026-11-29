@@ -1,0 +1,467 @@
+.agency-portfolio,
+.agency-case-view {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+
+.agency-portfolio-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+
+.agency-portfolio-head h1 {
+  overflow-wrap: anywhere;
+}
+
+.agency-create form {
+  display: grid;
+  grid-template-columns: minmax(10rem, .55fr) minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: end;
+}
+
+.agency-create .field {
+  margin: 0;
+}
+
+.agency-demo {
+  background: var(--info-tint);
+  color: var(--ink);
+  border-inline-start: 3px solid var(--info);
+  border-radius: var(--r-sm);
+  padding: 14px 18px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+}
+
+.agency-demo p {
+  color: var(--ink-2);
+  margin-top: 3px;
+}
+
+.agency-demo .btn {
+  background: var(--paper);
+}
+
+.agency-register {
+  --agency-columns: minmax(0, 1fr) clamp(9rem, 22%, 13rem) clamp(7rem, 18%, 10rem) 14px;
+  --agency-inset: clamp(16px, 3vw, 26px);
+  padding: 0;
+  overflow: hidden;
+}
+
+.agency-register-columns,
+.agency-case-row {
+  display: grid;
+  grid-template-columns: var(--agency-columns);
+  gap: 12px;
+  align-items: center;
+  padding-inline: var(--agency-inset);
+}
+
+.agency-register-columns {
+  padding-block: 12px;
+  color: var(--muted);
+  background: var(--bg);
+  font-weight: 600;
+}
+
+.agency-register-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.agency-register-list li {
+  border-top: 1px solid var(--line);
+}
+
+.agency-case-row {
+  padding-block: 16px;
+  min-height: 64px;
+}
+
+.agency-case-row strong {
+  overflow-wrap: anywhere;
+}
+
+.agency-case-row time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.agency-case-row:hover,
+.agency-case-row:focus-visible {
+  background: var(--info-tint);
+}
+
+.agency-case-row:focus-visible {
+  outline-offset: -3px;
+}
+
+.agency-case-chevron {
+  width: 7px;
+  height: 7px;
+  border: solid var(--muted);
+  border-width: 1.5px 1.5px 0 0;
+  rotate: 45deg;
+  justify-self: center;
+}
+
+.agency-register > :is(.note, .loading),
+.agency-register-empty {
+  margin: var(--agency-inset);
+}
+
+.agency-register-empty p {
+  margin-top: 6px;
+  color: var(--muted);
+}
+
+.agency-register-pages {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding: 10px var(--agency-inset);
+}
+
+@media (max-width: 620px) {
+  .agency-create form {
+    grid-template-columns: 1fr;
+    justify-items: start;
+  }
+
+  .agency-create .field {
+    width: 100%;
+  }
+
+  .agency-register-columns {
+    display: none;
+  }
+
+  .agency-register-list li:first-child {
+    border-top: 0;
+  }
+
+  .agency-case-row {
+    grid-template-columns: minmax(0, 1fr) 14px;
+    gap: 5px 10px;
+  }
+
+  .agency-case-row time {
+    grid-column: 1;
+  }
+
+  .agency-case-chevron {
+    grid-area: 1 / 2 / span 3;
+  }
+}
+
+.app-agent:has(.agency-case-view) {
+  --page: 1120px;
+  background: var(--bg);
+}
+
+.agency-case-view {
+  width: 100%;
+  max-width: var(--application-width);
+  margin-inline: auto;
+  gap: 20px;
+}
+
+.agency-case-back {
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  justify-self: start;
+  margin-bottom: -12px;
+  color: var(--muted);
+  font-size: .9rem;
+  font-weight: 600;
+}
+
+.agency-case-back::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 0 2px 2px;
+  rotate: 45deg;
+}
+
+.agency-case-back:hover {
+  color: var(--ink);
+}
+
+.agency-case-head > .badge {
+  padding: 8px 14px;
+}
+
+.agency-dossier,
+.agency-manage {
+  --agency-panel-inset: clamp(18px, 3vw, 32px);
+  box-shadow: 0 4px 14px #263c5610;
+}
+
+.agency-dossier {
+  padding: 22px var(--agency-panel-inset) var(--agency-panel-inset);
+}
+
+.agency-panel-heading,
+.agency-manage > summary.agency-panel-heading {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 2vw, 22px);
+}
+
+.agency-panel-icon {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  flex: 0 0 auto;
+  border-radius: 12px;
+}
+
+.agency-panel-icon-red {
+  background: var(--red-tint);
+  color: var(--red-strong);
+}
+
+.agency-panel-icon-info {
+  background: var(--info-tint);
+  color: var(--info);
+}
+
+.agency-panel-title {
+  display: block;
+  font-size: var(--application-form-section-size);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.agency-panel-subtitle {
+  display: block;
+  margin-top: 4px;
+  color: var(--ink-2);
+}
+
+.agency-dossier-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px 20px;
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.agency-dossier-grid > * {
+  min-width: 0;
+}
+
+.agency-dossier-grid :is(select, input[type="date"]) {
+  min-height: 46px;
+}
+
+.agency-upload-action {
+  margin-top: calc(1.5 * var(--field-label-size) + 6px);
+}
+
+.agency-dossier .field,
+.agency-assignment .field {
+  margin: 0;
+}
+
+.agency-upload {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-height: 90px;
+  padding: 14px;
+  background: #f4f7fc;
+  border: 1px dashed #8a9cbb;
+  border-radius: var(--r-md);
+  overflow-wrap: anywhere;
+}
+
+.agency-upload > svg {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+
+.agency-upload strong {
+  color: var(--info);
+}
+
+.agency-upload small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+}
+
+.agency-upload :not(input) {
+  pointer-events: none;
+}
+
+.agency-upload input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.agency-upload:focus-within,
+.agency-upload-dragging {
+  border-color: var(--info);
+  outline: 2px solid var(--info);
+  outline-offset: 2px;
+  background: var(--info-tint);
+}
+
+.agency-dossier-terms > summary {
+  font-weight: 650;
+}
+
+.agency-dossier-terms {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.agency-dossier-terms-form,
+.agency-manage-content {
+  display: grid;
+  gap: 12px;
+}
+
+.agency-dossier-terms-form {
+  margin-top: 10px;
+  padding: 14px;
+  background: var(--bg);
+  border-radius: var(--r-md);
+}
+
+.agency-dossier-terms-numbers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.agency-upload-action .btn:disabled {
+  background: var(--bg);
+  border-color: var(--line);
+  color: var(--muted);
+  opacity: 1;
+}
+
+.agency-dossier-requests {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px 22px;
+  margin-top: clamp(22px, 3vw, 36px);
+}
+
+.agency-dossier-options {
+  min-height: 42px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+}
+
+.agency-dossier-options label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.agency-dossier-files,
+.agency-dossier-issues {
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agency-dossier-issues {
+  color: var(--muted);
+}
+
+.agency-inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.agency-dossier-actions,
+.agency-dossier-actions + .field {
+  margin-top: 24px;
+}
+
+.agency-dossier-actions .btn {
+  min-height: 46px;
+}
+
+.agency-manage {
+  padding: 20px var(--agency-panel-inset);
+}
+
+.agency-manage-content {
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-top: 16px;
+}
+
+.agency-assignment form {
+  display: grid;
+  grid-template-columns: minmax(0, 24rem) auto;
+  align-items: end;
+  gap: 12px;
+}
+
+.agency-close-confirm > .agency-inline-actions {
+  margin-top: 8px;
+}
+
+@media (max-width: 720px) {
+  .agency-case-view {
+    gap: 16px;
+  }
+
+  .agency-case-back {
+    margin-bottom: -4px;
+  }
+
+  .agency-dossier-grid,
+  .agency-dossier-requests,
+  .agency-assignment form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .agency-upload-action {
+    margin-top: 0;
+  }
+
+  .agency-panel-icon {
+    width: 46px;
+    height: 46px;
+  }
+
+}

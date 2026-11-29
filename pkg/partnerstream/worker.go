@@ -33,6 +33,14 @@ func topicFor(e *partnerpb.PartnerEvent) string {
 		return "partner.intake.client"
 	case *partnerpb.PartnerEvent_CollectionRequested:
 		return "partner.intake.bank"
+	case *partnerpb.PartnerEvent_CounterofferStatePublished:
+		return "partner.counteroffer.bank"
+	case *partnerpb.PartnerEvent_CounterofferRouted:
+		return "partner.counteroffer.client"
+	case *partnerpb.PartnerEvent_CounterofferDecisionAuthorized:
+		return "partner.counteroffer.decisions"
+	case *partnerpb.PartnerEvent_CounterofferAvailabilityChanged:
+		return "partner.counteroffer.agent"
 	default:
 		return ""
 	}
@@ -129,7 +137,7 @@ func (w *Worker) Run(ctx context.Context, logger *slog.Logger) {
 			if errors.Is(err, pgx.ErrNoRows) {
 				delay(ctx, 300*time.Millisecond)
 			} else if err != nil && ctx.Err() == nil {
-				logger.Warn("partner outbox delivery pending")
+				logger.Warn("partner outbox delivery pending", "operation", "partner.stream.publish", "error", err)
 				delay(ctx, time.Second)
 			}
 		}
@@ -148,10 +156,20 @@ func (w *Worker) Run(ctx context.Context, logger *slog.Logger) {
 			var e partnerpb.PartnerEvent
 			valid := proto.Unmarshal(record.Value, &e) == nil && topicFor(&e) == record.Topic && e.AggregateId == string(record.Key) && e.EventId != "" && e.AggregateVersion > 0
 			for ctx.Err() == nil {
-				if valid && w.handle(ctx, &e) == nil && w.client.CommitRecords(ctx, record) == nil {
+				operation := "partner.stream.validate"
+				err := errors.New("invalid partner envelope")
+				if valid {
+					operation = "partner.stream.apply"
+					err = w.handle(ctx, &e)
+					if err == nil {
+						operation = "partner.stream.commit"
+						err = w.client.CommitRecords(ctx, record)
+					}
+				}
+				if err == nil {
 					break
 				}
-				logger.Warn("partner event pending", "topic", record.Topic, "partition", record.Partition, "offset", record.Offset)
+				logger.Warn("partner event pending", "operation", operation, "event_id", e.EventId, "topic", record.Topic, "partition", record.Partition, "offset", record.Offset, "error", err)
 				delay(ctx, time.Second)
 			}
 		}

@@ -1,3 +1,4 @@
+import { demoCachePrefix } from "../../demo/scenarios";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import type { components } from "../../api/generated/client-credit";
@@ -39,7 +40,7 @@ function approvalIssue(loan: Loan, issue?: string) {
 
 export function LoanOperations({ loan, etag, tranches, bank, reload, more }: Props) {
   const line = loan.terms.financing_mode === "NON_REVOLVING_LINE";
-  const storageKey = `smart-credit:loan-command:${loan.org_id}:${loan.id}`;
+  const storageKey = `${demoCachePrefix}loan-command:${loan.org_id}:${loan.id}`;
   const [pending, setPending] = useState(() => bank ? null : readLoanAttempt(storageKey));
   const now = useNow();
   const drawdown = drawdownIssue(loan, new Date(now).toISOString().slice(0, 10));

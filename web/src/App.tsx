@@ -23,7 +23,6 @@ const CatalogPage = lazy(() => import("./pages/client/Catalog").then((m) => ({ d
 const LoansPage = lazy(() => import("./pages/client/Loans").then((m) => ({ default: m.LoansPage })));
 const LoanPage = lazy(() => import("./pages/client/Loans").then((m) => ({ default: m.LoanPage })));
 const CompanyPage = lazy(() => import("./pages/client/Company").then((m) => ({ default: m.CompanyPage })));
-const ClientAssistancePage = lazy(() => import("./pages/client/ClientAssistance").then((m) => ({ default: m.ClientAssistancePage })));
 const PartnerWallet = lazy(() => import("./pages/agent/PartnerWallet").then((m) => ({ default: m.PartnerWalletPage })));
 const CaseCommission = lazy(() => import("./pages/agent/PartnerWallet").then((m) => ({ default: m.CaseCommissionPage })));
 const HistoricalCoins = lazy(() => import("./pages/agent/HistoricalCoins").then((m) => ({ default: m.HistoricalCoinsPage })));
@@ -73,7 +72,6 @@ export function App() {
         <Route path="/cabinet/loans/:id" element={<LoanPage />} />
         <Route path="/cabinet/products" element={<CatalogPage />} />
         <Route path="/cabinet/company" element={<CompanyPage />} />
-        <Route path="/cabinet/assistance" element={<ClientAssistancePage />} />
         <Route path="/cabinet/applications/:id" element={<ApplicationPage />} />
       </Route>
       <Route
