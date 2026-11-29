@@ -40,7 +40,7 @@ export function PartnerWalletPage() {
 function PartnerWalletAccess() {
   const account = useSettlementRead(readAccount);
   return <div className="settlement-page">
-    <div className="settlement-heading"><h1>Рублёвый кошелёк</h1><Link to="/agent/coins">Исторические монеты</Link></div>
+    <h1>Рублёвый кошелёк</h1>
     <ErrorNote error={account.error} onRetry={account.refresh} />
     {account.loading && !account.data && <Loading />}
     {account.data && <>

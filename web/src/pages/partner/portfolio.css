@@ -206,6 +206,10 @@
   padding: 8px 14px;
 }
 
+.agency-case-view > .application-progress {
+  margin-bottom: 0;
+}
+
 .agency-dossier,
 .agency-manage {
   --agency-panel-inset: clamp(18px, 3vw, 32px);

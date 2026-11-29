@@ -39,7 +39,6 @@ export function useSettlementRead<T>(read: (signal: AbortSignal) => Promise<T>) 
 export function UnsupportedSettlements() {
   return <section className="panel"><h1>Рублёвые расчёты</h1>
     <p>В автономном демо рублёвые начисления и банковские выплаты не поддерживаются. Откройте кабинет с подключённым сервером.</p>
-    <Link to="/agent/coins">История монет прежней программы</Link>
   </section>;
 }
 
