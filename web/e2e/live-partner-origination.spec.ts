@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import companies from "../../pkg/demodata/companies.json" with { type: "json" };
 
 test.use({ screenshot: "off", trace: "off", video: "off" });
-test.skip(process.env.E2E_PARTNER_LIVE !== "1", "Creates a case on the configured live demo stand.");
+test.skip(process.env.E2E_PARTNER_LIVE !== "1", "Writes only to an explicitly selected disposable stack; seed documentary authorities first.");
 
 async function signIn(page: Page, role: "AGENT" | "CLIENT" | "ANALYST", home: string, account?: string) {
   const password = process.env["AUTH_DEV_" + role + "_PASSWORD"];
@@ -36,14 +36,13 @@ function pdf(title: string) {
   return Buffer.from(data + "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n" + startxref + "\n%%EOF\n", "ascii");
 }
 
-test("agent hands the plan to the bank and the director supplies a private statement before submission", async ({ browser, baseURL }) => {
+test("agent submits without a client session, then the director supplies a private statement to the bank", async ({ browser, baseURL }) => {
   test.setTimeout(180_000);
   const contexts = await Promise.all(Array.from({ length: 3 }, () => browser.newContext({ baseURL })));
   try {
     const [agent, director, analyst] = await Promise.all(contexts.map(c => c.newPage()));
     await Promise.all([
       signIn(agent, "AGENT", "/agent/portfolio"),
-      signIn(director, "CLIENT", "/cabinet"),
       signIn(analyst, "ANALYST", "/bank"),
     ]);
 
@@ -62,34 +61,51 @@ test("agent hands the plan to the bank and the director supplies a private state
     const caseId = new URL(agent.url()).pathname.split("/").pop()!;
     const product = agent.getByLabel("Кредитный продукт");
     await expect.poll(() => product.locator("option").count()).toBeGreaterThan(1);
-    await product.selectOption({ index: 1 });
+    await product.selectOption(process.env.E2E_PARTNER_PRODUCT_ID ?? "11111111-1111-4111-8111-111111111111");
+    await agent.getByText("Заполнить известные условия заявки", { exact: true }).click();
+    await agent.getByLabel("Сумма, ₽", { exact: true }).fill("1000000");
+    await agent.getByLabel("Срок, месяцев", { exact: true }).fill("12");
+    await agent.getByLabel("Цель", { exact: true }).selectOption("WORKING_CAPITAL");
+    await agent.getByRole("button", { name: "Сохранить условия заявки", exact: true }).click();
 
     const plan = { name: "business-plan.pdf", mimeType: "application/pdf", buffer: pdf("Synthetic business plan") };
     const statement = { name: "private-statement.pdf", mimeType: "application/pdf", buffer: pdf("Synthetic private statement for the bank") };
     await agent.getByLabel("Файл PDF").setInputFiles(plan);
     await agent.getByRole("button", { name: "Приложить документ" }).click();
     await expect(agent.getByRole("button", { name: plan.name, exact: true })).toBeVisible();
+    // The ordinary WORKING product requires a statement at submission. The
+    // initial shared copy satisfies that rule; the bank later requests a new,
+    // private copy, which the client sends directly without agent approval.
+    const sharedStatement = { name: "shared-statement.pdf", mimeType: "application/pdf", buffer: pdf("Synthetic shared statement") };
+    await agent.getByLabel("Тип документа", { exact: true }).selectOption("BANK_STATEMENT");
+    await agent.getByLabel("Файл PDF", { exact: true }).setInputFiles(sharedStatement);
+    await agent.getByRole("button", { name: "Приложить документ", exact: true }).click();
+    await expect(agent.getByRole("button", { name: sharedStatement.name, exact: true })).toBeVisible();
     const requestStatement = agent.getByRole("checkbox", { name: "Банковская выписка" });
     await requestStatement.click();
     await expect(requestStatement).toBeChecked();
-    await agent.getByRole("button", { name: "Создать приглашение директору" }).click();
-    const inviteField = agent.getByLabel("Ссылка для директора");
-    await expect(inviteField).toBeVisible();
-    const invitation = new URL(await inviteField.inputValue());
-    expect(invitation.origin).toBe(new URL(agent.url()).origin);
-    // Send the opaque fragment to the borrower's signed-in browser without putting it into test reports.
-    await director.goto(invitation.pathname);
-    await director.evaluate(hash => { location.hash = hash; location.reload(); }, invitation.hash);
-    await director.getByRole("button", { name: "Проверить приглашение" }).click();
-    await expect(director.getByRole("button", { name: plan.name, exact: true })).toBeVisible();
-    await expect(director.getByRole("heading", { name: "Только для банка" })).toBeVisible();
-    await director.getByRole("button", { name: "Подтвердить и передать папку банку" }).click();
-    const openApplication = director.getByRole("link", { name: "Открыть заявку и запросы банка" });
-    await expect(openApplication).toBeVisible({ timeout: 45_000 });
-    await openApplication.click();
-    const applicationId = new URL(director.url()).pathname.split("/").pop()!;
-
-    await analyst.getByRole("link", { name: "Папка " + applicationId }).click({ timeout: 45_000 });
+    const caseURL = "/api/agent/partner-cases/" + caseId;
+    const linkedResponse = agent.waitForResponse(async r => {
+      if (new URL(r.url()).pathname !== caseURL || !r.ok()) return false;
+      return !!(await r.json()).link?.application_id;
+    }, { timeout: 45_000 });
+    const [submitted] = await Promise.all([
+      agent.waitForResponse(r => new URL(r.url()).pathname === caseURL + "/submit" && r.request().method() === "POST"),
+      agent.getByRole("button", { name: "Отправить заявку в банк", exact: true }).click(),
+    ]);
+    expect(submitted.ok()).toBe(true);
+    const linked = await linkedResponse;
+    const link = (await linked.json()).link;
+    const applicationId = link.application_id;
+    expect(applicationId).toMatch(/^[0-9a-f-]{36}$/i);
+    // The client has not signed in or sent any submission/approval command.
+    await expect(director).toHaveURL("about:blank");
+    await expect(agent.getByRole("heading", { name: "Заявка в банке", exact: true })).toBeVisible();
+    await expect(agent.getByRole("button", { name: "Отправить заявку в банк", exact: true })).toHaveCount(0);
+    await expect.poll(async () => {
+      await analyst.goto("/bank/cases/" + applicationId);
+      return analyst.getByRole("heading", { name: /Папка заёмщика/ }).isVisible();
+    }, { timeout: 45_000 }).toBe(true);
     await analyst.getByRole("button", { name: plan.name, exact: true }).click();
     const preview = analyst.getByRole("dialog", { name: "Просмотр " + plan.name });
     await expect(preview).toBeVisible();
@@ -100,6 +116,9 @@ test("agent hands the plan to the bank and the director supplies a private state
     ]);
     expect(requested.ok()).toBe(true);
 
+    await signIn(director, "CLIENT", "/cabinet");
+    await director.goto("/cabinet/applications/" + applicationId);
+    await expect(director.getByRole("button", { name: "Подтвердить и передать папку банку", exact: true })).toHaveCount(0);
     const task = director.getByRole("article").filter({ has: director.getByRole("heading", { name: /выписка/i }) });
     await task.getByLabel("Файл PDF").setInputFiles(statement, { timeout: 45_000 });
     await task.getByRole("button", { name: "Отправить банку" }).click();
@@ -124,7 +143,6 @@ test("agent hands the plan to the bank and the director supplies a private state
     await expect(agent.getByText(statement.name, { exact: true })).toHaveCount(0);
 
     // Use the same agent identity as a normal authenticated read of this case.
-    const caseURL = "/api/agent/partner-cases/" + caseId;
     const record = await agent.waitForResponse(r => new URL(r.url()).pathname === caseURL && r.ok());
     const assignment = (await record.json()).link.assignment_id;
     const authorization = await record.request().headerValue("authorization");
@@ -180,38 +198,67 @@ test("director sees the signed loan, its schedule and a posted payment in their 
   await expect(form.getByRole("button", { name: "Отправить запрос в банк" })).toBeEnabled();
 });
 
-test("director accepts the prepared offer, signs the contract and opens its payment schedule", async ({ page }) => {
+test("agent accepts the prepared offer, then the director follows the document link and signs", async ({ page, browser, baseURL }) => {
   const appId = process.env.PARTNER_OFFER_APPLICATION_ID;
   test.skip(!appId, "Set PARTNER_OFFER_APPLICATION_ID to the prepared offer on the local demo stand.");
   test.setTimeout(120_000);
   if (!/^[0-9a-f-]{36}$/i.test(appId!)) throw new Error("Expected a demo application UUID");
   const path = "/cabinet/applications/" + appId;
-  await signIn(page, "CLIENT", "/cabinet");
-  const application = page.locator('a[href="' + path + '"]');
-  const more = page.getByRole("button", { name: "Показать ещё" });
-  await expect.poll(async () => {
-    if (await application.count()) return true;
-    if (await more.isVisible()) await more.click();
-    return false;
-  }, { timeout: 30_000 }).toBe(true);
-  if (!await application.isVisible()) await page.getByText("Архив заявок", { exact: true }).click();
-  await application.click();
+  const agentContext = await browser.newContext({ baseURL });
+  try {
+    const agent = await agentContext.newPage();
+    const initialCases = agent.waitForResponse(r => new URL(r.url()).pathname === "/api/agent/partner-cases" && r.ok());
+    await signIn(agent, "AGENT", "/agent/portfolio");
+    const initial = await initialCases;
+    const authorization = await initial.request().headerValue("authorization");
+    if (!authorization) throw new Error("Agent case list had no authenticated identity");
+    let cases = await initial.json();
+    let linkedCase = cases.items.find((item: { link?: { application_id: string } }) => item.link?.application_id === appId);
+    while (!linkedCase && cases.next_cursor) {
+      cases = await agent.evaluate(async ({ authorization, cursor }) => {
+        const response = await fetch("/api/agent/partner-cases?limit=30&cursor=" + encodeURIComponent(cursor),
+          { headers: { authorization }, cache: "no-store" });
+        if (!response.ok) throw new Error("Cannot read the assigned agency case page");
+        return response.json();
+      }, { authorization, cursor: cases.next_cursor });
+      linkedCase = cases.items.find((item: { link?: { application_id: string } }) => item.link?.application_id === appId);
+    }
+    if (!linkedCase) throw new Error("Prepared application is not in the signed-in agent's portfolio");
+    await agent.goto("/agent/portfolio/" + linkedCase.id);
+    const bankApplication = agent.locator("section").filter({ has: agent.getByRole("heading", { name: "Заявка в банке", exact: true }) });
+    await expect(bankApplication).toContainText(/1\s?000\s?000.*₽/);
+    await expect(bankApplication).toContainText(/12 мес/);
+    const [accepted] = await Promise.all([
+      agent.waitForResponse(r => new URL(r.url()).pathname === "/api/agent/partner-cases/" + linkedCase.id + "/application" && r.request().method() === "POST"),
+      bankApplication.getByRole("button", { name: "Принять предложение", exact: true }).click(),
+    ]);
+    expect(accepted.ok()).toBe(true);
+    const documents = bankApplication.getByLabel("Ссылка клиенту на документы");
+    await expect(documents).toBeVisible({ timeout: 45_000 });
+    const documentsURL = new URL(await documents.inputValue());
+    expect(documentsURL.origin).toBe(new URL(agent.url()).origin);
+    expect(documentsURL.pathname).toBe(path);
+    expect(documentsURL.hash).toBe("#documents");
+    // Opening the ordinary protected link must preserve this exact destination
+    // through login; the client never accepts the offer or resubmits the case.
+    await page.goto(documentsURL.href);
+    await expect(page).toHaveURL(url => url.pathname === "/login");
+    const password = process.env.AUTH_DEV_CLIENT_PASSWORD;
+    if (!password) throw new Error("Missing AUTH_DEV_CLIENT_PASSWORD");
+    await page.getByLabel("Электронная почта").fill(process.env.E2E_PARTNER_CLIENT_EMAIL ?? "client@smart-credit.test");
+    await page.getByLabel("Пароль", { exact: true }).fill(password);
+    await page.getByRole("button", { name: "Войти", exact: true }).click();
+    await expect(page).toHaveURL(url => url.pathname === path && url.hash === "#documents");
+  } finally {
+    await agentContext.close();
+  }
 
   const offer = page.locator("#offer");
-  const accept = offer.getByRole("button", { name: "Принять предложение" });
   const sign = offer.getByRole("button", { name: "Подписать договор" });
   const servicing = page.getByRole("link", { name: "Перейти к обслуживанию кредита" });
-  await expect(accept.or(sign).or(servicing).first()).toBeVisible({ timeout: 45_000 });
-  if (await accept.isVisible()) {
-    await expect(offer.locator(".offer-main")).toContainText(/1\s?000\s?000.*₽/);
-    await expect(offer.locator(".offer-main")).toContainText(/12 мес/);
-    await expect(offer).toContainText("Дифференцированные платежи");
-    const [response] = await Promise.all([
-      page.waitForResponse(r => new URL(r.url()).pathname === "/api/client/applications/" + appId + "/offer/accept" && r.request().method() === "POST"),
-      accept.click(),
-    ]);
-    expect(response.status()).toBe(202);
-  }
+  await expect(offer.getByRole("button", { name: "Принять предложение", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Отправить заявку", exact: true })).toHaveCount(0);
+  await expect(offer).toContainText("Дифференцированные платежи");
   await expect(sign.or(servicing).first()).toBeVisible({ timeout: 45_000 });
   if (await sign.isVisible()) {
     await expect(offer.locator(".offer-main")).toContainText(/1\s?000\s?000.*₽/);

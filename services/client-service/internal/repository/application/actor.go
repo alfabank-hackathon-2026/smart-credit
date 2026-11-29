@@ -2,19 +2,21 @@ package application
 
 import (
 	"context"
-	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	eventspb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/events"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 )
 
 // The authenticated command actor never replaces the bank-verified borrower.
 // Authorization is checked again here before the normal command outbox commits.
 func commandIdentity(ctx context.Context, tx Tx, app, user uuid.UUID, role string) (*eventspb.CommandActor, uuid.UUID, error) {
-	if role != "AGENT" {
+	if role != actorAgent {
 		return nil, user, nil
 	}
-	out := &eventspb.CommandActor{UserId: user.String(), Role: "AGENT"}
+	out := &eventspb.CommandActor{UserId: user.String(), Role: actorAgent}
 	var represented uuid.UUID
 	err := tx.QueryRow(ctx, `SELECT r.id::text,g.assignment_id::text,g.id::text,r.partner_id::text,r.representative_user_id
  FROM client_assistances a JOIN client_assistance_grants g ON g.assistance_id=a.id

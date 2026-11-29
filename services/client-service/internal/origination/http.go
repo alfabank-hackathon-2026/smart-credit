@@ -143,23 +143,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	path := r.URL.Path
 	if strings.HasPrefix(path, "/internal/") {
-		valid := s.agency != nil && s.agency.Verify(fields[1])
-		if strings.HasPrefix(path, "/internal/client/assistances/") {
-			valid = s.workflowVerifier != nil && s.workflowVerifier.Verify(fields[1]) == nil
-		}
-		if !valid {
-			fail(w, r, problem{403, "SERVICE_REQUIRED"})
-			return
-		}
-		if path == representationResolve {
-			s.representationHTTP(w, r)
-		} else if strings.Contains(path, "/workspace/collection") {
-			s.internalCollection(w, r)
-		} else if strings.HasSuffix(path, "/application") {
-			s.agentApplicationHTTP(w, r)
-		} else {
-			s.routes.ServeHTTP(w, r)
-		}
+		s.serveInternal(w, r, fields[1])
 		return
 	}
 	p, err := s.users.Verify(r.Context(), fields[1])
@@ -168,7 +152,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.HasPrefix(path, "/agent/") {
-		if p.Role != "AGENT" {
+		if p.Role != roleAgent {
 			fail(w, r, problem{403, "FORBIDDEN"})
 			return
 		}
@@ -194,7 +178,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fail(w, r, forbidden)
 			return
 		}
-	} else if p.Role != "CLIENT" || p.OrgID == uuid.Nil {
+	} else if p.Role != roleClient || p.OrgID == uuid.Nil {
 		fail(w, r, forbidden)
 		return
 	} else if _, err = s.borrower(r.Context(), p); err != nil {
@@ -270,12 +254,12 @@ func (s *Service) WrapBorrowerCommands(next http.Handler) http.Handler {
 }
 
 func (s *Service) agentMembership(r *http.Request, p model.Principal) (uuid.UUID, error) {
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, s.agentURL+"/agent/partner", nil)
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, s.agentURL+"/agent/partner", nil) // #nosec G704 -- Destination origin comes only from trusted service configuration; request data cannot change its host.
 	if err != nil {
 		return uuid.Nil, err
 	}
 	req.Header.Set("Authorization", r.Header.Get("Authorization"))
-	res, err := s.client.Do(req)
+	res, err := s.client.Do(req) // #nosec G704 -- Destination origin comes only from trusted service configuration; request data cannot change its host.
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -305,3 +289,26 @@ func checkedID(raw string) (uuid.UUID, error) {
 }
 
 const reviewUnauthorized = "UNAUTHORIZED"
+
+func (s *Service) serveInternal(w http.ResponseWriter, r *http.Request, token string) {
+	path := r.URL.Path
+
+	valid := s.agency != nil && s.agency.Verify(token)
+	if strings.HasPrefix(path, "/internal/client/assistances/") {
+		valid = s.workflowVerifier != nil && s.workflowVerifier.Verify(token) == nil
+	}
+	if !valid {
+		fail(w, r, problem{403, "SERVICE_REQUIRED"})
+		return
+	}
+	switch {
+	case path == representationResolve:
+		s.representationHTTP(w, r)
+	case strings.Contains(path, "/workspace/collection"):
+		s.internalCollection(w, r)
+	case strings.HasSuffix(path, "/application"):
+		s.agentApplicationHTTP(w, r)
+	default:
+		s.routes.ServeHTTP(w, r)
+	}
+}

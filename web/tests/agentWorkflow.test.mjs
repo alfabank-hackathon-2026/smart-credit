@@ -27,11 +27,11 @@ test("an open need preserves missing values and asks for an explanation for an u
   assert.deepEqual(missingNeedFields({ purpose: "EQUIPMENT", requested_amount_kopecks: 50000, requested_term_months: 12 }), []);
 });
 
-test("an old package stops showing as awaiting the client after the application changes", () => {
+test("prepared packages remain agent work before and after the application changes", () => {
   const row = { stage: "ACTIVE", application: { version: 4, status: "DRAFT" }, changeSet: { status: "AWAITING_CLIENT", applicationVersion: 3 } };
   assert.equal(agentStatus(row, 0), "ACTIVE");
   row.application.version = 3;
-  assert.equal(agentStatus(row, 0), "WAITING_CLIENT");
+  assert.equal(agentStatus(row, 0), "ACTIVE");
 });
 
 test("a package for an older bank request does not block the new request", () => {
@@ -47,6 +47,16 @@ test("after the client sends a bank response the agent waits for the next reques
   const row = { stage: "ACTIVE", application: { status: "NEEDS_INFO", version: 2 }, changeSet: { status: "APPLIED" } };
   assert.equal(agentStatus(row, 0), "WAITING_BANK");
   row.application.infoRequest = { id: "next-request" };
+  assert.equal(agentStatus(row, 0), "ACTIVE");
+  row.application.status = "FORMALIZING";
+  assert.equal(agentStatus(row, 0), "WAITING_CLIENT");
+});
+
+
+test("the agent decides recommendations and bank offers; the client only signs", () => {
+  const row = { stage: "ACTIVE", recommendation: { status: "AWAITING_CLIENT" } };
+  assert.equal(agentStatus(row, 0), "ACTIVE");
+  row.application = { status: "OFFER_AVAILABLE" };
   assert.equal(agentStatus(row, 0), "ACTIVE");
   row.application.status = "FORMALIZING";
   assert.equal(agentStatus(row, 0), "WAITING_CLIENT");

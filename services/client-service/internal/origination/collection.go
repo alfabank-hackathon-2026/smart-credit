@@ -52,6 +52,19 @@ func lockLink(ctx context.Context, tx pgx.Tx, id uuid.UUID, byCase bool) (linked
 	if err != nil {
 		return l, err
 	}
+	var representation *uuid.UUID
+	if err = tx.QueryRow(ctx, `SELECT representation_id FROM partner_applications WHERE application_id=$1`, l.app).Scan(&representation); err != nil {
+		return l, err
+	}
+	if representation != nil {
+		if err = lockRepresentation(ctx, tx, *representation, l.org, l.partner, l.caseID); err != nil {
+			var p problem
+			if !errors.As(err, &p) {
+				return l, err
+			}
+			l.inactive = true
+		}
+	}
 	err = tx.QueryRow(ctx, `SELECT g.agent_id,g.assignment_id,g.id FROM client_assistance_grants g JOIN client_assistances a ON a.id=g.assistance_id WHERE g.assistance_id=$1 AND a.closed_at IS NULL AND g.revoked_at IS NULL FOR SHARE OF a,g`, l.help).Scan(&l.agent, &l.assignment, &l.grant)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = nil
@@ -60,10 +73,10 @@ func lockLink(ctx context.Context, tx pgx.Tx, id uuid.UUID, byCase bool) (linked
 }
 
 func (l linked) authorize(p model.Principal, agency uuid.UUID) error {
-	if p.Role == "AGENT" && !l.inactive && agency == l.partner && l.agent != nil && *l.agent == p.UserID {
+	if p.Role == roleAgent && !l.inactive && agency == l.partner && l.agent != nil && *l.agent == p.UserID {
 		return nil
 	}
-	if p.Role == "CLIENT" && l.org == p.OrgID {
+	if p.Role == roleClient && l.org == p.OrgID {
 		return nil
 	}
 	return missing
@@ -276,8 +289,15 @@ func (m mutation) authorize(ctx context.Context, tx pgx.Tx, p model.Principal, m
 	if err != nil {
 		return l, t, err
 	}
-	if m.agency && t.public(l).Recipient != api.CollectionTaskRecipientASSIGNEDAGENT {
-		return l, t, missing
+	if m.agency {
+		if t.public(l).Recipient != api.CollectionTaskRecipientASSIGNEDAGENT {
+			return l, t, missing
+		}
+		// Legacy consent may expose the delegated checklist, but does not by
+		// itself authorize a bank response. Bind verified documentary authority.
+		if err = LockAssistanceRepresentation(ctx, tx, l.org, l.help, l.partner); err != nil {
+			return l, t, err
+		}
 	}
 	return l, t, nil
 }
@@ -328,32 +348,8 @@ func (s *Service) mutate(w http.ResponseWriter, r *http.Request, m mutation) {
 		if t.version != expected {
 			return conflict
 		}
-		if m.access != nil {
-			switch m.access.Recipient {
-			case api.CollectionAccessRecipientASSIGNEDAGENT:
-				if t.answered || l.agent == nil || slices.Contains(l.direct, m.requirement) {
-					return invalidItem
-				}
-				t.delegated = l.agent
-			case api.CollectionAccessRecipientBORROWERDIRECT:
-				t.delegated = nil
-			}
-		} else {
-			if t.answered {
-				return conflict
-			}
-			if !m.agency {
-				t.delegated = nil
-			}
-			if err = s.answer(ctx, tx, l, t, p, m.upload); err != nil {
-				return err
-			}
-			t.answered = true
-		}
-		if t.delegated == nil && (m.access != nil || m.upload.data != nil || m.upload.text != nil) {
-			if _, err = tx.Exec(ctx, `UPDATE partner_collection_tasks SET privacy_revoked=true WHERE application_id=$1 AND requirement_id=$2`, l.app, m.requirement); err != nil {
-				return err
-			}
+		if err = s.applyCollectionMutation(ctx, tx, l, &t, p, m); err != nil {
+			return err
 		}
 		t.version++
 		_, err = tx.Exec(ctx, `UPDATE partner_collection_tasks SET version=$3,delegated_agent=$4,answered=$5 WHERE application_id=$1 AND requirement_id=$2`, l.app, m.requirement, t.version, t.delegated, t.answered)
@@ -455,4 +451,37 @@ func (s *Service) stageCollectionAnswer(ctx context.Context, m *mutation, p mode
 	digest := sha256.Sum256(m.upload.data)
 	m.upload.object, err = s.stage(ctx, owner, common.DocumentMetadata{Sha256: hex.EncodeToString(digest[:])}, m.upload.data)
 	return err
+}
+
+func (s *Service) applyCollectionMutation(ctx context.Context, tx pgx.Tx, l linked, t *task, p model.Principal, m mutation) error {
+	var err error
+	if m.access != nil {
+		switch m.access.Recipient {
+		case api.CollectionAccessRecipientASSIGNEDAGENT:
+			if t.answered || l.agent == nil || slices.Contains(l.direct, m.requirement) {
+				return invalidItem
+			}
+			t.delegated = l.agent
+		case api.CollectionAccessRecipientBORROWERDIRECT:
+			t.delegated = nil
+		}
+	} else {
+		if t.answered {
+			return conflict
+		}
+		if !m.agency {
+			t.delegated = nil
+		}
+		if err = s.answer(ctx, tx, l, *t, p, m.upload); err != nil {
+			return err
+		}
+		t.answered = true
+	}
+	if t.delegated == nil && (m.access != nil || m.upload.data != nil || m.upload.text != nil) {
+		if _, err = tx.Exec(ctx, `UPDATE partner_collection_tasks SET privacy_revoked=true WHERE application_id=$1 AND requirement_id=$2`, l.app, m.requirement); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }

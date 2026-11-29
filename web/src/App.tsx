@@ -11,6 +11,9 @@ import { ErrorBoundary, ErrorNote, Loading } from "./components/ui";
 import { AgentLayout } from "./pages/agent/AgentLayout";
 import { LoginPage } from "./pages/Login";
 
+const LiveAssignments = lazy(() => import("./pages/agent/LiveAssignments").then(m => ({ default: m.LiveAssignments })));
+const AgentWorkspacePage = lazy(() => import("./pages/client/AssistanceWorkspace").then(m => ({ default: m.AgentWorkspacePage })));
+const ClientAssistancePage = lazy(() => import("./pages/client/ClientAssistance").then(m => ({ default: m.ClientAssistancePage })));
 const Portfolio = lazy(() => import("./pages/partner/Portfolio").then(m => ({ default: m.Portfolio })));
 const PartnerCasePage = lazy(() => import("./pages/partner/Portfolio").then(m => ({ default: m.PartnerCasePage })));
 const Invitation = lazy(() => import("./pages/partner/Invitation").then(m => ({ default: m.Invitation })));
@@ -68,6 +71,7 @@ export function App() {
       >
         <Route path="/cabinet/partner-invitation/:id?" element={<Invitation />} />
         <Route path="/cabinet" element={<ApplicationsPage />} />
+        <Route path="/cabinet/assistance" element={<ClientAssistancePage />} />
         <Route path="/cabinet/loans" element={<LoansPage />} />
         <Route path="/cabinet/loans/:id" element={<LoanPage />} />
         <Route path="/cabinet/products" element={<CatalogPage />} />
@@ -93,6 +97,8 @@ export function App() {
         <Route path="/agent/wallet/statements/:id" element={<PartnerStatement />} />
         <Route path="/agent/coins" element={<HistoricalCoins />} />
         <Route path="/agent/portfolio" element={<Portfolio />} />
+        <Route path="/agent/assignments" element={<LiveAssignments />} />
+        <Route path="/agent/assignments/:id/workspace" element={<AgentWorkspacePage />} />
         <Route path="/agent/portfolio/:id" element={<PartnerCasePage />} />
         <Route path="/agent/*" element={<Navigate to="/agent/portfolio" replace />} />
       </Route>

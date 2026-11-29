@@ -44,23 +44,8 @@ func (s *Service) HandleEvent(ctx context.Context, e *pb.PartnerEvent) error {
 	if f == nil || f.InvitationId != e.AggregateId {
 		return errors.New("unexpected partner event")
 	}
-	for _, id := range []string{f.InvitationId, f.CaseId, f.OrgId, f.PartnerId, f.OriginatingAgentId, f.AssignedAgentId, f.AssignmentId, representedUser(f)} {
-		if _, err := checkedID(id); err != nil {
-			return err
-		}
-	}
-	if f.ActingAgentId != "" {
-		if f.ActingAgentId != f.AssignedAgentId || f.ConfirmedByUserId != "" {
-			return errors.New("invalid agent submission identity")
-		}
-		if _, err := checkedID(f.RepresentationId); err != nil {
-			return err
-		}
-	} else if f.RepresentationId != "" || f.RepresentedUserId != "" {
-		return errors.New("invalid legacy identity")
-	}
-	if f.ConfirmedAt == nil || f.ConfirmedAt.CheckValid() != nil || f.DossierVersion < 1 || f.ConsentVersion < 1 {
-		return errors.New("invalid confirmed invitation")
+	if err := validateInvitationIdentity(f); err != nil {
+		return err
 	}
 	// Prepare private objects before taking the linking transaction. This also
 	// works with a one-connection pool; interrupted staging is cleaned by the
@@ -150,21 +135,9 @@ func (s *Service) link(ctx context.Context, tx pgx.Tx, f *pb.InvitationConfirmed
 	if view.Inn != b.VerifiedInn {
 		return badDossier
 	}
-	actorID := b.UserId
-	if f.ActingAgentId != "" {
-		if err := lockRepresentation(ctx, tx, uuid.MustParse(f.RepresentationId), b.OrgId, uuid.MustParse(f.PartnerId), uuid.MustParse(f.CaseId)); err != nil {
-			return err
-		}
-		var scope []string
-		if err := tx.QueryRow(ctx, `SELECT allowed_items FROM agent_representations WHERE id=$1`, f.RepresentationId).Scan(&scope); err != nil {
-			return err
-		}
-		for _, id := range f.AgentAllowedRequirementIds {
-			if !slices.Contains(scope, id) {
-				return forbidden
-			}
-		}
-		actorID = uuid.MustParse(f.ActingAgentId)
+	actorID, err := linkedActor(ctx, tx, f, b, d)
+	if err != nil {
+		return err
 	}
 	appRepo := apprepo.New(apprepo.Adapt(tx), s.store)
 	app, err := appRepo.Create(ctx, model.CreateApplicationParams{ActorType: commandRole(f), OrgID: b.OrgId, UserID: actorID, ProductID: *draft.ProductId, IdempotencyID: invitation})
@@ -262,7 +235,7 @@ func (s *Service) link(ctx context.Context, tx pgx.Tx, f *pb.InvitationConfirmed
 	if f.ActingAgentId != "" {
 		// Formal submission uses the ordinary financial validation and durable
 		// application outbox in the same transaction as linking the dossier.
-		if _, err = appRepo.Submit(ctx, model.SubmitApplicationParams{ActorType: "AGENT", OrgID: b.OrgId, UserID: actorID, ApplicationID: app.ID, IdempotencyID: invitation}); err != nil {
+		if _, err = appRepo.Submit(ctx, model.SubmitApplicationParams{ActorType: roleAgent, OrgID: b.OrgId, UserID: actorID, ApplicationID: app.ID, IdempotencyID: invitation}); err != nil {
 			return err
 		}
 	}
@@ -373,7 +346,57 @@ func representedUser(f *pb.InvitationConfirmed) string {
 
 func commandRole(f *pb.InvitationConfirmed) string {
 	if f.ActingAgentId != "" {
-		return "AGENT"
+		return roleAgent
 	}
-	return "CLIENT"
+	return roleClient
+}
+
+func validateInvitationIdentity(f *pb.InvitationConfirmed) error {
+	for _, id := range []string{f.InvitationId, f.CaseId, f.OrgId, f.PartnerId, f.OriginatingAgentId, f.AssignedAgentId, f.AssignmentId, representedUser(f)} {
+		if _, err := checkedID(id); err != nil {
+			return err
+		}
+	}
+	if f.ActingAgentId != "" {
+		if f.ActingAgentId != f.AssignedAgentId || f.ConfirmedByUserId != "" {
+			return errors.New("invalid agent submission identity")
+		}
+		if _, err := checkedID(f.RepresentationId); err != nil {
+			return err
+		}
+	} else if f.RepresentationId != "" || f.RepresentedUserId != "" {
+		return errors.New("invalid legacy identity")
+	}
+	if f.ConfirmedAt == nil || f.ConfirmedAt.CheckValid() != nil || f.DossierVersion < 1 || f.ConsentVersion < 1 {
+		return errors.New("invalid confirmed invitation")
+	}
+
+	return nil
+}
+
+func linkedActor(ctx context.Context, tx pgx.Tx, f *pb.InvitationConfirmed, b api.VerifiedBorrower, d api.Dossier) (uuid.UUID, error) {
+	actorID := b.UserId
+	if f.ActingAgentId != "" {
+		if err := lockRepresentation(ctx, tx, uuid.MustParse(f.RepresentationId), b.OrgId, uuid.MustParse(f.PartnerId), uuid.MustParse(f.CaseId)); err != nil {
+			return uuid.Nil, err
+		}
+		var scope []string
+		if err := tx.QueryRow(ctx, `SELECT allowed_items FROM agent_representations WHERE id=$1`, f.RepresentationId).Scan(&scope); err != nil {
+			return uuid.Nil, err
+		}
+		for _, id := range f.AgentAllowedRequirementIds {
+			permitted := false
+			for _, option := range d.CollectionOptions {
+				if option.Item.RequirementId == id && partnercheck.Allowed(scope, option.Item) {
+					permitted = true
+				}
+			}
+			if !permitted {
+				return uuid.Nil, forbidden
+			}
+		}
+		actorID = uuid.MustParse(f.ActingAgentId)
+	}
+
+	return actorID, nil
 }

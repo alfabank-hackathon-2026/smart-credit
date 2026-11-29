@@ -16,7 +16,7 @@ PARTNER = "50000000-0000-4000-8000-000000000001"
 
 def authority_pdf(inn):
     text = f"SYNTHETIC SIGNED AUTHORITY / INN {inn} / prepare, submit, reply, accept and decline offers / client signs loan / signature DEMO"
-    stream = f"BT /F1 9 Tf 20 740 Td ({text}) Tj ET".encode()
+    stream = f"BT /F1 9 Tf 20 550 Td ({text}) Tj ET".encode()
     objects = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
                b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
                b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
@@ -33,7 +33,7 @@ def authority_pdf(inn):
 
 def seed(api, analyst):
     scopes = ["BANK_STATEMENT", "BUSINESS_PLAN", "ACCOUNTING_REPORT", "MANAGEMENT_REPORT", "TAX_DECLARATION_USN", "TAX_DECLARATION_3NDFL", "INCOME_LEDGER", "PATENT", "RECEIVABLES_PAYABLES", "GUARANTEE_AGREEMENT", "COLLATERAL_DOCUMENT",
-              "company.legal_form", "company.tax_periods", "company.revenue_12m", "company.profit_12m", "company.obligations", "company.financial_period", "company.financial_basis", "company.obligations_as_of", "form.amount", "form.term_months", "form.purpose", "form.purpose_description"]
+              "company.legal_form", "company.tax_periods", "company.revenue_12m", "company.profit_12m", "company.obligations", "company.financial_period", "company.financial_basis", "company.obligations_as_of", "form.amount", "form.term_months", "form.purpose", "form.purpose_description", "form.credit_request"]
     for company in json.loads((ROOT / "pkg/demodata/companies.json").read_text()):
         number = company["number"]
         org = f"20000000-0000-4000-8000-{number:012d}"

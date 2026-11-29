@@ -73,7 +73,7 @@ export function AgentCounteroffer({ caseId, agentId }: { caseId: string; agentId
     <CounterofferTerms revision={current} />
     <div aria-live="polite">
       {pending ? <p className="note">Банк обрабатывает решение. Статус обновится автоматически.</p>
-        : current.status === "APPROVED" ? <p className="note">Банк направил итоговую оферту клиенту.</p>
+        : current.status === "APPROVED" ? <p className="note">Банк подготовил итоговое предложение. Примите или отклоните его в заявке.</p>
         : current.status === "CHANGES_REQUESTED" ? <p className="note">Банк получил ваши замечания. Дождитесь новой версии.</p>
         : expired ? <p className="note">Срок предложения истёк. Дождитесь новых условий.</p>
         : latest && latest.result !== "APPLIED" ? <p className="note">{counterofferResultLabel[latest.result]}</p> : null}

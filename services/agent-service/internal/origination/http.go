@@ -284,6 +284,12 @@ func (c *call) authorizeCase() error {
 		return err
 	}
 	c.kase = kase
+	// Once handed off, the original agent-side archive cannot honour live
+	// borrower privacy changes. All subsequent access uses client-service's
+	// scoped application and collection endpoints, including command replays.
+	if (kase.Status == partner.CaseStatusLINKING || kase.Status == partner.CaseStatusLINKED) && strings.Contains(c.URL.Path, "/dossier") {
+		return missing
+	}
 	var active bool
 	if err := c.tx.QueryRow(c.ctx, `SELECT NOT EXISTS(SELECT 1 FROM agents WHERE id=$1 AND NOT is_active)`, c.actor).Scan(&active); err != nil {
 		return err

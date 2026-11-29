@@ -9,14 +9,17 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
 	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
 	api "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/partner"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/assessment"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/partnercheck"
 	cpb "github.com/alfabank-hackathon-2026/smart-credit/proto/gen/go/common"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
 	apprepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/application"
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 )
 
 // Ordinary bank info requests use the same scoped collection UI as intake.
@@ -36,18 +39,19 @@ func (s *Service) syncStandardTasks(ctx context.Context, tx pgx.Tx, l linked) er
 	for _, r := range request.Requirements {
 		v := profile.RequirementHTTP(r)
 		item := api.CollectionItemSpec{RequirementId: r.Id, Period: v.Period}
-		if r.Kind == cpb.RequirementKind_REQUIREMENT_KIND_DOCUMENT {
+		switch {
+		case r.Kind == cpb.RequirementKind_REQUIREMENT_KIND_DOCUMENT:
 			if len(v.AcceptedDocumentTypes) == 0 {
 				continue
 			}
 			item.Kind = api.DOCUMENT
 			kind := v.AcceptedDocumentTypes[0]
 			item.DocumentType = &kind
-		} else if r.FieldPath != "" {
+		case r.FieldPath != "":
 			item.Kind = api.FIELD
 			path := r.FieldPath
 			item.FieldPath = &path
-		} else {
+		default:
 			continue
 		}
 		items = append(items, item)
@@ -74,12 +78,12 @@ func (s *Service) syncStandardTasks(ctx context.Context, tx pgx.Tx, l linked) er
 	}
 	for _, item := range items {
 		var delegated *uuid.UUID
-		if !slices.Contains(l.direct, item.RequirementId) && (slices.Contains(l.allowed, item.RequirementId) || item.DocumentType != nil && slices.Contains(l.allowed, string(*item.DocumentType)) || item.FieldPath != nil && slices.Contains(l.allowed, *item.FieldPath)) {
+		if !slices.Contains(l.direct, item.RequirementId) && partnercheck.Allowed(l.allowed, item) {
 			delegated = l.agent
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO partner_collection_tasks(application_id,requirement_id,selector,revision,version,delegated_agent,bank_request_id)
    VALUES($1,$2,$3,1,1,$4,$5) ON CONFLICT(application_id,requirement_id) DO UPDATE SET selector=excluded.selector,revision=partner_collection_tasks.revision+1,
-   version=partner_collection_tasks.version+1,delegated_agent=excluded.delegated_agent,bank_request_id=excluded.bank_request_id,answer_json=NULL,answered=false
+   version=partner_collection_tasks.version+1,delegated_agent=CASE WHEN partner_collection_tasks.privacy_revoked THEN NULL ELSE excluded.delegated_agent END,bank_request_id=excluded.bank_request_id,answer_json=NULL,answered=false
    WHERE partner_collection_tasks.bank_request_id IS DISTINCT FROM excluded.bank_request_id`, l.app, item.RequirementId, item, delegated, request.ID)
 		if err != nil {
 			return err
@@ -94,7 +98,7 @@ func (s *Service) answerStandardField(ctx context.Context, tx pgx.Tx, l linked, 
 	}
 	// The field selector comes exclusively from the bank's validated request.
 	path := *t.item.FieldPath
-	if !strings.HasPrefix(path, "company.") && !strings.HasPrefix(path, "form.") {
+	if !strings.HasPrefix(path, "company.") && !strings.HasPrefix(path, "form.") && !strings.HasPrefix(path, "financials.") {
 		return invalidItem
 	}
 	raw := json.RawMessage(*u.text)
@@ -103,6 +107,19 @@ func (s *Service) answerStandardField(ctx context.Context, tx pgx.Tx, l linked, 
 	if !json.Valid(raw) {
 		encoded, _ := json.Marshal(*u.text)
 		raw = encoded
+	}
+	if strings.HasPrefix(path, "financials.") {
+		var current assessment.Submission
+		var stored []byte
+		if err := tx.QueryRow(ctx, `SELECT assessment_input FROM applications WHERE id=$1`, l.app).Scan(&stored); err != nil {
+			return err
+		}
+		if err := json.Unmarshal(stored, &current); err != nil {
+			return err
+		}
+		if err := mergeFinancialAnswer(&current, path, raw); err != nil {
+			return err
+		}
 	}
 	_, err := tx.Exec(ctx, `UPDATE partner_collection_tasks SET answer_json=$3 WHERE application_id=$1 AND requirement_id=$2`, l.app, t.item.RequirementId, raw)
 	return err
@@ -146,11 +163,25 @@ func (s *Service) completeStandardRequest(ctx context.Context, tx pgx.Tx, l link
 	if err != nil {
 		return err
 	}
+	var submission assessment.Submission
+	var submissionRaw []byte
+	if err = tx.QueryRow(ctx, `SELECT assessment_input FROM applications WHERE id=$1`, l.app).Scan(&submissionRaw); err != nil {
+		return err
+	}
+	if err = json.Unmarshal(submissionRaw, &submission); err != nil {
+		return err
+	}
+	financialChanged := false
 	for _, v := range answers {
 		if v.item.FieldPath == nil {
 			continue
 		}
-		if path, ok := strings.CutPrefix(*v.item.FieldPath, "company."); ok {
+		if strings.HasPrefix(*v.item.FieldPath, "financials.") {
+			if err = mergeFinancialAnswer(&submission, *v.item.FieldPath, v.raw); err != nil {
+				return err
+			}
+			financialChanged = true
+		} else if path, ok := strings.CutPrefix(*v.item.FieldPath, "company."); ok {
 			company[path] = v.raw
 		} else if path, ok := strings.CutPrefix(*v.item.FieldPath, "form."); ok {
 			fields[path] = v.raw
@@ -165,6 +196,21 @@ func (s *Service) completeStandardRequest(ctx context.Context, tx pgx.Tx, l link
 	raw, _ = json.Marshal(fields)
 	if json.Unmarshal(raw, &form) != nil {
 		return invalidItem
+	}
+	if financialChanged {
+		amount := int64(0)
+		if a.Form != nil {
+			amount = a.Form.AmountKopecks
+		}
+		if form.Amount != nil {
+			amount = form.Amount.AmountKopecks
+		}
+		if assessment.ValidateSubmission(submission, amount) != nil {
+			return invalidItem
+		}
+		if _, err = tx.Exec(ctx, `UPDATE applications SET assessment_input=$2 WHERE id=$1`, l.app, submission); err != nil {
+			return err
+		}
 	}
 	patch := formPatch(&form)
 	c := profile.FromHTTP(companyHTTP)
@@ -220,7 +266,7 @@ func (s *Service) internalCollection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, err := s.users.Verify(r.Context(), fields[1])
-	if err != nil || p.Role != "AGENT" {
+	if err != nil || p.Role != roleAgent {
 		fail(w, r, forbidden)
 		return
 	}

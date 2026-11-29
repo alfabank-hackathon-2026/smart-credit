@@ -20,11 +20,8 @@ import (
 )
 
 type Repository struct {
-	db                   *pgxpool.Pool
-	requirePartnerOrigin bool
+	db *pgxpool.Pool
 }
-
-func (r *Repository) RequirePartnerOrigin() { r.requirePartnerOrigin = true }
 
 func New(db *pgxpool.Pool) *Repository { return &Repository{db: db} }
 

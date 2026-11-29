@@ -12,8 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	"github.com/google/uuid"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 )
 
 func documentedFixture(t *testing.T) (reviewFixture, uuid.UUID, uuid.UUID) {
@@ -23,13 +24,16 @@ func documentedFixture(t *testing.T) (reviewFixture, uuid.UUID, uuid.UUID) {
 	if err := f.s.db.QueryRow(t.Context(), `SELECT requested_by FROM client_assistances WHERE id=$1`, f.help).Scan(&user); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.db.Exec(t.Context(), `INSERT INTO borrower_mandates(org_id,user_id,verified_inn) VALUES($1,$2,'7707083893')`, f.org, user); err != nil {
+	if _, err := f.s.db.Exec(t.Context(), `INSERT INTO borrower_mandates(org_id,user_id,verified_inn) VALUES($1,$2,'7707083893') ON CONFLICT DO NOTHING`, f.org, user); err != nil {
 		t.Fatal(err)
 	}
 	id := uuid.New()
 	pdf := []byte("%PDF-1.4\nverified signed agency authority\n%%EOF")
 	sum := sha256.Sum256(pdf)
 	if _, err := f.s.db.Exec(t.Context(), `INSERT INTO agent_representations(id,org_id,representative_user_id,partner_id,case_id,evidence_pdf,evidence_sha256,evidence_reference,allowed_items,verified_by,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,'verified signed authority','{}',$8,now()+interval '1 day')`, id, f.org, user, f.in.Identity.PartnerId, f.caseID, pdf, hex.EncodeToString(sum[:]), uuid.New()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.db.Exec(t.Context(), `UPDATE partner_applications SET representation_id=$2 WHERE application_id=$1`, f.app, id); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.s.db.Exec(t.Context(), `UPDATE applications SET status='DRAFT',submitted_at=NULL,client_event_version=0 WHERE id=$1`, f.app); err != nil {
@@ -131,7 +135,7 @@ func TestRepresentationRevocationSerializesWithCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(t.Context())
+	defer func() { _ = tx.Rollback(t.Context()) }()
 	if err = lockRepresentation(t.Context(), tx, id, f.org, f.in.Identity.PartnerId, f.caseID); err != nil {
 		t.Fatal(err)
 	}

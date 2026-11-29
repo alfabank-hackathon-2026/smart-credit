@@ -229,7 +229,8 @@ func TestPartnerInvitationJourney(t *testing.T) {
 	pdf := "%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF\n"
 	_, _ = io.WriteString(f, pdf)
 	_ = writer.Close()
-	upload := j.hit("POST", path+"/dossier/documents", writer.FormDataContentType(), form.Bytes(), uuid.NewString(), d.Version, 200)
+	uploadKey, uploadVersion := uuid.NewString(), d.Version
+	upload := j.hit("POST", path+"/dossier/documents", writer.FormDataContentType(), form.Bytes(), uploadKey, uploadVersion, 200)
 	if json.Unmarshal(upload.Body.Bytes(), &d) != nil || len(d.Documents) != 1 {
 		t.Fatal("missing business plan")
 	}
@@ -270,6 +271,11 @@ func TestPartnerInvitationJourney(t *testing.T) {
 	if inv.Status != "LINKING" {
 		t.Fatal("expected linking")
 	}
+	j.actor = staff.String()
+	j.json("GET", path+"/dossier", nil, "", 0, 404, nil)
+	j.json("GET", path+"/dossier/documents/"+d.Documents[0].Id.String(), nil, "", 0, 404, nil)
+	j.hit("POST", path+"/dossier/documents", writer.FormDataContentType(), form.Bytes(), uploadKey, uploadVersion, 404)
+	j.actor = token
 	get := partner.InternalFileRequest{Borrower: who, DossierVersion: d.Version}
 	raw, _ := json.Marshal(get)
 	file := j.hit("POST", iv+"/documents/"+d.Documents[0].Id.String()+"/content", "application/json", raw, "", 0, 200)
@@ -303,6 +309,11 @@ func TestPartnerInvitationJourney(t *testing.T) {
 	if k.Status != "LINKED" {
 		t.Fatal("case did not link")
 	}
+	// The historical archive, including old successful command receipts,
+	// must not bypass the client's live privacy choices after handoff.
+	j.json("GET", path+"/dossier", nil, "", 0, 404, nil)
+	j.json("GET", path+"/dossier/documents/"+d.Documents[0].Id.String(), nil, "", 0, 404, nil)
+	j.hit("POST", path+"/dossier/documents", writer.FormDataContentType(), form.Bytes(), uploadKey, uploadVersion, 404)
 	checkReassignedCommission(t, &j, &k, reply.GetCaseLinked(), colleague)
 	verifyTerminalClosure(t, db, &j, k, path, reply.GetCaseLinked().GetAssistance())
 	var second partner.PartnerCase
@@ -331,7 +342,7 @@ func checkReassignedCommission(t *testing.T, j *journey, k *partner.PartnerCase,
 		t.Fatal("new assignee did not receive a distinct assignment")
 	}
 	j.actor = assignee.String()
-	j.json("GET", path+"/dossier", nil, "", 0, 200, nil)
+	j.json("GET", path+"/dossier", nil, "", 0, 404, nil)
 	j.json("GET", wallet, nil, "", 0, 404, nil)
 	j.actor = origin
 	var commission partner.CaseCommission

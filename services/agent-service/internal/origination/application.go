@@ -7,8 +7,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/partner"
 	"github.com/google/uuid"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/partner"
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/partnercheck"
 )
 
 // Agent commands hold the current agency membership and case assignment locks
@@ -97,10 +99,7 @@ func (h *Handler) documentedSubmission(c *call) (result, error) {
 	c.borrower = authority.Borrower
 	c.representation = &authority
 	c.expected = inv.Version
-	ids := []string{}
-	for _, v := range authority.AllowedItems {
-		ids = append(ids, v)
-	}
+	ids := append([]string{}, authority.AllowedItems...)
 	// Scope can contain future checklist entries; the sealed dossier only lists
 	// currently applicable entries. Explicit private selectors always win.
 	sealed, err := readSealed(c.ctx, c.tx, inv.Id, c.kase.Id)
@@ -109,12 +108,7 @@ func (h *Handler) documentedSubmission(c *call) (result, error) {
 	}
 	scoped := []string{}
 	for _, option := range sealed.review.Dossier.CollectionOptions {
-		allowed := false
-		for _, id := range ids {
-			if id == option.Item.RequirementId {
-				allowed = true
-			}
-		}
+		allowed := partnercheck.Allowed(ids, option.Item)
 		if sealed.review.Dossier.Draft.RequestFromClient != nil {
 			for _, item := range *sealed.review.Dossier.Draft.RequestFromClient {
 				if item.RequirementId == option.Item.RequirementId {

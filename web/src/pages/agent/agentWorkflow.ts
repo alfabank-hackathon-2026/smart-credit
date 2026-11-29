@@ -41,9 +41,9 @@ export function agentStatus(row: AssistanceCase, now: number): AssistanceCase["s
   if (row.stage === "OFFERED" && offerExpired(row.expiresAt, now)) return "EXPIRED";
   if (row.stage !== "ACTIVE") return row.stage;
   const app = row.application;
-  if (row.recommendation?.status === "AWAITING_CLIENT" || awaitingPackage(row) || app?.status === "OFFER_AVAILABLE" || app?.status === "FORMALIZING") {
+  if (app?.status === "FORMALIZING") {
     return "WAITING_CLIENT";
   }
-  if (!app || app.status === "DRAFT" || (app.status === "NEEDS_INFO" && app.infoRequest)) return "ACTIVE";
+  if (row.recommendation?.status === "AWAITING_CLIENT" || awaitingPackage(row) || !app || app.status === "DRAFT" || app.status === "OFFER_AVAILABLE" || (app.status === "NEEDS_INFO" && app.infoRequest)) return "ACTIVE";
   return "WAITING_BANK";
 }

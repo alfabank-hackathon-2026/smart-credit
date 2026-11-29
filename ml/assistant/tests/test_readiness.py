@@ -2,7 +2,6 @@ import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import threading
-import unittest
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import Mock,patch,MagicMock
 import grpc
@@ -12,7 +11,10 @@ from test_help import request,Context,CATALOG,NOW
 from help.service import HelpService
 from proto.assistant import help_pb2
 
-class ReadinessTests(unittest.TestCase):
+from model_test_support import LocalInferenceTestCase
+
+
+class ReadinessTests(LocalInferenceTestCase):
     def test_listener_is_not_ready_until_model_warmup_finishes(self):
         ready=threading.Event()
         rpc=grpc.server(ThreadPoolExecutor(max_workers=1))

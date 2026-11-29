@@ -210,8 +210,8 @@ func (r *Repository) offerAction(ctx context.Context, params offerActionParams) 
 }
 
 func commandActorType(role string) string {
-	if role == "AGENT" {
-		return "AGENT"
+	if role == actorAgent {
+		return actorAgent
 	}
 	return "CLIENT"
 }

@@ -166,7 +166,7 @@ func applyAuthorized(ctx context.Context, q transaction.Queryer, app uuid.UUID, 
 	if err = Publish(ctx, q, app, v); err != nil {
 		return err
 	}
-	if err = audit(ctx, q, app, caseVersion, "COUNTEROFFER_DECISION", d.DecisionId, now); err != nil {
+	if err = auditAgentDecision(ctx, q, app, caseVersion, body, d, now); err != nil {
 		return err
 	}
 	return nil
@@ -364,6 +364,22 @@ func release(ctx context.Context, q transaction.Queryer, app uuid.UUID, v *pb.Co
 	}
 	_, err = publicstate.Publish(ctx, q, eventID, app.String(), caseVersion+1, payload)
 	return final, err
+}
+
+// An authorized decision is an agent command, even when the bank records a
+// stale or conflicting result. Keep the command identity with the audit fact.
+func auditAgentDecision(ctx context.Context, q transaction.Queryer, app uuid.UUID, version int64, command *pb.CounterofferDecisionAuthorized, decision *pb.CounterofferDecision, now time.Time) error {
+	details, err := json.Marshal(map[string]any{
+		"decision_id": decision.DecisionId, "assignment_id": command.AssignmentId,
+		"grant_id": command.GrantId, "grant_version": command.GrantVersion,
+		"partner_id": command.PartnerId, "access_revision": command.AccessRevision,
+		"action": decision.Action.String(), "result": decision.Result.String(),
+	})
+	if err != nil {
+		return err
+	}
+	_, err = q.Exec(ctx, `INSERT INTO audit_log(id,case_id,case_version,action,actor_type,actor_id,details,occurred_at) VALUES($1,$2,$3,'COUNTEROFFER_DECISION','AGENT',$4,$5,$6)`, uuid.New(), app, version, decision.AgentId, details, now)
+	return err
 }
 
 func audit(ctx context.Context, q transaction.Queryer, app uuid.UUID, version int64, action, decision string, now time.Time) error {

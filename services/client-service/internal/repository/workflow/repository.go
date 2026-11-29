@@ -87,14 +87,8 @@ func (r *Repository) executeOnce(ctx context.Context, c model.WorkflowCommand) (
 		if c.Key == uuid.Nil || c.Version <= 0 {
 			return domain.WorkflowInvalid("INVALID_WORKFLOW_COMMAND", "Нужны ключ идемпотентности и версия объекта.")
 		}
-		// SUBMIT permission is checked before even reserving the action key.
-		if c.PackageReview != nil && c.PackageReview.Action == actionSubmit && !c.Actor.CanSubmit && !c.Agent {
-			return &domain.WorkflowError{Code: "SUBMIT_NOT_ALLOWED", Kind: "forbidden", Detail: "Нет права отправить заявку в банк."}
-		}
-		if c.Agent && (c.Action == "package-review" || c.Action == "recommendation-review") {
-			if err := origination.LockAssistanceRepresentation(ctx, tx, s.workspace.Assistance.OrgId, c.AssistanceID, c.PartnerID); err != nil {
-				return &domain.WorkflowError{Code: "DOCUMENTED_AUTHORITY_REQUIRED", Kind: "forbidden", Detail: "Нужно действующее документальное основание представительства."}
-			}
+		if err = authorizeWorkflowReview(ctx, tx, c, s); err != nil {
+			return err
 		}
 		input, err := json.Marshal(struct {
 			Action               string
@@ -130,7 +124,10 @@ func (r *Repository) executeOnce(ctx context.Context, c model.WorkflowCommand) (
 			if result.DocumentRequests == nil {
 				result.DocumentRequests = []model.DocumentRequest{}
 			}
-			return nil
+			// A cached response is data, not authorization. Privacy may have
+			// changed since the original command committed.
+			result, err = privateWorkspace(ctx, tx, c, result)
+			return err
 		}
 		switch c.Action {
 		case "document-requests":
@@ -231,7 +228,7 @@ func (r *Repository) lock(ctx context.Context, tx pgx.Tx, c model.WorkflowComman
 	}
 	if c.Agent && c.PartnerID != uuid.Nil {
 		if err := origination.LockAssistanceRepresentation(ctx, tx, org, c.AssistanceID, c.PartnerID); err != nil {
-			return s, &domain.WorkflowError{Kind: "forbidden", Code: "DOCUMENTED_AUTHORITY_REQUIRED", Detail: "Нужно действующее документальное основание представительства."}
+			return s, &domain.WorkflowError{Kind: kindForbidden, Code: "DOCUMENTED_AUTHORITY_REQUIRED", Detail: "Нужно действующее документальное основание представительства."}
 		}
 	}
 	if err := r.loadWorkspace(ctx, tx, c, &s); err != nil {
@@ -603,7 +600,7 @@ func (r *Repository) preparePackage(ctx context.Context, tx pgx.Tx, c model.Work
 	if c.Version != a.Version || in.BaseApplicationVersion != a.Version || a.PendingAction != nil {
 		return domain.WorkflowStale("STALE_CHANGE_SET", "Заявка изменилась. Просмотрите её заново.")
 	}
-	if in.Context == contextSubmission && a.Status != statusDraft || in.Context == contextInfoResponse && (a.Status != statusNeedsInfo || a.InfoRequest == nil || in.RequestId == nil || *in.RequestId != a.InfoRequest.Id) || in.Context != contextSubmission && in.Context != contextInfoResponse {
+	if !packageMatchesStage(in, a) {
 		return domain.WorkflowStale("STALE_CHANGE_SET", "Пакет не соответствует текущему этапу заявки.")
 	}
 	patch := toPatch(in.Patch)
@@ -906,4 +903,29 @@ func workflowActorType(c model.WorkflowCommand) string {
 		return "AGENT"
 	}
 	return "CLIENT"
+}
+
+func authorizeWorkflowReview(ctx context.Context, tx pgx.Tx, c model.WorkflowCommand, s state) error {
+	// SUBMIT permission is checked before even reserving the action key.
+	if c.PackageReview != nil && c.PackageReview.Action == actionSubmit && !c.Actor.CanSubmit && !c.Agent {
+		return &domain.WorkflowError{Code: "SUBMIT_NOT_ALLOWED", Kind: kindForbidden, Detail: "Нет права отправить заявку в банк."}
+	}
+	if c.Agent && (c.Action == "package-review" || c.Action == "recommendation-review") {
+		if err := origination.LockAssistanceRepresentation(ctx, tx, s.workspace.Assistance.OrgId, c.AssistanceID, c.PartnerID); err != nil {
+			return &domain.WorkflowError{Code: "DOCUMENTED_AUTHORITY_REQUIRED", Kind: kindForbidden, Detail: "Нужно действующее документальное основание представительства."}
+		}
+	}
+
+	return nil
+}
+
+func packageMatchesStage(in *flow.PackageInput, a *common.ClientApplication) bool {
+	switch in.Context {
+	case contextSubmission:
+		return a.Status == statusDraft
+	case contextInfoResponse:
+		return a.Status == statusNeedsInfo && a.InfoRequest != nil && in.RequestId != nil && *in.RequestId == a.InfoRequest.Id
+	default:
+		return false
+	}
 }

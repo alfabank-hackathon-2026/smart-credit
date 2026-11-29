@@ -25,7 +25,7 @@ import (
 
 func (r *Repository) StageDocument(ctx context.Context, c model.WorkflowCommand, params model.AddApplicationDocumentParams) (common.DocumentMetadata, error) {
 	var document common.DocumentMetadata
-	requested := c.DocumentRequestID != uuid.Nil && c.DocumentItemID != uuid.Nil
+	requested := requestedDocument(c)
 	if err := validateStageCommand(c, params, requested); err != nil {
 		return document, err
 	}
@@ -69,6 +69,9 @@ func (r *Repository) StageDocument(ctx context.Context, c model.WorkflowCommand,
 		if err := validateStageScope(c, s, requested); err != nil {
 			return err
 		}
+		if err := checkDocumentMetadataPrivacy(ctx, tx, c, common.DocumentMetadata{DocumentType: common.DocumentType(params.DocumentType), RequirementId: params.RequirementID}); err != nil {
+			return err
+		}
 		app := s.workspace.Assistance.Scope.ApplicationId
 		if app != nil {
 			params.ApplicationID = *app
@@ -86,7 +89,10 @@ func (r *Repository) StageDocument(ctx context.Context, c model.WorkflowCommand,
 			route += "/" + request.ID.String() + "/" + c.DocumentItemID.String()
 		}
 		if replay, err := replayStagedDocument(ctx, tx, c, s.grant.GrantId, route, digest[:], &document); err != nil || replay {
-			return err
+			if err != nil {
+				return err
+			}
+			return checkDocumentMetadataPrivacy(ctx, tx, c, document)
 		}
 		if requested {
 			if err := validateRequestedReplacement(ctx, tx, c, request, itemIndex, params); err != nil {
@@ -138,7 +144,7 @@ func (r *Repository) StageDocument(ctx context.Context, c model.WorkflowCommand,
 		callbackComplete = err == nil
 		return err
 	})
-	if err != nil && !callbackComplete && putSucceeded {
+	if cleanupStagedUpload(err, callbackComplete, putSucceeded) {
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
 		_ = r.store.Delete(cleanup, bucket, key)
@@ -257,4 +263,12 @@ func validateRequestedReplacement(ctx context.Context, tx pgx.Tx, c model.Workfl
 		}
 	}
 	return nil
+}
+
+func requestedDocument(c model.WorkflowCommand) bool {
+	return c.DocumentRequestID != uuid.Nil && c.DocumentItemID != uuid.Nil
+}
+
+func cleanupStagedUpload(err error, complete, stored bool) bool {
+	return err != nil && !complete && stored
 }

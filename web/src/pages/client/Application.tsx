@@ -1,6 +1,6 @@
 import { DocumentAnalysisCard } from "../../assistant/DocumentAnalysisCard";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { clientApi, getSessionEpoch, isMock } from "../../api/http";
 import { ApiError, call } from "../../api/problem";
 import type { AssessmentPreferences, ApplicationFormPatch, DocumentMetadata, Requirement, ClientApplication, CompanyProfile, InfoField, Offer, Product, PurposeTag, TimelineEntry } from "../../api/types";
@@ -57,6 +57,7 @@ export function ApplicationPage() {
 }
 
 function ApplicationDetails({ id }: { id: string }) {
+  const { hash } = useLocation();
   const navigate = useNavigate();
   const [app, setApp] = useState<ClientApplication | null>(null);
   const [catalogProduct, setCatalogProduct] = useState<Product | null>(null);
@@ -112,6 +113,13 @@ function ApplicationDetails({ id }: { id: string }) {
       .catch((error) => { if (request === productRequest.current) setProductError(error); });
   }, [productId, productVersion, snapshot]);
   useEffect(() => { loadProduct(); return () => { productRequest.current++; }; }, [loadProduct]);
+
+  // The authenticated application loads after navigation, so a native hash
+  // jump alone runs before the signing section exists.
+  useEffect(() => {
+    if (hash !== "#documents" || !app) return;
+    document.getElementById("documents")?.scrollIntoView({ block: "start" });
+  }, [hash, app?.id, app?.status, app?.allowed_actions.join(",")]);
 
   const waiting = !!app && (!settled.has(app.status) || !!app.pending_action || app.status === "DISBURSED" && !app.loan_id);
   useTitle(app ? `Заявка: ${clientStatusLabel[app.status].toLowerCase()}` : "Заявка");
@@ -1340,7 +1348,7 @@ function OfferView({ app, offer, reload }: { app: ClientApplication; offer: Offe
         </div>
       )}
       {canSign && (
-        <div className="sign" id="help-target-signature">
+        <div id="documents" tabIndex={-1}><div className="sign" id="help-target-signature">
           <h3>Подписание договора</h3>
           <p>
             {offer.credit_terms?.financing_mode === "NON_REVOLVING_LINE"
@@ -1354,7 +1362,7 @@ function OfferView({ app, offer, reload }: { app: ClientApplication; offer: Offe
           <button type="button" className="btn btn-primary" disabled={!simulated || act.busy} onClick={() => void post("sign")}>
             Подписать договор
           </button>
-        </div>
+        </div></div>
       )}
     </div>
   );

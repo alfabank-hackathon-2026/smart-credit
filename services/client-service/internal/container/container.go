@@ -169,7 +169,6 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Containe
 	if signer != nil {
 		reviewService = partnerService
 		partnerRoutes = partnerService
-		assistanceRepository.RequirePartnerOrigin()
 		partnerWorker, err = partnerstream.New(db, brokers, cfg.KafkaConsumerGroup+"-partner", []string{origination.OriginAgent, origination.IntakeBank, origination.ReviewBank, origination.ReviewAgent}, partnerService.HandleEvent)
 		if err != nil {
 			agentEvents.Close()

@@ -41,13 +41,15 @@ function caseReference(assignment: Assignment) {
 function portfolioSummary(workspace: Workspace) {
   const app = workspace.application;
   const summary = { company: workspace.profile.name, stage: app ? systemMessage(app.stage_label) : "Подбор кредита" };
-  if (app?.pending_action) return { ...summary, next: "Дождитесь обработки действия клиента." };
+  if (app?.pending_action) return { ...summary, next: "Дождитесь обработки отправленного действия." };
   if (workspace.change_set?.status === "AWAITING_CLIENT") return { ...summary, next: "Проверьте пакет и отправьте его в банк." };
   if (workspace.recommendation?.status === "AWAITING_CLIENT") return { ...summary, next: "Выберите продукт и продолжите подготовку заявки." };
   if (!app) return { ...summary, next: "Подберите продукт и подготовьте рекомендацию." };
-  if (app.status === "NEEDS_INFO") return { ...summary, next: "Подготовьте ответ на запрос банка для подтверждения клиентом." };
-  if (app.status === "DRAFT") return { ...summary, next: "Подготовьте пакет заявки для подтверждения клиентом." };
-  return { ...summary, next: `Следующий шаг клиента: ${systemMessage(app.next_action)}` };
+  if (app.status === "NEEDS_INFO") return { ...summary, next: "Ответьте на доступные позиции запроса. Приватные сведения клиент передаст банку напрямую." };
+  if (app.status === "DRAFT") return { ...summary, next: "Подготовьте пакет и отправьте заявку в банк." };
+  if (app.status === "OFFER_AVAILABLE") return { ...summary, next: "Примите или отклоните предложение банка." };
+  if (app.status === "FORMALIZING") return { ...summary, next: "Передайте клиенту ссылку на документы для подписи." };
+  return { ...summary, next: systemMessage(app.next_action) };
 }
 
 function ActiveCaseDetails({ assignment, title }: { assignment: Assignment; title: string }) {

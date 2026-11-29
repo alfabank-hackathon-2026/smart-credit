@@ -60,7 +60,7 @@ func (h *Handler) Wrap(next http.Handler) http.Handler {
 				httpjson.Problem(w, 503, "SERVICE_UNAVAILABLE")
 				return
 			}
-			defer tx.Rollback(r.Context())
+			defer func() { _ = tx.Rollback(r.Context()) }()
 			var partner uuid.UUID
 			err = tx.QueryRow(r.Context(), `SELECT m.partner_id FROM agents a JOIN active_partner_members m ON m.agent_id=a.id
               JOIN assignments x ON x.agent_id=a.id WHERE a.id=$1 AND a.is_active AND x.id=$2 AND x.status='ACTIVE' FOR SHARE OF a,m,x`, agent, id).Scan(&partner)

@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -68,6 +69,11 @@ func newReviewFixture(t *testing.T) reviewFixture {
 	mustExec(`INSERT INTO client_assistances(id,request_id,org_id,need_id,application_id,requested_by,consent_version) VALUES($1,$2,$3,$4,$5,$6,1)`, help, uuid.New(), org, need, draft.ID, user)
 	mustExec(`INSERT INTO client_assistance_grants(id,assistance_id,assignment_id,agent_id,org_id,need_id,application_id) VALUES($1,$2,$3,$4,$5,$6,$7)`, grant, help, assignment, agent, org, need, draft.ID)
 	mustExec(`INSERT INTO partner_applications(application_id,case_id,invitation_id,org_id,partner_id,originator_id,fixed_at,dossier_version,assistance_id,direct_items,allowed_items) VALUES($1,$2,$3,$4,$5,$6,now(),1,$7,'{}','{}')`, draft.ID, caseID, uuid.New(), org, partner, agent, help)
+	// Agent decisions require a registered documentary authority, including for
+	// historical partner links that predate representation_id.
+	mustExec(`INSERT INTO borrower_mandates(org_id,user_id,verified_inn) VALUES($1,$2,'7707083893')`, org, user)
+	mustExec(`INSERT INTO agent_representations(id,org_id,representative_user_id,partner_id,case_id,evidence_pdf,evidence_sha256,evidence_reference,allowed_items,verified_by,expires_at)
+ VALUES($1,$2,$3,$4,$5,$6,$7,'signed test authority','{}',$8,now()+interval '1 day')`, uuid.New(), org, user, partner, caseID, []byte("%PDF-test"), strings.Repeat("0", 64), uuid.New())
 	raw, err := os.ReadFile("../../../../api/examples/partner-counteroffer-review.json")
 	if err != nil {
 		t.Fatal(err)

@@ -44,6 +44,7 @@ export function Portfolio() {
     navigate("/agent/portfolio/" + created.id);
   }
   return <div className="agency-portfolio">
+    <p><Link to="/agent/assignments">Сопровождения по запросам клиентов</Link></p>
     <header className="agency-portfolio-head">
       <h1>Дела агентства</h1>
       <button type="button" className="btn btn-primary" aria-expanded={creating} aria-controls={creating ? "agency-create" : undefined}
@@ -152,7 +153,7 @@ export function PartnerCasePage() {
     {item.link && (isManager || membership?.agent_id === item.originating_agent_id) &&
       <p><Link to={"/agent/wallet/cases/" + item.id}>Вознаграждение по делу</Link></p>}
     {item.status === "AVAILABLE" && <div><button className="btn btn-primary" disabled={action.busy} onClick={() => void action.run(async () => { await write(path + "/claim", undefined, item.version); await record.reload(); })}>Взять в работу</button></div>}
-    {["IN_PROGRESS", "AWAITING_CLIENT", "LINKING", "LINKED"].includes(item.status) &&
+    {["IN_PROGRESS", "AWAITING_CLIENT"].includes(item.status) &&
       <DossierEditor key={item.id} item={item} after={record.reload} />}
     {item.link && item.status === "LINKED" && assignedToMe && <AgentCollection id={item.id} />}
     {(assignedToMe || isManager) && item.status !== "LINKING" && item.status !== "CLOSED" && <details className="panel agency-manage">

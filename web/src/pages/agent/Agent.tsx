@@ -9,7 +9,7 @@ import { Badge, Dl, ErrorNote, Loading, Select, useAction, useNow, useTitle } fr
 import { dateTime, money, months, rub } from "../../lib/format";
 import { clientStatusLabel, clientStatusTone, documentLabel, purposeLabel, type Tone } from "../../lib/labels";
 import { useAssistanceCases } from "../../assistance/useDemo";
-import { agentStatus, awaitingPackage, offerExpired, remainingAssignmentTime, reservedPlaces } from "./agentWorkflow";
+import { agentStatus, offerExpired, remainingAssignmentTime, reservedPlaces } from "./agentWorkflow";
 import { PackageEditor } from "./PackageEditor";
 import { RecommendationEditor } from "./RecommendationEditor";
 import "./agent.css";
@@ -21,7 +21,7 @@ const statuses: Record<AgentStatus, { label: string; tone: Tone }> = {
   OFFERED: { label: "Ждёт ответа", tone: "attention" },
   PENDING_ACTIVATION: { label: "Ждёт доступа", tone: "progress" },
   ACTIVE: { label: "В работе", tone: "attention" },
-  WAITING_CLIENT: { label: "Подготовлено", tone: "progress" },
+  WAITING_CLIENT: { label: "Подпись клиента", tone: "progress" },
   WAITING_BANK: { label: "В банке", tone: "neutral" },
   DECLINED: { label: "Отклонено", tone: "muted" },
   EXPIRED: { label: "Срок истёк", tone: "muted" },
@@ -59,17 +59,11 @@ function nextAction(item: AssistanceCase, now: number): string {
       if (item.closeReason === "CLIENT_CANCELLED") return "Клиент прекратил помощь. Доступ закрыт.";
       return "Сопровождение завершено. Можно посмотреть историю.";
     case "WAITING_CLIENT":
-      if (item.recommendation?.status === "AWAITING_CLIENT") {
-        return item.recommendation.kind === "NO_MATCH"
-          ? "Клиент может уточнить запрос или завершить помощь."
-          : "Клиент проверяет варианты и выбирает кредит.";
-      }
-      if (awaitingPackage(item)) return "Клиент проверяет изменения и файлы.";
-      if (item.application?.status === "FORMALIZING") return "Клиент сам оформляет кредит.";
-      return "Клиент сам решает, принимать ли предложение банка.";
+      return "Передайте клиенту ссылку на документы для подписи.";
     case "WAITING_BANK":
       return item.application?.status === "NEEDS_INFO" ? "Ответ отправлен. Дождитесь решения банка." : "Дождитесь решения или запроса банка.";
     case "ACTIVE":
+      if (item.application?.status === "OFFER_AVAILABLE") return "Примите или отклоните предложение банка.";
       if (item.application?.status === "NEEDS_INFO") return "Подготовьте ответ на запрос банка.";
       if (item.application) return "Подготовьте данные и документы для заявки.";
       return "Сравните кредиты и предложите вариант клиенту.";

@@ -12,16 +12,19 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
 	api "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/partner"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/profile"
 	companyrepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/company"
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 )
 
-const representationBase = "/backoffice/agent-representations"
-const representationResolve = "/internal/client/agent-representations/resolve"
+const (
+	representationBase    = "/backoffice/agent-representations"
+	representationResolve = "/internal/client/agent-representations/resolve"
+)
 
 // Authority is registered by a bank employee after inspecting the signed evidence.
 // Neither an agency claim nor a legacy assistance consent creates this record.
@@ -78,19 +81,9 @@ func (s *Service) representationHTTP(w http.ResponseWriter, r *http.Request) {
 	// Signed PDFs travel only to this bank-only endpoint, never to an agent event.
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<20))
 	dec.DisallowUnknownFields()
-	if dec.Decode(&in) != nil || dec.Decode(new(any)) != io.EOF || in.Id == uuid.Nil || in.OrgId == uuid.Nil || in.PartnerId == uuid.Nil || in.RepresentativeUserId == uuid.Nil ||
-		len(in.EvidencePdf) == 0 || len(in.EvidencePdf) > 6<<20 || !strings.HasPrefix(string(in.EvidencePdf), "%PDF-") ||
-		strings.TrimSpace(in.EvidenceReference) == "" || len(in.EvidenceReference) > 1000 || !in.ExpiresAt.After(time.Now()) || len(in.AllowedItems) > 100 {
+	if !validRepresentationInput(dec, &in) {
 		fail(w, r, invalid)
 		return
-	}
-	seen := map[string]bool{}
-	for _, v := range in.AllowedItems {
-		if len(v) == 0 || len(v) > 512 || seen[v] {
-			fail(w, r, invalid)
-			return
-		}
-		seen[v] = true
 	}
 	digest := sha256.Sum256(in.EvidencePdf)
 	var out api.AgentRepresentation
@@ -132,9 +125,7 @@ func (s *Service) representationHTTP(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		if revoked != nil || stored.OrgId != in.OrgId || stored.RepresentativeUserId != in.RepresentativeUserId || stored.PartnerId != in.PartnerId ||
-			(stored.CaseId == nil) != (in.CaseId == nil) || stored.CaseId != nil && *stored.CaseId != *in.CaseId || hash != hex.EncodeToString(digest[:]) ||
-			stored.EvidenceReference != in.EvidenceReference || !slices.Equal(stored.AllowedItems, in.AllowedItems) || !stored.ExpiresAt.Equal(in.ExpiresAt) {
+		if representationConflicts(stored, in, hash, hex.EncodeToString(digest[:]), revoked) {
 			return conflict
 		}
 		out = api.AgentRepresentation{Id: in.Id, Borrower: b, PartnerId: in.PartnerId, AllowedItems: in.AllowedItems, ExpiresAt: in.ExpiresAt}
@@ -156,7 +147,7 @@ func resolveRepresentation(ctx context.Context, tx pgx.Tx, in api.AgentRepresent
  AND r.revoked_at IS NULL AND r.expires_at>clock_timestamp() ORDER BY (r.case_id IS NOT NULL) DESC,r.verified_at DESC,r.id LIMIT 1 FOR SHARE OF r,m`, in.PartnerId, in.CaseId, in.Inn).
 		Scan(&out.Id, &out.Borrower.OrgId, &out.Borrower.UserId, &out.Borrower.VerifiedInn, &out.PartnerId, &out.AllowedItems, &out.ExpiresAt)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return out, problem{403, "DOCUMENTED_AUTHORITY_REQUIRED"}
+		return out, problem{403, authorityRequired}
 	}
 	return out, err
 }
@@ -169,7 +160,7 @@ func lockRepresentation(ctx context.Context, tx pgx.Tx, id, org, partner, caseID
  WHERE r.id=$1 AND r.org_id=$2 AND r.partner_id=$3 AND (r.case_id IS NULL OR r.case_id=$4)
  AND r.revoked_at IS NULL AND r.expires_at>clock_timestamp() AND m.revoked_at IS NULL FOR SHARE OF r,m`, id, org, partner, caseID).Scan(&found)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return problem{403, "DOCUMENTED_AUTHORITY_REQUIRED"}
+		return problem{403, authorityRequired}
 	}
 	return err
 }
@@ -179,19 +170,61 @@ func lockRepresentation(ctx context.Context, tx pgx.Tx, id, org, partner, caseID
 // borrower identity. Existing preparation-only grants are not upgraded by consent.
 func LockAssistanceRepresentation(ctx context.Context, tx pgx.Tx, org, assistance, partner uuid.UUID) error {
 	if partner == uuid.Nil {
-		return problem{403, "DOCUMENTED_AUTHORITY_REQUIRED"}
+		return problem{403, authorityRequired}
+	}
+	// A bound authority is immutable: revocation must not silently select a
+	// different document. Partner-linked assistances use the partner case ID.
+	var bound *uuid.UUID
+	var caseID uuid.UUID
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(a.representation_id,p.representation_id),COALESCE(p.case_id,a.id)
+ FROM client_assistances a LEFT JOIN partner_applications p ON p.assistance_id=a.id
+ WHERE a.id=$1 AND a.org_id=$2 AND a.closed_at IS NULL FOR SHARE OF a`, assistance, org).Scan(&bound, &caseID); err != nil {
+		return err
+	}
+	if bound != nil {
+		if err := lockRepresentation(ctx, tx, *bound, org, partner, caseID); err != nil {
+			return err
+		}
+		// The old workspace reads its scope through client_assistances. Bind
+		// the exact partner authority there too, so this alternative route
+		// applies the same privacy filtering as the partner application.
+		_, err := tx.Exec(ctx, `UPDATE client_assistances SET representation_id=$2 WHERE id=$1 AND representation_id IS NULL`, assistance, *bound)
+		return err
 	}
 	var inn string
 	if err := tx.QueryRow(ctx, `SELECT inn FROM companies WHERE org_id=$1`, org).Scan(&inn); err != nil {
 		return err
 	}
-	a, err := resolveRepresentation(ctx, tx, api.AgentRepresentationLookup{CaseId: assistance, PartnerId: partner, Inn: inn})
+	a, err := resolveRepresentation(ctx, tx, api.AgentRepresentationLookup{CaseId: caseID, PartnerId: partner, Inn: inn})
 	if err != nil {
 		return err
 	}
-	if err = lockRepresentation(ctx, tx, a.Id, org, partner, assistance); err != nil {
+	if err = lockRepresentation(ctx, tx, a.Id, org, partner, caseID); err != nil {
 		return err
 	}
 	_, err = tx.Exec(ctx, `UPDATE client_assistances SET representation_id=$2 WHERE id=$1 AND org_id=$3 AND closed_at IS NULL`, assistance, a.Id, org)
 	return err
+}
+
+func validRepresentationInput(dec *json.Decoder, in *api.AgentRepresentationInput) bool {
+	if dec.Decode(in) != nil || dec.Decode(new(any)) != io.EOF || in.Id == uuid.Nil || in.OrgId == uuid.Nil || in.PartnerId == uuid.Nil || in.RepresentativeUserId == uuid.Nil ||
+		len(in.EvidencePdf) == 0 || len(in.EvidencePdf) > 6<<20 || !strings.HasPrefix(string(in.EvidencePdf), "%PDF-") ||
+		strings.TrimSpace(in.EvidenceReference) == "" || len(in.EvidenceReference) > 1000 || !in.ExpiresAt.After(time.Now()) || len(in.AllowedItems) > 100 {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, v := range in.AllowedItems {
+		if len(v) == 0 || len(v) > 512 || seen[v] {
+			return false
+		}
+		seen[v] = true
+	}
+
+	return true
+}
+
+func representationConflicts(stored, in api.AgentRepresentationInput, hash, digest string, revoked *time.Time) bool {
+	return revoked != nil || stored.OrgId != in.OrgId || stored.RepresentativeUserId != in.RepresentativeUserId || stored.PartnerId != in.PartnerId ||
+		(stored.CaseId == nil) != (in.CaseId == nil) || stored.CaseId != nil && *stored.CaseId != *in.CaseId || hash != digest ||
+		stored.EvidenceReference != in.EvidenceReference || !slices.Equal(stored.AllowedItems, in.AllowedItems) || !stored.ExpiresAt.Equal(in.ExpiresAt)
 }

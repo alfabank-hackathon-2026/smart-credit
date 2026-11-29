@@ -1,19 +1,21 @@
 package origination
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
 	api "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/partner"
 	applicationget "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/application/get"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/http/etag"
 	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	apprepo "github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/repository/application"
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 )
 
 func (s *Service) agentApplicationHTTP(w http.ResponseWriter, r *http.Request) {
@@ -27,12 +29,12 @@ func (s *Service) agentApplicationHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, err := s.users.Verify(r.Context(), fields[1])
-	if err != nil || p.Role != "AGENT" || p.UserID == uuid.Nil {
+	if err != nil || p.Role != roleAgent || p.UserID == uuid.Nil {
 		fail(w, r, forbidden)
 		return
 	}
 	path := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
-	if len(path) != 5 && !(len(path) == 6 && path[2] == "assistances" && path[4] == "workspace") {
+	if !validAgentApplicationPath(path) {
 		fail(w, r, missing)
 		return
 	}
@@ -44,21 +46,9 @@ func (s *Service) agentApplicationHTTP(w http.ResponseWriter, r *http.Request) {
 	var in api.AgentApplicationCommand
 	var key uuid.UUID
 	var expected int64
-	if r.Method != http.MethodGet {
-		key, err = uuid.Parse(r.Header.Get("Idempotency-Key"))
-		if err != nil || key == uuid.Nil || readJSON(r, &in) != nil {
-			fail(w, r, invalid)
-			return
-		}
-		expected, err = etag.ParseIfMatch(r.Header.Get("If-Match"))
-		if err != nil {
-			fail(w, r, invalid)
-			return
-		}
-		if in.Action != "SUBMIT" && in.Action != "ACCEPT_OFFER" && in.Action != "DECLINE_OFFER" {
-			fail(w, r, invalid)
-			return
-		}
+	if err = readAgentCommand(r, &in, &key, &expected); err != nil {
+		fail(w, r, err)
+		return
 	}
 	var out api.AgentApplicationState
 	err = pgx.BeginFunc(r.Context(), s.db, func(tx pgx.Tx) error {
@@ -69,25 +59,7 @@ func (s *Service) agentApplicationHTTP(w http.ResponseWriter, r *http.Request) {
 		if l.agent == nil || *l.agent != p.UserID {
 			return missing
 		}
-		var authority *uuid.UUID
-		if err = tx.QueryRow(r.Context(), `SELECT representation_id FROM partner_applications WHERE application_id=$1 UNION ALL SELECT representation_id FROM client_assistances WHERE id=$2`, l.app, l.help).Scan(&authority); err != nil {
-			return err
-		}
-		if authority == nil {
-			var inn string
-			if err = tx.QueryRow(r.Context(), `SELECT inn FROM companies WHERE org_id=$1`, l.org).Scan(&inn); err != nil {
-				return err
-			}
-			a, err := resolveRepresentation(r.Context(), tx, api.AgentRepresentationLookup{PartnerId: l.partner, CaseId: l.caseID, Inn: inn})
-			if err != nil {
-				return err
-			}
-			authority = &a.Id
-			if _, err = tx.Exec(r.Context(), `UPDATE partner_applications SET representation_id=$2 WHERE application_id=$1`, l.app, a.Id); err != nil {
-				return err
-			}
-		}
-		if err = lockRepresentation(r.Context(), tx, *authority, l.org, l.partner, l.caseID); err != nil {
+		if err = ensureLinkedAuthority(r.Context(), tx, l); err != nil {
 			return err
 		}
 		repo := apprepo.New(apprepo.Adapt(tx), s.store)
@@ -111,17 +83,17 @@ func (s *Service) agentApplicationHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			switch in.Action {
 			case "SUBMIT":
-				a, err = repo.Submit(r.Context(), model.SubmitApplicationParams{ActorType: "AGENT", OrgID: l.org, UserID: p.UserID, ApplicationID: l.app, IdempotencyID: key})
+				a, err = repo.Submit(r.Context(), model.SubmitApplicationParams{ActorType: roleAgent, OrgID: l.org, UserID: p.UserID, ApplicationID: l.app, IdempotencyID: key})
 			case "ACCEPT_OFFER":
 				if in.OfferId == nil {
 					return invalid
 				}
-				_, err = repo.AcceptOffer(r.Context(), model.AcceptOfferParams{ActorType: "AGENT", OrgID: l.org, UserID: p.UserID, ApplicationID: l.app, OfferID: *in.OfferId, IdempotencyID: key, RequestHash: digest[:]})
+				_, err = repo.AcceptOffer(r.Context(), model.AcceptOfferParams{ActorType: roleAgent, OrgID: l.org, UserID: p.UserID, ApplicationID: l.app, OfferID: *in.OfferId, IdempotencyID: key, RequestHash: digest[:]})
 			case "DECLINE_OFFER":
 				if in.OfferId == nil {
 					return invalid
 				}
-				_, err = repo.DeclineOffer(r.Context(), model.DeclineOfferParams{ActorType: "AGENT", OrgID: l.org, UserID: p.UserID, ApplicationID: l.app, OfferID: *in.OfferId, IdempotencyID: key, RequestHash: digest[:]})
+				_, err = repo.DeclineOffer(r.Context(), model.DeclineOfferParams{ActorType: roleAgent, OrgID: l.org, UserID: p.UserID, ApplicationID: l.app, OfferID: *in.OfferId, IdempotencyID: key, RequestHash: digest[:]})
 			}
 			if err != nil {
 				return err
@@ -139,7 +111,7 @@ func (s *Service) agentApplicationHTTP(w http.ResponseWriter, r *http.Request) {
 		if errors.As(err, &p) {
 			fail(w, r, err)
 		} else {
-			fail(w, r, commandProblem(err))
+			fail(w, r, commandProblem())
 		}
 		return
 	}
@@ -160,7 +132,57 @@ func agentApplicationState(a model.Application) api.AgentApplicationState {
 	return out
 }
 
-func commandProblem(err error) error {
+func commandProblem() error {
 	// Only stable public errors leave the internal command endpoint.
 	return problem{409, "APPLICATION_ACTION_CONFLICT"}
+}
+
+func ensureLinkedAuthority(ctx context.Context, tx pgx.Tx, l linked) error {
+	var err error
+	var authority *uuid.UUID
+	if err = tx.QueryRow(ctx, `SELECT representation_id FROM partner_applications WHERE application_id=$1 UNION ALL SELECT representation_id FROM client_assistances WHERE id=$2`, l.app, l.help).Scan(&authority); err != nil {
+		return err
+	}
+	if authority == nil {
+		var inn string
+		if err = tx.QueryRow(ctx, `SELECT inn FROM companies WHERE org_id=$1`, l.org).Scan(&inn); err != nil {
+			return err
+		}
+		a, err := resolveRepresentation(ctx, tx, api.AgentRepresentationLookup{PartnerId: l.partner, CaseId: l.caseID, Inn: inn})
+		if err != nil {
+			return err
+		}
+		authority = &a.Id
+		if _, err = tx.Exec(ctx, `UPDATE partner_applications SET representation_id=$2 WHERE application_id=$1`, l.app, a.Id); err != nil {
+			return err
+		}
+	}
+	if err = lockRepresentation(ctx, tx, *authority, l.org, l.partner, l.caseID); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func readAgentCommand(r *http.Request, in *api.AgentApplicationCommand, key *uuid.UUID, expected *int64) error {
+	var err error
+	if r.Method != http.MethodGet {
+		*key, err = uuid.Parse(r.Header.Get("Idempotency-Key"))
+		if err != nil || *key == uuid.Nil || readJSON(r, in) != nil {
+			return invalid
+		}
+		*expected, err = etag.ParseIfMatch(r.Header.Get("If-Match"))
+		if err != nil {
+			return invalid
+		}
+		if in.Action != "SUBMIT" && in.Action != "ACCEPT_OFFER" && in.Action != "DECLINE_OFFER" {
+			return invalid
+		}
+	}
+
+	return nil
+}
+
+func validAgentApplicationPath(path []string) bool {
+	return len(path) == 5 || len(path) == 6 && path[2] == "assistances" && path[4] == "workspace"
 }

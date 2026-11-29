@@ -16,7 +16,7 @@ func (h *Handler) proxyCollection(w http.ResponseWriter, r *http.Request) {
 		httpjson.Problem(w, 503, "SERVICE_UNAVAILABLE")
 		return
 	}
-	defer tx.Rollback(r.Context())
+	defer func() { _ = tx.Rollback(r.Context()) }()
 	c := &call{Request: r, ctx: r.Context(), tx: tx}
 	if err = c.identify(false); err != nil {
 		h.writeError(w, r, err)
@@ -30,7 +30,7 @@ func (h *Handler) proxyCollection(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, missing)
 		return
 	}
-	req, err := http.NewRequestWithContext(r.Context(), r.Method, h.clientURL+r.URL.Path, http.MaxBytesReader(w, r.Body, 6<<20))
+	req, err := http.NewRequestWithContext(r.Context(), r.Method, h.clientURL+r.URL.Path, http.MaxBytesReader(w, r.Body, 6<<20)) // #nosec G704 -- Destination origin comes only from trusted service configuration; request data cannot change its host.
 	if err != nil {
 		h.writeError(w, r, unavailable)
 		return
@@ -38,7 +38,7 @@ func (h *Handler) proxyCollection(w http.ResponseWriter, r *http.Request) {
 	for _, name := range []string{"Authorization", "Content-Type", "Idempotency-Key", "If-Match"} {
 		req.Header.Set(name, r.Header.Get(name))
 	}
-	res, err := h.client.Do(req)
+	res, err := h.client.Do(req) // #nosec G704 -- Destination origin comes only from trusted service configuration; request data cannot change its host.
 	if err != nil {
 		h.writeError(w, r, unavailable)
 		return

@@ -7,11 +7,13 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
-	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/alfabank-hackathon-2026/smart-credit/pkg/api/common"
+	flow "github.com/alfabank-hackathon-2026/smart-credit/pkg/api/workflow"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/domain"
+	"github.com/alfabank-hackathon-2026/smart-credit/services/client-service/internal/model"
 )
 
 func workspaceScope(ctx context.Context, tx pgx.Tx, c model.WorkflowCommand) ([]string, bool, error) {
@@ -49,17 +51,40 @@ func workspaceScope(ctx context.Context, tx pgx.Tx, c model.WorkflowCommand) ([]
 	}
 	for _, item := range hidden {
 		scope = slices.DeleteFunc(scope, func(v string) bool {
-			return v == item.RequirementId || item.DocumentType != nil && v == *item.DocumentType || item.FieldPath != nil && v == *item.FieldPath
+			return v == item.RequirementId || item.FieldPath != nil && v == *item.FieldPath
 		})
+		// Explicit privacy wins over a broad document-type grant and over
+		// another grant for the same requirement. Keep the deny selector.
+		scope = append(scope, "private:requirement:"+item.RequirementId)
+		if item.DocumentType != nil {
+			// An old unbound file cannot be safely attributed to a distinct
+			// public position of the same type.
+			scope = append(scope, "private:unbound-type:"+*item.DocumentType)
+		}
 	}
 	return scope, true, nil
 }
 
 func permittedDocument(d common.DocumentMetadata, scope []string) bool {
+	if d.RequirementId == nil && slices.Contains(scope, "private:unbound-type:"+string(d.DocumentType)) {
+		return false
+	}
+	if d.RequirementId != nil && slices.Contains(scope, "private:requirement:"+*d.RequirementId) {
+		return false
+	}
 	return d.RequirementId != nil && slices.Contains(scope, *d.RequirementId) || slices.Contains(scope, string(d.DocumentType))
 }
 
 func maskProfile(p *common.CompanyProfile, scope []string) {
+	if !slices.Contains(scope, "company.legal_form") {
+		p.LegalForm = nil
+	}
+	if !slices.Contains(scope, "company.obligations_as_of") {
+		p.ObligationsAsOf = nil
+	}
+	if !slices.Contains(scope, "company.financial_basis") {
+		p.FinancialBasis = nil
+	}
 	if !slices.Contains(scope, "company.revenue_12m") {
 		p.Revenue12m = nil
 	}
@@ -100,12 +125,44 @@ func privateWorkspace(ctx context.Context, tx pgx.Tx, c model.WorkflowCommand, w
 	if err = json.Unmarshal(raw, &out); err != nil {
 		return w, err
 	}
+	return redactWorkspace(out, scope), nil
+}
+
+func redactWorkspace(out model.WorkflowWorkspace, scope []string) model.WorkflowWorkspace {
 	maskProfile(&out.Profile, scope)
+	if !slices.Contains(scope, "form.purpose_description") {
+		out.Need.PurposeDescription = nil
+	}
+	if !slices.Contains(scope, "form.amount") {
+		out.Need.RequestedAmountKopecks = nil
+	}
+	if !slices.Contains(scope, "form.term_months") {
+		out.Need.RequestedTermMonths = nil
+	}
+	if !slices.Contains(scope, "form.purpose") {
+		out.Need.Purpose = nil
+	}
 	maskApplication := func(a *common.ClientApplication) {
 		if a == nil {
 			return
 		}
 		maskProfile(&a.Company, scope)
+		maskPatch(a.DraftFields, scope)
+		if a.Form != nil {
+			// Required form fields cannot be omitted individually. Expose a
+			// partial draft containing only permitted fields instead.
+			f := a.Form
+			a.DraftFields = &common.ApplicationFormPatch{Amount: &f.Amount, TermMonths: &f.TermMonths, Purpose: &f.Purpose, PurposeDescription: f.PurposeDescription, CreditRequest: f.CreditRequest}
+			maskPatch(a.DraftFields, scope)
+			a.Form = nil
+		}
+		if !slices.Contains(scope, "form.purpose_description") {
+			a.PurposeDescription = nil
+		}
+		// Security descriptions, provider facts and references may originate
+		// in private evidence; terms remain available through the offer.
+		a.Securities = nil
+		a.NextAction = "Действия по заявке доступны в кабинете сопровождения."
 		a.Documents = slices.DeleteFunc(a.Documents, func(d common.DocumentMetadata) bool { return !permittedDocument(d, scope) })
 		a.RequirementsPlan = nil
 		a.PublicReason = nil
@@ -124,11 +181,23 @@ func privateWorkspace(ctx context.Context, tx pgx.Tx, c model.WorkflowCommand, w
 	out.RecommendationCheck = nil
 	if out.Recommendation != nil {
 		out.Recommendation.NoMatchProducts = nil
+		out.Recommendation.Comment = nil
+		out.Recommendation.Input.Reason = "Рекомендация агента"
 	}
 	if out.ChangeSet != nil {
 		maskApplication(&out.ChangeSet.Before)
-		if out.ChangeSet.Input.Patch != nil && out.ChangeSet.Input.Patch.Company != nil {
-			maskProfile(out.ChangeSet.Input.Patch.Company, scope)
+		maskPatch(out.ChangeSet.Input.Patch, scope)
+		out.ChangeSet.Comment = nil
+		visibleIDs := []uuid.UUID{}
+		for _, d := range out.ChangeSet.Documents {
+			if permittedDocument(d, scope) {
+				visibleIDs = append(visibleIDs, d.Id)
+			}
+		}
+		out.ChangeSet.Input.DocumentIds = visibleIDs
+		if bindings := out.ChangeSet.Input.DocumentBindings; bindings != nil {
+			filtered := slices.DeleteFunc(*bindings, func(b flow.DocumentBinding) bool { return !slices.Contains(visibleIDs, b.DocumentId) })
+			out.ChangeSet.Input.DocumentBindings = &filtered
 		}
 		out.ChangeSet.Documents = slices.DeleteFunc(out.ChangeSet.Documents, func(d common.DocumentMetadata) bool { return !permittedDocument(d, scope) })
 	}
@@ -137,8 +206,36 @@ func privateWorkspace(ctx context.Context, tx pgx.Tx, c model.WorkflowCommand, w
 			d := common.DocumentMetadata{DocumentType: item.DocumentType, RequirementId: item.RequirementID}
 			return !permittedDocument(d, scope)
 		})
+		for j := range out.DocumentRequests[i].Items {
+			item := &out.DocumentRequests[i].Items[j]
+			item.Documents = slices.DeleteFunc(item.Documents, func(d common.DocumentMetadata) bool { return !permittedDocument(d, scope) })
+		}
 	}
-	return out, nil
+	return out
+}
+
+func maskPatch(p *common.ApplicationFormPatch, scope []string) {
+	if p == nil {
+		return
+	}
+	if p.Company != nil {
+		maskProfile(p.Company, scope)
+	}
+	if !slices.Contains(scope, "form.amount") {
+		p.Amount = nil
+	}
+	if !slices.Contains(scope, "form.term_months") {
+		p.TermMonths = nil
+	}
+	if !slices.Contains(scope, "form.purpose") {
+		p.Purpose = nil
+	}
+	if !slices.Contains(scope, "form.purpose_description") {
+		p.PurposeDescription = nil
+	}
+	if !slices.Contains(scope, "form.credit_request") {
+		p.CreditRequest = nil
+	}
 }
 
 func checkPackagePrivacy(ctx context.Context, tx pgx.Tx, c model.WorkflowCommand) error {
@@ -152,14 +249,45 @@ func checkPackagePrivacy(ctx context.Context, tx pgx.Tx, c model.WorkflowCommand
 	if !documented {
 		return nil
 	}
+	if c.Package != nil && c.Package.Patch != nil {
+		p := c.Package.Patch
+		for _, field := range []struct {
+			name    string
+			present bool
+		}{
+			{"form.amount", p.Amount != nil},
+			{"form.term_months", p.TermMonths != nil},
+			{"form.purpose", p.Purpose != nil},
+			{"form.purpose_description", p.PurposeDescription != nil},
+			{"form.credit_request", p.CreditRequest != nil},
+		} {
+			if field.present && !slices.Contains(scope, field.name) {
+				return domain.WorkflowInvalid("PRIVATE_APPLICATION_FIELDS", "Сведения ограничены клиентом; используйте разрешённые позиции запроса банка.")
+			}
+		}
+	}
 	if c.Package != nil && c.Package.Patch != nil && c.Package.Patch.Company != nil {
 		// A full company replacement could overwrite hidden values. Its individual
 		// private facts instead go directly to the bank through the item response.
-		for _, field := range []string{"company.revenue_12m", "company.profit_12m", "company.obligations", "company.tax_periods", "company.financial_period"} {
+		for _, field := range []string{"company.legal_form", "company.revenue_12m", "company.profit_12m", "company.obligations", "company.obligations_as_of", "company.tax_periods", "company.financial_period", "company.financial_basis"} {
 			if !slices.Contains(scope, field) {
 				return domain.WorkflowInvalid("PRIVATE_COMPANY_FIELDS", "Сведения ограничены клиентом; используйте разрешённые позиции запроса банка.")
 			}
 		}
+	}
+	return nil
+}
+
+func checkDocumentMetadataPrivacy(ctx context.Context, tx pgx.Tx, c model.WorkflowCommand, d common.DocumentMetadata) error {
+	if !c.Agent {
+		return nil
+	}
+	scope, documented, err := workspaceScope(ctx, tx, c)
+	if err != nil {
+		return err
+	}
+	if documented && !permittedDocument(d, scope) {
+		return domain.ErrDocumentNotFound
 	}
 	return nil
 }

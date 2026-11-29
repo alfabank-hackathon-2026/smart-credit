@@ -821,3 +821,22 @@ test("financial evidence opens the matching offer and confirmed amounts and dete
   await expect(chat.getByRole("status").filter({ hasText: "Источник изменился" })).toBeVisible();
   await expect(chat.getByRole("status").filter({ hasText: "Первый этап" })).toHaveCount(0);
 });
+
+test("the client document link opens signing without another submission or offer decision", async ({ page }) => {
+  const app = fixture("application-needs-info") as ClientApplication;
+  app.status = "FORMALIZING";
+  app.info_request = undefined;
+  app.allowed_actions = ["SIGN"];
+  app.offer = {
+    id: "40000000-0000-4000-8000-000000000021", kind: "OFFER", product_id: app.product_id,
+    product_version: 1, product_name: product.name, amount: app.form?.amount ?? { amount_kopecks: 100_000_000, currency: "RUB" },
+    term_months: 12, rate_bps: 1800, expires_at: "2030-12-01T00:00:00Z", explanation: "Условия согласованы агентом",
+  };
+  await serveApplication(page, app, { schema_version: 1, preferences: {} });
+  await page.goto(`/cabinet/applications/${app.id}#documents`);
+  await expect(page.locator("#documents").getByRole("heading", { name: "Подписание договора" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Принять предложение", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Отправить заявку", exact: true })).toHaveCount(0);
+  await expect(page.locator("#documents").getByRole("button", { name: "Подписать договор", exact: true })).toBeDisabled();
+});
+

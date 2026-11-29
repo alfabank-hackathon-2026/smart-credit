@@ -65,7 +65,7 @@ func (h *Handler) RegisterClient(router chi.Router) {
 	router.Get(base+"/documents/{document_id}", h.download(false))
 	router.Post(base+"/document-requests/{request_id}/items/{item_id}/documents", h.uploadRequested)
 	router.Put(base+"/need", h.handle(false, "need"))
-	for _, action := range []string{"recommendation-review", "package-review", "complete"} {
+	for _, action := range []string{recommendationReviewAction, packageReviewAction, "complete"} {
 		router.Post(base+"/"+action, h.handle(false, action))
 	}
 }
@@ -75,7 +75,7 @@ func (h *Handler) RegisterInternal(router chi.Router) {
 	router.Get(base, h.handle(true, "read"))
 	router.Get(base+"/documents/{document_id}", h.download(true))
 	router.Post(base+"/documents", h.upload)
-	for _, action := range []string{operationRecommendations, operationPackages, operationDocumentRequests, operationDocumentReview, "recommendation-review", "package-review"} {
+	for _, action := range []string{operationRecommendations, operationPackages, operationDocumentRequests, operationDocumentReview, recommendationReviewAction, packageReviewAction} {
 		router.Post(base+"/"+action, h.handle(true, action))
 	}
 }
@@ -146,13 +146,13 @@ func (h *Handler) handle(agent bool, action string) http.HandlerFunc {
 		case operationRecommendations:
 			c.Recommendation = &flow.RecommendationInput{}
 			target = c.Recommendation
-		case "recommendation-review":
+		case recommendationReviewAction:
 			c.RecommendationReview = &flow.RecommendationReview{}
 			target = c.RecommendationReview
 		case operationPackages:
 			c.Package = &packageBody.PackageInput
 			target = &packageBody
-		case "package-review":
+		case packageReviewAction:
 			c.PackageReview = &flow.PackageReview{}
 			target = c.PackageReview
 		}

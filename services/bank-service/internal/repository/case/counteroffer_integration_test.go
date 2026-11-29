@@ -71,6 +71,17 @@ func applyReviewCommand(t *testing.T, tx pgx.Tx, e *partnerpb.PartnerEvent) {
 	if err := counteroffer.Apply(t.Context(), tx, e); err != nil {
 		t.Fatal(err)
 	}
+	if command := e.GetCounterofferDecisionAuthorized(); command != nil {
+		var actorType string
+		var actorID uuid.UUID
+		var details map[string]any
+		if err := tx.QueryRow(t.Context(), `SELECT actor_type,actor_id,details FROM audit_log WHERE case_id=$1 AND action='COUNTEROFFER_DECISION' AND details->>'decision_id'=$2`, e.AggregateId, command.Decision.DecisionId).Scan(&actorType, &actorID, &details); err != nil {
+			t.Fatal(err)
+		}
+		if actorType != "AGENT" || actorID.String() != command.Decision.AgentId || details["assignment_id"] != command.AssignmentId || details["grant_id"] != command.GrantId || details["partner_id"] != command.PartnerId {
+			t.Fatalf("agent decision audit lost command identity: %s %s %v", actorType, actorID, details)
+		}
+	}
 }
 
 func reviewReplacement(in decide.Input, view partner.BankCounterofferReview) partner.CounterofferReplacement {
@@ -724,5 +735,40 @@ func assertReviewApprovalPublication(t *testing.T, tx pgx.Tx, approved partner.B
 	var loans int
 	if err = tx.QueryRow(ctx, "SELECT count(*) FROM loans WHERE application_id=$1", approved.Review.Current.ApplicationId).Scan(&loans); err != nil || loans != 0 {
 		t.Fatalf("agent approval opened a loan: count=%d err=%v", loans, err)
+	}
+}
+
+func TestAgentCounterofferDeclineAndReplay(t *testing.T) {
+	tx, r, in, a := reviewFixture(t)
+	if _, err := r.Decide(t.Context(), in); err != nil {
+		t.Fatal(err)
+	}
+	view := loadReview(t, tx, in.CaseID)
+	decline := reviewCommand(a, view, partnerpb.CounterofferAction_COUNTEROFFER_ACTION_DECLINE, 1)
+	applyReviewCommand(t, tx, decline)
+	after := loadReview(t, tx, in.CaseID)
+	if after.Review.Current.Status != "DECLINED" || len(after.Review.Decisions) != 1 || after.Review.Decisions[0].Result != "APPLIED" {
+		t.Fatalf("decline = %+v", after)
+	}
+	applyReviewCommand(t, tx, decline)
+	redelivered := proto.Clone(decline).(*partnerpb.PartnerEvent)
+	redelivered.EventId = uuid.NewString()
+	redelivered.AggregateVersion = 2
+	applyReviewCommand(t, tx, redelivered)
+	var status string
+	if err := tx.QueryRow(t.Context(), `SELECT status FROM cases WHERE id=$1`, in.CaseID).Scan(&status); err != nil || status != "CANCELLED" {
+		t.Fatalf("declined case = %s %v", status, err)
+	}
+	var pending int
+	if err := tx.QueryRow(t.Context(), `SELECT count(*) FROM offers WHERE case_id=$1 AND status IN ('NEGOTIATION','AVAILABLE','ACCEPTED')`, in.CaseID).Scan(&pending); err != nil || pending != 0 {
+		t.Fatalf("live offers after decline = %d %v", pending, err)
+	}
+	var audits int
+	if err := tx.QueryRow(t.Context(), `SELECT count(*) FROM audit_log WHERE case_id=$1 AND action='COUNTEROFFER_DECISION'`, in.CaseID).Scan(&audits); err != nil || audits != 1 {
+		t.Fatalf("duplicate decline audit = %d %v", audits, err)
+	}
+	afterReplay := loadReview(t, tx, in.CaseID)
+	if afterReplay.Review.Version != after.Review.Version || len(afterReplay.Review.Decisions) != 1 {
+		t.Fatal("replayed decline changed review")
 	}
 }

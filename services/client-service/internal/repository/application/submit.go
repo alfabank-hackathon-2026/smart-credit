@@ -92,7 +92,7 @@ func (r *Repository) Submit(ctx context.Context, params model.SubmitApplicationP
 	}
 	if _, pending, err := collectionReadiness(ctx, tx, params.ApplicationID); err != nil {
 		return model.Application{}, err
-	} else if pending && params.ActorType != "AGENT" {
+	} else if pending && params.ActorType != actorAgent {
 		return model.Application{}, domain.InvalidFields(domain.ErrInvalidApplication, "Сначала ответьте на запросы банка по переданной папке.")
 	}
 	if err := validateSubmitSnapshot(snapshot); err != nil {

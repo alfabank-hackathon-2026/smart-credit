@@ -162,6 +162,13 @@ func authorizeReview(ctx context.Context, tx pgx.Tx, id, key uuid.UUID, match st
 	if err = matchesReviewIdentity(a, in.Identity); err != nil {
 		return nil, err
 	}
+	var help, org uuid.UUID
+	if err = tx.QueryRow(ctx, `SELECT assistance_id,org_id FROM partner_applications WHERE application_id=$1`, a.ApplicationId).Scan(&help, &org); err != nil {
+		return nil, err
+	}
+	if err = LockAssistanceRepresentation(ctx, tx, org, help, a.PartnerId); err != nil {
+		return nil, err
+	}
 	raw, err := json.Marshal([]any{match, in})
 	if err != nil {
 		return nil, err
