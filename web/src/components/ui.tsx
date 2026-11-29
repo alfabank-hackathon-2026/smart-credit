@@ -1,3 +1,4 @@
+import { trackScenarioAction } from "../demo/scenarios";
 import { cloneElement, Component, isValidElement, useEffect, useId, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { errorMessage } from "../api/problem";
 import type { Tone } from "../lib/labels";
@@ -171,7 +172,7 @@ export function useAction() {
     setBusy(true);
     setError(null);
     try {
-      return await fn();
+      return await trackScenarioAction(fn());
     } catch (e) {
       setError(e);
       return undefined;

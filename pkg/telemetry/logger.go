@@ -2,11 +2,14 @@ package telemetry
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
 
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/twmb/franz-go/pkg/kerr"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -28,9 +31,7 @@ func (h logHandler) Enabled(ctx context.Context, level slog.Level) bool {
 func (h logHandler) Handle(ctx context.Context, record slog.Record) error {
 	clean := slog.NewRecord(record.Time, record.Level, record.Message, record.PC)
 	record.Attrs(func(attr slog.Attr) bool {
-		if safe, ok := sanitizeLogAttribute(attr); ok {
-			clean.AddAttrs(safe)
-		}
+		clean.AddAttrs(sanitizeLogAttribute(attr)...)
 		return true
 	})
 	if span := trace.SpanContextFromContext(ctx); span.IsValid() {
@@ -42,9 +43,7 @@ func (h logHandler) Handle(ctx context.Context, record slog.Record) error {
 func (h logHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
 	safe := make([]slog.Attr, 0, len(attrs))
 	for _, attr := range attrs {
-		if attr, ok := sanitizeLogAttribute(attr); ok {
-			safe = append(safe, attr)
-		}
+		safe = append(safe, sanitizeLogAttribute(attr)...)
 	}
 	return logHandler{next: h.next.WithAttrs(safe), level: h.level}
 }
@@ -53,20 +52,16 @@ func (h logHandler) WithGroup(name string) slog.Handler {
 	return logHandler{next: h.next.WithGroup(name), level: h.level}
 }
 
-func sanitizeLogAttribute(attr slog.Attr) (slog.Attr, bool) {
+func sanitizeLogAttribute(attr slog.Attr) []slog.Attr {
 	switch {
 	case attr.Key == "error":
-		err, ok := attr.Value.Resolve().Any().(error)
-		if !ok || err == nil {
-			return slog.Attr{}, false
-		}
-		return slog.String("error_type", concreteErrorTypes(err)), true
+		return safeErrorAttrs(attr.Value.Resolve().Any())
 	case attr.Key == logMethod:
-		return slog.String(logMethod, httpMethod(attr.Value.String())), true
+		return []slog.Attr{slog.String(logMethod, httpMethod(attr.Value.String()))}
 	case allowedLogAttribute(attr.Key):
-		return normalizeLogAttribute(attr), true
+		return []slog.Attr{normalizeLogAttribute(attr)}
 	default:
-		return slog.Attr{}, false
+		return nil
 	}
 }
 
@@ -105,7 +100,7 @@ func concreteErrorTypes(err error) string {
 func allowedLogAttribute(key string) bool {
 	switch key {
 	case "service.name", "service.version", "environment", "operation", "outcome",
-		"component", "entity", "request_id", "stack", logMethod, "route", "status", "duration", "duration_ms", "application_id", "case_id",
+		"sqlstate", "kafka_code", "request_format", "required_field_count", "required_document_count", "requirement_count", "component", "entity", "request_id", "stack", logMethod, "route", "status", "duration", "duration_ms", "application_id", "case_id",
 		"event_id", "aggregate_id", "assignment_id", "assistance_id", "correlation_id", "change_set_id", "topic", "partition", "offset", "attempt", "code":
 		return true
 	default:
@@ -137,4 +132,23 @@ func normalizeLogAttribute(attr slog.Attr) slog.Attr {
 		}
 	}
 	return attr
+}
+
+// Extract only typed protocol codes. Error messages and database details can
+// contain SQL parameters, credentials or client data and must never be logged.
+func safeErrorAttrs(value any) []slog.Attr {
+	err, ok := value.(error)
+	if !ok || err == nil {
+		return nil
+	}
+	attrs := []slog.Attr{slog.String("error_type", concreteErrorTypes(err))}
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg != nil {
+		attrs = append(attrs, slog.String("sqlstate", pg.Code))
+	}
+	var kafka *kerr.Error
+	if errors.As(err, &kafka) && kafka != nil {
+		attrs = append(attrs, slog.Int("kafka_code", int(kafka.Code)))
+	}
+	return attrs
 }
