@@ -371,6 +371,31 @@ test("the case history explains scoring outcomes and decisions while preserving 
   await expect(history).not.toContainText(/BASELINE_|REQUEST_INFO|COUNTER/);
 });
 
+test("cash flow outcomes describe the assessment separately from the final decision", async ({ page }) => {
+  const event = { occurred_at: date, actor_type: "SYSTEM", action: "ASSESSMENT_COMPLETED" };
+  const outcomes = [
+    ["REJECT", "Банк не сможет выдать кредит"],
+    ["MANUAL_REVIEW", "Нужна проверка специалиста"],
+    ["NEEDS_INFO", "Для оценки нужны данные"],
+    ["NO_AFFORDABLE_OPTION", "Подходящих условий не нашлось"],
+    ["READY_FOR_CONFIRMATION", "Банк рассчитал доступные условия"],
+  ];
+  await dossier(page, { audit: [
+    ...outcomes.map(([reason]) => ({ ...event, id: reason, reason })),
+    { ...event, id: "final", action: "DECISION_COMPLETED", reason: "REJECT" },
+    { ...event, id: "security", actor_type: "ANALYST", action: "SECURITY_REVIEWED", reason: "VERIFIED" },
+    { ...event, id: "unknown", action: "FUTURE_EVENT", reason: "Ошибка обработки: rpc error: UNAVAILABLE" },
+    { ...event, id: "new-outcome", reason: "RESULT_V3" },
+  ] });
+  const history = page.getByRole("region", { name: "История дела" });
+  for (const [, label] of outcomes) await expect(history.getByText(label, { exact: true })).toBeVisible();
+  await expect(history.getByText("По заявке отказано", { exact: true })).toBeVisible();
+  await expect(history.getByText("Обеспечение подтверждено", { exact: true })).toBeVisible();
+  await expect(history.getByText("Событие по заявке", { exact: true })).toBeVisible();
+  await expect(history.getByRole("listitem")).toHaveCount(9);
+  await expect(history).not.toContainText(/[A-Za-z]/);
+});
+
 test("the original channel and the agent's participation in individual responses are shown independently", async ({ page }) => {
   const response = { action: "INFO_PROVIDED", actor_type: "CLIENT", reason: "", occurred_at: date };
   await dossier(page, { submissionChannel: "DIRECT", audit: [

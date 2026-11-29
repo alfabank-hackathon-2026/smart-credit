@@ -1,5 +1,5 @@
 import type { AuditEntry } from "../api/types";
-import { auditActionLabel, bankStatusLabel, checkCodeLabel, companyStatusLabel, planReasonLabel, purposeLabel, reasonLabel, ruleLabel } from "./labels";
+import { assessmentStatusLabel, auditActionLabel, bankStatusLabel, checkCodeLabel, companyStatusLabel, planReasonLabel, purposeLabel, reasonLabel, ruleLabel } from "./labels";
 
 const productNames: Record<string, string> = {
   "Демо: денежный поток": "Кредит по денежному потоку",
@@ -50,7 +50,13 @@ const decisionReasons: Record<string, string> = {
   APPROVE: "Заявка одобрена",
   COUNTER: "Предложены другие условия",
   REQUEST_INFO: auditActionLabel.REQUEST_INFO,
+  MANUAL_REVIEW: "Нужен ручной разбор",
   REJECT: "По заявке отказано",
+};
+
+const securityReasons: Record<string, string> = {
+  VERIFIED: "Обеспечение подтверждено",
+  REJECTED: "Обеспечение отклонено",
 };
 
 export function auditTitle(entry: AuditEntry): string {
@@ -58,19 +64,34 @@ export function auditTitle(entry: AuditEntry): string {
   const from = entry.from_status && bankStatusLabel[entry.from_status];
   const to = entry.to_status && bankStatusLabel[entry.to_status];
   if (from && to) return `${from} → ${to}`;
-  return auditActionLabel[entry.action] ?? to ?? (entry.action === "SECURITY_REVIEWED" ? "Проверено обеспечение" : "Событие по заявке");
+  return Object.hasOwn(auditActionLabel, entry.action) ? auditActionLabel[entry.action] : to ?? "Событие по заявке";
 }
 
 export function auditReason(entry: AuditEntry): string {
   const { action, actor_type, reason } = entry;
-  if (action === "DECISION" || action === "ANALYST_DECISION") {
-    // Older demo entries append the analyst's original comment to the outcome.
-    const decision = /^([A-Z][A-Z_]*)(:|$)/.exec(reason);
-    if (decision && decisionReasons[decision[1]]) return decisionReasons[decision[1]] + reason.slice(decision[1].length);
-    if (action === "DECISION" && /^[A-Z][A-Z0-9_]+$/.test(reason)) return "";
+  const value = reason?.trim();
+  if (!value) return "";
+  if (action === "ASSESSMENT_COMPLETED") {
+    return Object.hasOwn(assessmentStatusLabel, value) ? assessmentStatusLabel[value] : "";
   }
-  if (actor_type === "ANALYST") return reason;
-  const text = systemMessage(reason);
-  if (/^[A-Z][A-Z0-9_]+$/.test(text)) return "";
-  return text.replace(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g, "причина не уточнена");
+  if (action === "SECURITY_REVIEWED") {
+    return Object.hasOwn(securityReasons, value) ? securityReasons[value] : "";
+  }
+  if (action === "DECISION" || action === "DECISION_COMPLETED" || action === "ANALYST_DECISION") {
+    // Historical demo decisions may include the analyst's own note after the outcome.
+    const decision = /^([A-Z][A-Z0-9_]*)(?::|$)/.exec(value);
+    if (decision && Object.hasOwn(decisionReasons, decision[1])) {
+      const note = actor_type === "ANALYST" ? value.slice(decision[1].length) : "";
+      return decisionReasons[decision[1]] + note;
+    }
+    if (action === "DECISION_COMPLETED" || (action === "DECISION" && decision)) return "";
+  }
+  if (actor_type === "ANALYST" && (action === "ANALYST_DECISION" || action === "DECISION" || action === "TRANSITION")) return reason;
+  if (action === "APPLICATION_CANCELLED" && actor_type === "CLIENT" && value !== "ApplicationCancelled") return reason;
+
+  const text = systemMessage(value);
+  // Only presentation text belongs in the timeline. Keep ordinary acronyms and
+  // risk grades while leaving untranslated diagnostics in the audit record.
+  if (!/[А-Яа-яЁё]/u.test(text) || /[a-zA-Z]/.test(text.replace(/\b(?:PDF|[A-E])\b/g, ""))) return "";
+  return text;
 }
