@@ -1,0 +1,158 @@
+@startuml
+hide circle
+hide methods
+skinparam linetype ortho
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontName "SansSerif"
+skinparam entityBackgroundColor #EAF2FF
+title Smart Credit — agent_db: сопровождение, портфель и RUB
+package "Клиентское сопровождение" {
+ entity agents {
+ * id : UUID <<PK, auth subject>>
+ is_active : BOOLEAN
+ }
+ entity agent_slots {
+ * agent_id : UUID <<PK, FK>>
+ * slot_no : INTEGER <<PK>>
+ }
+ entity assistance_requests {
+ * assistance_id : UUID <<PK>>
+ scope / consent / request versions
+ lifecycle / milestones / retry
+ }
+ entity assignments {
+ * id : UUID <<PK>>
+ assistance_id / agent_id / slot_no
+ status / version / grant_id
+ }
+ entity activation_jobs {
+ * assignment_id : UUID <<PK, FK>>
+ idempotency_key / lease / blocked_at
+ }
+ entity assignment_audit
+ entity agent_coin_ledger {
+ * id : UUID <<PK>>
+ application_id / stage / amount
+ historical only: inserts forbidden
+ }
+ agents ||--o{ agent_slots
+ agents ||--o{ assignments
+ agent_slots |o--o| assignments : occupied slot
+ assistance_requests ||--o{ assignments : scope FK
+ assignments ||--o| activation_jobs
+ assignments ||--o{ assignment_audit
+ assistance_requests ||--o{ agent_coin_ledger
+}
+package "Портфель и приглашение" {
+ entity settlement_partners {
+ * id : UUID <<PK>>
+ legal_name
+ }
+ entity settlement_members {
+ * partner_id : UUID <<PK, FK>>
+ * agent_id : UUID <<PK>>
+ role : MEMBER / MANAGER
+ active / display_name
+ }
+ entity partner_prospects {
+ * id : UUID <<PK>>
+ partner_id / inn <<UNIQUE pair>>
+ details / version
+ }
+ entity partner_cases {
+ * id : UUID <<PK>>
+ partner_id / prospect_id
+ originator / assignee
+ status / dossier_version / draft
+ link / grant_id / access_revision
+ }
+ entity partner_documents {
+ * id : UUID <<PK>>
+ case_id / metadata
+ content : BYTEA <<PDF, <= 5 MiB>>
+ removed
+ }
+ entity partner_invitations {
+ * id : UUID <<PK>>
+ case_id / token_hash / snapshot
+ status / version / expires_at
+ org_id / user_id / assignment_id
+ tariff / fixed_at
+ }
+ settlement_partners ||--o{ settlement_members
+ settlement_partners ||--o{ partner_prospects
+ partner_prospects ||--o{ partner_cases : composite FK
+ settlement_members ||--o{ partner_cases : originator / assignee FK
+ partner_cases ||--o{ partner_documents
+ partner_cases ||--o{ partner_invitations
+}
+package "Комиссия и расчёты" {
+ entity settlement_attributions {
+ * application_id : UUID <<PK>>
+ case_id <<UNIQUE>> / partner_id
+ originating_agent_id / tariff
+ funded / percent_total / bonus_total
+ }
+ entity settlement_qualifications {
+ * application_id : UUID <<PK>>
+ borrower_key / eligible / fixed_at
+ }
+ entity settlement_financed_companies {
+ * partner_id / borrower_key <<PK>>
+ first_financed_on
+ }
+ entity settlement_postings {
+ * posting_id : UUID <<PK>>
+ application_id / loan_id / amount
+ original_posting_id / business_date
+ }
+ entity settlement_entries {
+ * id : UUID <<PK>>
+ application_id / partner_id / case_id
+ posting_id / component / amount
+ statement_id / payload
+ }
+ entity settlement_statements {
+ * id : UUID <<PK>>
+ partner_id / period <<UNIQUE pair>>
+ payload : JSONB
+ }
+ entity settlement_payouts {
+ * id : UUID <<PK>>
+ statement_id <<UNIQUE, FK>>
+ partner_id / payload
+ }
+ settlement_partners ||--o{ settlement_attributions
+ settlement_partners ||--o{ settlement_financed_companies
+ settlement_partners ||--o{ settlement_entries
+ settlement_attributions ||--o{ settlement_entries
+ settlement_partners ||--o{ settlement_statements
+ settlement_statements ||--o| settlement_payouts
+}
+entity counteroffer_reviews {
+ * case_id : UUID <<PK, FK>>
+ application_id : UUID <<UNIQUE>>
+ route / review / proposal versions
+ safe review : JSONB
+}
+entity settlement_payout_documents {
+ * id : UUID <<PK>>
+ payout_id : UUID <<UNIQUE, FK>>
+ partner_id : UUID <<FK>>
+ number : TEXT <<UNIQUE>>
+ snapshot / status / PDF / SHA256
+}
+partner_cases ||--o| counteroffer_reviews
+settlement_payouts ||--o| settlement_payout_documents
+settlement_partners ||--o{ settlement_payout_documents
+
+legend bottom
+Показаны основные таблицы и физические FK; application / loan UUID не имеют межбазовых FK.
+Связь case с application / assistance / grant хранится в JSON link и UUID, не FK.
+active_partner_members — view: активное членство с проверкой отключённого agents-профиля.
+Транспорт / дедупликация: processed_events, outbox, idempotency_keys,
+partner_commands, settlement_commands/events, partner_event_inbox/outbox,
+partner_stream_versions/outbox. Клиентский workspace и приватные ответы — client_db / S3.
+endlegend
+@enduml

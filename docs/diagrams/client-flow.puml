@@ -27,8 +27,9 @@ skinparam note {
 
 start
 partition "1. Заявка" {
+  :Самостоятельно или с помощью агента;\nрекомендацию и пакет подтверждает клиент; <<#DCEBFF>>
   :Клиент заполняет профиль,\nчерновик и загружает документы; <<#DCEBFF>>
-  :DRAFT в client_db; <<#E5F4E3>>
+  :DRAFT в client_db; оригиналы в S3; <<#E5F4E3>>
   if (Форма и документы полные?) then (да)
     :POST /submit; <<#DCEBFF>>
     :SUBMITTED + outbox\nApplicationSubmitted → client.events; <<#E5F4E3>>
@@ -83,7 +84,7 @@ partition "4. Подпись и демо-выдача" {
   else (нет)
     :POST /sign → SIGN_PENDING\nContractSigned в client.events; <<#DCEBFF>>
     :Банк SIGNING → DISBURSED; <<#FFF2CC>>
-    :DISBURSED в карточке клиента;\nденежный перевод не выполняется; <<#E5F4E3>>
+    :DISBURSED в карточке клиента;\nотдельный Loan: график, транши и погашения;\nденежный перевод не выполняется; <<#E5F4E3>>
   endif
 }
 stop

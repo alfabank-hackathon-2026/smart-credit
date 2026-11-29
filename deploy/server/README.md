@@ -1,86 +1,61 @@
-# Legacy deployment to 185.149.147.246
+# Прежний сервер 185.149.147.246
 
-This configuration uses Docker Compose under `/opt/smart-credit`, with
-persistent database, document, JWT-key, Kafka and Ollama volumes. The assistant
-uses Qwen2.5 7B on the host's CPU.
+Эта конфигурация использует Docker Compose в `/opt/smart-credit` и сохраняет БД, ключи JWT, документы, Kafka и Ollama в томах/общем каталоге. Помощник использует Qwen2.5 7B на CPU. Основная актуальная схема развёртывания описана в [инструкции финального стенда](README.final.md).
 
 ## GitHub Actions
 
-`.github/workflows/deploy.yml` is a manual workflow for the legacy host. Run
-**Deploy legacy server** from the Actions tab on `main` if this host is in use.
-For automatic deployments, see [Final environment](README.final.md#автодеплой-из-github).
-Add the dedicated deployment private key as the repository Actions secret
-`SERVER_SSH_KEY`. The host and its pinned public host key are in the workflow.
-Use a dedicated deployment key.
+[Deploy legacy server](../../.github/workflows/deploy.yml) запускается вручную (`workflow_dispatch`) для основной версии проекта, на `ubuntu-latest`. В репозитории нужен Actions secret `SERVER_SSH_KEY`; адрес и закреплённый публичный ключ хоста находятся в workflow. Используйте отдельный ключ деплоя.
 
-The matching server authorized key uses `restrict` and a forced command:
-`/usr/bin/python3 /opt/smart-credit/deployer/receive.py`. It accepts only
-`deploy <40-character commit SHA>` and a Git archive on stdin. It does not allow
-interactive shells, port forwarding or arbitrary SSH commands.
+Соответствующий `authorized_keys` сервера должен ограничивать ключ через `restrict` и принудительную команду `/usr/bin/python3 /opt/smart-credit/deployer/receive.py`. Приёмник допускает только `deploy <идентификатор Git-ревизии>` с Git-архивом на stdin, без интерактивной оболочки, forwarding или произвольных SSH-команд. Workflow должен быть опубликован в основной конфигурации проекта.
 
-The workflow must be present in `main` before it can be dispatched.
+## Последовательность релиза
 
-## Release sequence
+1. Приёмник ограничивает архив 100 MiB и проверяет вложенную Git-ревизию. Деплой берёт эксклюзивную блокировку и распаковывает релиз с безопасным tar filter.
+2. Применяются локальные CPU compatibility patches из `shared/qwen-patches`, если их ещё нет в исходниках. Конфликт останавливает подготовку.
+3. Новые значения по умолчанию из `.env.example` дополняют постоянный `runtime.env`; существующие значения имеют приоритет. Проверяются пароли БД/учёток, secure refresh-cookie и `qwen2.5:7b`.
+4. Выполняется Compose validation, проверяется минимум 12 ГиБ свободного диска, собираются образы, проверяются Python imports от непривилегированных пользователей образов.
+5. Сохраняются три БД (`auth_db`, `client_db`, `bank_db`) с проверкой `pg_restore --list` и runtime-конфигурация; применяются forward migrations.
+6. `compose up --wait` переключает сервисы. Зависимости client-service запускают MinIO и одноразовое создание bucket до готовности клиента. Возможен короткий перерыв.
+7. Smoke проверяет HTTPS login, роль, protected API, secure/HttpOnly/SameSite refresh-cookie, refresh и logout пяти демо-учёток. Проверяется установленная модель Qwen.
+8. Только после проверок обновляются `current` и состояние релиза. Неизменившийся успешный target пропускается; неудачный target удерживается до новой версии или ручного `--retry`.
 
-Gateway split: install the updated deploy.py and compose.server.yml in the
-host's deployer directory before rolling out this change. The overlay now uses
-client-gateway and backoffice-gateway, without published host ports; web reaches
-them through the Compose network. Release preparation renders both gateway
-configs and preserves the HTTPS headers supplied by web. Stop/remove the old
-gateway container during this one-time transition, without removing volumes.
-These repository changes do not modify the installed deployer automatically.
+При ошибке после переключения возвращаются прежние образы. Миграции автоматически не откатываются. Несовместимая схема требует отдельной процедуры; возврат образа её не отменяет. Локальные backup не заменяют внешнюю резервную копию.
 
-1. Receive an archive capped at 100 MiB and check its embedded Git revision.
-2. Take an exclusive deployment lock and extract to a new release directory.
-3. Apply the host's Qwen CPU compatibility patches, unless already in the source.
-   A conflicting patch stops the deployment before changing running services.
-4. Merge new non-secret `.env.example` defaults into the persistent server env.
-   Existing values win. Missing existing database/account secrets, demo defaults,
-   insecure cookies or a different model stop deployment.
-5. Validate Compose, require at least 12 GiB free disk, build images and check
-   Python imports as their non-root users.
-6. Back up all three databases, check archive catalogs and apply forward migrations.
-7. Start MinIO and initialize its private document bucket before switching services. Update containers and wait for health checks. A short interruption is possible.
-8. Verify HTTPS login, role, protected API, refresh-cookie recovery and logout for
-   five demo accounts; confirm the installed Qwen model.
-9. Publish the `current` symlink only after checks pass. Re-sending an unchanged
-   successful revision is a no-op.
+## Gateway и агент
 
-On failure after service switching, restore the previous service images. Database
-migrations are **not** reversed automatically. Backwards-incompatible migrations
-need a separate maintenance procedure; an image rollback cannot undo them.
-Backups are local to this host and are not an offsite disaster-recovery solution.
+Серверный overlay снимает host-публикации client/backoffice Gateway, web, Swagger и базовых HTTP/gRPC-сервисов; внешний edge принимает 80/443 и направляет в web. Gateway-конфиги и web рендерятся в `.server/`, сохраняют HTTPS-заголовки и получают таймауты 95 секунд для долгих ответов помощника.
 
-## S3 transition
+Базовый Compose теперь содержит также agent-gateway на loopback 8002. Прежний `compose.server.yml` не добавляет контейнер agent-service и не заменяет его upstream `host.docker.internal:8084`. Полная агентская схема, четвёртая БД и наблюдаемость реализованы в `compose.final.yml`; не считайте прежний деплой эквивалентом финального.
 
-The first deployment generates unique MinIO credentials and preserves them in
-`runtime.env`. The `document-storage-init` service creates the private bucket.
-For legacy file migration, run the `document-storage migrate` command with the
-client database URL and legacy document path configured. Do not remove the
-legacy volume or use `down -v` until migration and backup are verified.
+При переходе со старого единого `gateway` остановите/удалите его контейнер без удаления томов. Установленные `deploy.py` и `compose.server.yml` обновляются явно в каталоге `deployer`; изменение исходников релиза не меняет их автоматически.
 
-## Persistent files and operations
+## S3 и сохранность данных
 
-- `/opt/smart-credit/shared/runtime.env`: server configuration and passwords,
-  root-only mode 0600. Never replace it with `.env.example` on an update.
-- `/opt/smart-credit/shared/access.txt`: credentials for the site, root-only.
-- `/opt/smart-credit/shared/qwen-patches/`: compatibility patches for the existing
-  CPU deployment. They are skipped when already incorporated into main.
-- `/opt/smart-credit/current`: the last verified source release.
-- `/opt/smart-credit/compose`: Compose wrapper for that release.
-- `/opt/smart-credit/deploy-state.json`: current revision, backup path and status.
-- `/opt/smart-credit/deploy-logs/`: protected deployment logs with known secrets redacted.
-- `/opt/smart-credit/backups/`: database dumps made before each rollout.
-- `/opt/smart-credit/deployer/`: installed copies of these deployment scripts and
-  the server Compose overlay. Infrastructure/script changes are installed explicitly;
-  application source is updated automatically from main.
+При стандартном `CLIENT_S3_ENDPOINT=http://minio:9000` скрипт генерирует отдельные MinIO credentials в `runtime.env`, только если оба S3-ключа ещё отсутствуют. Уже заданная полная пара сохраняется. Неполная пара и значения из `.env.example` отклоняются; `document-storage-init` создаёт приватный bucket. В текущем Compose используется MinIO из закреплённых исходников. Адрес, bucket, region и ключи задаются `CLIENT_S3_ENDPOINT`, `CLIENT_S3_BUCKET`, `CLIENT_S3_REGION`, `CLIENT_S3_ACCESS_KEY`, `CLIENT_S3_SECRET_KEY`. Для внешнего S3 заранее задайте оба ключа: `CLIENT_S3_ACCESS_KEY` и `CLIENT_S3_SECRET_KEY`. Без них деплой останавливается.
 
-The base three demo accounts are client, analyst and admin at `smart-credit.test`.
-The `ip` and `closing` client accounts use the client password and the pre-existing
-synthetic organizations selected by their INNs. Deployment does not reset passwords
-or rerun the destructive parts of demonstration scenario initialization.
+Перенос legacy-файлов выполняется отдельной командой `document-storage migrate` с `CLIENT_DATABASE_URL`, `CLIENT_DOCUMENT_STORAGE_PATH` и S3-настройками. Мигратор сверяет объекты и сохраняет исходные файлы. [Локальная схема и пример](../README.md#хранилища).
 
-Inspect the server without printing secrets:
+Автоматический backup прежнего деплоя сохраняет только три БД и runtime env. Тома `client_s3`, legacy documents и ключ auth в этот backup не включены; обеспечьте отдельное согласованное резервирование объектов и ключей. Не удаляйте тома и не применяйте `down -v` до проверки переноса и восстановления.
+
+## Постоянные файлы и проверка
+
+| Путь | Назначение |
+|---|---|
+| `/opt/smart-credit/shared/runtime.env` | Конфигурация и пароли, root-only `0600`; не заменять `.env.example` |
+| `/opt/smart-credit/shared/access.txt` | Локальные credentials, root-only |
+| `/opt/smart-credit/shared/qwen-patches/` | Локальные CPU patches |
+| `/opt/smart-credit/current` | Последний проверенный исходный релиз |
+| `/opt/smart-credit/compose` | Wrapper с точным набором Compose-файлов релиза |
+| `/opt/smart-credit/deploy-state.json` | Версия релиза, статус, backup и результат rollback |
+| `/opt/smart-credit/deploy-logs/` | Закрытые журналы, известные секреты редактируются |
+| `/opt/smart-credit/backups/` | Резервные копии перед обновлением |
+| `/opt/smart-credit/deployer/` | Явно установленные скрипты и overlay |
+
+Серверные учётки: `client@smart-credit.test` — клиент, `analyst@smart-credit.test` — аналитик, `admin@smart-credit.test` — администратор банковского кабинета. Роль `ADMIN` допускается к банковским API вместе с `ANALYST`; отдельного интерфейса администрирования пользователей нет. Учётки `ip@smart-credit.test` и `closing@smart-credit.test` используют клиентский пароль и синтетические компании. Полный агентский стенд использует одну учётку `agent@smart-credit.test`, демопароль `agent`; для него нужен финальный overlay. Обновление не сбрасывает пароли и не перезапускает разрушительную инициализацию сценариев.
+
+Раздел «Попробовать сценарий» использует штатный вход и API подготовки черновика. Нужны серверные учётные записи, опубликованный продукт и подготовленные данные. Агентские сценарии, анализ документов и новые полномочия требуют актуальной конфигурации финального стенда. [Учебные заявки](../../docs/DEMO_JOURNEYS.md).
+
+На сервере, без вывода секретов:
 
 ```sh
 cat /opt/smart-credit/deploy-state.json
@@ -89,12 +64,10 @@ python3 /opt/smart-credit/deployer/smoke.py
 systemctl status smart-credit-certificate.timer
 ```
 
-Run local archive-safety and permission tests:
+Локально проверка безопасности архивов и прав:
 
 ```sh
 python3 -m unittest discover -s deploy/server -p 'test_*.py' -v
 ```
 
-Certificate renewal is handled independently by the existing
-`smart-credit-certificate.timer`. SSH access, HTTPS certificates, database
-passwords and model files survive application updates.
+Обновление сертификатов выполняет существующий `smart-credit-certificate.timer`. SSH-доступ, TLS, постоянные пароли и файлы модели сохраняются между релизами.

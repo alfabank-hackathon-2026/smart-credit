@@ -40,10 +40,10 @@ Client -> Kafka: client.events\nContractSigned
 Kafka -> Bank: Подтвердить подпись
 
 == Демо-выдача ==
-Bank -> Bank: SIGNING → DISBURSED (worker)
-Bank -> Kafka: bank.events\nDISBURSED
+Bank -> Bank: SIGNING + Loan в одной транзакции\nSINGLE: запрос выдачи; LINE: лимит\nОбеспечение → worker → DISBURSED
+Bank -> Kafka: bank.events\nDISBURSED + LoanPublicStatePublished
 Kafka -> Client: Обновить проекцию
 Web -> Client: GET заявки (polling)
 Client --> Web: DISBURSED
-Web --> User: Выдача симулирована
+Web --> User: Кредит: график, история, транши / погашения\nРеального перевода нет
 @enduml

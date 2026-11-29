@@ -25,6 +25,7 @@ entity users {
   * email : TEXT <<UNIQUE, lower>>
   * password_hash : TEXT <<Argon2id>>
   * role : TEXT
+  * can_submit : BOOLEAN
   * is_active : BOOLEAN
 }
 entity refresh_tokens {
@@ -35,12 +36,13 @@ entity refresh_tokens {
   revoked_at : TIMESTAMPTZ
 }
 
-organizations ||--o{ users : org_id
+organizations |o--o{ users : org_id
 users ||--o{ refresh_tokens : user_id
 
 note right of users
   CLIENT привязан к организации.
-  ANALYST и ADMIN не имеют org_id.
+  AGENT, ANALYST, ADMIN — без org_id.
+  AGENT: can_submit=false.
 end note
 legend bottom
 PK — первичный ключ; FK — реальный ключ в auth_db.

@@ -1,7 +1,7 @@
 {
   "uid": "smart-credit-diagnostics",
   "title": "Smart Credit · Логи и трейсы",
-  "description": "Отфильтруйте сервис и период, откройте запись ошибки и перейдите к её трейсу.",
+  "description": "От сообщения об ошибке к причине: сервис → период → лог → trace_id → Jaeger.",
   "schemaVersion": 39,
   "tags": [
     "smart-credit"
@@ -14,58 +14,34 @@
   "refresh": "15s",
   "links": [
     {
-      "asDropdown": false,
-      "icon": "external link",
-      "includeVars": true,
-      "keepTime": true,
-      "tags": [],
-      "targetBlank": false,
+      "type": "link",
       "title": "Обзор",
-      "tooltip": "",
-      "type": "link",
-      "url": "/d/smart-credit-operations"
+      "url": "d/smart-credit-operations",
+      "keepTime": true,
+      "includeVars": true,
+      "targetBlank": false
     },
     {
-      "asDropdown": false,
-      "icon": "external link",
-      "includeVars": true,
-      "keepTime": true,
-      "tags": [],
-      "targetBlank": false,
-      "title": "Заявки и Kafka",
-      "tooltip": "",
       "type": "link",
-      "url": "/d/smart-credit-credit-flow"
+      "title": "Доставка заявок",
+      "url": "d/smart-credit-credit-flow",
+      "keepTime": true,
+      "includeVars": true,
+      "targetBlank": false
     },
     {
-      "asDropdown": false,
-      "icon": "external link",
-      "includeVars": true,
-      "keepTime": true,
-      "tags": [],
-      "targetBlank": false,
-      "title": "Зависимости",
-      "tooltip": "",
       "type": "link",
-      "url": "/d/smart-credit-dependencies"
-    },
-    {
-      "asDropdown": false,
-      "icon": "external link",
-      "includeVars": true,
+      "title": "Зависимости и ресурсы",
+      "url": "d/smart-credit-dependencies",
       "keepTime": true,
-      "tags": [],
-      "targetBlank": false,
-      "title": "Ресурсы",
-      "tooltip": "",
-      "type": "link",
-      "url": "/d/smart-credit-runtime"
+      "includeVars": true,
+      "targetBlank": false
     }
   ],
   "panels": [
     {
       "id": 1,
-      "title": "Записи о сбоях по сервисам",
+      "title": "Где появляются сообщения о сбоях · за 5 мин",
       "type": "timeseries",
       "gridPos": {
         "x": 0,
@@ -77,13 +53,16 @@
         "type": "loki",
         "uid": "smart-credit-loki"
       },
-      "description": "Число логов с исходом error/timeout или уровнем WARN/ERROR за интервал. Один сбой может дать несколько записей.",
+      "description": "Для чего: увидеть сервис и время появления ошибок в логах. Польза бизнесу: сократить время поиска причины инцидента. Действие: выбрать сервис и соответствующий период ниже. Ограничения: Это число записей, не число пострадавших клиентов; один сбой может породить несколько записей.",
       "options": {
         "legend": {
-          "displayMode": "list",
+          "displayMode": "table",
           "placement": "bottom",
           "showLegend": true,
-          "calcs": []
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
         },
         "tooltip": {
           "mode": "multi",
@@ -100,9 +79,9 @@
           },
           "custom": {
             "drawStyle": "bars",
-            "lineWidth": 1,
+            "lineWidth": 2,
             "lineInterpolation": "linear",
-            "fillOpacity": 58,
+            "fillOpacity": 8,
             "gradientMode": "none",
             "showPoints": "never",
             "spanNulls": false,
@@ -113,7 +92,8 @@
             "thresholdsStyle": {
               "mode": "off"
             }
-          }
+          },
+          "noValue": "Нет данных"
         },
         "overrides": [
           {
@@ -226,7 +206,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (service_name)(count_over_time({service_name=~\"${service:regex}\"} | outcome=~\"error|timeout\" or severity_text=~\"ERROR|WARN\" [$__interval]))",
+          "expr": "sum by (service_name)(count_over_time({service_name=~\"${service:regex}\"} | outcome=~\"error|timeout\" or severity_text=~\"ERROR|WARN\" [5m]))",
           "legendFormat": "{{service_name}}",
           "queryType": "range"
         }
@@ -235,13 +215,13 @@
     {
       "id": 2,
       "title": "Ошибки, предупреждения и таймауты",
-      "description": "Раскройте запись, чтобы увидеть outcome и открыть связанный трейс по trace_id.",
+      "description": "Для чего: прочитать причины отказов и предупреждения. Польза бизнесу: восстановить неуспешные операции пользователя быстрее. Действие: раскрыть запись; при наличии trace_id перейти в Jaeger. Ограничения: Пустая выдача не доказывает отсутствие ошибок: проверьте Loki, период и фильтр сервиса.",
       "type": "logs",
       "gridPos": {
         "x": 0,
         "y": 7,
         "w": 24,
-        "h": 8
+        "h": 12
       },
       "datasource": {
         "type": "loki",
@@ -263,18 +243,23 @@
         "enableLogDetails": true,
         "sortOrder": "Descending",
         "dedupStrategy": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Нет данных"
+        }
       }
     },
     {
       "id": 3,
-      "title": "Последние события выбранных сервисов",
-      "description": "Контекст до и после сбоя. Выберите сервис и период вверху дашборда. Плановые проверки готовности скрыты.",
+      "title": "События до и после ошибки",
+      "description": "Для чего: восстановить последовательность действий сервиса. Польза бизнесу: отличить первичную причину от последствий и повторных попыток. Действие: отфильтровать сервис и узкий период инцидента; сопоставить trace_id. Ограничения: Плановые health/readyz-проверки скрыты; не каждый лог имеет трейс.",
       "type": "logs",
       "gridPos": {
         "x": 0,
-        "y": 15,
+        "y": 19,
         "w": 24,
-        "h": 10
+        "h": 12
       },
       "datasource": {
         "type": "loki",
@@ -296,6 +281,11 @@
         "enableLogDetails": true,
         "sortOrder": "Descending",
         "dedupStrategy": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Нет данных"
+        }
       }
     }
   ],

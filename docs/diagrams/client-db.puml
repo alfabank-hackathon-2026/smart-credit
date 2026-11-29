@@ -35,12 +35,18 @@ entity applications {
   * version : BIGINT
   * client_event_version : BIGINT
   * bank_event_version : BIGINT
+  credit_request : JSONB
+  securities : JSONB
+  loan_id : UUID
+  source_application_id : UUID
 }
 entity application_documents {
   * id : UUID <<PK>>
   --
   * application_id : UUID <<FK>>
   * storage_key : TEXT <<UNIQUE>>
+  * storage_bucket : TEXT
+  * content_type : TEXT
   * sha256 : TEXT
 }
 entity info_requests {
@@ -61,11 +67,25 @@ entity timeline_entries {
   --
   * application_id : UUID <<FK>>
   * status : TEXT
+  offer_id : UUID <<FK, nullable>>
+}
+entity client_loans {
+  * id : UUID <<PK, external bank_db>>
+  --
+  * application_id : UUID <<UNIQUE, no FK>>
+  * org_id : UUID
+  * bank_version : BIGINT
+  * command_version : BIGINT
+  * loan : JSONB
+  * history : JSONB
 }
 entity outbox {
   * event_id : UUID <<PK>>
   --
-  * aggregate_id : UUID <<FK>>
+  * aggregate_id : UUID
+  * aggregate_type : TEXT
+  application_id : UUID <<generated FK>>
+  loan_id : UUID <<generated FK>>
   * aggregate_version : BIGINT
   * topic : TEXT <<client.events>>
 }
@@ -75,14 +95,42 @@ applications ||--o{ application_documents
 applications ||--o{ info_requests
 applications ||--o{ offers
 applications ||--o{ timeline_entries
-applications ||--o{ outbox : aggregate_id
+offers |o--o{ timeline_entries : signed offer_id
+applications |o--o{ outbox : application_id
 products .. applications : product snapshot, no FK
+applications .. client_loans : application_id, no FK
+client_loans |o--o{ outbox : loan_id
+
+entity borrower_mandates {
+ * org_id : UUID <<PK part>>
+ * user_id : UUID <<PK part>>
+ verified_inn / revoked_at
+}
+entity agent_representations {
+ * id : UUID <<PK>>
+ org_id / representative_user_id : UUID <<FK pair>>
+ partner_id / case_id
+ evidence_pdf / evidence_sha256
+ allowed_items / expires_at / revoked_at
+}
+entity client_session_links {
+ * id : UUID <<PK>>
+ application_id : UUID <<UNIQUE, FK>>
+ representation_id : UUID <<FK>>
+ token_hash : BYTEA <<UNIQUE>>
+ expires_at / revoked_at
+}
+borrower_mandates ||--o{ agent_representations : org_id + representative_user_id
+agent_representations ||--o{ client_session_links
+applications ||--o| client_session_links
 
 legend bottom
 Сплошная связь — FK внутри client_db; пунктир — логическая связь без FK.
 outbox публикует client.events; processed_events дедуплицирует bank.events.
 Служебные processed_events и idempotency_keys опущены для читаемости.
-Оригиналы документов лежат в Docker volume client_documents.
+Оригиналы — приватный S3; document_objects хранит реестр и очередь очистки.
+client_session_links также ссылается на client_assistances, grant и точный borrower_mandates.
+Кредиты и сопровождения показаны на отдельных схемах.
 Полный состав колонок — в миграциях client-service.
 endlegend
 @enduml

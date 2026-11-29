@@ -1,37 +1,42 @@
 @startuml
 !include <C4/C4_Container>
-
 LAYOUT_WITH_LEGEND()
 UpdateBoundaryStyle("system", $bgColor="#F4F6F8", $borderColor="#A8B4C2")
+UpdateElementStyle("person", $bgColor="#DCEBFF", $fontColor="#172234", $borderColor="#4170A5")
 UpdateElementStyle("container", $bgColor="#EAF2FF", $fontColor="#172234", $borderColor="#4170A5")
-
-title Smart Credit — прямые вызовы и протоколы
-
-System_Ext(ollama, "Ollama + Qwen2.5:7b", "Отдельный процесс или сервер")
-System_Boundary(smart_credit, "Smart Credit / HTTP и gRPC") {
-  Container(web, "web", "nginx", "Кабинет и backoffice")
-  Container(gateway, "gateway / Swagger", "nginx", "API /docs")
-  Container(auth, "auth", "Go / HTTP", "Логин и JWKS")
-  Container(client, "client-service", "Go / HTTP", "Заявки")
-  Container(bank, "bank-service", "Go / HTTP", "Дела")
-  Container(bureau, "bureau-mocks", "Go / gRPC", "Синтетические проверки")
-  Container(scoring, "scoring", "Python / gRPC", "Оценка риска")
-  Container(assistant, "assistant", "Python / gRPC", "Тексты и подсказки")
+UpdateElementStyle("container_db", $bgColor="#E7F5EF", $fontColor="#172234", $borderColor="#18704D")
+title Smart Credit — прямые вызовы и границы доверия
+System_Ext(ollama, "Ollama", "Qwen2.5:7b + Qwen2.5vl:3b / HTTP :11434")
+System_Boundary(sc, "HTTP и gRPC; события — на отдельной карте контейнеров") {
+ Container(web, "web", "React / nginx", "Три кабинета")
+ Container(gws, "3 gateway + Swagger UI", "nginx / OpenAPI", "client :8000 / backoffice :8001 / agent :8002; docs :8081")
+ Container(auth, "auth", "Go / HTTP", "Access JWT и JWKS")
+ Container(client, "client-service", "Go / HTTP", "Данные клиента, grants и workspace")
+ Container(agent, "agent-service", "Go / HTTP :8084", "Назначения агента")
+ Container(bank, "bank-service", "Go / HTTP", "Банковское дело и кредит")
+ Container(bureau, "bureau-mocks", "Go / gRPC :50053", "Синтетические источники")
+ Container(scoring, "scoring", "Python / gRPC :50051", "Score")
+ Container(assistant, "assistant", "Python / role-specific Unix sockets", "Summary / Explain / Help / Guide / ParseDocument / ReadDocumentPage")
+ Container(extractor, "document-extractor", "Apache Tika / HTTP :9998", "Текстовый слой и резервный OCR")
+ ContainerDb(s3, "MinIO", "S3 :9000 внутри сети", "Приватные оригиналы")
 }
-
-Rel(web, auth, "/api/auth", "HTTP")
-Rel(web, client, "/api/client", "HTTP")
-Rel(web, bank, "/api/backoffice", "HTTP")
-Rel(gateway, auth, "Auth API", "HTTP")
-Rel(gateway, client, "Client API", "HTTP")
-Rel(gateway, bank, "Bank API", "HTTP")
+Rel(web, gws, "/api/auth, /api/client, /api/agent, /api/backoffice", "HTTP")
+Rel(gws, auth, "4 auth-маршрута + JWKS", "HTTP")
+Rel(gws, client, "Client API", "Bearer CLIENT")
+Rel(gws, agent, "Agent API", "Bearer AGENT")
+Rel(gws, bank, "Bank API", "Bearer ANALYST / ADMIN")
 Rel(client, auth, "JWKS", "HTTP")
+Rel(agent, auth, "JWKS", "HTTP")
 Rel(bank, auth, "JWKS", "HTTP")
-Rel(bank, client, "Оригинал документа, без изменения состояния", "HTTP GET")
-Rel(bank, bureau, "Компания и БКИ", "gRPC")
-Rel(bank, scoring, "Score и причины", "gRPC")
-Rel(bank, assistant, "Резюме и объяснение", "gRPC")
-Rel(client, assistant, "Help по оценке", "gRPC")
-Rel(assistant, ollama, "Модель, если доступна", "HTTP :11434")
-
+Rel(agent, client, "activate-grant / access-check / workflow", "Internal HTTP; service JWT + AGENT JWT для workspace")
+Rel(bank, client, "GET оригинала документа + SHA-256", "Internal HTTP; staff JWT")
+Rel(auth, client, "Проверка секрета клиентской ссылки", "Internal HTTP")
+Rel(client, extractor, "Оригинал для извлечения текста", "Internal HTTP")
+Rel(client, agent, "Доступность назначенного сотрудника", "Internal HTTP / service JWT")
+Rel(client, s3, "Put / Get / Delete оригиналов", "S3; ключи только у сервиса")
+Rel(bank, bureau, "Company / CreditHistory / AssessmentSources", "gRPC")
+Rel(bank, scoring, "Score", "gRPC")
+Rel(bank, assistant, "Резюме / объяснение / Help / Guide", "gRPC / Unix bank socket")
+Rel(client, assistant, "Help / Guide / разбор документов", "gRPC / Unix client socket")
+Rel(assistant, ollama, "/api/generate; валидация и fallback", "HTTP")
 @enduml

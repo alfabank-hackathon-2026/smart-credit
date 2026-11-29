@@ -3,7 +3,7 @@ providers:
   - name: Smart Credit
     folder: Smart Credit
     type: file
-    disableDeletion: true
+    disableDeletion: false
     updateIntervalSeconds: 15
     options:
       path: /var/lib/smart-credit/dashboards

@@ -64,17 +64,36 @@
 должен в той же транзакции создавать строку `outbox`. Offset Kafka
 подтверждается только после commit.
 
+
+## Телеметрия, обеспечение и обслуживание кредитов
+
+Диапазон миграций: `00001–00021`.
+
+| Версия | Изменение |
+|---|---|
+| `00009` | Trace context application outbox. |
+| `00010` | Комментарии таблиц. |
+| `00011` | Capabilities версии продукта: `financing_modes` (`SINGLE`, `NON_REVOLVING_LINE`) и `security_kinds`. NULL сохраняет поведение прежнего разового продукта. |
+| `00012` | `application_securities`, `offers.credit_terms`, кредит и все таблицы обслуживания; связь `cases.loan_id`, loan inbox/idempotency/outbox. |
+| `00013` | Комментарии кредитных таблиц. |
+
+`loans` связан с делом через уникальный `application_id`; обратный составной FK `(cases.id,cases.loan_id)` не допускает привязать чужой кредит. `loan_requests` объединяет транши и погашения, `loan_schedule` хранит график. `loan_transactions` и `loan_audit` защищены от UPDATE/DELETE. Deferred triggers проверяют при commit совпадение остатков с проводками и резервами, единственную выдачу SINGLE и лимит запросов. Условия принятой/подписанной оферты нельзя переписать.
+
+События кредита публикуются отдельным `loan_outbox`, команды дедуплицирует `loan_processed_events`. Это отдельные версии агрегата Loan, не версия дела. Миграции не включают runtime flags автоматически: базовые `BANK_LOAN_EVENTS_ENABLED` и `CLIENT_LOAN_EVENTS_ENABLED` по умолчанию false, локальный demo-overlay включает оба.
+
+Подробные связи — [модель данных](../../../docs/DATA_MODEL.md), поведение — [README bank-service](../README.md). Установка: `make bank-db-up`, контроль `make bank-db-status`. Откат схемы обслуживания удаляет её таблицы, поэтому восстановление заполненного стенда требует проверенной резервной копии, а не слепого `bank-db-down`.
+
 `00015_unfunded_signed_replacement.sql` разрешает изменить лимит ещё не выданного
 кредита только по подписанной замещающей оферте. Лимит, состояние, резервы и версия
 меняются одним UPDATE. Наличие проводок или задолженности сохраняет запрет на
 изменение лимита; старые оферты и журнал операций остаются историей.
 
 
-`00019_counteroffer_review.sql` adds AGENT_NEGOTIATION, internal-only NEGOTIATION
-source offers, one bank review per application, immutable proposal snapshots with
-assessment provenance, authorized command results and transactional inbox. Final
-ordinary offers have unique negotiation/proposal provenance and agent decision ID.
-`00020_counteroffer_offer_immutability.sql` freezes financial fields of source and
-final offers while retaining the existing acceptance/signing status transitions.
-Neither migration transfers business records or activates the process. Downgrade
-19 is refused after review history exists. Apply both before deploying bank code.
+## Миграции партнёрского канала
+
+`00014` добавляет банковскую сторону расчётов с партнёром; `00015` — замену подписанных условий до фактической выдачи; `00016–00017` — раннее банковское дело и транспорт; `00018` — сохранение согласованного графика замещающей оферты.
+`00019_counteroffer_review.sql` добавляет `AGENT_NEGOTIATION`, внутренний источник условий, согласования, неизменяемые редакции с происхождением оценки, квитанции решений и inbox. Итоговая оферта уникальна по согласованию/редакции и связана с решением агента.
+
+`00020_counteroffer_offer_immutability.sql` запрещает менять финансовые условия исходной и итоговой оферт, сохраняя переходы принятия и подписи. `00021_agent_command_actor.sql` разрешает `AGENT` в аудите и сохраняет подтверждённого автора поданной команды.
+
+Миграции не переносят старые предложения. Банковский флаг включён по умолчанию в runtime; перед обновлением заполненной БД выполните [проверку активных предложений и pending-команд](../../../docs/agent-origination/COUNTEROFFER_REVIEW.md#перенос-и-обновление-установленного-стенда). Откат при сохранённой истории может быть запрещён, чтобы не потерять аудит.

@@ -27,7 +27,7 @@ actor "Аналитик" as Analyst
 == Подача ==
 User -> Web: Заполнить профиль и заявку
 Web -> Client: Создать черновик
-note over Web,Client: Документ загружается до отправки.\nSubmit проверяет форму и обязательные файлы.
+note over Web,Client: Подготовить заявку может агент; подтверждает и отправляет клиент.\nОригиналы документов — приватный S3, доступ через client-service.\nSubmit проверяет форму и требования.
 Web -> Client: POST /submit
 Client -> Client: SUBMITTED + outbox
 Client -> Kafka: client.events\nApplicationSubmitted
