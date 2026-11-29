@@ -1,8 +1,6 @@
 import { AttachmentRegister } from "../../components/AttachmentRegister";
 import { useState } from "react";
-import { activeScenario, agentCounterofferDemoPath, localDemoAccounts } from "../../demo/scenarios";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { isMock } from "../../api/http";
 import { ApiError } from "../../api/problem";
 import { Badge, ErrorNote, Field, Loading, Select, useAction, useTitle } from "../../components/ui";
 import { documentFileName, documentMetadataError, documentUploadError } from "../../assistance/documentUpload";
@@ -63,11 +61,6 @@ export function Portfolio() {
       </form>
       <ErrorNote error={action.error} />
     </section>}
-    {(localDemoAccounts || isMock) && !activeScenario && <aside className="agency-demo">
-      <div><strong>Встречные условия через агента</strong>
-        <p>Начните с папки мастерской и пройдите согласование условий с банком и директором.</p></div>
-      <a className="btn btn-secondary btn-sm" href={agentCounterofferDemoPath}>Открыть пример</a>
-    </aside>}
     <section className="panel agency-register" aria-label="Портфель">
       {!list.data && !listError && <Loading label="Загружаем дела…" />}
       <ErrorNote error={listError} onRetry={list.reload} />

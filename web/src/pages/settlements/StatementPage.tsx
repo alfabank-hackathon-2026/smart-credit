@@ -1,5 +1,4 @@
 import { PayoutDocuments } from "./PayoutDocuments";
-import { activeScenario } from "../../demo/scenarios";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { isMock, partnerSettlementApi } from "../../api/http";
@@ -15,7 +14,7 @@ import "./settlements.css";
 export function PartnerStatementPage({ bank = false }: { bank?: boolean }) {
   const { id = "" } = useParams();
   useTitle("Месячный реестр");
-  return isMock && !activeScenario?.id.startsWith("commission") ? <UnsupportedSettlements /> : <StatementDetail key={`${bank}:${id}`} id={id} bank={bank} />;
+  return isMock ? <UnsupportedSettlements /> : <StatementDetail key={`${bank}:${id}`} id={id} bank={bank} />;
 }
 
 function StatementDetail({ id, bank }: { id: string; bank: boolean }) {

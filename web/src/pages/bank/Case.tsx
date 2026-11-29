@@ -154,7 +154,7 @@ function CaseWorkspace({ id }: { id: string }) {
         </aside>
 
         <div className="case-main">
-          {!isMock && <BankCollection id={kase.id} />}
+          {(!isMock || kase.submission_channel === "AGENT") && <BankCollection id={kase.id} />}
           {showCounteroffer &&
             <BankCounteroffer kase={kase} basis={basis} assigned={!!user && kase.assignee_id === user.id} reloadCase={load} />}
           <BankAssessmentPanel onRequestInfo={setDocumentDraft} kase={kase} onUse={(c) => setPrefill({ candidate: c, nonce: Date.now() })} onChanged={() => void load()} onBasis={setBasis} />

@@ -5,8 +5,6 @@ import { getSessionEpoch } from "../api/http";
 import { AssistantDock } from "./AssistantDock";
 import { Loading } from "./ui";
 
-import { activeScenario, demoBase, participantNames, pendingScenarioActions } from "../demo/scenarios";
-
 const clientNav = [
   { to: "/cabinet", label: "Мои заявки", end: true },
   { to: "/cabinet/loans", label: "Мои кредиты" },
@@ -48,7 +46,6 @@ export function Layout({ accountAction }: { accountAction?: ReactNode }) {
   }, [pathname, hash, navigationType]);
   if (!user) return null;
   const workspace = workspaces[user.role];
-  const scenario = activeScenario;
   const roleLabel = "roleLabel" in workspace ? workspace.roleLabel : user.organization?.name;
   return (
     <div className={`app ${workspace.className}`}>
@@ -96,27 +93,6 @@ export function Layout({ accountAction }: { accountAction?: ReactNode }) {
           </Suspense>
         </main>
       </AssistantDock>
-      {scenario && (
-        <footer className="scenario-footer">
-          <nav aria-label="Участники сценария" onClick={event => {
-            const link = event.target instanceof Element && event.target.closest("a");
-            if (!link || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-            const pending = pendingScenarioActions();
-            if (pending) {
-              event.preventDefault();
-              void pending.then(() => window.location.assign(link.href));
-            }
-          }}>
-            {["private", "delegated", "info", "correct", "agent-info"].includes(scenario.id) &&
-              <button type="button" className="btn btn-quiet btn-sm" onClick={() => void import("../mock/server").then(m => m.downloadScenarioStatement(scenario))}>Скачать учебную выписку (PDF)</button>}
-            {scenario.participants.map(role =>
-              <a className="btn btn-quiet btn-sm" key={role} href={demoBase + "/as/" + role}>{participantNames[role]}</a>)}
-            {scenario.id === "expired" && <a className="btn btn-quiet btn-sm" href={demoBase + "/end-of-term"}>Перейти к окончанию срока оферты</a>}
-            <a className="btn btn-quiet btn-sm" href={demoBase + "/start"}>Начать заново</a>
-            <a className="btn btn-quiet btn-sm" href="/login">К выбору сценария</a>
-          </nav>
-        </footer>
-      )}
     </div>
   );
 }

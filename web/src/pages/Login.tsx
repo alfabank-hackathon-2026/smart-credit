@@ -2,10 +2,13 @@ import { useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { isMock } from "../api/http";
 import { ApiError, errorMessage } from "../api/problem";
+import type { CurrentUser } from "../api/types";
 import { homeFor, useSession } from "../auth/session";
-import { Field, Loading, useTitle } from "../components/ui";
+import { Field, ErrorNote, Loading, useTitle } from "../components/ui";
 
-import { isPartnerScenario, scenarios, scenarioAccount, participantNames, activeScenario, localDemoAccounts } from "../demo/scenarios";
+import { localDemoAccounts } from "../lib/runtime";
+import type { DemoCompany } from "../demo/applicationData";
+import { applicationAttempt, prepareApplication } from "../demo/prepareApplication";
 import { demoCompanies } from "../lib/demoCompanies";
 import servicingProfiles from "../../../pkg/demodata/servicing.json";
 
@@ -61,13 +64,50 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [demoError, setDemoError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<DemoCompany | null>(null);
+  const attempt = useRef<ReturnType<typeof applicationAttempt> | null>(null);
+  const [target, setTarget] = useState<string | null>(null);
 
   if (loading) return <Loading label="Проверяем сессию…" />;
   if (user) {
+    if (busy) return <Loading label="Подготавливаем заявку…" />;
+    if (target) return <Navigate to={target} replace />;
+    if (selected) return <main className="page">
+      <h1>Подготовка учебной заявки</h1>
+      <ErrorNote error={error ? new ApiError(422, error) : null} />
+      <button className="btn btn-primary" onClick={() => void retryPreparation(user)}>Повторить подготовку</button>
+      <button className="btn btn-secondary" onClick={() => { setSelected(null); attempt.current = null; }}>Перейти в кабинет</button>
+    </main>;
     const home = homeFor(user);
     const root = user.role === "AGENT" ? "/agent" : home;
     const path = from?.split(/[?#]/, 1)[0];
     return <Navigate to={path === root || path?.startsWith(`${root}/`) ? from! : home} replace />;
+  }
+
+  async function finishLogin(me: CurrentUser, company = selected) {
+    if (!company) return;
+    attempt.current ??= applicationAttempt(company);
+    setTarget(await prepareApplication(me, attempt.current));
+  }
+
+  async function retryPreparation(me: CurrentUser) {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try { await finishLogin(me); }
+    catch (err) { setError(errorMessage(err)); }
+    finally { setBusy(false); }
+  }
+
+  function selectScenario(company: DemoCompany) {
+    setSelected(company);
+    attempt.current = applicationAttempt(company);
+    setEmail(company.email);
+    setEmailError(null);
+    setError(null);
+    setDemoError(null);
+    if (showLocalDemo) void enterDemo(company.email, company);
+    else document.getElementById("password")?.focus();
   }
 
   async function signIn(address: string, secret: string) {
@@ -88,7 +128,8 @@ export function LoginPage() {
     setError(null);
     setDemoError(null);
     try {
-      await login(normalizedEmail, secret);
+      const me = await login(normalizedEmail, secret);
+      await finishLogin(me);
     } catch (err) {
       setError(err instanceof ApiError && err.status === 401 ? "Неверная почта или пароль." : errorMessage(err));
     } finally {
@@ -96,18 +137,22 @@ export function LoginPage() {
     }
   }
 
-  async function enterDemo(address: string) {
+  async function enterDemo(address: string, company?: DemoCompany) {
     if (busy) return;
+    if (!company) { setSelected(null); attempt.current = null; }
     setBusy(true);
     setDemoError(null);
     setError(null);
     setEmailError(null);
     try {
-      await loginDemo(address);
+      const me = await loginDemo(address);
+      await finishLogin(me, company ?? null);
     } catch (err) {
-      setDemoError(err instanceof ApiError && err.status === 401
+      const message = err instanceof ApiError && err.status === 401
         ? "Не удалось войти в демо-аккаунт. Проверьте пароль этой учётной записи в настройках стенда."
-        : errorMessage(err));
+        : errorMessage(err);
+      setDemoError(message);
+      if (company) setError(message);
     } finally {
       setBusy(false);
     }
@@ -197,7 +242,9 @@ export function LoginPage() {
         <form className="login-form" onSubmit={submit} noValidate>
           <h2>Вход в кабинет</h2>
           <Field label="Электронная почта" htmlFor="email" error={emailError}>
-            <input ref={emailInput} id="email" type="email" autoComplete="username" maxLength={EMAIL_MAX_LENGTH} value={email} onChange={(e) => { setEmail(e.target.value); setEmailError(null); setError(null); }} required />
+            <input ref={emailInput} id="email" type="email" autoComplete="username" maxLength={EMAIL_MAX_LENGTH} value={email} onChange={(e) => {
+              setEmail(e.target.value); setEmailError(null); setError(null); setSelected(null); attempt.current = null;
+            }} required />
           </Field>
           <Field label="Пароль" htmlFor="password">
             <div className="login-password">
@@ -224,17 +271,16 @@ export function LoginPage() {
             {busy ? "Входим…" : "Войти"}
           </button>
         </form>
-        <section className="demo-accounts" aria-labelledby="scenario-title">
+        {!isMock && <section className="demo-accounts" aria-labelledby="scenario-title">
           <h2 id="scenario-title">Попробовать сценарий</h2>
-          <p>Ожидаемые результаты демо-сценариев. При повторном запуске вы получите исходные данные в этой вкладке.</p>
-          {[false, true].map(partner => <details key={String(partner)} className="archive">
-            <summary>{partner ? "Кредит через агентство" : "Клиент и банк"}</summary>
-            <ul className="scenario-list">{scenarios.filter(s => isPartnerScenario(s) === partner).map(s =>
-              <li key={s.id}><a href={`/demo/${s.id}/start`}><strong>{s.title}</strong>
-                <span>Старт — {participantNames[s.start]}, {scenarioAccount(s, s.start)}.</span>
-                <span>{s.action}</span><span>{s.participants.map(role => participantNames[role] + " · " + scenarioAccount(s, role)).join(" / ")}</span></a></li>)}</ul>
-          </details>)}
-        </section>
+          <p>Выберите условия заявки. После входа в учётную запись учебной компании откроется заполненный черновик с документами. Отправьте его в банк, чтобы пройти сценарий.</p>
+          {selected && <p role="status">Выбран сценарий «{selected.title}». Войдите как {selected.email}.</p>}
+          <div className="demo-group"><ul>{demoCompanies.map(company => <li key={company.inn}>
+            <button type="button" disabled={busy} aria-pressed={selected?.inn === company.inn} onClick={() => selectScenario(company)}>
+              <span><strong>{company.title}</strong><span>{company.name}. {company.description}</span></span>
+            </button>
+          </li>)}</ul></div>
+        </section>}
         {showLocalDemo && (
           <section className="demo-accounts" aria-labelledby="local-demo-title">
             <h3 id="local-demo-title">Демо-аккаунты</h3>
@@ -303,7 +349,7 @@ export function LoginPage() {
             </div>
           </div>
         )}
-        {isMock && !activeScenario && (
+        {isMock && (
           <div className="demo-accounts">
             <p>
               Демо-аккаунты
